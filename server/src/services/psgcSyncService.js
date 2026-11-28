@@ -5,9 +5,7 @@ import { config } from '../config/index.js'
 const MUNICIPALITY_CODE = '0701226000'
 const SOURCE_URL = 'https://psa.gov.ph/classification/psgc'
 const API_BASE_URL = 'https://classification.psa.gov.ph/psgc'
-const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000
 let syncInFlight
-let syncSchedule
 
 const configuredVersion = () => config.get('integrations.psgcApiVersion') || 'Q3_2026'
 const configuredToken = () => String(config.get('integrations.psgcApiToken') || '').trim()
@@ -204,31 +202,6 @@ export async function syncGetafePsgc({ version = configuredVersion(), force = fa
       return { configured: true, synced: false, version, requestedVersion: version, activeVersion, error: `Requested ${version}; active local snapshot is ${activeVersion}. ${failureMessage}` }
     } finally { syncInFlight = null }
   })()
-  return syncInFlight
-}
-
-export function startPsgcSyncSchedule(canRun = () => true) {
-  if (syncSchedule) return syncSchedule
-  void syncGetafePsgc().then(result => {
-    if (result.cached) console.info(`[PSGC] Using ${result.recordCount} saved Getafe barangays from database snapshot ${result.activeVersion}; no API request needed.`)
-    else if (result.synced) console.info(`[PSGC] Saved ${result.recordCount} Getafe barangays from PSA ${result.version} to the database.`)
-    else if (result.error) console.warn('[PSGC] Refresh failed; continuing with the local snapshot.')
-  }).catch(() => console.warn('[PSGC] Refresh failed; continuing with the local snapshot.'))
-  syncSchedule = setInterval(() => {
-    if (!canRun()) return
-    void syncGetafePsgc().then(result => {
-      if (result.cached) console.info(`[PSGC] Using ${result.recordCount} saved Getafe barangays from database snapshot ${result.activeVersion}; no API request needed.`)
-      else if (result.synced) console.info(`[PSGC] Saved ${result.recordCount} Getafe barangays from PSA ${result.version} to the database.`)
-      else if (result.error) console.warn('[PSGC] Refresh failed; continuing with the local snapshot.')
-    }).catch(() => console.warn('[PSGC] Refresh failed; continuing with the local snapshot.'))
-  }, SYNC_INTERVAL_MS)
-  syncSchedule.unref?.()
-  return syncSchedule
-}
-
-export function stopPsgcSyncSchedule() {
-  clearInterval(syncSchedule)
-  syncSchedule = null
   return syncInFlight
 }
 

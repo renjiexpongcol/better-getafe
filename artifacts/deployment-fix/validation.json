@@ -561,6 +561,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/publicWeather.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/recaptchaVerification.js",
       "passed": true
     },

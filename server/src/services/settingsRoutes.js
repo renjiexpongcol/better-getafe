@@ -13,7 +13,6 @@ import { buildEmail, sendEmail } from './email.js';
 import { systemStatus } from './runtimeConfiguration.js';
 import { getCmsUsers } from '../repositories/cmsUserRepository.js';
 import { checkRequestOrigin } from './requestOrigin.js';
-import { startPsgcSyncSchedule, stopPsgcSyncSchedule } from './psgcSyncService.js';
 export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
   const permission = name => (req, res, next) => { try { requirePermission(req.admin, name); next(); } catch { res.status(403).json({ error: `Permission required: ${name}` }); } };
   const migrationAdmin = (req, res, next) => ['admin', 'super_admin'].includes(req.admin?.role)
@@ -141,10 +140,6 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
     if (Object.hasOwn(patch, 'storage.provider')) return res.status(422).json({ error: 'Provider activation is separate from Storage settings. Use the verified deployment cutover.' });
     try {
       await config.update(patch, { ...req.admin, ip: req.ip });
-      if (!deployment.serverless && Object.hasOwn(patch, 'integrations.psgcApiVersion')) {
-        await stopPsgcSyncSchedule();
-        startPsgcSyncSchedule();
-      }
       res.json({ ...snapshot(req.admin), saved: true });
     }
     catch (error) {

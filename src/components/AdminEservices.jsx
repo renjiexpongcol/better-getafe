@@ -175,6 +175,7 @@ export default function AdminEservices() {
         {["Services", "Categories", ...(canManageAccess ? ["Staff access"] : []), ...(canManageAccess && user?.permissions?.includes("audit.view") ? ["Audit history"] : [])].map(name =>
           <button key={name} type="button" aria-pressed={workspace === name} onClick={() => {setWorkspace(name); setAuditPage(1); setActionError(""); setNotice("")}}>{name}</button>)}
       </nav>}
+      {!edit && workspace === 'Services' && <p className="esc-catalog-guidance">These records control online transactions. Permanent public service categories remain visible in the resident portal when a transaction is disabled or not configured.</p>}
       {!edit && canAudit && workspace === "Audit history" && <>
         <Feedback loading={audit.loading && !audit.error} error={audit.error}/>
         {audit.error && <button onClick={audit.refresh}>Retry audit history</button>}

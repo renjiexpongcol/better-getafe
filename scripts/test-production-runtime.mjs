@@ -43,6 +43,29 @@ test('serverless imports register the whole API without network, listeners, inte
   assert.doesNotMatch(result.stdout + result.stderr, /Listening on|invalid-credential-fixture/);
 });
 
+test('a missing auth secret keeps liveness available and fails authentication closed without blocking module import', () => {
+  const script = `
+    import { createServer } from 'node:http';
+    const { default: app } = await import('./server/index.js');
+    const server = createServer(app);
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const origin = 'http://127.0.0.1:' + server.address().port;
+      const live = await fetch(origin + '/api/health/live');
+      const auth = await fetch(origin + '/api/auth/csrf');
+      if (live.status !== 200) throw Error('liveness failed: ' + live.status);
+      const body = await auth.json();
+      if (auth.status !== 503 || body.code !== 'AUTH_CONFIGURATION_REQUIRED') throw Error('auth did not fail closed');
+    } finally { await new Promise(resolve => server.close(resolve)); }
+  `;
+  const result = spawnSync(process.execPath, ['--experimental-require-module', '--input-type=module', '-e', script], {
+    env: { SystemRoot: process.env.SystemRoot, NODE_ENV: 'production', PORTAL_SERVERLESS: 'true' },
+    timeout: 20000, encoding: 'utf8', windowsHide: true,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('Preview refuses local persistent storage and a missing stable encryption key', () => {
   const value = deploymentConfiguration({ VERCEL: '1', VERCEL_ENV: 'preview', PREVIEW_DATA_ISOLATED: 'true', APP_URL: 'https://preview.example', CMS_MEDIA_PROVIDER: 'local' });
   assert.ok(value.errors.some(error => error.includes('local storage') || error.includes('Local persistent')));

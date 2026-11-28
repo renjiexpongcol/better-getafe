@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "a64f2415826812b9c3f1dc7a05a2ffab395f01ed19dc6367e20360a439050b8b",
+  "migrationDigest": "b46cb69e0e229570655b0e98390fe6cbb7f6dddac2e7527b1e577301b396bc22",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -241,6 +241,10 @@
     {
       "version": "058_database_recovery.sql",
       "checksum": "2d1b02a9272597b644009670b2a35ed9c18d9a132a398b8e8cc2113f52d66608"
+    },
+    {
+      "version": "059_civictech_requests.sql",
+      "checksum": "f84a5179698d0a037bae832505e7d76af1862083328615c3c6b9e114b26fb4b5"
     }
   ],
   "catalog": {
@@ -1124,6 +1128,12 @@
       {
         "schema": "public",
         "name": "website_service_journey_daily",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "civictech_requests",
         "rls": true,
         "force_rls": false
       }
@@ -14537,6 +14547,105 @@
         "identity": "",
         "generated": "",
         "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "reference_number",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "description",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "category",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "portal_module",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'pending_moderation'::text",
+        "identity": "",
+        "generated": "",
+        "ordinal": 7
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP",
+        "identity": "",
+        "generated": "",
+        "ordinal": 8
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP",
+        "identity": "",
+        "generated": "",
+        "ordinal": 9
       }
     ],
     "constraints": [
@@ -17787,6 +17896,41 @@
         "name": "website_service_journey_daily_viewport_check",
         "type": "c",
         "definition": "CHECK (viewport::text = ANY (ARRAY['mobile'::character varying, 'tablet'::character varying, 'desktop'::character varying, 'unknown'::character varying]::text[]))"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_description_check",
+        "type": "c",
+        "definition": "CHECK (char_length(description) >= 20 AND char_length(description) <= 4000)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_reference_number_key",
+        "type": "u",
+        "definition": "UNIQUE (reference_number)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_status_check",
+        "type": "c",
+        "definition": "CHECK (status = ANY (ARRAY['pending_moderation'::text, 'open'::text, 'under_review'::text, 'planned'::text, 'in_progress'::text, 'completed'::text, 'declined'::text, 'archived'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_title_check",
+        "type": "c",
+        "definition": "CHECK (char_length(title) >= 8 AND char_length(title) <= 120)"
       }
     ],
     "indexes": [
@@ -19589,6 +19733,24 @@
         "table": "website_service_journey_daily",
         "name": "website_service_journey_date_idx",
         "definition": "CREATE INDEX website_service_journey_date_idx ON public.website_service_journey_daily USING btree (report_date DESC, service_id, viewport, stage)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_pkey",
+        "definition": "CREATE UNIQUE INDEX civictech_requests_pkey ON public.civictech_requests USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_reference_number_key",
+        "definition": "CREATE UNIQUE INDEX civictech_requests_reference_number_key ON public.civictech_requests USING btree (reference_number)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_status_created_idx",
+        "definition": "CREATE INDEX civictech_requests_status_created_idx ON public.civictech_requests USING btree (status, created_at DESC)"
       }
     ],
     "functions": [

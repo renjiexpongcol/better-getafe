@@ -1,7 +1,7 @@
 {
-  "files": 540,
+  "files": 544,
   "workspaces": 14,
-  "productionModules": 166,
+  "productionModules": 165,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -4731,6 +4731,7 @@
         "Eye",
         "Gauge",
         "MapPin",
+        "RefreshCw",
         "Sun",
         "Sunrise",
         "Thermometer",
@@ -4826,7 +4827,7 @@
       "declaration": "dependencies",
       "specifier": "qrcode",
       "dynamic": false,
-      "line": 47,
+      "line": 45,
       "requested": [
         "default"
       ],
@@ -4839,7 +4840,7 @@
       "declaration": "devDependencies",
       "specifier": "vite",
       "dynamic": true,
-      "line": 2995,
+      "line": 2973,
       "requested": [],
       "star": false
     },
@@ -5827,7 +5828,12 @@
   ],
   "problems": [],
   "cycles": [],
-  "unresolvedDynamicImports": [],
+  "unresolvedDynamicImports": [
+    {
+      "file": "scripts/test-weather-api-entry.mjs",
+      "line": 15
+    }
+  ],
   "deprecated": [],
   "multipleVersions": [
     {

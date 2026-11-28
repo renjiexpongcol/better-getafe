@@ -8,6 +8,7 @@ import { requestJson } from '../../services/apiTransport.js'
 import { publicData, apiData, collection, label } from '../../services/publicDataApi.js'
 import { makeSearchSubmission, resolveSearchTopic, searchResultsPath } from '../../services/siteSearch.js'
 import { shouldRecordSearchSubmission, trackSearchResultClick } from '../../services/websiteAnalytics.js'
+import { PUBLIC_SERVICE_REGISTRY } from '../../data/publicServiceRegistry.js'
 
 const pageKeywords = {
   '/info/about': 'municipality town local government profile',
@@ -163,7 +164,10 @@ export default function Search() {
     }))
     .filter(page => matchesAny([...new Set([effectiveQuery, ...(aiAssist?.expandedQueries || [])])].slice(0, 6), page.searchable)), [aiAssist, effectiveQuery])
   const matchQueries = [...new Set([effectiveQuery, ...(aiAssist?.expandedQueries || [])])].slice(0, 6)
-  const serviceItems = (data?.services || []).filter(item => matchesAny(matchQueries, `${item.name} ${item.short_description || ''} ${item.department_name || ''}`))
+  const serviceNames = new Set(PUBLIC_SERVICE_REGISTRY.map(item => item.name.normalize('NFKD').toLocaleLowerCase()))
+  const registryServiceItems = PUBLIC_SERVICE_REGISTRY.filter(item => matchesAny(matchQueries, `${item.name} ${item.description} ${item.categoryLabel}`)).map(item => ({ ...item, id: `core:${item.id}`, short_description: item.description }))
+  const dynamicServiceItems = (data?.services || []).filter(item => !serviceNames.has(String(item.name || '').normalize('NFKD').toLocaleLowerCase()) && matchesAny(matchQueries, `${item.name} ${item.short_description || ''} ${item.department_name || ''}`))
+  const serviceItems = [...registryServiceItems, ...dynamicServiceItems]
   const officeItems = (data?.offices || []).filter(item => matchesAny(matchQueries, `${item.name} ${item.shortDescription || ''} ${item.slug || ''}`))
   const barangayItems = (data?.barangays || []).filter(item => matchesAny(matchQueries, `${item.name} ${item.description || ''} ${item.slug || ''} ${item.captain || ''}`))
   const newsItems = (data?.news || []).filter(item => matchesAny(matchQueries, `${item.title} ${item.excerpt || ''} ${item.content || ''}`))
@@ -263,7 +267,7 @@ export default function Search() {
         {!!aiAssist?.suggestions?.length && <nav className="site-search-ai-suggestions" aria-label="Related search suggestions"><span>Related searches:</span>{aiAssist.suggestions.map(term => <button type="button" key={term} onClick={() => searchSuggested(term)}>{term}</button>)}</nav>}
         {searchError && <p className="search-results-warning" role="status">{searchError} <button type="button" onClick={() => { setSuggestionsReady(false); setRetry(value => value + 1) }}>Retry search</button></p>}
         {pages.length > 0 && <section aria-labelledby="site-search-pages"><h2 id="site-search-pages">Website pages</h2><div className="service-directory-grid">{pageResults.map(({ item: page, position }) => <article className="service-directory-card" key={page.href}><p className="service-directory-label">{page.category}</p><h2>{page.title}</h2><p>Open this public section of the Getafe website.</p><Link to={page.href} onClick={recordResultClick('page', page.href.replace(/^\//, '') || 'home', position)} className="service-directory-link">View page <ArrowRight size={16} aria-hidden="true"/></Link></article>)}</div></section>}
-        {serviceItems.length > 0 && <ResultSection title="Services" items={serviceResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Municipal service" title={item.name} description={item.short_description || item.department_name || 'Municipal service information.'} href={`/services/e-services/${encodeURIComponent(item.slug)}`} action="View service" onClick={recordResultClick('service', resultId, position)}/>}/>}
+        {serviceItems.length > 0 && <ResultSection title="Services" items={serviceResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Municipal service" title={item.name} description={item.short_description || item.department_name || 'Municipal service information.'} href={item.href || `/services/e-services/${encodeURIComponent(item.slug)}`} action="View service information" onClick={recordResultClick('service', resultId, position)}/>}/>}
         {officeItems.length > 0 && <ResultSection title="Offices" items={officeResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Municipal office" title={item.name} description={item.shortDescription || 'Office information and contact details.'} href={`/departments/${encodeURIComponent(item.slug)}`} action="View office" onClick={recordResultClick('office', resultId, position)}/>}/>}
         {barangayItems.length > 0 && <ResultSection title="Barangays" items={barangayResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Barangay profile" title={item.name} description={item.description || item.more_information || 'Barangay information and local services.'} href={`/barangays/${encodeURIComponent(item.slug || item.id)}`} action="View barangay" onClick={recordResultClick('barangay', resultId, position)}/>}/>}
         {newsItems.length > 0 && <ResultSection title="News & Updates" items={newsResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="News & Updates" title={item.title} description={item.excerpt || ''} href={`/news/${encodeURIComponent(item.slug)}`} action="Read update" onClick={recordResultClick('news', resultId, position)}/>}/>}

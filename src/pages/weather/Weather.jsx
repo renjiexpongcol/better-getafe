@@ -1,7 +1,7 @@
 import { requestWeather } from '../../services/weatherClient'
 import ModalDialog from '../../components/ModalDialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, AlertTriangle, CalendarDays, ChevronDown, CircleHelp, CloudRain, Droplets, Eye, Gauge, MapPin, RefreshCw, Sun, Sunrise, Thermometer, Wind, X } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowRight, CalendarDays, ChevronDown, CircleHelp, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSun, Droplets, Eye, Gauge, MapPin, Moon, Snowflake, Sun, Sunrise, Thermometer, Wind, X } from 'lucide-react'
 
 const hasValue = value => value !== null && value !== undefined && Number.isFinite(Number(value))
 const compactNumber = (value, digits = 1) => hasValue(value) ? String(Number(Number(value).toFixed(digits))) : null
@@ -51,17 +51,30 @@ function phaseLabel(value) {
   return phases[Math.round((((Number(value) % 1) + 1) % 1) * phases.length) % phases.length]
 }
 
-function weatherIconPath(weather) {
+function weatherIsDay(weather, timezone) {
+  if (typeof weather?.isDay === 'boolean') return weather.isDay
+  const time = Number(weather?.time ?? weather?.observationTime ?? weather?.modelValidAt)
+  if (!Number.isFinite(time)) return true
+  const sunrise = Number(weather?.sunrise ?? weather?.astronomy?.sunrise)
+  const sunset = Number(weather?.sunset ?? weather?.astronomy?.sunset)
+  if (Number.isFinite(time) && Number.isFinite(sunrise) && Number.isFinite(sunset) && sunset > sunrise) return time >= sunrise && time < sunset
+  const hour = Number(localDateTime(time, timezone, { hour: '2-digit', hourCycle: 'h23' }))
+  return Number.isFinite(hour) ? hour >= 6 && hour < 18 : true
+}
+
+function weatherIcon(weather) {
   const description = String(`${weather?.condition || ''} ${weather?.description || ''}`).toLowerCase()
-  if (description.includes('hail')) return '/assets/icons/weather/64/hail.png'
-  if (description.includes('thunder') || description.includes('storm')) return '/assets/icons/weather/64/cloudy-skies-with-rainshowers-and-thunderstorm.png'
-  if (description.includes('monsoon')) return '/assets/icons/weather/64/monsoon-rains.png'
-  if (description.includes('snow') || description.includes('frost')) return '/assets/icons/weather/64/frost.png'
-  if (description.includes('shower') || description.includes('heavy rain')) return '/assets/icons/weather/64/cloudy-skies-with-rainshowers.png'
-  if (description.includes('rain') || description.includes('drizzle')) return '/assets/icons/weather/64/light-rains.png'
-  if (description.includes('partly') || description.includes('few clouds') || description.includes('scattered clouds')) return '/assets/icons/weather/64/partly-cloudy-skies.png'
-  if (description.includes('clear') || description.includes('sun')) return '/assets/icons/weather/64/clear-skies.png'
-  return '/assets/icons/weather/64/cloudy-skies.png'
+  const code = Number(weather?.code)
+  const isDay = weatherIsDay(weather, weather?.timezone)
+  if ([95, 96, 99].includes(code) || /thunder|storm/.test(description)) return [CloudLightning, 'thunderstorm']
+  if ([45, 48].includes(code) || /fog|mist|haze/.test(description)) return [CloudFog, 'fog']
+  if ([71, 73, 75, 77, 85, 86].includes(code) || /snow|frost/.test(description)) return [Snowflake, 'snow']
+  if ([51, 53, 55, 56, 57].includes(code) || /drizzle/.test(description)) return [CloudDrizzle, 'drizzle']
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code) || /rain|shower|monsoon/.test(description)) return [CloudRain, 'rain']
+  if ([2].includes(code) || /partly|few clouds|scattered clouds/.test(description)) return [isDay ? CloudSun : CloudMoon, 'partly cloudy']
+  if ([3].includes(code) || /overcast|cloudy/.test(description)) return [Cloud, 'cloudy']
+  if (code === 0 || code === 1 || /clear|sun/.test(description)) return [isDay ? Sun : Moon, isDay ? 'clear daytime sky' : 'clear nighttime sky']
+  return [Cloud, 'cloudy']
 }
 
 function weatherTone(current = {}) {
@@ -72,8 +85,9 @@ function weatherTone(current = {}) {
   return 'cloud'
 }
 
-function WeatherIcon({ weather, className, alt = '' }) {
-  return <img className={className} src={weatherIconPath(weather)} alt={alt || weather?.description || weather?.condition || ''} />
+function WeatherIcon({ weather, timezone, className, alt = '' }) {
+  const [Icon, condition] = weatherIcon({ ...weather, timezone: timezone || weather?.timezone })
+  return <span className={`weather-icon${className ? ` ${className}` : ''}`} role="img" data-weather-icon={condition} aria-label={alt || weather?.description || condition}><Icon aria-hidden="true" /></span>
 }
 
 function hasAirQuality(weather) {
@@ -148,7 +162,7 @@ function HourlyForecast({ hours = [], timezone, panelRef, requestedChart, onChar
   const selectedChart = availableCharts.find(chart => chart.id === activeChart) || availableCharts[0]
   const chart = useMemo(() => {
     if (!selectedChart || !points.length) return null
-    const width = 900, left = 24, right = 876, top = 19, bottom = 150
+    const width = 900, left = 58, right = 832, top = 30, bottom = 138
     const values = points.flatMap(point => selectedChart.lines.map(line => point[line.key])).filter(hasValue).map(Number)
     if (!values.length) return null
     let min = Math.min(...values), max = Math.max(...values)
@@ -167,10 +181,16 @@ function HourlyForecast({ hours = [], timezone, panelRef, requestedChart, onChar
         return `${command} ${xAt(index)} ${yAt(point[line.key])}`
       }).filter(Boolean).join(' ') }
     })
-    const barY = value => bottom - value / barMax * 40
-    return { width, left, right, top, bottom, xAt, yAt, paths, barValues, barY }
+    const barY = value => bottom - value / barMax * 38
+    const axisValues = [min, (min + max) / 2, max]
+    return { width, left, right, top, bottom, min, max, axisValues, xAt, yAt, paths, barValues, barY, barMax }
   }, [points, selectedChart])
   const tooltipPoint = activePoint === null ? null : points[activePoint]
+  const selectedPointIndex = points.findIndex(point => point.time === selectedHour?.time)
+
+  useEffect(() => {
+    setSelectedHour(previous => previous ? points.find(point => point.time === previous.time) || null : null)
+  }, [points])
 
   useEffect(() => {
     if (availableCharts.some(item => item.id === activeChart)) return
@@ -222,21 +242,28 @@ function HourlyForecast({ hours = [], timezone, panelRef, requestedChart, onChar
         {selectedChart.lines.filter(line => !['temperature', 'precipitationProbability'].includes(line.key) && hasValue(tooltipPoint[line.key])).map(line => <span key={line.key}><i style={{ background: line.color }} />{line.label}<b>{unitValue(tooltipPoint[line.key], line.unit, line.unit === 'hPa' ? 1 : 0)}</b></span>)}
         {selectedChart.bars && selectedChart.bars.key !== 'precipitation' && hasValue(tooltipPoint[selectedChart.bars.key]) && <span><i className="weather-chart-tooltip-bar" />{selectedChart.bars.label}<b>{unitValue(tooltipPoint[selectedChart.bars.key], selectedChart.bars.unit, 1)}</b></span>}
       </div>}
-      <svg className="weather-chart" viewBox={`0 0 ${chart.width} 170`} preserveAspectRatio="none" aria-label={`${selectedChart.label} by hour`}>
-        {[0, 1, 2].map(index => <line key={index} x1={chart.left} x2={chart.right} y1={chart.top + (chart.bottom - chart.top) * index / 2} y2={chart.top + (chart.bottom - chart.top) * index / 2} className="weather-chart-gridline" />)}
+      <svg className="weather-chart" viewBox={`0 0 ${chart.width} 190`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${selectedChart.label} hourly chart. Values use ${selectedChart.lines[0].unit}; rainfall bars use millimeters.`}>
+        {chart.axisValues.map((value, index) => {
+          const y = chart.bottom - (chart.bottom - chart.top) * index / 2
+          return <g key={index}><line x1={chart.left} x2={chart.right} y1={y} y2={y} className="weather-chart-gridline" /><text x={chart.left - 8} y={y + 3} textAnchor="end" className="weather-chart-axis-label">{compactNumber(value, selectedChart.id === 'pressure' ? 0 : 1)}</text></g>
+        })}
+        <text x="8" y="16" className="weather-chart-axis-unit">{selectedChart.lines[0].unit}</text>
+        {selectedChart.id === 'rain' && <><text x="884" y="16" textAnchor="end" className="weather-chart-axis-unit">mm</text>{[0, chart.barMax / 2, chart.barMax].map((value, index) => <text key={index} x={chart.right + 8} y={chart.bottom - 38 * index / 2 + 3} className="weather-chart-axis-label">{compactNumber(value, 1)}</text>)}</>}
+        {selectedPointIndex >= 0 && <line x1={chart.xAt(selectedPointIndex)} x2={chart.xAt(selectedPointIndex)} y1={chart.top} y2={chart.bottom} className="weather-chart-selected-guide" />}
         {chart.barValues.map((amount, index) => <rect key={`bar-${points[index].time}`} x={chart.xAt(index) - 11} y={chart.barY(amount)} width="22" height={chart.bottom - chart.barY(amount)} rx="5" className="weather-chart-rainbar" />)}
         {chart.paths.map(line => <path key={line.key} d={line.path} fill="none" stroke={line.color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
         {points.map((point, index) => <g key={point.time} className="weather-chart-point" onMouseEnter={() => setActivePoint(index)}>
-          {selectedChart.lines.filter(line => hasValue(point[line.key])).map(line => <circle key={line.key} cx={chart.xAt(index)} cy={chart.yAt(point[line.key])} r="4" fill="#fff" stroke={line.color} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />)}
-          <circle cx={chart.xAt(index)} cy={chart.bottom - 10} r="17" fill="transparent" tabIndex="0" role="button" aria-label={`${localDateTime(point.time, timezone, { hour: 'numeric' })} hourly forecast details`} onFocus={() => setActivePoint(index)} onBlur={() => setActivePoint(null)} />
+          {selectedChart.lines.filter(line => hasValue(point[line.key])).map(line => <circle key={line.key} cx={chart.xAt(index)} cy={chart.yAt(point[line.key])} r={selectedPointIndex === index ? 6 : 4} fill={selectedPointIndex === index ? line.color : '#fff'} stroke={line.color} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />)}
+          <circle cx={chart.xAt(index)} cy={chart.bottom - 5} r="16" fill="transparent" tabIndex="0" role="button" aria-pressed={selectedPointIndex === index} aria-label={`Select ${localDateTime(point.time, timezone, { hour: 'numeric' })} forecast details`} onClick={() => setSelectedHour(point)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedHour(point) } }} onFocus={() => setActivePoint(index)} onBlur={() => setActivePoint(null)} />
         </g>)}
+        {[0, Math.floor((points.length - 1) / 2), points.length - 1].filter((index, position, all) => all.indexOf(index) === position).map(index => <g key={index}><line x1={chart.xAt(index)} x2={chart.xAt(index)} y1={chart.top} y2={chart.bottom} className="weather-chart-gridline weather-chart-vertical-gridline" /><text x={chart.xAt(index)} y="169" textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'} className="weather-chart-axis-label">{localDateTime(points[index].time, timezone, { hour: 'numeric' })}</text></g>)}
       </svg>
     </div>}
     {points.length > 0 ? <>
       <div className="weather-hourly-scroll" aria-label="Upcoming hourly conditions">
         {points.map((point, index) => <button type="button" className={`weather-hour-cell ${selectedHour?.time === point.time ? 'selected' : ''}`} aria-expanded={selectedHour?.time === point.time} key={point.time} onClick={() => setSelectedHour(selectedHour?.time === point.time ? null : point)}>
           <time dateTime={new Date(point.time * 1000).toISOString()}>{localDateTime(point.time, timezone, { hour: 'numeric' })}</time>
-          <WeatherIcon weather={point} alt={point.description || point.condition || 'Weather'} />
+          <WeatherIcon weather={point} timezone={timezone} alt={point.description || point.condition || 'Weather'} />
           {point.description && <span className="weather-hour-condition">{point.description}</span>}
           {hasValue(point.precipitationProbability) && <span className="weather-hour-rain"><Droplets size={12} aria-hidden="true" />{compactNumber(point.precipitationProbability, 0)}%</span>}
           {hasValue(point.temperature) && <strong>{compactNumber(point.temperature, 0)}°</strong>}
@@ -271,7 +298,7 @@ function PrecipitationCard({ weather, onRainChart }) {
     {hasPrecipitation(weather) ? <>
       <MetricList rows={rows} className="weather-insight-list" />
       {nextHours.some(hour => hasValue(hour.precipitation)) && <div className="weather-rain-bars" aria-label="Hourly rainfall forecast">{nextHours.map(hour => <div key={hour.time} title={`${localDateTime(hour.time, weather.location.timezone, { hour: 'numeric' })}: ${unitValue(hour.precipitation, 'mm', 1) || 'no rainfall value'}`}><span style={{ height: `${Math.max(3, (Number(hour.precipitation || 0) / maxRain) * 100)}%` }} /><small>{localDateTime(hour.time, weather.location.timezone, { hour: 'numeric' })}</small></div>)}</div>}
-      <button className="weather-insight-link" type="button" onClick={onRainChart}>Open hourly rain chart</button>
+      <button className="weather-insight-link" type="button" onClick={onRainChart}>View hourly rain chart</button>
     </> : <p className="weather-insight-empty">Precipitation details are not available.</p>}
   </article>
 }
@@ -287,7 +314,7 @@ function WindCard({ weather, onWindChart }) {
     {hasWind(weather) ? <>
       <div className="weather-wind-summary">{hasValue(current.windDegrees) && <span className="weather-compass" aria-label={`Wind bearing ${compactNumber(current.windDegrees, 0)} degrees`}><span className="weather-compass-arrow" style={{ transform: `rotate(${Number(current.windDegrees)}deg)` }}>↑</span><small>N</small></span>}<MetricList rows={rows} className="weather-insight-list" /></div>
       {hours.some(hour => hasValue(hour.windSpeed)) && <div className="weather-wind-hourly"><span>Hourly wind</span><div>{hours.map(hour => <span key={hour.time} title={`${localDateTime(hour.time, weather.location.timezone, { hour: 'numeric' })}: ${unitValue(hour.windSpeed, 'm/s', 1) || '—'}${hasValue(hour.windGust) ? ` · gust ${unitValue(hour.windGust, 'm/s', 1)}` : ''}`}><b>{unitValue(hour.windSpeed, 'm/s', 1) || '—'}</b><small>{localDateTime(hour.time, weather.location.timezone, { hour: 'numeric' })}</small></span>)}</div></div>}
-      <button className="weather-insight-link" type="button" onClick={onWindChart}>Open hourly wind chart</button>
+      <button className="weather-insight-link" type="button" onClick={onWindChart}>View hourly wind chart</button>
     </> : <p className="weather-insight-empty">Wind details are not available.</p>}
   </article>
 }
@@ -297,7 +324,9 @@ function SunMoonCard({ weather, now }) {
   const sunrise = astronomy.sunrise
   const sunset = astronomy.sunset
   const hasProgress = hasValue(sunrise) && hasValue(sunset) && Number(sunset) > Number(sunrise)
-  const progress = hasProgress ? Math.min(100, Math.max(0, (now.getTime() / 1000 - Number(sunrise)) / (Number(sunset) - Number(sunrise)) * 100)) : null
+  const nowSeconds = now.getTime() / 1000
+  const progress = hasProgress ? Math.min(100, Math.max(0, (nowSeconds - Number(sunrise)) / (Number(sunset) - Number(sunrise)) * 100)) : null
+  const daylightLabel = hasProgress && (nowSeconds < Number(sunrise) || nowSeconds >= Number(sunset)) ? 'Nighttime' : `${Math.round(progress || 0)}% daylight`
   const rows = [
     ['Sunrise', localDateTime(astronomy.sunrise, location.timezone, { hour: 'numeric', minute: '2-digit' })],
     ['Sunset', localDateTime(astronomy.sunset, location.timezone, { hour: 'numeric', minute: '2-digit' })],
@@ -310,7 +339,7 @@ function SunMoonCard({ weather, now }) {
   return <article className="weather-insight-card"><div className="weather-insight-title"><span className="weather-insight-icon"><Sunrise size={17} /></span><div><p className="eyebrow">Daylight & lunar</p><h3>Sun & Moon</h3></div></div>
     {hasAstronomy(weather) ? <>
       <MetricList rows={rows} className="weather-insight-list" />
-      {hasProgress && <div className="weather-daylight-progress"><div><span>Sunrise</span><b>{Math.round(progress)}% daylight</b><span>Sunset</span></div><div className="weather-daylight-track"><span style={{ width: `${progress}%` }} /></div></div>}
+      {hasProgress && <div className="weather-daylight-progress"><div><span>Sunrise</span><b>{daylightLabel}</b><span>Sunset</span></div><div className="weather-daylight-track"><span style={{ width: `${progress}%` }} /></div></div>}
     </> : <p className="weather-insight-empty">Sun and moon data are not available.</p>}
   </article>
 }
@@ -352,7 +381,7 @@ function dailyRows(day, timezone) {
   return rows.filter(([, value]) => value !== null && value !== undefined && value !== '')
 }
 
-function FiveDayOutlook({ days = [], location }) {
+function SevenDayOutlook({ days = [], location }) {
   const [expandedDate, setExpandedDate] = useState(null)
   if (!days.length) return null
   return <section className="weather-outlook" aria-labelledby="weather-outlook-title"><div className="weather-outlook-heading"><div><p className="eyebrow">Plan ahead</p><h2 id="weather-outlook-title">{days.length}-day outlook for {location.name}</h2></div><span>Daily forecast</span></div>
@@ -363,8 +392,8 @@ function FiveDayOutlook({ days = [], location }) {
       return <article className={`weather-outlook-card ${expanded ? 'expanded' : ''}`} key={day.date}>
         <button type="button" className="weather-day-toggle" aria-expanded={expanded} onClick={() => setExpandedDate(expanded ? null : day.date)}>
           <span className="weather-day-date">{weekday && <b>{weekday}</b>}{dateLabel && <small>{dateLabel}</small>}</span>
-          <WeatherIcon weather={day} />
-          <strong>{hasValue(day.temperatureMax) && <>{compactNumber(day.temperatureMax, 0)}°</>}{hasValue(day.temperatureMax) && hasValue(day.temperatureMin) && <small> / </small>}{hasValue(day.temperatureMin) && <small>{compactNumber(day.temperatureMin, 0)}°</small>}</strong>
+          <WeatherIcon weather={day} timezone={location.timezone} />
+          <strong>{hasValue(day.temperatureMax) && <>{compactNumber(day.temperatureMax, 0)}°°</>}{hasValue(day.temperatureMax) && hasValue(day.temperatureMin) && <small> / </small>}{hasValue(day.temperatureMin) && <small>{compactNumber(day.temperatureMin, 0)}°°</small>}</strong>
           {day.condition && <span className="weather-day-condition">{day.condition}</span>}
           {hasValue(day.precipitationProbabilityMax) && <span className="weather-day-rain"><Droplets size={13} />{compactNumber(day.precipitationProbabilityMax, 0)}% rain chance</span>}
           <ChevronDown size={15} className="weather-day-chevron" aria-hidden="true" />
@@ -387,8 +416,10 @@ function AlertDetails({ alerts, onClose, timezone }) {
 }
 
 function WeatherDetailsModal({ weather, onClose }) {
+  if (weather.loading) return <ModalDialog backdropClass="weather-modal-backdrop" labelledBy="weather-details-title" onClose={onClose}><section className="weather-modal weather-details-modal" aria-busy="true"><button type="button" className="weather-modal-close" onClick={onClose} aria-label="Close weather details" data-icon-button="ghost"><X size={19} /></button><p className="eyebrow">Loading location forecast</p><h2 id="weather-details-title">{weather.location.name}</h2><div className="weather-skeleton"><span /><span /><span /></div></section></ModalDialog>
+  if (weather.error) return <ModalDialog backdropClass="weather-modal-backdrop" labelledBy="weather-details-title" onClose={onClose}><section className="weather-modal weather-details-modal"><button type="button" className="weather-modal-close" onClick={onClose} aria-label="Close weather details" data-icon-button="ghost"><X size={19} /></button><p className="eyebrow">Location forecast</p><h2 id="weather-details-title">{weather.location.name}</h2><p role="status">Weather data for this location is temporarily unavailable. The Getafe forecast remains available.</p></section></ModalDialog>
   const { location, current } = weather
-  return <ModalDialog backdropClass="weather-modal-backdrop" labelledBy="weather-details-title" onClose={onClose}><section className="weather-modal weather-details-modal"><button type="button" className="weather-modal-close" onClick={onClose} aria-label="Close weather details" data-icon-button="ghost"><X size={19} /></button><div className="weather-modal-heading"><div><p className="eyebrow">Current conditions</p><h2 id="weather-details-title">{location.name}</h2>{current.description && <p>{current.description}</p>}</div><WeatherIcon weather={current} /></div><div className="weather-modal-temp">{hasValue(current.temperature) && <strong>{compactNumber(current.temperature, 0)}°</strong>}{hasValue(current.feelsLike) && <span>Feels like {compactNumber(current.feelsLike, 0)}°C</span>}</div><MetricList rows={currentDetailRows(weather)} className="weather-modal-weather-list" /></section></ModalDialog>
+  return <ModalDialog backdropClass="weather-modal-backdrop" labelledBy="weather-details-title" onClose={onClose}><section className="weather-modal weather-details-modal"><button type="button" className="weather-modal-close" onClick={onClose} aria-label="Close weather details" data-icon-button="ghost"><X size={19} /></button><div className="weather-modal-heading"><div><p className="eyebrow">Current conditions</p><h2 id="weather-details-title">{location.name}</h2>{current.description && <p>{current.description}</p>}</div><WeatherIcon weather={current} timezone={location.timezone} /></div><div className="weather-modal-temp">{hasValue(current.temperature) && <strong>{compactNumber(current.temperature, 0)}°</strong>}{hasValue(current.feelsLike) && <span>Feels like {compactNumber(current.feelsLike, 0)}°C</span>}</div><MetricList rows={currentDetailRows(weather)} className="weather-modal-weather-list" />{weather.hourly?.length > 0 && <section><h3>Hourly forecast</h3><p>{weather.hourly.slice(0, 6).map(hour => `${localDateTime(hour.time, location.timezone, { hour: 'numeric' })}: ${compactNumber(hour.temperature, 0)}° ${hour.description || ''}`).join(' · ')}</p></section>}{weather.daily?.length > 0 && <section><h3>Seven-day outlook</h3><p>{weather.daily.slice(0, 7).map(day => `${formatForecastDate(day.date, location.timezone, { weekday: 'short' })} ${compactNumber(day.temperatureMax, 0)}°?/${compactNumber(day.temperatureMin, 0)}°?`).join(' · ')}</p></section>}<p className="weather-location-estimate">Forecasts for this selected area are model-based estimates; official PAGASA bulletins are shown separately.</p></section></ModalDialog>
 }
 
 function CurrentWeatherCard({ weather, now, onOpenAlerts }) {
@@ -404,19 +435,105 @@ function CurrentWeatherCard({ weather, now, onOpenAlerts }) {
   return <article className={`weather-current weather-sky-${weatherTone(current)}`} aria-label={`Current weather for ${location.name}`}>
     <div className="weather-current-topline"><div><p className="weather-current-eyebrow">{weather.providers?.type === 'model_forecast' ? 'Model-based forecast' : 'Current conditions'}</p><p className="weather-location"><MapPin size={14} aria-hidden="true" />{location.name}</p>{(location.province || location.region) && <p className="weather-location-area">{[location.province, location.region].filter(Boolean).join(' · ')}</p>}</div>{hasAlerts(weather) && <button className="weather-alert-badge" type="button" onClick={onOpenAlerts}><AlertTriangle size={13} />{weather.alerts.length} {weather.alerts.length === 1 ? 'Alert' : 'Alerts'}</button>}</div>
     <div className="weather-current-time"><CalendarDays size={13} /><span>{localNow(now, location.timezone, { weekday: 'short', month: 'short', day: 'numeric' })}</span><b>{localNow(now, location.timezone, { hour: 'numeric', minute: '2-digit' })}</b></div>
-    <div className="weather-current-summary"><div className="weather-current-reading">{hasValue(current.temperature) && <strong className="weather-temp" id="weather-current-title">{compactNumber(current.temperature, 0)}<sup>°C</sup></strong>}{current.description && <p className="weather-description">{current.description}</p>}{hasValue(current.feelsLike) && <p className="weather-feels-like"><Thermometer size={14} aria-hidden="true" /> Feels like {compactNumber(current.feelsLike, 0)}°C</p>}{typeof current.isDay === 'boolean' && <span className="weather-day-night">{current.isDay ? 'Daytime' : 'Nighttime'}</span>}</div><div className="weather-current-art"><WeatherIcon weather={current} className="weather-current-icon" alt={current.description || 'Current conditions'} /></div></div>
+    <div className="weather-current-summary"><div className="weather-current-reading">{hasValue(current.temperature) && <strong className="weather-temp" id="weather-current-title">{compactNumber(current.temperature, 0)}<sup>°C</sup></strong>}{current.description && <p className="weather-description">{current.description}</p>}{hasValue(current.feelsLike) && <p className="weather-feels-like"><Thermometer size={14} aria-hidden="true" /> Feels like {compactNumber(current.feelsLike, 0)}°C</p>}{typeof current.isDay === 'boolean' && <span className="weather-day-night">{current.isDay ? 'Daytime' : 'Nighttime'}</span>}</div><div className="weather-current-art"><WeatherIcon weather={current} timezone={location.timezone} className="weather-current-icon" alt={current.description || 'Current conditions'} /></div></div>
     {metrics.length > 0 && <div className="weather-current-metrics" aria-label="Current weather metrics">{metrics.map(({ label, value, icon: Icon }) => <div className="weather-metric" key={label}><Icon size={15} aria-hidden="true" /><span>{label}</span><strong>{value}</strong></div>)}</div>}
     <div className="weather-current-meta"><span>{location.timezone && `Timezone · ${location.timezone}`}</span>{hasValue(current.observationTime) && <span>Observed {localNow(new Date(Number(current.observationTime) * 1000), location.timezone, { hour: 'numeric', minute: '2-digit' })}</span>}{hasValue(current.modelValidAt) && <span>Forecast valid {localNow(new Date(Number(current.modelValidAt) * 1000), location.timezone, { hour: 'numeric', minute: '2-digit' })}</span>}</div>
     <details className="weather-more-details"><summary>More current details <ChevronDown size={15} /></summary><MetricList rows={currentDetailRows(weather)} className="weather-current-details" /></details>
   </article>
 }
 
-function WeatherLocations({ items, selected, onSelect }) {
-  if (items.length < 2) return null
-  return <section className="weather-locations" aria-labelledby="weather-locations-title"><div className="weather-locations-heading"><h3 id="weather-locations-title">Weather across the Philippines</h3><span>Choose a city to view its current details</span></div><div className="weather-grid">{items.map(item => {
-    const { location, current } = item
-    return <button type="button" className={`weather-card ${item === selected ? 'selected' : ''}`} key={`${location.name}-${location.latitude}`} onClick={() => onSelect(item)} aria-label={`View detailed weather for ${location.name}`}><div className="weather-card-top"><span>{location.name}</span><WeatherIcon weather={current} /></div>{hasValue(current.temperature) && <strong>{compactNumber(current.temperature, 0)}°C</strong>}{current.description && <p>{current.description}</p>}{hasValue(current.feelsLike) && hasValue(current.humidity) && <small>Feels like {compactNumber(current.feelsLike, 0)}° · Humidity {compactNumber(current.humidity, 0)}%</small>}<span className="weather-card-hint">View details</span></button>
-  })}</div></section>
+const featuredWeatherLocations = [
+  { name: 'Angeles City', municipality: 'Angeles City', province: 'Pampanga', region: 'Central Luzon', latitude: 15.145, longitude: 120.5887 },
+  { name: 'Antipolo City', municipality: 'Antipolo City', province: 'Rizal', region: 'Calabarzon', latitude: 14.5865, longitude: 121.176 },
+  { name: 'Bacolod City', municipality: 'Bacolod City', province: 'Negros Occidental', region: 'Western Visayas', latitude: 10.6765, longitude: 122.9509 },
+  { name: 'Batangas City', municipality: 'Batangas City', province: 'Batangas', region: 'Calabarzon', latitude: 13.7565, longitude: 121.0583 },
+  { name: 'Butuan City', municipality: 'Butuan City', province: 'Agusan del Norte', region: 'Caraga', latitude: 8.9475, longitude: 125.5406 },
+  { name: 'Cagayan de Oro City', municipality: 'Cagayan de Oro City', province: 'Misamis Oriental', region: 'Northern Mindanao', latitude: 8.4542, longitude: 124.6319 },
+  { name: 'Caloocan', municipality: 'Caloocan', province: 'Metro Manila', region: 'National Capital Region', latitude: 14.6488, longitude: 120.9972 },
+  { name: 'Cebu City', municipality: 'Cebu City', province: 'Cebu', region: 'Central Visayas', latitude: 10.3157, longitude: 123.8854 },
+  { name: 'Davao City', municipality: 'Davao City', province: 'Davao del Sur', region: 'Davao Region', latitude: 7.1907, longitude: 125.4553 },
+  { name: 'General Santos', municipality: 'General Santos', province: 'South Cotabato', region: 'Soccsksargen', latitude: 6.1164, longitude: 125.1716 },
+  { name: 'Iloilo City', municipality: 'Iloilo City', province: 'Iloilo', region: 'Western Visayas', latitude: 10.7202, longitude: 122.5621 },
+  { name: 'Lucena City', municipality: 'Lucena City', province: 'Quezon', region: 'Calabarzon', latitude: 13.9373, longitude: 121.6172 },
+  { name: 'Malolos City', municipality: 'Malolos City', province: 'Bulacan', region: 'Central Luzon', latitude: 14.8434, longitude: 120.8114 },
+  { name: 'Manila', municipality: 'Manila', province: 'Metro Manila', region: 'National Capital Region', latitude: 14.5995, longitude: 120.9842 },
+  { name: 'Puerto Princesa City', municipality: 'Puerto Princesa City', province: 'Palawan', region: 'Mimaropa', latitude: 9.7392, longitude: 118.7353 },
+  { name: 'Quezon City', municipality: 'Quezon City', province: 'Metro Manila', region: 'National Capital Region', latitude: 14.676, longitude: 121.0437 },
+  { name: 'San Fernando City', municipality: 'San Fernando City', province: 'Pampanga', region: 'Central Luzon', latitude: 15.0286, longitude: 120.6898 },
+  { name: 'Tagum City', municipality: 'Tagum City', province: 'Davao del Norte', region: 'Davao Region', latitude: 7.4478, longitude: 125.8078 },
+  { name: 'Tarlac City', municipality: 'Tarlac City', province: 'Tarlac', region: 'Central Luzon', latitude: 15.4755, longitude: 120.5963 },
+  { name: 'Zamboanga City', municipality: 'Zamboanga City', province: 'Zamboanga del Sur', region: 'Zamboanga Peninsula', latitude: 6.9214, longitude: 122.079 },
+]
+
+function WeatherLocations({ onSelect }) {
+  const [query, setQuery] = useState('')
+  const [items, setItems] = useState([])
+  const [forecasts, setForecasts] = useState({})
+  const [searching, setSearching] = useState(false)
+  const [showMore, setShowMore] = useState(false)
+  const [featuredLoading, setFeaturedLoading] = useState(true)
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    let refreshing = false
+    const refresh = async () => {
+      if (refreshing) return
+      refreshing = true
+      const results = await Promise.allSettled(featuredWeatherLocations.map(location => requestWeather('current', { signal: controller.signal, location })))
+      if (active) {
+        setForecasts(Object.fromEntries(results.flatMap((result, index) => result.status === 'fulfilled' ? [[featuredWeatherLocations[index].name, result.value]] : [])))
+        setFeaturedLoading(false)
+      }
+      refreshing = false
+    }
+    refresh()
+    const timer = setInterval(refresh, 15 * 60 * 1000)
+    return () => { active = false; controller.abort(); clearInterval(timer) }
+  }, [])
+  useEffect(() => {
+    if (!showMore) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      setSearching(true)
+      try {
+        const response = await fetch(`/api/public/weather/locations?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        if (!response.ok) throw new Error('Location search unavailable')
+        const data = await response.json()
+        if (!controller.signal.aborted) setItems(data.locations || [])
+      } catch { if (!controller.signal.aborted) setItems([]) }
+      finally { if (!controller.signal.aborted) setSearching(false) }
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [query, showMore])
+  function useMyLocation() {
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(position => onSelect({ name: 'My location', latitude: position.coords.latitude, longitude: position.coords.longitude }), () => {}, { timeout: 8000, maximumAge: 300000 })
+  }
+  return <section className="weather-locations" aria-labelledby="weather-locations-title">
+    <div className="weather-locations-heading"><h3 id="weather-locations-title">Explore weather by location</h3><span>Model-based estimates are available for Philippine locations.</span></div>
+    <div className="weather-featured-board">
+      <div className="weather-featured-heading"><h4>Philippines weather conditions</h4><button type="button" aria-expanded={showMore} aria-controls="weather-location-more" onClick={() => setShowMore(value => !value)}>{showMore ? 'Show less' : 'See more'} <ArrowRight size={14} aria-hidden="true" /></button></div>
+      <div className="weather-featured-grid" aria-label="Current weather in major Philippine cities">
+        {featuredWeatherLocations.map(location => {
+          const current = forecasts[location.name]?.current
+          const temperature = hasValue(current?.temperature) ? `${compactNumber(current.temperature, 0)}°` : featuredLoading ? '···' : '—°'
+          return <button type="button" className="weather-featured-row" key={location.name} onClick={() => onSelect(location)} aria-label={`View weather for ${location.name}: ${temperature}`}>
+            <span className="weather-featured-name">{location.name}</span>
+            <WeatherIcon weather={current} timezone="Asia/Manila" className="weather-featured-icon" alt={current?.description || (featuredLoading ? 'Weather loading' : 'Weather unavailable')} />
+            <strong>{temperature}</strong>
+          </button>
+        })}
+      </div>
+    </div>
+    {showMore && <div id="weather-location-more" className="weather-location-more">
+      <label htmlFor="weather-location-search">Search barangay, municipality, or city</label>
+      <div className="weather-location-picker"><input id="weather-location-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="e.g. Buenavista, Bohol" autoComplete="off"/><button type="button" onClick={useMyLocation}>Use my location</button></div>
+      {searching && <p role="status">Searching locations...</p>}
+      {items.length > 0 && <div className="weather-location-results">{items.map(item => <button type="button" key={`${item.name}-${item.latitude}`} onClick={() => onSelect(item)}>{item.name}<MapPin size={15} aria-hidden="true" /></button>)}</div>}
+      {!searching && query.length >= 2 && items.length === 0 && <p className="weather-location-no-results">No matching Philippine locations found.</p>}
+      {!searching && query.length < 2 && items.length > 0 && <div className="weather-location-results">{items.slice(0, 12).map(item => <button type="button" key={`${item.name}-${item.latitude}`} onClick={() => onSelect(item)}>{item.name}<MapPin size={15} aria-hidden="true" /></button>)}</div>}
+    </div>}
+  </section>
 }
 
 export default function Weather() {
@@ -428,6 +545,7 @@ export default function Weather() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [partialNotice, setPartialNotice] = useState('')
+  const [officialData, setOfficialData] = useState(null)
   const hourlyPanelRef = useRef(null)
   const weatherController = useRef(null)
   const lastWeatherLoad = useRef(0)
@@ -447,9 +565,13 @@ export default function Weather() {
       requestWeather('hourly', { signal: controller.signal, force }),
       requestWeather('forecast', { signal: controller.signal, force }),
       requestWeather('advisories', { signal: controller.signal, force }),
+      requestWeather('bulletin', { signal: controller.signal, force }),
     ])
     if (controller.signal.aborted) return
-    const [currentResult, hourlyResult, forecastResult, advisoriesResult] = results
+    const [currentResult, hourlyResult, forecastResult, advisoriesResult, bulletinResult] = results
+    const officialAdvisories = advisoriesResult.status === 'fulfilled' ? advisoriesResult.value : { status: 'unavailable', source: 'DOST-PAGASA', officialUrl: 'https://bagong.pagasa.dost.gov.ph/weather/weather-advisory', alerts: [] }
+    const officialBulletin = bulletinResult.status === 'fulfilled' ? bulletinResult.value : { status: 'unavailable' }
+    setOfficialData({ advisories: { ...officialAdvisories, bulletin: officialBulletin }, alerts: (officialAdvisories.alerts || []).filter(alert => !alert.expires || alert.expires > Math.floor(Date.now() / 1000)) })
     if (currentResult.status === 'rejected' || (currentResult.status === 'fulfilled' && !Number.isFinite(currentResult.value?.current?.temperature))) {
       if (lastWeather.current) {
         const stale = { ...lastWeather.current, stale: true }
@@ -467,7 +589,7 @@ export default function Weather() {
       const currentData = currentResult.value
       const hourly = hourlyResult.status === 'fulfilled' ? hourlyResult.value.hourly || [] : []
       const daily = forecastResult.status === 'fulfilled' ? forecastResult.value.daily || [] : []
-      const advisories = advisoriesResult.status === 'fulfilled' ? advisoriesResult.value : { status: 'unavailable', source: 'DOST-PAGASA', officialUrl: 'https://bagong.pagasa.dost.gov.ph/', alerts: [] }
+      const advisories = advisoriesResult.status === 'fulfilled' ? advisoriesResult.value : { status: 'unavailable', source: 'DOST-PAGASA', officialUrl: 'https://bagong.pagasa.dost.gov.ph/weather/weather-advisory', alerts: [] }; advisories.bulletin = bulletinResult.status === 'fulfilled' ? bulletinResult.value : { status: 'unavailable' }
       const activeAlerts = (advisories.alerts || []).filter(alert => !alert.expires || alert.expires > Math.floor(Date.now() / 1000))
       const merged = {
         ...currentData, hourly, daily, advisories, alerts: activeAlerts,
@@ -496,10 +618,10 @@ export default function Weather() {
 
   useEffect(() => {
     loadRef.current?.()
-    const refresh = setInterval(() => loadRef.current?.({ force: true }), 15 * 60 * 1000)
+    const refresh = setInterval(() => loadRef.current?.({ force: true }), 5 * 60 * 1000)
     const clock = setInterval(() => { if (document.visibilityState === 'visible') setNow(new Date()) }, 60 * 1000)
     const resume = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastWeatherLoad.current >= 15 * 60 * 1000) loadRef.current?.({ force: true })
+      if (document.visibilityState === 'visible' && Date.now() - lastWeatherLoad.current >= 5 * 60 * 1000) loadRef.current?.({ force: true })
     }
     document.addEventListener('visibilitychange', resume)
     return () => {
@@ -510,6 +632,21 @@ export default function Weather() {
       clearInterval(clock)
     }
   }, [])
+  useEffect(() => {
+    if (!selectedLocation?.loading) return undefined
+    const controller = new AbortController()
+    const location = selectedLocation.location
+    Promise.all([
+      requestWeather('current', { signal: controller.signal, location }),
+      requestWeather('hourly', { signal: controller.signal, location }),
+      requestWeather('forecast', { signal: controller.signal, location }),
+    ]).then(([currentData, hourlyData, forecastData]) => {
+      if (!controller.signal.aborted) setSelectedLocation({ ...currentData, hourly: hourlyData.hourly || [], daily: forecastData.daily || [], loading: false })
+    }).catch(() => {
+      if (!controller.signal.aborted) setSelectedLocation({ location, loading: false, error: true })
+    })
+    return () => controller.abort()
+  }, [selectedLocation?.location?.latitude, selectedLocation?.location?.longitude, selectedLocation?.loading])
   useEffect(() => {
     if (!selectedLocation && !alertsOpen) return undefined
     const closeOnEscape = event => { if (event.key === 'Escape') { setSelectedLocation(null); setAlertsOpen(false) } }
@@ -533,9 +670,9 @@ export default function Weather() {
   }
 
   return <main className="weather-page"><section className="section"><div className="container">
-    <div className="weather-heading"><div><h2>Weather updates</h2><p className="weather-page-subtitle">Live public weather information for Getafe, Bohol</p></div><div className="weather-heading-actions"><button className="weather-refresh-button" type="button" onClick={() => load({ force: true })} disabled={loading} aria-label="Refresh weather information"><RefreshCw size={16} aria-hidden="true" />{loading ? 'Updating' : 'Refresh'}</button><a className="weather-heading-help" href="#weather-about-title" aria-label="Learn about weather data" data-icon-button="ghost"><CircleHelp size={16} aria-hidden="true" /></a></div></div>
-    {partialNotice && currentWeather && <div className="weather-status-note" role="status"><span>{partialNotice}</span><button type="button" onClick={() => load({ force: true })}>Refresh</button></div>}
-    {error && !currentWeather && <div className="weather-unavailable" role="alert"><div><strong>Live weather temporarily unavailable</strong><p>Weather providers are currently unreachable. Other municipal services remain available.</p></div><button type="button" onClick={() => load({ force: true })}>Try again</button></div>}
+    <div className="weather-heading"><div><h2>Weather updates</h2><p className="weather-page-subtitle">Live public weather information for Getafe, Bohol</p></div><div className="weather-heading-actions"><a className="weather-heading-help" href="#weather-about-title" aria-label="Learn about weather data" data-icon-button="ghost"><CircleHelp size={16} aria-hidden="true" /></a></div></div>
+    {partialNotice && currentWeather && <div className="weather-status-note" role="status"><span>{partialNotice}</span></div>}
+    {error && !currentWeather && <div className="weather-unavailable" role="status"><div><strong>Live weather temporarily unavailable</strong><p>We will retry automatically. Other municipal services remain available.</p></div></div>}
     {currentWeather ? <>
       <div className={`weather-dashboard ${hasHourlyForecast(currentWeather) ? '' : 'solo'}`}><CurrentWeatherCard weather={currentWeather} now={now} onOpenAlerts={() => setAlertsOpen(true)} />{hasHourlyForecast(currentWeather) && <HourlyForecast hours={hourly} timezone={currentWeather.location.timezone} panelRef={hourlyPanelRef} requestedChart={requestedChart} onChartChange={setRequestedChart} />}</div>
       <div className="weather-insights-grid">
@@ -544,14 +681,15 @@ export default function Weather() {
         {hasAstronomy(currentWeather) && <SunMoonCard weather={currentWeather} now={now} />}
         {hasAirQuality(currentWeather) && <AirQualityCard weather={currentWeather} />}
       </div>
-      <FiveDayOutlook days={daily} location={currentWeather.location} />
-      <section className="weather-alerts" aria-labelledby="weather-alerts-title"><div className="weather-outlook-heading"><div><p className="eyebrow">Official source · PAGASA</p><h2 id="weather-alerts-title">Weather advisories</h2></div>{hasAlerts(currentWeather) && <button className="weather-alert-badge" type="button" onClick={() => setAlertsOpen(true)}><AlertTriangle size={14} />{currentWeather.alerts.length} {currentWeather.alerts.length === 1 ? 'Alert' : 'Alerts'}</button>}</div>{hasAlerts(currentWeather) ? <div className="weather-alert-summary-list">{currentWeather.alerts.map((alert, index) => <button type="button" key={`${alert.type || alert.headline}-${alert.effective || index}`} onClick={() => setAlertsOpen(true)}><b>{alert.headline || alert.type || 'Weather advisory'}</b>{(alert.severity || alert.urgency || alert.source) && <span>{alert.severity || alert.urgency || alert.source}</span>}</button>)}</div> : currentWeather.advisories?.status === 'available' ? <p className="weather-advisory-empty">No active PAGASA advisories in the latest feed.</p> : <p className="weather-advisory-empty">The PAGASA alert feed is temporarily unavailable. Check the <a href={currentWeather.advisories?.officialUrl || 'https://bagong.pagasa.dost.gov.ph/'} target="_blank" rel="noreferrer">official PAGASA advisories</a>.</p>}</section>
-      <WeatherLocations items={locations} selected={currentWeather} onSelect={setSelectedLocation} />
+      <SevenDayOutlook days={daily} location={currentWeather.location} />
+
+      <WeatherLocations onSelect={item => setSelectedLocation({ location: item, loading: true })} />
       {hasValue(current.fetchedAt) && <p className="weather-data-footer">Weather data updated: {localDateTime(current.fetchedAt, currentWeather.location.timezone, { hour: 'numeric', minute: '2-digit' })}{providerName && <> · Source: {providerName}</>}{currentWeather.providers?.type === 'model_forecast' && ' · Model forecast, not a PAGASA warning'}</p>}
     </> : loading ? <div className="weather-skeleton" role="status" aria-label="Loading weather for Getafe"><span /><span /><span /></div> : null}
+      {officialData && <section className="weather-alerts" aria-labelledby="weather-alerts-title"><div className="weather-outlook-heading"><div><p className="eyebrow">Official weather information from PAGASA</p><h2 id="weather-alerts-title">Weather advisories</h2></div>{officialData.alerts.length > 0 && <button className="weather-alert-badge" type="button" onClick={() => setAlertsOpen(true)}><AlertTriangle size={14} />{officialData.alerts.length} active {officialData.alerts.length === 1 ? 'alert' : 'alerts'}</button>}</div>{officialData?.advisories?.bulletin?.status === 'available' ? <article className="weather-pagasa-bulletin"><div className="weather-pagasa-bulletin-heading"><h3>Daily weather forecast</h3><span>{officialData.advisories.bulletin.issuedAt || 'Official issuance time not published'}</span></div>{officialData.advisories.bulletin.stale && <p role="status">Showing the last successfully retrieved bulletin; its displayed issuance time is unchanged.</p>}{officialData.advisories.bulletin.synopsis && <div><h4>Weather synopsis</h4><p>{officialData.advisories.bulletin.synopsis}</p></div>}{officialData.advisories.bulletin.forecastConditions?.length > 0 && <details open><summary>Forecast weather conditions and impacts</summary><div className="weather-pagasa-table-wrap"><table><thead><tr><th>Published forecast</th><th>Area / conditions / impacts</th></tr></thead><tbody>{officialData.advisories.bulletin.forecastConditions.map((row, index) => <tr key={index}><th scope="row">{row[0]}</th><td>{row.slice(1).join(' | ')}</td></tr>)}</tbody></table></div></details>}{officialData.advisories.bulletin.windAndCoastal?.length > 0 && <details><summary>Wind and coastal water conditions</summary><div className="weather-pagasa-table-wrap"><table><tbody>{officialData.advisories.bulletin.windAndCoastal.map((row, index) => <tr key={index}>{row.map((cell, i) => i === 0 ? <th scope="row" key={i}>{cell}</th> : <td key={i}>{cell}</td>)}</tr>)}</tbody></table></div></details>}<p>Source: <a href={officialData.advisories.bulletin.officialUrl} target="_blank" rel="noreferrer">DOST-PAGASA daily bulletin</a> | Retrieved {localDateTime(officialData.advisories.bulletin.fetchedAt, 'Asia/Manila', { dateStyle: 'medium', timeStyle: 'short' })}</p></article> : <p className="weather-advisory-empty">PAGASA's daily bulletin could not be verified just now. Check the <a href="https://bagong.pagasa.dost.gov.ph/weather" target="_blank" rel="noreferrer">official PAGASA weather page</a>.</p>}{officialData.alerts.length > 0 ? <div className="weather-alert-summary-list">{officialData.alerts.map((alert, index) => <button type="button" key={alert.headline || index} onClick={() => setAlertsOpen(true)}><b>{alert.headline || alert.type || 'Weather advisory'}</b><span>{alert.severity || alert.source}</span></button>)}</div> : officialData?.advisories?.status === 'available' ? <p className="weather-advisory-empty">The official alert feed is reachable and contains no current CAP alerts. Consult the daily bulletin above for general forecast conditions.</p> : <p className="weather-advisory-empty">Active advisories could not be verified. This does not mean there are none. <a href="https://bagong.pagasa.dost.gov.ph/weather/weather-advisory" target="_blank" rel="noreferrer">Check PAGASA advisories</a>.</p>}</section>}
     <section className="weather-about" aria-labelledby="weather-about-title"><h2 id="weather-about-title">About Weather Data</h2><p className="weather-about-intro">Current conditions, hourly trends, and the seven-day outlook use public weather forecast models for Getafe, Bohol. Model forecasts are estimates and are not official PAGASA warnings.</p><p className="weather-about-refresh-note"><strong>Refresh schedule:</strong> Current weather refreshes every 5 minutes; hourly forecasts every 15 minutes and daily forecasts every 30 minutes.</p><div className="weather-about-grid"><article className="weather-about-item"><h3>Forecast source</h3><p>Data is fetched from Open-Meteo, with MET Norway as a fallback. <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo data attribution</a>.</p></article><article className="weather-about-item"><h3>Official advisories</h3><p>Only alerts received from PAGASA’s official public feed are presented as official advisories. Visit <a href="https://bagong.pagasa.dost.gov.ph/" target="_blank" rel="noreferrer">PAGASA</a> for current bulletins and warnings.</p></article></div><p className="weather-about-source">Forecast sources: {currentWeather?.providers?.sources?.join(' · ') || currentWeather?.providers?.name || 'Open-Meteo'} · Advisory source: DOST-PAGASA</p></section>
   </div></section>
   {selectedLocation && <WeatherDetailsModal weather={selectedLocation} onClose={() => setSelectedLocation(null)} />}
-  {alertsOpen && currentWeather && <AlertDetails alerts={currentWeather.alerts} timezone={currentWeather.location.timezone} onClose={() => setAlertsOpen(false)} />}
+  {alertsOpen && officialData && <AlertDetails alerts={officialData.alerts} timezone="Asia/Manila" onClose={() => setAlertsOpen(false)} />}
   </main>
 }

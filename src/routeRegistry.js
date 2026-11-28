@@ -193,6 +193,7 @@ const QUERY_OWNERS = [
   [/^\/app\/(staff\/)?e-requests$/, new Set(['page','status','search','assigned','service_id','department_id','from','to','sort','limit'])],
   [/^\/barangays$/, new Set(['brgy'])],
   [/^\/services$/, new Set(['category', 'search', 'page', 'sort'])],
+  [/^\/services\/directory$/, new Set(['category', 'service', 'search'])],
   [/^\/admin\/media$/, new Set(['page', 'limit', 'search', 'usage', 'sort'])],
   [/^\/admin\/news$/, new Set(['page', 'status', 'search', 'category'])],
   [/^\/admin\/audit$/, new Set(['page', 'actor', 'action', 'from', 'to'])],

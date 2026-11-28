@@ -7,9 +7,11 @@ test('unconfigured Redis is reported as disabled so readiness can fail without w
   assert.deepEqual(resolveRedisConfiguration({ NODE_ENV: 'production' }), { enabled: false, url: null, source: 'unconfigured' });
 });
 
-test('managed Redis configuration rejects local and conflicting URLs', () => {
+test('managed Redis configuration rejects local URLs and prefers the managed integration variable', () => {
   assert.throws(() => resolveRedisConfiguration({ REDIS_URL: 'redis://127.0.0.1:6379' }), /managed Redis service/);
-  assert.throws(() => resolveRedisConfiguration({ MY_REDIS_REDIS_URL: 'rediss://user:pass@managed.example:6380', REDIS_URL: 'rediss://user:other@managed.example:6380' }), /conflict/);
+  const managed = 'rediss://user:pass@managed.example:6380';
+  const staleLegacy = 'rediss://user:other@old-managed.example:6380';
+  assert.equal(resolveRedisConfiguration({ MY_REDIS_REDIS_URL: managed, REDIS_URL: staleLegacy }).url, managed);
 });
 
 test('managed Redis configuration prefers the integration URL and permits the matching migration alias', () => {

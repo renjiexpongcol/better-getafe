@@ -1,7 +1,9 @@
 export function resolveRedisConfiguration(env = process.env) {
   const primary = String(env.MY_REDIS_REDIS_URL || '').trim();
   const legacy = String(env.REDIS_URL || '').trim();
-  if (primary && legacy && primary !== legacy) throw new Error('MY_REDIS_REDIS_URL and REDIS_URL conflict. Remove the obsolete REDIS_URL value.');
+  // The Vercel Marketplace variable is authoritative. REDIS_URL is retained
+  // only as a migration fallback; a stale legacy value cannot invalidate a
+  // valid managed connection.
   const value = primary || legacy;
   if (!value) return Object.freeze({ enabled: false, url: null, source: 'unconfigured' });
   let url;

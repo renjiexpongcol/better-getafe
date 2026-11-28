@@ -1,4 +1,3 @@
-import { usePublishedContent } from '../hooks/usePublicResource'
 import { usePublicConfig } from '../context/PublicConfig'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
@@ -6,12 +5,20 @@ import { Accessibility, ArrowRight, BookOpen, Building2, CalendarDays, ChevronDo
 import HeaderInfoWidget from './HeaderInfoWidget'
 import { buildPublicHeaderMenus, groupPublicHeaderMenuItems } from './headerNavigation'
 import { navigationDestinationId } from '../services/websiteAnalytics.js'
+import { PUBLIC_SERVICE_DIRECTORY_HREF } from '../data/publicServiceRegistry.js'
 
 const menuIcons = { Accessibility, BookOpen, Building2, CalendarDays, ClipboardCheck, CloudSun, Compass, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map: MapIcon, Newspaper, PhoneCall, Siren, Users, WalletCards, ChartNoAxesCombined }
 const DEFAULT_HEADER_HIDE_THRESHOLD = 90
 const LANDING_HEADER_HIDE_THRESHOLD = 220
 const DESKTOP_NAV_QUERY = '(min-width: 1121px)'
 const anchoredMenus = new Set(['services', 'discover', 'municipality', 'national-id'])
+
+function MenuSection({ menuLabel, section, collapsible, children }) {
+  const label = section.label || `${menuLabel} links`
+  return collapsible
+    ? <details className="nav-dropdown-section nav-dropdown-collapsible"><summary>{label}</summary><div className="nav-dropdown-section-items">{children}</div></details>
+    : <section className="nav-dropdown-section" aria-label={label}>{section.label && <h3>{section.label}</h3>}<div className="nav-dropdown-section-items">{children}</div></section>
+}
 
 export default function Header({ featuresEnabled = true }) {
   const settings = usePublicConfig()
@@ -129,9 +136,9 @@ export default function Header({ featuresEnabled = true }) {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [hideThreshold, mobileNavOpen, settings])
 
-  const { content: navigation } = usePublishedContent('navigation')
-  const configuredMenus = Array.isArray(navigation?.menus) ? navigation.menus : []
-  const sourceMenus = buildPublicHeaderMenus(configuredMenus)
+  // Core service discovery is static and ready on the first render; managed
+  // navigation records can never remove or delay these public destinations.
+  const sourceMenus = buildPublicHeaderMenus()
   const menuItems = sourceMenus.map(menu => {
     const items = (menu.items || []).map(item => ({ ...item, Icon: menuIcons[item.icon] || Info }))
     return { ...menu, sections: groupPublicHeaderMenuItems(menu.key, items) }
@@ -212,19 +219,17 @@ export default function Header({ featuresEnabled = true }) {
               <div id={`nav-menu-${menu.key}`} className={`nav-dropdown-menu nav-dropdown-menu--${menu.key}${openMenu === menu.key ? ' open' : ''}`}>
                 <div className="nav-dropdown-main-sections">
                   {menu.sections.filter(section => section.key !== 'national-id').map(section => (
-                    <section className="nav-dropdown-section" key={section.key} aria-label={section.label || `${menu.label} links`}>
-                      {section.label && <h3>{section.label}</h3>}
-                      <div className="nav-dropdown-section-items">
+                    <MenuSection menuLabel={menu.label} section={section} collapsible={menu.key === 'services' && !desktop} key={section.key}>
                         {section.items.map(({ name, url, description, Icon }) => {
                           const content = <><span className="nav-dropdown-icon"><Icon size={18} aria-hidden="true" /></span><span className="nav-dropdown-copy"><strong>{name}</strong>{description && <small>{description}</small>}</span></>
                           return url.startsWith('https://')
                             ? <a href={url} target="_blank" rel="noopener noreferrer" data-analytics-placement={`header.${menu.key}`} data-analytics-destination={navigationDestinationId(url)} onClick={() => setOpenMenu(null)} key={url}>{content}</a>
                             : <NavLink to={url} className={({ isActive }) => isActive ? 'active' : undefined} data-analytics-placement={`header.${menu.key}`} data-analytics-destination={navigationDestinationId(url)} onClick={() => setOpenMenu(null)} key={url}>{content}</NavLink>
                         })}
-                      </div>
-                    </section>
+                    </MenuSection>
                   ))}
                 </div>
+                {menu.key === 'services' && <Link className="nav-dropdown-view-all" to={PUBLIC_SERVICE_DIRECTORY_HREF} onClick={() => setOpenMenu(null)}>View all services <ArrowRight size={16} aria-hidden="true" /></Link>}
               </div>
             </div>
           ))}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createPublicWeatherHandler, createWeatherService, parsePagasaAlerts } from '../server/src/services/publicWeather.js'
+import { createPublicWeatherHandler, createWeatherService, parsePagasaAlerts, parsePagasaBulletin } from '../server/src/services/publicWeather.js'
 
 const currentFixture = {
   current: { time: 1795852800, temperature_2m: 29, apparent_temperature: 33, relative_humidity_2m: 74, dew_point_2m: 23, weather_code: 2, is_day: 1, cloud_cover: 50, visibility: 10000, uv_index: 5, wind_speed_10m: 14.4, wind_direction_10m: 90, wind_gusts_10m: 21.6, precipitation: 0, rain: 0, pressure_msl: 1011, surface_pressure: 1010 },
@@ -40,7 +40,7 @@ test('concurrent requests share one provider call', async () => {
 
 test('MET Norway takes over when Open-Meteo fails and receives an identifying User-Agent', async () => {
   const requests = []
-  const weather = createWeatherService({ fetchImpl: async (url, options) => {
+  const weather = createWeatherService({ now: () => Date.parse('2026-11-28T08:30:00Z'), fetchImpl: async (url, options) => {
     requests.push({ url: new URL(url), headers: options.headers })
     return requests.at(-1).url.hostname === 'api.open-meteo.com' ? response({}, 503) : response(metFixture)
   } })
@@ -100,17 +100,52 @@ test('PAGASA CAP parser excludes expired, cancelled, and unbounded alerts', () =
   assert.equal(alerts[0].official, true)
 })
 
+test('PAGASA bulletin parser returns sanitized forecast text and structured sections', () => {
+  const html = `<main><h2>Daily Weather Forecast</h2><p>Issued at 5:00 AM, 28 November 2026</p><h3>Synopsis</h3><p><b>Northeast Monsoon</b> affecting Northern Luzon.</p><h3>Forecast Weather Conditions</h3><table><tr><th>Place</th><th>Weather Condition</th><th>Caused By</th><th>Impacts</th></tr><tr><td>Visayas</td><td>Cloudy skies with scattered rains</td><td>Shear Line</td><td>Possible flash floods</td></tr></table><h3>Forecast Wind and Coastal Water Conditions</h3><table><tr><td>Visayas</td><td>Light to moderate winds</td><td>Slight to moderate seas</td></tr></table><script>alert('bad')</script></main>`
+  const bulletin = parsePagasaBulletin(html, 1795852800)
+  assert.equal(bulletin.status, 'available')
+  assert.match(bulletin.synopsis, /Northeast Monsoon/)
+  assert.deepEqual(bulletin.forecastConditions[1], ['Visayas', 'Cloudy skies with scattered rains', 'Shear Line', 'Possible flash floods'])
+  assert.equal(JSON.stringify(bulletin).includes('alert('), false)
+})
+
+test('PAGASA only reports no advisories when its official advisory page confirms it', async () => {
+  const weather = createWeatherService({ fetchImpl: async url => String(url).includes('/feeds/') ? response({}, 503) : response('<main>As of today, there is no Weather Advisory issued.</main>') })
+  const result = await weather.advisories()
+  assert.equal(result.status, 'available')
+  assert.equal(result.verifiedNoAdvisory, true)
+  assert.deepEqual(result.alerts, [])
+})
+
 test('weather endpoints are public, cached, fixed-location, and independent of caller parameters', async () => {
   const calls = []
   const sample = { location: { name: 'Getafe, Bohol' }, current: { temperature: 29 }, daily: [], hourly: [], providers: { name: 'Open-Meteo', sources: ['Open-Meteo'] }, fetchedAt: 1 }
   const weather = { current: async () => { calls.push('current'); return sample }, hourly: async () => ({ hourly: [] }), forecast: async () => ({ daily: [] }), advisories: async () => ({ alerts: [], status: 'available' }) }
   const handler = createPublicWeatherHandler(weather)
   const result = { headers: {}, setHeader(key, value) { this.headers[key.toLowerCase()] = value }, end(body) { this.body = body } }
-  assert.equal(await handler({ method: 'GET', url: '/api/public/weather/current?lat=0&lon=0&url=https://example.com' }, result), true)
+  assert.equal(await handler({ method: 'GET', url: '/api/public/weather/current?url=https://example.com' }, result), true)
   assert.equal(result.statusCode, 200)
   assert.match(result.headers['vercel-cdn-cache-control'], /s-maxage=300/)
   assert.equal(JSON.parse(result.body).location.name, 'Getafe, Bohol')
   assert.deepEqual(calls, ['current'])
+})
+
+test('coordinate weather rejects points outside the Philippines before provider access', async () => {
+  let called = false
+  const handler = createPublicWeatherHandler({ current: async () => { called = true } })
+  const result = { headers: {}, setHeader(key, value) { this.headers[key.toLowerCase()] = value }, end(body) { this.body = body } }
+  await handler({ method: 'GET', url: '/api/public/weather/current?lat=0&lon=0' }, result)
+  assert.equal(result.statusCode, 400)
+  assert.equal(called, false)
+})
+
+test('location search has database-free bundled Getafe barangay coordinates', async () => {
+  const handler = createPublicWeatherHandler({})
+  const result = { headers: {}, setHeader(key, value) { this.headers[key.toLowerCase()] = value }, end(body) { this.body = body } }
+  await handler({ method: 'GET', url: '/api/public/weather/locations' }, result)
+  const locations = JSON.parse(result.body).locations
+  assert.ok(locations.some(item => item.name === 'Alumar, Getafe, Bohol' && item.latitude === 10.179))
+  assert.ok(locations.some(item => item.name === 'Santo Niño, Getafe, Bohol'))
 })
 
 test('weather paths reject mutating methods without initializing other services', async () => {

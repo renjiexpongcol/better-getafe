@@ -115,5 +115,9 @@ export async function ensureRuntimePrivileges(client,role,providedTables) {
   const policies=tables.filter(({tablename})=>!existing.has(tablename)).map(({tablename})=>`CREATE POLICY getafe_backend ON public.${identifier(tablename)} TO ${quoted} USING(TRUE) WITH CHECK(TRUE)`);
   if(policies.length)await client.query(policies.join(';'));
   await client.query(`GRANT USAGE ON SCHEMA public,portal_api,extensions TO ${quoted};GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO ${quoted};GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO ${quoted};GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ${quoted};REVOKE INSERT,UPDATE,DELETE ON schema_migrations,getafe_database_identity,getafe_administrator_setup FROM ${quoted};REVOKE UPDATE,DELETE ON getafe_database_operations,audit_logs,auth_audit_logs,integration_audit,ai_audit_logs FROM ${quoted}`);
+  const owner=(await client.query('SELECT current_user AS name')).rows[0]?.name;
+  if(!owner)throw new Error('Could not determine the migration role for default runtime grants.');
+  const ownerIdentifier=identifier(owner);
+  await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerIdentifier} IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO ${quoted};ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerIdentifier} IN SCHEMA public GRANT USAGE,SELECT ON SEQUENCES TO ${quoted};ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerIdentifier} IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO ${quoted}`);
   await client.query(`ALTER POLICY getafe_backend ON getafe_database_operations WITH CHECK(state='requested' AND operation IN ('repair','seed','rebuild-derived','reconcile','migrate'))`);
 }

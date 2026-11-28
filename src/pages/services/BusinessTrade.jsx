@@ -1,5 +1,6 @@
-import { Navigate } from 'react-router-dom';
-// Existing public bookmarks use the same CMS catalog.
+import { Navigate } from 'react-router-dom'
+import { getPublicService } from '../../data/publicServiceRegistry.js'
+
 export default function BusinessTrade() {
-  return <Navigate to="/services/e-services/business-services" replace />;
+  return <Navigate to={getPublicService('business-trade')?.href || '/services/directory'} replace />
 }

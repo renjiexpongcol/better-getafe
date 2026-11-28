@@ -219,7 +219,9 @@ function AppContent({ auth = { user: null, loading: false } }) {
   }, [isCitizenDashboard, location.pathname])
   if (!surfaceAllowsPath(surface, location.pathname)) return <NotFoundPage />
   if (normalizedPathname !== location.pathname) return <Navigate to={`${normalizedPathname}${location.search}${location.hash}`} replace />
-  if (!settings.ready) return <StartupScreen setup={location.pathname === '/app/setup'} />
+  // Public pages, including their navigation and static service discovery,
+  // must remain usable while optional portal settings are being retrieved.
+  if (!settings.ready && (isAuthPage || isCitizenDashboard)) return <StartupScreen setup={location.pathname === '/app/setup'} />
   if (settings.unavailable && (maintenance || isAuthPage || isCitizenDashboard)) return <ErrorPage code="503" title="Unable to connect to the portal" message="The portal could not load its settings. Please try again." primaryAction={{ label: 'Try again', onClick: () => window.dispatchEvent(new Event('configuration-changed')) }} />
 
   return (

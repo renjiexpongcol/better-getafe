@@ -62,6 +62,14 @@ export function getSupabaseDatabaseUrl(env = process.env) {
   return { url: '', variable: 'CMS_SUPABASE_DATABASE_URL' };
 }
 
+export function getMigrationDatabaseUrl(env = process.env) {
+  const dedicated = String(env.CMS_SUPABASE_MIGRATION_DATABASE_URL || '').trim();
+  if (dedicated) return { url: dedicated, variable: 'CMS_SUPABASE_MIGRATION_DATABASE_URL' };
+  const legacy = String(env.DIRECT_DATABASE_URL || '').trim();
+  if (legacy) return { url: legacy, variable: 'DIRECT_DATABASE_URL' };
+  return { url: '', variable: 'CMS_SUPABASE_MIGRATION_DATABASE_URL' };
+}
+
 export function postgresUrlOptions(connectionString, ssl) {
   if (!connectionString || !connectionString.includes('getafe_root_ca=')) return { connectionString, ssl };
   const url = new URL(connectionString);

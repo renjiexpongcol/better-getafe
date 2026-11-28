@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_PUBLIC_MENUS, buildPublicHeaderMenus, groupPublicHeaderMenuItems } from '../src/components/headerNavigation.js'
+import { PUBLIC_SERVICE_CATEGORIES, PUBLIC_SERVICE_REGISTRY } from '../src/data/publicServiceRegistry.js'
 
 const item = (name, url) => ({ name, url, description: name, icon: 'Info' })
 
@@ -70,4 +71,18 @@ test('keeps every canonical dropdown populated and preserves its destinations', 
     assert.ok(sections.length > 0, `${menu.key} has a dropdown section`)
     assert.ok(sections.flatMap(section => section.items).length === menu.items.length, `${menu.key} destinations are preserved`)
   }
+})
+
+test('static service registry permanently backs all four public navigation groups', () => {
+  const serviceMenu = DEFAULT_PUBLIC_MENUS.find(menu => menu.key === 'services')
+  const sections = groupPublicHeaderMenuItems('services', serviceMenu.items)
+  assert.deepEqual(PUBLIC_SERVICE_CATEGORIES.map(category => category.label), [
+    'Resident services', 'Business & payments', 'Community & public safety', 'Online services & assistance',
+  ])
+  assert.equal(PUBLIC_SERVICE_REGISTRY.length, 20)
+  for (const category of PUBLIC_SERVICE_CATEGORIES) assert.equal(category.items.length, 5)
+  assert.deepEqual(sections.slice(0, 4).map(section => section.key), ['residents', 'business', 'community', 'online'])
+  assert.ok(sections.flatMap(section => section.items).some(entry => entry.name === 'Citizen\'s Charter'))
+  assert.ok(PUBLIC_SERVICE_REGISTRY.every(entry => entry.href.startsWith('/services/directory?service=')))
+  assert.ok(PUBLIC_SERVICE_REGISTRY.every(entry => entry.availability === 'information-only'))
 })

@@ -1,10 +1,10 @@
 import { requestWeather } from '../services/weatherClient.js'
 import { useEffect, useState } from 'react'
-import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Moon, Snowflake, Sun, Thermometer, Wind } from 'lucide-react'
+import { Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSun, Droplets, Moon, Snowflake, Sun, Thermometer, Wind } from 'lucide-react'
 
 function condition(code, isDay) {
   if (code === 0) return [isDay ? 'Clear skies' : 'Clear night', isDay ? Sun : Moon]
-  if (code === 1 || code === 2) return ['Partly cloudy', isDay ? CloudSun : Cloud]
+  if (code === 1 || code === 2) return ['Partly cloudy', isDay ? CloudSun : CloudMoon]
   if (code === 3) return ['Overcast', Cloud]
   if ([45, 48].includes(code)) return ['Foggy', CloudFog]
   if ([51, 53, 55, 56, 57].includes(code)) return ['Drizzle', CloudRain]
@@ -12,6 +12,19 @@ function condition(code, isDay) {
   if ([71, 73, 75, 77, 85, 86].includes(code)) return ['Snow', Snowflake]
   if ([95, 96, 99].includes(code)) return ['Thunderstorms', CloudLightning]
   return ['Current temperature', Thermometer]
+}
+
+function daylight(current, timezone) {
+  if (typeof current?.isDay === 'boolean') return current.isDay
+  const time = Number(current?.modelValidAt ?? current?.observationTime)
+  const sunrise = Number(current?.sunrise)
+  const sunset = Number(current?.sunset)
+  if (Number.isFinite(time) && Number.isFinite(sunrise) && Number.isFinite(sunset) && sunset > sunrise) return time >= sunrise && time < sunset
+  if (!Number.isFinite(time)) return true
+  try {
+    const hour = Number(new Intl.DateTimeFormat('en-PH', { timeZone: timezone || 'Asia/Manila', hour: '2-digit', hourCycle: 'h23' }).format(new Date(time * 1000)))
+    return hour >= 6 && hour < 18
+  } catch { return true }
 }
 
 export function useHeaderWeather() {
@@ -66,9 +79,9 @@ export function useHeaderWeather() {
   }, [])
 
   const current = weather?.current
-  const [description, WeatherIcon] = condition(current?.code, current?.isDay)
+  const [description, WeatherIcon] = condition(current?.code, current ? daylight(current, weather?.location?.timezone) : true)
   return weather ? [
-    { icon: WeatherIcon, text: `${Math.round(current.temperature)}°C ${description}${weather.stale ? ' · Updating' : ''}` },
+    { icon: WeatherIcon, text: `${Math.round(current.temperature)}°C ${description}${weather.stale ? ' Updating' : ''}` },
     Number.isFinite(current.precipitationProbability) && { icon: CloudRain, text: `${Math.round(current.precipitationProbability)}% rain chance` },
     Number.isFinite(current.feelsLike) && { icon: Thermometer, text: `Feels like ${Math.round(current.feelsLike)}°C` },
     Number.isFinite(current.humidity) && { icon: Droplets, text: `Humidity ${Math.round(current.humidity)}%` },

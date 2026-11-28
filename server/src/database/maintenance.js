@@ -8,13 +8,14 @@ const migrationDirectory = new URL('../../../database/migrations/postgresql/', i
 export const manifestFile = new URL('../../../database/schema-manifest.json', import.meta.url);
 export async function migrationFiles() {
   const files = (await fs.readdir(migrationDirectory)).filter(file => /^\d+.*\.sql$/.test(file)).sort();
-  return Promise.all(files.map(async version => { const sql = (await fs.readFile(new URL(version, migrationDirectory), 'utf8')).replaceAll('\r\n','\n'); return { version, sql, checksum: digest(sql) }; }));
+  return Promise.all(files.map(async filename => { const sql = (await fs.readFile(new URL(filename, migrationDirectory), 'utf8')).replaceAll('\r\n','\n'); return { version:filename, filename, sql, checksum: digest(sql) }; }));
 }
 export async function expectedSchema() {
   try { return JSON.parse(await fs.readFile(manifestFile, 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
 export function databaseFailure(error) {
+  if (error.code === 'XX000' && /max clients reached/i.test(error.message || '')) return 'session_pool_exhausted';
   if (['28P01','28000'].includes(error.code)) return 'invalid_credentials';
   if (error.code === '42501') return 'insufficient_permissions';
   if (error.code === '3D000') return 'incorrect_database_identity';
@@ -98,7 +99,11 @@ export async function migrateDatabase(client, { projectRef, expected, migrations
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         await client.query("UPDATE getafe_database_operations SET state='failed',completed_at=CURRENT_TIMESTAMP,report=report||$2::jsonb WHERE id=$1",[operationId,JSON.stringify({failedMigration:migration.version,code:error.code,applied})]).catch(()=>{});
-        throw Object.assign(new Error(`Migration ${migration.version} failed (${/^[A-Z0-9_]+$/.test(error.code || '') ? error.code : 'SQL_ERROR'}); its transaction was rolled back. Earlier completed migrations are resumable.`), { code: error.code, operatorSafe: true });
+        const position=Number(error.position);
+        const statementStart=Number.isInteger(position)&&position>0?migration.sql.lastIndexOf(';',position-2)+1:0;
+        const statement=Number.isInteger(position)&&position>0?migration.sql.slice(statementStart,position):'';
+        const object=statement.match(/\b(?:CREATE|ALTER|DROP)\s+(?:UNIQUE\s+)?(?:TABLE|INDEX|POLICY|SCHEMA|FUNCTION|VIEW|TRIGGER|TYPE)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(?:[\w"]+\.)?([\w"]+)/i)?.[1]?.replaceAll('"','')||null;
+        throw Object.assign(new Error(error.message||'Migration statement failed.'), { code:error.code, migrationVersion:migration.version, migrationFile:migration.filename||migration.version, migrationOperation:'execute migration SQL and record journal', affectedObject:error.table||error.constraint||error.column||object, transactionRolledBack:true });
       }
     }
     try{await seedSystemRecords(client);}catch(error){await client.query("UPDATE getafe_database_operations SET state='failed',completed_at=CURRENT_TIMESTAMP,report=report||'{\"failedStage\":\"essential_system_records\"}'::jsonb WHERE id=$1",[operationId]).catch(()=>{});throw error;}

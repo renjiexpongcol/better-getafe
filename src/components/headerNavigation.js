@@ -1,18 +1,18 @@
+import { PUBLIC_SERVICE_REGISTRY } from '../data/publicServiceRegistry.js'
+
+const NATIONAL_ID_ITEMS = [
+  { name: 'Access your Digital National ID', url: 'https://national-id.gov.ph/', description: 'Access the PSA Digital National ID portal', icon: 'FileCheck2', category: 'national-id' },
+  { name: 'Frequently Asked Questions', url: 'https://philsys.gov.ph/faq/', description: 'Read official PhilSys answers and guidance', icon: 'Info', category: 'national-id' },
+  { name: 'Registration Centers', url: 'https://philsys.gov.ph/registration-center/', description: 'Find National ID registration information', icon: 'Map', category: 'national-id' },
+  { name: 'Use Case Bulletin', url: 'https://philsys.gov.ph/use-cases/', description: 'Learn how the National ID can be used', icon: 'BookOpen', category: 'national-id' },
+  { name: 'Philippine Digital National Identity Project', url: 'https://ppp.gov.ph/project_advisories/project-information-memorandum-philippine-digital-national-identity-pdni-project/', description: 'View the project information memorandum', icon: 'Landmark', category: 'national-id' },
+]
+
 export const DEFAULT_PUBLIC_MENUS = [
   {
     key: 'services',
     label: 'Services',
-    items: [
-      { name: 'Service directory', url: '/services/directory', description: 'Browse municipal services and offices', icon: 'Building2' },
-      { name: 'Certificates & IDs', url: '/services/certificates', description: 'Civil registry certificates and IDs', icon: 'FileCheck2' },
-      { name: 'Business & trade', url: '/services/business-trade', description: 'Permits and business services', icon: 'WalletCards' },
-      { name: 'Emergency hotlines', url: '/services/hotlines', description: 'Important local contact numbers', icon: 'Siren' },
-      { name: 'Access your Digital National ID', url: 'https://national-id.gov.ph/', description: 'Access the PSA Digital National ID portal', icon: 'FileCheck2', category: 'national-id' },
-      { name: 'Frequently Asked Questions', url: 'https://philsys.gov.ph/faq/', description: 'Read official PhilSys answers and guidance', icon: 'Info', category: 'national-id' },
-      { name: 'Registration Centers', url: 'https://philsys.gov.ph/registration-center/', description: 'Find National ID registration information', icon: 'Map', category: 'national-id' },
-      { name: 'Use Case Bulletin', url: 'https://philsys.gov.ph/use-cases/', description: 'Learn how the National ID can be used', icon: 'BookOpen', category: 'national-id' },
-      { name: 'Philippine Digital National Identity Project', url: 'https://ppp.gov.ph/project_advisories/project-information-memorandum-philippine-digital-national-identity-pdni-project/', description: 'View the project information memorandum', icon: 'Landmark', category: 'national-id' },
-    ],
+    items: [...PUBLIC_SERVICE_REGISTRY.map(item => ({ name: item.name, url: item.href, description: item.description, icon: item.icon, category: item.categoryId })), ...NATIONAL_ID_ITEMS],
   },
   {
     key: 'discover',
@@ -94,10 +94,13 @@ const SERVICE_MENU_SECTIONS = [
   { key: 'residents', label: 'Resident services' },
   { key: 'offices', label: 'Municipal offices' },
   { key: 'business', label: 'Business & payments' },
+  { key: 'community', label: 'Community & public safety' },
+  { key: 'online', label: 'Online services & assistance' },
   { key: 'national-id', label: 'National ID' },
 ]
 
 function serviceMenuSection(item) {
+  if (['residents', 'business', 'community', 'online', 'national-id'].includes(item.category)) return item.category
   if (item.category === 'national-id' || /national-id\.gov\.ph|philsys\.gov\.ph|national identity project/i.test(`${item.name} ${item.url}`)) return 'national-id'
   if (item.url.startsWith('/departments/')) return 'offices'
   if (/business|billing|payment|realty|water/i.test(`${item.name} ${item.url}`)) return 'business'

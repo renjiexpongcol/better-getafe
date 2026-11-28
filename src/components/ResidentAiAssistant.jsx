@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bot, ChevronDown, Copy, ExternalLink, MessageCircle, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { apiFetch } from '../services/apiTransport.js'
+import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
 import './ResidentAiAssistant.css'
 
 const copy = {
@@ -144,6 +145,7 @@ export default function ResidentAiAssistant() {
       </header>
       <div className="resident-ai-messages" ref={panelRef} aria-live="polite">
         {!messages.length && <div className="resident-ai-welcome"><span className="resident-ai-welcome-icon"><Sparkles size={20}/></span><p>{welcome}</p><small>Answers are based on currently published portal information.</small>
+          <nav className="resident-ai-service-links" aria-label="Browse municipal service categories">{PUBLIC_SERVICE_CATEGORIES.map(category => <a key={category.id} href={`/services/directory?category=${encodeURIComponent(category.id)}`}>{category.label}</a>)}</nav>
           {!!suggestions?.length && <div className="resident-ai-suggestions">{suggestions.slice(0, 4).map(question => <button type="button" key={question} disabled={streaming} onClick={() => submit(question)}>{question}</button>)}</div>}
         </div>}
         {messages.map(item => <article className={`resident-ai-message ${item.role}`} key={item.id}>

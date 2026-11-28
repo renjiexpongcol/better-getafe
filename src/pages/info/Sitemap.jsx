@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Home, Info, Wrench, Newspaper, Scale, ArrowUpRight } from 'lucide-react'
 import { sitemapGroups } from '../../routes'
+import { PUBLIC_SERVICE_CATEGORIES } from '../../data/publicServiceRegistry.js'
 
 const groupIcons = {
   home: Home,
@@ -46,6 +47,10 @@ export default function Sitemap() {
               </section>
             )
           })}
+          <section className="sitemap-group" aria-labelledby="sitemap-service-categories">
+            <h2 id="sitemap-service-categories"><Wrench size={18} /> Service categories</h2>
+            <ul>{PUBLIC_SERVICE_CATEGORIES.map(category => <li key={category.id}><Link to={`/services/directory?category=${encodeURIComponent(category.id)}`}><span>{category.label}</span><ArrowUpRight size={15} /></Link></li>)}</ul>
+          </section>
         </div>
 
         <p className="sitemap-note">

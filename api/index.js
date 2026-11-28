@@ -9,13 +9,26 @@ let application;
 let loading;
 let retryAt = 0;
 let diagnosticAt=0;
+let lastBootstrapFailure = null;
+
+function safeBootstrapCode(error) {
+  const code = error?.code || error?.cause?.code;
+  if (/^[A-Z0-9_]{2,48}$/.test(String(code || ''))) return String(code);
+  const message = String(error?.message || '');
+  if (/authorized database initialization workflow/i.test(message)) return 'DATABASE_SCHEMA_NOT_READY';
+  if (/release schema manifest is missing/i.test(message)) return 'SCHEMA_MANIFEST_MISSING';
+  if (/does not match the intended project|identity changed/i.test(message)) return 'DATABASE_PROJECT_MISMATCH';
+  if (/connection string|database.*(?:unavailable|not configured)/i.test(message)) return 'DATABASE_CONFIGURATION_INVALID';
+  if (/random AUTH_SESSION_SECRET of at least 32 characters|bootstrap session signing secret/i.test(message)) return 'AUTH_SECRET_INVALID';
+  return 'APPLICATION_INITIALIZATION_UNAVAILABLE';
+}
 
 // Importing this entry point does not connect to services or start listeners.
 // Failed configuration still permits a dependency-free liveness response.
 export default async function handler(req, res) {
   const pathname = String(req.url || '/').split('?')[0];
   res.setHeader('Cache-Control', 'no-store');
-  if (['/health', '/healthz', '/health/live', '/api/health/live'].includes(pathname)) {
+  if (['/health', '/healthz', '/health/live', '/api/health', '/api/health/live'].includes(pathname)) {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ status: 'ok', service: 'better-getafe' }));
@@ -31,13 +44,22 @@ export default async function handler(req, res) {
     if (blockingErrors.length) throw new Error('Deployment configuration is incomplete.');
     if (!application) {
       if (Date.now() < retryAt) throw new Error('Application initialization is cooling down.');
-      loading ||= import('../server/src/database/runtime.js').then(async({runtimeDatabaseInspection})=>{
-        const inspection=await runtimeDatabaseInspection();
-        if(['empty','partially_initialized','inconsistent_migrations'].includes(inspection.state))throw new Error('Run the authorized database initialization workflow.');
-        return import('../server/index.js');
-      }).then(module => { application = module; })
-        .catch(error => { retryAt = Date.now() + 15000; throw error; })
-        .finally(() => { loading = null; });
+      loading ||= (async () => {
+        let stage = 'database_inspection';
+        try {
+          const {runtimeDatabaseInspection} = await import('../server/src/database/runtime.js');
+          const inspection = await runtimeDatabaseInspection();
+          if (['empty','partially_initialized','inconsistent_migrations'].includes(inspection.state)) {
+            throw Object.assign(new Error('Run the authorized database initialization workflow.'), { code: `DATABASE_${inspection.state.toUpperCase()}` });
+          }
+          stage = 'application_import';
+          application = await import('../server/index.js');
+        } catch (error) {
+          lastBootstrapFailure = { stage, code: safeBootstrapCode(error) };
+          retryAt = Date.now() + 15000;
+          throw error;
+        } finally { loading = null; }
+      })();
       await loading;
     }
     await application.ensureApplicationReady();
@@ -45,8 +67,8 @@ export default async function handler(req, res) {
   } catch(error) {
     if(Date.now()-diagnosticAt>15000){
       diagnosticAt=Date.now();
-      const code=/^[A-Z0-9_]{2,48}$/.test(error?.code||'')?error.code:'APPLICATION_INITIALIZATION_UNAVAILABLE';
-      console.warn(JSON.stringify({event:'application_bootstrap_unavailable',code,stage:application?'runtime':'import_or_database_inspection'}));
+      const failure = application ? { stage: 'runtime', code: safeBootstrapCode(error) } : lastBootstrapFailure || { stage: 'database_inspection', code: safeBootstrapCode(error) };
+      console.warn(JSON.stringify({event:'application_bootstrap_unavailable',...failure}));
     }
     // Never serialize initialization exceptions: driver errors can contain secrets.
     res.statusCode = 503;

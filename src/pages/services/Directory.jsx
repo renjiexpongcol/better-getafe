@@ -4,19 +4,26 @@ import { ArrowRight, Building2, FileCheck2, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { publicApi } from '../../services/apiClient'
 import { matchesDirectory } from '../../services/directorySearch'
+import { PUBLIC_SERVICE_CATEGORIES, PUBLIC_SERVICE_REGISTRY } from '../../data/publicServiceRegistry.js'
+
+const normalizedName = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase()
+const publicServiceNames = new Set(PUBLIC_SERVICE_REGISTRY.map(item => normalizedName(item.name)))
 
 export default function Directory() {
   const dataRevision = useDataRevision()
   const [params, setParams] = useSearchParams()
   const query = params.get('search') || params.get('department')?.replace(/-/g, ' ') || ''
+  const serviceFilter = params.get('service') || ''
+  const categoryFilter = params.get('category') || ''
   const [offices, setOffices] = useState([])
   const [catalog, setCatalog] = useState([])
-  const [loading, setLoading] = useState(true)
   const [unavailable, setUnavailable] = useState(false)
   const [attempt, setAttempt] = useState(0)
+
+  // Dynamic service and office records enrich the static catalog. A failure
+  // never blocks discovery or replaces permanent service entries.
   useEffect(() => {
     let active = true
-    setLoading(true)
     Promise.allSettled([
       publicApi('/departments', { force: attempt > 0 || dataRevision > 0, persist: false }),
       publicApi('/services', { force: attempt > 0 || dataRevision > 0, persist: false }),
@@ -25,21 +32,40 @@ export default function Directory() {
       setOffices(officeResult.status === 'fulfilled' ? officeResult.value.items || [] : [])
       setCatalog(serviceResult.status === 'fulfilled' ? serviceResult.value.items || [] : [])
       setUnavailable(officeResult.status === 'rejected' || serviceResult.status === 'rejected')
-      setLoading(false)
     })
     return () => { active = false }
   }, [attempt, dataRevision])
-  const services = useMemo(() => catalog.map(service => ({ ...service, href: `/services/e-services/${encodeURIComponent(service.slug)}`, description: service.short_description })).filter(service => matchesDirectory(`${service.name} ${service.description || ''} ${service.department_name || ''}`, query)), [catalog, query])
+
+  const service = PUBLIC_SERVICE_REGISTRY.find(item => item.id === serviceFilter)
+  const coreServices = useMemo(() => PUBLIC_SERVICE_REGISTRY.filter(item =>
+    (!categoryFilter || item.categoryId === categoryFilter) &&
+    (!serviceFilter || item.id === serviceFilter) &&
+    matchesDirectory(`${item.name} ${item.description} ${item.categoryLabel}`, query),
+  ), [categoryFilter, serviceFilter, query])
+  const services = useMemo(() => catalog.map(item => ({
+    ...item,
+    href: `/services/e-services/${encodeURIComponent(item.slug)}`,
+    description: item.short_description || item.department_name || 'Municipal service information.',
+  })).filter(item => !publicServiceNames.has(normalizedName(item.name)) && matchesDirectory(`${item.name} ${item.description} ${item.department_name || ''}`, query)), [catalog, query])
   const results = offices.filter(office => matchesDirectory(`${office.name} ${office.shortDescription || ''} ${office.slug}`, query))
-  return <main className="service-directory-page"><div className="page-header"><div className="container page-header-inner"><div><h1 className="page-title">Services &amp; offices</h1><p className="page-subtitle">Find requirements, service guidance, and the right municipal office.</p></div></div></div>
+  const heading = service?.name || PUBLIC_SERVICE_CATEGORIES.find(item => item.id === categoryFilter)?.label || 'Services & offices'
+
+  return <main className="service-directory-page"><div className="page-header"><div className="container page-header-inner"><div><h1 className="page-title">{heading}</h1><p className="page-subtitle">Find municipal service information and the responsible office.</p></div></div></div>
     <section className="service-directory-content section"><div className="container">
-      <div className="service-directory-toolbar"><label className="service-directory-search"><span>Search services and offices</span><span className="service-directory-search-field"><Search size={18} aria-hidden="true" /><input value={query} onChange={event => setParams(event.target.value ? { search: event.target.value } : {}, { replace: true })} placeholder="e.g. business permit or RHU" type="search" /></span></label>{query && <button type="button" className="service-directory-clear" onClick={() => setParams({})}>Clear search</button>}</div>
-      {loading && <p role="status">Loading published services and offices…</p>}
-      {unavailable && <div className="homepage-state" role="status"><p>Live service or office information is unavailable. Please try again to load the published records.</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button></div>}
-      {query && !loading && <p className="service-directory-result-count" role="status">{services.length} {services.length === 1 ? 'service' : 'services'} and {results.length} {results.length === 1 ? 'office' : 'offices'} found</p>}
-      {services.length > 0 && <section aria-labelledby="directory-services"><h2 id="directory-services">Services</h2><div className="service-directory-grid">{services.map(service => <article className="service-directory-card" key={service.id}><FileCheck2 size={22} aria-hidden="true" /><h3>{service.name}</h3><p>{service.description}</p>{typeof service.online_available === 'boolean' ? <p className="service-directory-availability">{service.online_available ? 'Start online' : 'Contact the office for availability'}</p> : <p className="service-directory-availability">Service guidance · confirm availability with the office</p>}<Link to={service.href} className="service-directory-link">View service information <ArrowRight size={16} aria-hidden="true" /></Link></article>)}</div></section>}
-      {results.length > 0 && <section className="service-directory-offices" aria-labelledby="directory-offices"><h2 id="directory-offices">Offices</h2><div className="service-directory-grid service-directory-office-grid">{results.map(office => <article className="service-directory-card service-directory-office-card" key={office.id}><Building2 size={22} aria-hidden="true" /><h3>{office.name}</h3><p>{office.shortDescription}</p><Link to={`/departments/${encodeURIComponent(office.slug)}`} className="service-directory-link">View office information <ArrowRight size={16} aria-hidden="true" /></Link></article>)}</div></section>}
-      {!loading && !unavailable && !services.length && !results.length && <div className="service-directory-empty" role="status"><h2>No results for “{query}”</h2><p>Try a service name, office name, or abbreviation such as RHU or BPLO.</p><button type="button" onClick={() => setParams({})}>Browse all</button> <Link to="/contact">Contact the municipality</Link></div>}
+      <div className="service-directory-toolbar"><label className="service-directory-search"><span>Search services and offices</span><span className="service-directory-search-field"><Search size={18} aria-hidden="true" /><input value={query} onChange={event => setParams(event.target.value ? { search: event.target.value } : {})} placeholder="e.g. business permit or health" type="search" /></span></label>{query && <button type="button" className="service-directory-clear" onClick={() => setParams({})}>Clear search</button>}</div>
+      {unavailable && <p className="service-directory-status" role="status">Some live office or online-service details could not be loaded. The public service directory remains available.</p>}
+      {service ? <article className="service-directory-detail"><FileCheck2 size={26} aria-hidden="true" /><p className="eyebrow">{service.categoryLabel}</p><h2>{service.name}</h2><p>{service.description}</p><p className="service-directory-availability">{service.availabilityLabel}</p><p>Detailed requirements, fees, and processing information are not published here. Confirm current information with the responsible municipal office.</p><div className="published-page-actions"><Link className="ui-button ui-button--outline" to="/services/directory">Browse all services</Link><Link className="ui-button ui-button--outline" to="/contact">Contact the municipality</Link></div></article>
+        : <>
+          {!categoryFilter && <section className="service-directory-core" aria-label="Municipal service categories">{PUBLIC_SERVICE_CATEGORIES.map(category => {
+            const categoryServices = coreServices.filter(item => item.categoryId === category.id)
+            if (!categoryServices.length) return null
+            return <section key={category.id} aria-labelledby={`service-category-${category.id}`}><h2 id={`service-category-${category.id}`}>{category.label}</h2><div className="service-directory-grid">{categoryServices.map(item => <article className="service-directory-card" key={item.id}><FileCheck2 size={22} aria-hidden="true" /><h3>{item.name}</h3><p>{item.description}</p><p className="service-directory-availability">{item.availabilityLabel}</p><Link to={item.href} className="service-directory-link">View service information <ArrowRight size={16} aria-hidden="true" /></Link></article>)}</div></section>
+          })}</section>}
+          {services.length > 0 && <section aria-labelledby="directory-live-services"><h2 id="directory-live-services">Online service listings</h2><div className="service-directory-grid">{services.map(item => <article className="service-directory-card" key={item.id}><FileCheck2 size={22} aria-hidden="true" /><h3>{item.name}</h3><p>{item.description}</p><p className="service-directory-availability">{item.online_available === true ? 'Online application is configured' : 'Online application is not configured; contact the office.'}</p><Link to={item.href} className="service-directory-link">View service information <ArrowRight size={16} aria-hidden="true" /></Link></article>)}</div></section>}
+          {results.length > 0 && <section className="service-directory-offices" aria-labelledby="directory-offices"><h2 id="directory-offices">Offices</h2><div className="service-directory-grid service-directory-office-grid">{results.map(office => <article className="service-directory-card service-directory-office-card" key={office.id}><Building2 size={22} aria-hidden="true" /><h3>{office.name}</h3><p>{office.shortDescription}</p><Link to={`/departments/${encodeURIComponent(office.slug)}`} className="service-directory-link">View office information <ArrowRight size={16} aria-hidden="true" /></Link></article>)}</div></section>}
+          {!coreServices.length && !services.length && !results.length && <div className="service-directory-empty" role="status"><h2>No results for “{query}”</h2><p>Try a service name, office name, or abbreviation such as RHU or BPLO.</p><button type="button" onClick={() => setParams({})}>Browse all</button> <Link to="/contact">Contact the municipality</Link></div>}
+        </>}
+      <div className="service-directory-footer-link"><Link to="/services">View online service listings <ArrowRight size={16} aria-hidden="true" /></Link></div>
     </div></section>
   </main>
 }

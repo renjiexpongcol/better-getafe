@@ -23,7 +23,7 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
     RETURNING attempts`, [key, name]);
   if (!claimed.length) return { accepted: false, reason: 'already_claimed_or_completed' };
   try {
-    const result = await (work || (name === 'psgc' ? () => syncGetafePsgc({ budgetMs: 35000 }) : () => cleanupExpiredPendingUploads({ limit: 1 })))();
+    const result = await (work || (name === 'psgc' ? () => syncGetafePsgc({ budgetMs: 35000 }) : () => cleanupExpiredPendingUploads({ limit: 100 })))();
     if (result?.error || result?.failed > 0) throw new Error('Scheduled dependency failed.');
     await pool.execute("UPDATE scheduled_job_runs SET status='succeeded',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_key=?", [key]);
     return { accepted: true, completed: true };

@@ -5,7 +5,8 @@ const GETAFE = Object.freeze({
 const OPEN_METEO = 'https://api.open-meteo.com/v1/forecast'
 const MET_NORWAY = 'https://api.met.no/weatherapi/locationforecast/2.0/compact'
 const PAGASA_FEED = 'https://publicalert.pagasa.dost.gov.ph/feeds/'
-const PAGASA_HOME = 'https://bagong.pagasa.dost.gov.ph/'
+const PAGASA_HOME = 'https://bagong.pagasa.dost.gov.ph/weather'
+const PAGASA_ADVISORY = 'https://bagong.pagasa.dost.gov.ph/weather/weather-advisory'
 const APP_USER_AGENT = 'BetterGetafePortal/1.0 (+https://better-getafe.vercel.app)'
 const WEATHER_CODES = new Map([
   [0, ['Clear', 'Clear skies']], [1, ['Clouds', 'Mainly clear']], [2, ['Clouds', 'Partly cloudy']], [3, ['Clouds', 'Overcast']],
@@ -147,7 +148,7 @@ function normalizeMet(source, kind, fetchedAt, location = GETAFE) {
       precipitation: finite(next.details?.precipitation_amount), ...conditions(code), symbol: next.summary?.symbol_code,
     }
   }).filter(point => point.time !== null)
-  const now = Math.floor(Date.now() / 1000)
+  const now = fetchedAt
   const currentPoint = [...points].reverse().find(point => point.time <= now) || points[0]
   const output = metadata('MET Norway', fetchedAt, 'model_forecast', location)
   if (kind === 'current') {
@@ -302,6 +303,34 @@ export function parsePagasaAlerts(xml, now = Date.now()) {
   return alerts.sort((a, b) => (a.expires || 0) - (b.expires || 0)).slice(0, 30)
 }
 
+// PAGASA publishes its daily bulletin as server-rendered HTML. Keep only text
+// extracted from the official page; never pass remote markup to the browser.
+export function parsePagasaBulletin(html, fetchedAt = Math.floor(Date.now() / 1000)) {
+  const source = String(html || '').slice(0, 2_000_000)
+  const text = source.replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<\/(?:p|div|section|article|h[1-6]|tr|li|table)>/gi, '\n')
+    .replace(/<br\s*\/?\s*>/gi, '\n').replace(/<\/(?:td|th)\s*>/gi, ' | ').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
+    .replace(/[\t\r ]+/g, ' ').replace(/\n\s+/g, '\n').trim()
+  const heading = /(?:Daily Weather Forecast|Weather Forecast)([\s\S]*?)(?=Weather Advisory|$)/i.exec(text)?.[1] || text
+  const synopsis = /Synopsis\s*:?\s*([\s\S]*?)(?=Forecast Weather Conditions|Forecast Wind|$)/i.exec(heading)?.[1]?.trim() || null
+  const issuedMatch = /(?:Issued|ISSUED)\s*(?:at|on)?\s*:?\s*([^\n]{3,100})/i.exec(heading)
+  const issuedAt = issuedMatch?.[1]?.trim() || null
+  const tableSection = (start, end) => {
+    const escaped = start.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const next = end ? `(?=${end})` : '$'
+    const match = new RegExp(`${escaped}\\s*:?[\\s\\S]*?([\\s\\S]*?)${next}`, 'i').exec(heading)
+    if (!match) return []
+    return match[1].split('\n').map(row => row.split('|').map(cell => cell.trim()).filter(Boolean)).filter(row => row.length >= 2).slice(0, 30)
+  }
+  const conditions = tableSection('Forecast Weather Conditions', 'Forecast Wind and Coastal Water Conditions|Issued')
+  const wind = tableSection('Forecast Wind and Coastal Water Conditions', 'Issued')
+  if (!synopsis && !conditions.length && !wind.length) return null
+  return { status: 'available', source: 'DOST-PAGASA', officialUrl: PAGASA_HOME, fetchedAt, issuedAt, synopsis,
+    forecastConditions: conditions, windAndCoastal: wind, stale: false }
+}
+
 export function createWeatherService({ fetchImpl = globalThis.fetch, openWeatherApiKey = process.env.OPENWEATHERMAP_API_KEY || process.env.OPENWEATHER_API_KEY || '', now = () => Date.now(), location = GETAFE } = {}) {
   const latitude = finite(location?.latitude)
   const longitude = finite(location?.longitude)
@@ -312,6 +341,9 @@ export function createWeatherService({ fetchImpl = globalThis.fetch, openWeather
   let advisoriesCache = null
   let advisoriesCacheAt = 0
   let advisoriesInFlight = null
+  let bulletinCache = null
+  let bulletinCachedAt = 0
+  let bulletinInFlight = null
 
   async function fetchProvider(kind) {
     const fetchedAt = Math.floor(now() / 1000)
@@ -365,22 +397,86 @@ export function createWeatherService({ fetchImpl = globalThis.fetch, openWeather
         advisoriesCacheAt = now()
         return data
       } catch {
-        return { status: 'unavailable', source: 'DOST-PAGASA', officialUrl: PAGASA_HOME, alerts: [], fetchedAt: null, stale: false }
+        const stillActive = (advisoriesCache?.alerts || []).filter(alert => alert.expires > Math.floor(now() / 1000))
+        if (stillActive.length) return { ...advisoriesCache, status: 'stale', officialUrl: PAGASA_ADVISORY, alerts: stillActive, stale: true }
+        try {
+          const page = await fetchImpl(PAGASA_ADVISORY, { headers: { Accept: 'text/html', 'User-Agent': APP_USER_AGENT }, signal: AbortSignal.timeout(4500), redirect: 'follow' })
+          if (page.ok) {
+            const html = await page.text()
+            const text = html.length < 1_000_000 ? html.replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ') : ''
+            if (/no\s+weather\s+advisory\s+issued/i.test(text)) return { status: 'available', source: 'DOST-PAGASA', officialUrl: PAGASA_ADVISORY, alerts: [], fetchedAt: Math.floor(now() / 1000), stale: false, verifiedNoAdvisory: true }
+          }
+        } catch { /* A failed official page check cannot verify an empty alert list. */ }
+        return { status: 'unavailable', source: 'DOST-PAGASA', officialUrl: PAGASA_ADVISORY, alerts: [], fetchedAt: null, stale: false }
       }
     })().finally(() => { advisoriesInFlight = null })
     return advisoriesInFlight
   }
 
-  return Object.freeze({ current: () => resource('current'), hourly: () => resource('hourly'), forecast: () => resource('forecast'), advisories })
+  function bulletin() {
+    if (bulletinCache && now() - bulletinCachedAt < 10 * 60 * 1000) return Promise.resolve(bulletinCache)
+    if (bulletinInFlight) return bulletinInFlight
+    bulletinInFlight = (async () => {
+      try {
+        const response = await fetchImpl(PAGASA_HOME, { headers: { Accept: 'text/html', 'User-Agent': APP_USER_AGENT }, signal: AbortSignal.timeout(7000), redirect: 'follow' })
+        if (!response.ok) throw new Error('PAGASA bulletin unavailable')
+        const html = await response.text()
+        const parsed = parsePagasaBulletin(html, Math.floor(now() / 1000))
+        if (!parsed) throw new Error('PAGASA bulletin did not contain expected fields')
+        bulletinCache = parsed; bulletinCachedAt = now()
+        return parsed
+      } catch {
+        if (bulletinCache && now() - bulletinCachedAt < 24 * 60 * 60 * 1000) return { ...bulletinCache, stale: true }
+        return { status: 'unavailable', source: 'DOST-PAGASA', officialUrl: PAGASA_HOME, fetchedAt: null, stale: false }
+      }
+    })().finally(() => { bulletinInFlight = null })
+    return bulletinInFlight
+  }
+
+  return Object.freeze({ current: () => resource('current'), hourly: () => resource('hourly'), forecast: () => resource('forecast'), advisories, bulletin })
 }
 
 export const isPublicWeatherPath = pathname => [
   '/api/weather', '/api/weather/getafe', '/api/weather/forecast',
-  '/api/public/weather/current', '/api/public/weather/forecast', '/api/public/weather/hourly', '/api/public/weather/advisories',
+  '/api/public/weather/current', '/api/public/weather/forecast', '/api/public/weather/hourly', '/api/public/weather/advisories', '/api/public/weather/bulletin', '/api/public/weather/locations',
 ].includes(String(pathname || '').split('?')[0])
 
 const service = createWeatherService()
 export const publicWeatherService = service
+const coordinateServices = new Map()
+const knownLocations = [
+  { name: 'Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1496, longitude: 124.1534 },
+  { name: 'Alumar, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.179, longitude: 124.2145 },
+  { name: 'Banacon, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.2006, longitude: 124.1799 },
+  { name: 'Buyog, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1088, longitude: 124.1536 },
+  { name: 'Cabasakan, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.0936, longitude: 124.1927 },
+  { name: 'Campao Occidental, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1068, longitude: 124.1356 },
+  { name: 'Campao Oriental, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.0969, longitude: 124.1472 },
+  { name: 'Cangmundo, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1137, longitude: 124.2103 },
+  { name: 'Carlos P. Garcia, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1366, longitude: 124.1723 },
+  { name: 'Corte Baud, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1189, longitude: 124.1385 },
+  { name: 'Handumon, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1688, longitude: 124.1835 },
+  { name: 'Jagoliao, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.2005, longitude: 124.1647 },
+  { name: 'Jandayan Norte, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1677, longitude: 124.173 },
+  { name: 'Jandayan Sur, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1623, longitude: 124.1673 },
+  { name: 'Mahanay, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1886, longitude: 124.2307 },
+  { name: 'Nasingin, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1836, longitude: 124.1304 },
+  { name: 'Pandanon, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1703, longitude: 124.1096 },
+  { name: 'Poblacion, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1454, longitude: 124.1588 },
+  { name: 'Saguise, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1395, longitude: 124.1489 },
+  { name: 'Salog, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1328, longitude: 124.1828 },
+  { name: 'San Jose, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.142, longitude: 124.193 },
+  { name: 'Santo Niño, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1165, longitude: 124.169 },
+  { name: 'Taytay, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1419, longitude: 124.1691 },
+  { name: 'Tugas, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.131, longitude: 124.1451 },
+  { name: 'Tulang, Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas', latitude: 10.1502, longitude: 124.2108 },
+  { name: 'Tagbilaran City, Bohol', municipality: 'Tagbilaran City', province: 'Bohol', region: 'Central Visayas', latitude: 9.6474, longitude: 123.8553 },
+  { name: 'Buenavista, Bohol', municipality: 'Buenavista', province: 'Bohol', region: 'Central Visayas', latitude: 10.1378, longitude: 124.1156 },
+  { name: 'Talibon, Bohol', municipality: 'Talibon', province: 'Bohol', region: 'Central Visayas', latitude: 10.1492, longitude: 124.3250 },
+  { name: 'Ubay, Bohol', municipality: 'Ubay', province: 'Bohol', region: 'Central Visayas', latitude: 10.0560, longitude: 124.4729 },
+  { name: 'Cebu City, Cebu', municipality: 'Cebu City', province: 'Cebu', region: 'Central Visayas', latitude: 10.3157, longitude: 123.8854 },
+  { name: 'Manila, Metro Manila', municipality: 'Manila', province: 'Metro Manila', region: 'National Capital Region', latitude: 14.5995, longitude: 120.9842 },
+]
 const cacheHeaders = Object.freeze({
   current: 'public, max-age=0, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600',
   hourly: 'public, max-age=0, s-maxage=900, stale-while-revalidate=1800, stale-if-error=10800',
@@ -427,6 +523,47 @@ export function createPublicWeatherHandler(weatherService = service) {
     // the same short freshness window as the dedicated advisory endpoint.
     setCacheHeaders(res, pathname === '/api/weather' ? 'advisories' : resourceName)
     try {
+      const url = new URL(req.url || req.originalUrl || '/', 'https://weather.local')
+      let selectedService = weatherService
+      if (url.searchParams.has('lat') || url.searchParams.has('lon')) {
+        const latitude = finite(url.searchParams.get('lat')), longitude = finite(url.searchParams.get('lon'))
+        if (latitude === null || longitude === null || latitude < 4.5 || latitude > 21.5 || longitude < 116 || longitude > 127) {
+          res.statusCode = 400; res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ error: 'Choose a location within the Philippines.' })); return true
+        }
+        const location = { ...GETAFE, name: String(url.searchParams.get('name') || 'Selected location').slice(0, 100), municipality: String(url.searchParams.get('municipality') || '').slice(0, 60), province: String(url.searchParams.get('province') || '').slice(0, 60), latitude, longitude }
+        const key = `${latitude.toFixed(4)},${longitude.toFixed(4)}:${location.name}`
+        selectedService = coordinateServices.get(key)
+        if (!selectedService) {
+          selectedService = createWeatherService({ location })
+          if (coordinateServices.size >= 40) coordinateServices.delete(coordinateServices.keys().next().value)
+          coordinateServices.set(key, selectedService)
+        }
+      }
+      if (pathname === '/api/public/weather/locations') {
+        const query = String(url.searchParams.get('q') || '').trim().slice(0, 80)
+        if (query.length < 2) {
+          res.statusCode = 200; res.setHeader('Cache-Control', 'public, max-age=300'); res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ locations: knownLocations })); return true
+        }
+        const local = knownLocations.filter(item => item.name.toLowerCase().includes(query.toLowerCase()))
+        const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search')
+        geoUrl.search = new URLSearchParams({ name: query, count: '10', language: 'en', format: 'json', countryCode: 'PH' }).toString()
+        let remote = []
+        try {
+          const response = await fetchImpl(geoUrl, { headers: { Accept: 'application/json', 'User-Agent': APP_USER_AGENT }, signal: AbortSignal.timeout(4500), redirect: 'error' })
+          if (response.ok) {
+            const body = await response.text()
+            if (body.length < 100_000) remote = (JSON.parse(body).results || []).filter(item => item.country_code === 'PH' && finite(item.latitude) >= 4.5 && finite(item.latitude) <= 21.5 && finite(item.longitude) >= 116 && finite(item.longitude) <= 127).map(item => ({ name: [item.name, item.admin1].filter(Boolean).join(', '), municipality: item.name, province: item.admin1 || '', region: item.admin2 || '', latitude: item.latitude, longitude: item.longitude }))
+          }
+        } catch { /* Local locations remain usable during geocoding outages. */ }
+        const locations = [...local, ...remote].filter((item, index, all) => all.findIndex(other => Math.abs(other.latitude - item.latitude) < .01 && Math.abs(other.longitude - item.longitude) < .01) === index).slice(0, 40)
+        res.statusCode = 200; res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400'); res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify({ locations })); return true
+      }
+      if (pathname === '/api/public/weather/bulletin') {
+        const data = await (weatherService.bulletin?.() || Promise.resolve({ status: 'unavailable', source: 'DOST-PAGASA', officialUrl: PAGASA_HOME, fetchedAt: null }))
+        res.statusCode = 200; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(req.method === 'HEAD' ? undefined : JSON.stringify(data)); return true
+      }
       if (pathname === '/api/weather/getafe') {
         const data = weatherHeaderSummary(await weatherService.current())
         res.statusCode = 200
@@ -435,17 +572,17 @@ export function createPublicWeatherHandler(weatherService = service) {
         return true
       }
       if (pathname === '/api/public/weather/current') {
-        const data = await weatherService.current()
+        const data = await selectedService.current()
         res.statusCode = 200; res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.end(req.method === 'HEAD' ? undefined : JSON.stringify(data)); return true
       }
       if (pathname === '/api/public/weather/hourly') {
-        const data = await weatherService.hourly()
+        const data = await selectedService.hourly()
         res.statusCode = 200; res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.end(req.method === 'HEAD' ? undefined : JSON.stringify(data)); return true
       }
       if (pathname === '/api/public/weather/forecast' || pathname === '/api/weather/forecast') {
-        const data = await weatherService.forecast()
+        const data = await selectedService.forecast()
         if (pathname === '/api/weather/forecast') data.forecast = data.daily
         res.statusCode = 200; res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.end(req.method === 'HEAD' ? undefined : JSON.stringify(data)); return true

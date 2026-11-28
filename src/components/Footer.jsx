@@ -5,6 +5,7 @@ import { usePublicConfig } from '../context/PublicConfig'
 import { useRef, useState } from 'react'
 import { routeRequest } from '../services/routeRequests.js'
 import { navigationDestinationId } from '../services/websiteAnalytics.js'
+import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
 import './Footer.css'
 
 const EXPLORE_LINKS = [
@@ -24,6 +25,7 @@ const JUDICIARY_LINKS = [
   ['Supreme Court', 'https://sc.judiciary.gov.ph/'], ['Court of Appeals', 'https://ca.judiciary.gov.ph/'],
   ['Sandiganbayan', 'https://sb.judiciary.gov.ph/'],
 ].map(([name, url]) => ({ name, url }))
+const SERVICE_LINKS = PUBLIC_SERVICE_CATEGORIES.map(category => ({ name: category.label, url: `/services/directory?category=${encodeURIComponent(category.id)}` }))
 
 const safeExternalUrl = value => {
   if (!value) return ''
@@ -47,7 +49,7 @@ export default function Footer() {
     ['GitHub', safeExternalUrl(import.meta.env.VITE_GETAFE_GITHUB_URL), FaGithub],
     ['RSS Feed', '/rss.xml', FaRss],
   ].filter(([, url]) => url)
-  const groups = [['Explore Getafe', EXPLORE_LINKS], ['Government Links', GOV_LINKS], ['Judiciary', JUDICIARY_LINKS]]
+  const groups = [['Explore Getafe', [...EXPLORE_LINKS, ...SERVICE_LINKS]], ['Government Links', GOV_LINKS], ['Judiciary', JUDICIARY_LINKS]]
   const subscribe = async event => {
     event.preventDefault()
     if (submissionInFlight.current) return

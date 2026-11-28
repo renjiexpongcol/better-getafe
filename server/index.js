@@ -54,7 +54,7 @@ import { installStaffRoutes } from './src/services/staffRoutes.js';
 import { installAccessManagementRoutes } from './src/services/accessManagementRoutes.js';
 import { effectiveAccessFor, hasAccess, requireAccess, audit } from './src/services/authorizationService.js';
 import { loginThrottle, passwordResetEmailThrottle, issueCode, resendCode, verifyCode, actionThrottle, verificationCodeDigest } from './src/services/authSecurity.js';
-import { enrichWithPsgc, getLocalGetafePsgc, normalizeName as normalizePsgcName, startPsgcSyncSchedule, stopPsgcSyncSchedule, syncGetafePsgc } from './src/services/psgcSyncService.js';
+import { enrichWithPsgc, getLocalGetafePsgc, normalizeName as normalizePsgcName, syncGetafePsgc } from './src/services/psgcSyncService.js';
 import { stateKey, stateTransaction, putState, consumeState, readState } from './src/services/authState.js';
 import { replacePassword } from './src/services/passwords.js';
 import { integrationRequest } from './src/services/integrations.js';
@@ -109,6 +109,7 @@ import { installErrorCenterRoutes } from './src/services/errorCenterRoutes.js';
 import { installApiVersionAliases } from './src/services/apiVersioning.js';
 import { registerSearchRoutes } from './src/services/searchRoutes.js';
 import { registerWebsiteAnalyticsRoutes, recordPublicNotFound, recordServerOperation, isAnalyticsCollectionEnabled, rejectDisabledAnalytics } from './src/services/websiteAnalyticsRoutes.js';
+import { registerCivicTechRoutes } from './src/services/civictechRoutes.js';
 
 const invalidatePublicNewsCaches = async () => {
   await Promise.all([
@@ -232,17 +233,35 @@ app.use((req, res, next) => {
   if (!isPublicWeatherPath(pathname)) return next();
   return publicWeatherHandler(req, res);
 });
+// A bad signing secret must disable authentication without taking public
+// content offline. Keep all sign-in flows and every non-public API policy
+// fail-closed until Vercel has a valid stable secret configured.
+app.use((req, res, next) => {
+  if (authSecretConfigured || !/^\/api\//i.test(req.path)) return next();
+  const policy = resolveApiRoutePolicy(req.method, req.path);
+  const authenticationRoute = /^\/api\/(?:auth|portal-auth)(?:\/|$)/i.test(req.path);
+  if (!authenticationRoute && (!policy || policy.access === 'PUBLIC')) return next();
+  return res.set('Cache-Control', 'no-store, private').status(503).json({
+    code: 'AUTH_CONFIGURATION_REQUIRED',
+    error: 'Authentication is temporarily unavailable.',
+  });
+});
 // No application handler can run until the initial security/configuration
 // snapshot has been activated. Liveness and readiness bypass this gate.
 app.use(async (req, res, next) => {
   const policy=resolveApiRoutePolicy(req.method,req.path);
   const publicRead=['GET','HEAD'].includes(req.method)&&req.publicSurface;
+  // Open Data is served by the external statistics provider. It must not be
+  // coupled to CMS/user database readiness or require database-backed tables.
+  const externalPublicData=policy?.access==='PUBLIC'&&policy.path.startsWith('/api/public-data/');
   // Diagnostics and signed requests remain reachable when unrelated schema
   // objects need repair; all downstream authentication/MFA/CSRF checks apply.
   const recoveryRequest=/^\/api\/(?:v1\/)?admin\/settings\/database-management\/?$/.test(req.path);
-  const ready=publicRead||recoveryRequest?publicAvailable():available();
+  const ready=externalPublicData
+    ? initialized&&lifecycle!=='SHUTTING_DOWN'&&Date.now()-lastCheckedAt<20000
+    : publicRead||recoveryRequest?publicAvailable():available();
   if (initialized && ready) {
-    if(publicRead&&(await missingEndpointTables(policy,databaseInspection)).length)return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
+    if(publicRead&&!externalPublicData&&(await missingEndpointTables(policy,databaseInspection)).length)return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
     return next();
   }
   if (req.method === 'POST' && /^\/api\/analytics\/events\/?$/i.test(req.path)) {
@@ -259,7 +278,7 @@ app.use(async (req, res, next) => {
 const secret = process.env.AUTH_SESSION_SECRET || process.env.CMS_SESSION_SECRET || process.env.SESSION_SECRET || (
   process.env.NODE_ENV === "production" ? null : "change-this-local-development-session-secret"
 );
-if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 32 || /^(replace-with|change-this|example|test-secret)/i.test(secret))) throw new Error('A random AUTH_SESSION_SECRET of at least 32 characters is required in production.');
+const authSecretConfigured = Boolean(secret && secret.length >= 32 && !/^(replace-with|change-this|example|test-secret)/i.test(secret));
 
 const csrf = createCsrfProtection(secret);
 
@@ -2347,6 +2366,7 @@ registerDepartmentRoutes(app, { admin, permission });
 registerManagedContentRoutes(app, { admin, permission });
 registerSearchRoutes(app, { admin, permission, permissionAny });
 registerWebsiteAnalyticsRoutes(app, { admin, permission });
+registerCivicTechRoutes(app);
 registerIntegrationHubRoutes(app, { admin, permission });
 installExternalApiRoutes(app, { admin, permission, permissionAny });
 
@@ -2950,7 +2970,7 @@ export async function startServer() {
 
     console.log(`[STARTUP 3/8] Validating ${isProd ? 'production' : 'development'} configuration`);
     for (const key of ['CMS_SUPABASE_DATABASE_URL', 'MY_REDIS_REDIS_URL', 'REDIS_URL', 'CMS_MEDIA_PROVIDER', 'STORAGE_PROVIDER', 'AZURE_STORAGE_CONNECTION_STRING', 'B2_ENDPOINT', 'B2_BUCKET_NAME', 'B2_KEY_ID', 'B2_APPLICATION_KEY']) console.info(`[STARTUP][ENV] ${key}: ${process.env[key] ? 'configured' : 'unset'}`);
-    if (isProd && (!secret || /^(change-this-|replace-with-|your-)/.test(secret))) throw new Error('A bootstrap session signing secret is required.');
+    if (isProd && !authSecretConfigured) throw new Error('A random AUTH_SESSION_SECRET of at least 32 characters is required in production.');
     const unifiedDevelopment = !isProd && process.env.PORTAL_UNIFIED_DEV_SERVER === 'true';
     const PORT = Number(isProd ? process.env.PORT || 8080 : unifiedDevelopment ? process.env.VITE_PORT || 5173 : process.env.PORT || process.env.VITE_PORT || 5173);
     if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('Backend port must be an integer between 1 and 65535.');
@@ -2982,11 +3002,10 @@ export async function startServer() {
       coreReady = false;
       clearInterval(lifecycleTimer);
       clearInterval(orphanCleanupTimer);
-      const psgcTask = stopPsgcSyncSchedule();
       const deadline = setTimeout(() => process.exit(1), 25000);
       const drained = new Promise(resolve => server.close(resolve));
       (async () => {
-        await Promise.allSettled([initialization, refreshTask, cleanupTask, psgcTask, stopEmailWorker(), stopAiKnowledgeWorker(), viteDevServer?.close(), drained]);
+        await Promise.allSettled([initialization, refreshTask, cleanupTask, stopEmailWorker(), stopAiKnowledgeWorker(), viteDevServer?.close(), drained]);
         activateEmail(null);
         activateStorage(null);
         const closed = await Promise.allSettled([trafficProtector.stop(), closeDatabaseConnection(), closeConfigStore()]);
@@ -3023,7 +3042,6 @@ export async function startServer() {
         }
         if (!maintenanceStarted) {
           maintenanceStarted = true;
-          startPsgcSyncSchedule(available);
           orphanCleanupTimer = setInterval(() => {
             if (available() && !cleanupTask && storageHealth().status === 'healthy') {
               cleanupTask = cleanupExpiredPendingUploads({ limit: 100 }).catch(error =>
