@@ -22,7 +22,7 @@ export default function CivicTechCommunity() {
       })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error || 'Your idea could not be submitted. Please try again.')
-      setResult({ reference: payload.referenceNumber })
+      setResult({ reference: payload.referenceNumber, notificationStatus: payload.notificationStatus })
       form.reset()
     } catch (error) {
       setResult({ error: error.message || 'Your idea could not be submitted. Please try again.' })
@@ -70,7 +70,7 @@ export default function CivicTechCommunity() {
             <small id="civictech-description-help">Explain the problem and how your suggestion could help. 20–4,000 characters.</small>
             <p className="civictech-privacy-note">CivicTech is not an emergency reporting service or a formal municipal complaint channel. Submissions are held for moderation.</p>
             {result?.error && <p className="civictech-submit-error" role="alert">{result.error}</p>}
-            {result?.reference && <p className="civictech-submit-success" role="status"><CheckCircle2 size={19} aria-hidden="true" /> Idea received. Reference: <strong>{result.reference}</strong></p>}
+            {result?.reference && <p className="civictech-submit-success" role="status"><CheckCircle2 size={19} aria-hidden="true" /> Idea received. Reference: <strong>{result.reference}</strong>{result.notificationStatus === 'pending' && <> Discord notification is pending and will be retried.</>}</p>}
             <button className="community-join-button civictech-submit-button" type="submit" disabled={submitting}>
               {submitting ? 'Submitting…' : 'Submit idea'} <Send size={16} aria-hidden="true" />
             </button>

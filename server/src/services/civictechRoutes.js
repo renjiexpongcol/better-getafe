@@ -77,6 +77,49 @@ async function notifyDiscord({ reference, category, moduleName }) {
   }
 }
 
+async function drainDiscordNotifications(pool, { reference, limit = 10 } = {}) {
+  const [claimed] = await pool.execute(`WITH candidates AS (
+      SELECT id FROM civictech_requests
+      WHERE discord_notification_status IN ('pending', 'sending')
+        AND discord_notification_next_attempt_at <= CURRENT_TIMESTAMP
+        AND (?::text IS NULL OR reference_number = ?)
+      ORDER BY created_at
+      LIMIT ?
+      FOR UPDATE SKIP LOCKED
+    )
+    UPDATE civictech_requests AS request
+    SET discord_notification_status = 'sending',
+        discord_notification_next_attempt_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes'
+    FROM candidates
+    WHERE request.id = candidates.id
+    RETURNING request.id, request.reference_number, request.category, request.portal_module,
+      request.discord_notification_attempts`, [reference || null, reference || null, limit]);
+
+  let sent = 0;
+  for (const item of claimed || []) {
+    const result = await notifyDiscord({ reference: item.reference_number, category: item.category, moduleName: item.portal_module });
+    if (result === 'sent') {
+      await pool.execute(`UPDATE civictech_requests SET discord_notification_status = 'sent',
+        discord_notification_sent_at = CURRENT_TIMESTAMP WHERE id = ?`, [item.id]);
+      sent += 1;
+      continue;
+    }
+    const attempts = Number(item.discord_notification_attempts || 0) + (result === 'failed' ? 1 : 0);
+    const delayMinutes = result === 'not_configured' ? 15 : Math.min(1440, 2 ** Math.min(attempts, 10));
+    await pool.execute(`UPDATE civictech_requests SET discord_notification_status = 'pending',
+      discord_notification_attempts = ?,
+      discord_notification_next_attempt_at = CURRENT_TIMESTAMP + (? * INTERVAL '1 minute')
+      WHERE id = ?`, [attempts, delayMinutes, item.id]);
+    console.warn(JSON.stringify({ event: 'civictech_discord_delivery_deferred', reference: item.reference_number, reason: result }));
+  }
+  return { claimed: claimed?.length || 0, sent };
+}
+
+export async function retryCivicTechDiscordNotifications({ limit = 25 } = {}) {
+  const pool = await getPortalPool();
+  return drainDiscordNotifications(pool, { limit: Math.max(1, Math.min(100, limit)) });
+}
+
 export function registerCivicTechRoutes(app) {
   app.post('/api/civictech/requests', async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -100,8 +143,8 @@ export function registerCivicTechRoutes(app) {
         try {
         const reference = createReference();
         const [rows] = await pool.execute(
-          `INSERT INTO civictech_requests (id, reference_number, title, description, category, portal_module, status)
-           VALUES (?, ?, ?, ?, ?, ?, 'pending_moderation') RETURNING reference_number`,
+          `INSERT INTO civictech_requests (id, reference_number, title, description, category, portal_module, status, discord_notification_status)
+           VALUES (?, ?, ?, ?, ?, ?, 'pending_moderation', 'pending') RETURNING reference_number`,
           [crypto.randomUUID(), reference, title, description, category, moduleName || null],
         );
         saved = rows?.[0];
@@ -115,8 +158,14 @@ export function registerCivicTechRoutes(app) {
     }
     if (!saved?.reference_number) return res.status(503).json({ error: 'Your idea could not be saved. Please try again.' });
 
-    const notification = await notifyDiscord({ reference: saved.reference_number, category, moduleName });
+    let notification = 'pending';
+    try {
+      const result = await drainDiscordNotifications(pool, { reference: saved.reference_number, limit: 1 });
+      notification = result.sent ? 'sent' : 'pending';
+    } catch {
+      console.warn(JSON.stringify({ event: 'civictech_discord_delivery_deferred', reference: saved.reference_number, reason: 'delivery_error' }));
+    }
     console.info(JSON.stringify({ event: 'civictech_submission_saved', reference: saved.reference_number, notification }));
-    return res.status(201).json({ message: 'Your idea was received and is awaiting community moderation.', referenceNumber: saved.reference_number });
+    return res.status(201).json({ message: 'Your idea was received and is awaiting community moderation.', referenceNumber: saved.reference_number, notificationStatus: notification });
   });
 }

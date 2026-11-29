@@ -68,7 +68,13 @@ export default async function handler(req, res) {
     if(Date.now()-diagnosticAt>15000){
       diagnosticAt=Date.now();
       const failure = application ? { stage: 'runtime', code: safeBootstrapCode(error) } : lastBootstrapFailure || { stage: 'database_inspection', code: safeBootstrapCode(error) };
-      console.warn(JSON.stringify({event:'application_bootstrap_unavailable',...failure}));
+      const diagnosticName = value => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(String(value || '')) ? String(value) : 'Error';
+      const diagnosticCode = value => /^[A-Z0-9_]{2,48}$/.test(String(value || '')) ? String(value) : undefined;
+      console.warn(JSON.stringify({
+        event: 'application_bootstrap_unavailable', ...failure,
+        error_name: diagnosticName(error?.name), cause_name: diagnosticName(error?.cause?.name),
+        cause_code: diagnosticCode(error?.code || error?.cause?.code),
+      }));
     }
     // Never serialize initialization exceptions: driver errors can contain secrets.
     res.statusCode = 503;

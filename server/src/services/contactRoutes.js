@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
-import { createContactMessage, updateContactAcknowledgement } from '../repositories/contactMessagesRepository.js';
+import { createContactMessage } from '../repositories/contactMessagesRepository.js';
 import { stateKey, stateTransaction } from './authState.js';
 import { resolveClient } from './trafficProtection.js';
 import { sendContactAcknowledgement, sendEmail } from './email.js';
@@ -45,6 +45,55 @@ function referenceNumber() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const token = [...crypto.randomBytes(6)].map(byte => alphabet[byte % alphabet.length]).join('');
   return `GETAFE-CON-${new Date().getFullYear()}-${token}`;
+}
+
+function getDiscordWebhook() {
+  const value = String(process.env.DISCORD_WEBHOOK_URL || '').trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'discord.com' || !/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(url.pathname)) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function sendContactToDiscord({ reference, name, email, category, subject, message, submittedAt }) {
+  const webhook = getDiscordWebhook();
+  if (!webhook) return false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  try {
+    const response = await fetch(webhook, {
+      method: 'POST',
+      redirect: 'error',
+      signal: controller.signal,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        allowed_mentions: { parse: [] },
+        embeds: [{
+          title: 'New website contact message',
+          color: 15418713,
+          fields: [
+            { name: 'Reference', value: reference, inline: true },
+            { name: 'Name', value: name.slice(0, 256), inline: true },
+            { name: 'Email', value: email.slice(0, 256), inline: true },
+            { name: 'Category', value: category.slice(0, 1024), inline: true },
+            { name: 'Subject', value: subject.slice(0, 1024), inline: true },
+            { name: 'Message', value: message.slice(0, 3500), inline: false },
+          ],
+          footer: { text: 'Better Getafe Portal contact form' },
+          timestamp: submittedAt.toISOString(),
+        }],
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export function installContactRoutes(app) {
@@ -104,19 +153,6 @@ export function installContactRoutes(app) {
       return res.status(400).json({ error: 'Please correct the highlighted fields.', fields: errors });
     }
 
-    const client = resolveClient(req).value;
-    const ipRate = await consumeContactRate('ip', client);
-    if (!ipRate.allowed) {
-      console.warn(JSON.stringify({ event: 'contact.rate_limited', ip: client }));
-      res.set('Retry-After', String(ipRate.retryAfter));
-      return res.status(429).json({ error: 'Too many messages. Please try again later.' });
-    }
-    const rate = await consumeContactRate('email', crypto.createHash('sha256').update(email).digest('hex'));
-    if (!rate.allowed) {
-      console.warn(JSON.stringify({ event: 'contact.rate_limited', ip: client }));
-      res.set('Retry-After', String(rate.retryAfter));
-      return res.status(429).json({ error: 'Too many messages. Please try again later.' });
-    }
     if (!(await verifyCaptcha(text(body.captchaToken)))) {
       console.warn(JSON.stringify({ event: 'contact.bot_verification_failed', ip: resolveClient(req).value }));
       return res.status(400).json({ error: 'Please complete the verification and try again.' });
@@ -124,14 +160,13 @@ export function installContactRoutes(app) {
 
     const reference = referenceNumber();
     const submittedAt = new Date();
-    try {
-      await createContactMessage({ referenceNumber: reference, name, email, category, subject, message });
-    } catch (error) {
-      console.error('Unable to store contact message:', error.safeMessage || error.message);
-      return res.status(503).json({ error: 'We couldn\'t send your message right now. Please try again.' });
+    const delivered = await sendContactToDiscord({ reference, name, email, category, subject, message, submittedAt });
+    if (!delivered) {
+      console.warn(JSON.stringify({ event: 'contact.discord_delivery_failed', reference }));
+      return res.status(503).json({ error: 'We couldn\'t send your message right now. Please try again later.' });
     }
 
-    console.info(`[contact] submission accepted ref=${reference}`);
+    console.info(`[contact] submission delivered ref=${reference}`);
     const emailEnabled = config.get('email.enabled') === true;
     let acknowledgementStatus = 'disabled';
     if (emailEnabled) {
@@ -139,14 +174,11 @@ export function installContactRoutes(app) {
         await sendContactAcknowledgement({ to: email, recipientName: name, referenceNumber: reference, category, subject, submittedAt: submittedAt.toLocaleString(config.get('general.locale') || 'en-PH', { timeZone: config.get('general.timezone') || 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' }) });
         acknowledgementStatus = 'sent';
         console.info(`[email] contact acknowledgement sent ref=${reference}`);
-        try { await updateContactAcknowledgement(reference, 'sent', new Date()); } catch (error) { console.error(`[contact] acknowledgement status update failed ref=${reference}`); }
       } catch (error) {
         acknowledgementStatus = 'failed';
         console.error(`[email] contact acknowledgement failed ref=${reference}`);
-        try { await updateContactAcknowledgement(reference, 'failed'); } catch (metadataError) { console.error(`[contact] acknowledgement status update failed ref=${reference}`); }
       }
     } else {
-      try { await updateContactAcknowledgement(reference, 'disabled'); } catch (error) { console.error(`[contact] acknowledgement status update failed ref=${reference}`); }
       console.info(`[email] contact acknowledgement skipped ref=${reference} reason=smtp_disabled`);
     }
 

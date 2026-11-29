@@ -11,7 +11,7 @@ export function authorizedCron(header, secret = process.env.CRON_SECRET) {
 }
 
 export async function runScheduledJob(name, { now = new Date(), pool, work } = {}) {
-  if (!['psgc', 'media-cleanup'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
+  if (!['psgc', 'media-cleanup', 'civictech-discord'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
   pool ||= await getCmsPool();
   const key = `${name}:${now.toISOString().slice(0, 10)}`;
   const [claimed] = await pool.execute(`INSERT INTO scheduled_job_runs(run_key,name,status,attempts,lease_until)
@@ -23,7 +23,14 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
     RETURNING attempts`, [key, name]);
   if (!claimed.length) return { accepted: false, reason: 'already_claimed_or_completed' };
   try {
-    const result = await (work || (name === 'psgc' ? () => syncGetafePsgc({ budgetMs: 35000 }) : () => cleanupExpiredPendingUploads({ limit: 100 })))();
+    const result = await (work || (name === 'psgc'
+      ? () => syncGetafePsgc({ budgetMs: 35000 })
+      : name === 'media-cleanup'
+        ? () => cleanupExpiredPendingUploads({ limit: 100 })
+        : async () => {
+          const { retryCivicTechDiscordNotifications } = await import('./civictechRoutes.js');
+          return retryCivicTechDiscordNotifications({ limit: 25 });
+        }))();
     if (result?.error || result?.failed > 0) throw new Error('Scheduled dependency failed.');
     await pool.execute("UPDATE scheduled_job_runs SET status='succeeded',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_key=?", [key]);
     return { accepted: true, completed: true };
