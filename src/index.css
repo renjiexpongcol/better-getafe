@@ -5935,6 +5935,7 @@ button:focus-visible {
   cursor: pointer;
   box-shadow: 0 6px 14px rgba(13, 110, 253, 0.2);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
+  text-decoration: none;
 }
 
 .contact-submit:hover {
@@ -5944,6 +5945,7 @@ button:focus-visible {
 
 .contact-submit:active { transform: translateY(0); }
 .contact-submit:disabled { cursor: wait; opacity: .7; transform: none; }
+.contact-ticket-note { margin: 12px 0 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
 
   .contact-success {
     text-align: center;

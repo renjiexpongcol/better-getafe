@@ -156,17 +156,24 @@ export function AuthProvider({ children }) {
     return promise
   }, [applySessionPolicy, clearClientAuthState])
 
-  useEffect(() => {
-    // Visibility and focus notifications often arrive together. Let the
-    // existing freshness window coalesce them into one session read.
-    const refresh = () => { if (document.visibilityState === 'visible') validateSession() }
-    const unsubscribe = onDataChanged(refresh)
-    const timer = setInterval(refresh, 60000)
-    return () => { unsubscribe(); clearInterval(timer) }
+  // Browser lifecycle events are fire-and-forget. Session reads can be
+  // intentionally aborted when another refresh supersedes them or this
+  // provider unmounts, so consume their promise rejections at that boundary.
+  const refreshSessionQuietly = useCallback((force = false) => {
+    void validateSession(force).catch(() => {})
   }, [validateSession])
 
   useEffect(() => {
-    validateSession()
+    // Visibility and focus notifications often arrive together. Let the
+    // existing freshness window coalesce them into one session read.
+    const refresh = () => { if (document.visibilityState === 'visible') refreshSessionQuietly() }
+    const unsubscribe = onDataChanged(refresh)
+    const timer = setInterval(refresh, 60000)
+    return () => { unsubscribe(); clearInterval(timer) }
+  }, [refreshSessionQuietly])
+
+  useEffect(() => {
+    refreshSessionQuietly()
     const channel = 'BroadcastChannel' in window ? new BroadcastChannel('getafe-auth') : null
     const onRemoteLogout = event => {
       if (event.data?.type === 'deadline') {
@@ -237,9 +244,9 @@ export function AuthProvider({ children }) {
       try { window.localStorage.setItem('getafe-auth-logout', String(Date.now())) } catch {}
       try { channel?.postMessage('logout') } catch {}
     }
-    const onVisibilityChange = () => { if (document.visibilityState === 'visible') validateSession() }
-    const onPageShow = () => validateSession()
-    const onFocus = () => validateSession()
+    const onVisibilityChange = () => { if (document.visibilityState === 'visible') refreshSessionQuietly() }
+    const onPageShow = () => refreshSessionQuietly()
+    const onFocus = () => refreshSessionQuietly()
     const onDeadline = event => {
       const expiresAt = Number(event.detail?.expiresAt)
       const absoluteExpiresAt = Number(event.detail?.absoluteExpiresAt)
@@ -263,7 +270,7 @@ export function AuthProvider({ children }) {
       try { channel?.postMessage({ type: 'warning', minutes }) } catch {}
       try { window.localStorage.setItem('getafe-auth-warning-minutes', String(minutes)) } catch {}
     }
-    const onPolicyChange = () => validateSession(true)
+    const onPolicyChange = () => refreshSessionQuietly(true)
     window.addEventListener('auth-session-policy-changed', onPolicyChange)
     window.addEventListener('storage', onRemoteLogout)
     window.addEventListener('auth-session-expired', onSessionExpired)
@@ -285,7 +292,7 @@ export function AuthProvider({ children }) {
       channel?.removeEventListener('message', onRemoteLogout)
       channel?.close()
     }
-  }, [clearClientAuthState, validateSession])
+  }, [clearClientAuthState, refreshSessionQuietly])
 
   const refreshUser = useCallback(() => {
     // A credential or onboarding mutation requires a new response, even if
@@ -300,10 +307,10 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!sessionUnavailable) return
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') validateSession(true)
+      if (document.visibilityState === 'visible') refreshSessionQuietly(true)
     }, 10000)
     return () => window.clearInterval(timer)
-  }, [sessionUnavailable, validateSession])
+  }, [sessionUnavailable, refreshSessionQuietly])
 
   const updateUser = useCallback((patch = {}) => {
     setUser(current => {

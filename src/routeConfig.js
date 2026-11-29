@@ -29,6 +29,7 @@ export const routeOverrides = {
   './pages/community/CivicTechCommunity.jsx': '/community/civictech',
   './pages/legal/PrivacyPolicy.jsx': '/legal/privacy',
   './pages/legal/TermsOfUse.jsx': '/legal/terms',
+  './pages/legal/LegalCenter.jsx': '/legal',
   './pages/services/EmergencyHotlines.jsx': '/services/hotlines',
   './pages/services/OfficeDetail.jsx': '/services/offices/:slug',
   './pages/services/Barangays.jsx': '/barangays',

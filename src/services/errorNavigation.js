@@ -2,7 +2,7 @@ import { ROUTES } from '../routeRegistry.js'
 import { getProtectedRouteState } from '../routeConfig.js'
 import { MODULE_REGISTRY, resolveModuleAccess } from '../applicationModuleRegistry.js'
 
-const publicDestinations = new Set([...Object.values(ROUTES.public), '/departments', '/tourism', '/services/directory', '/info/about', '/info/history', '/legal/privacy', '/legal/terms'])
+const publicDestinations = new Set([...Object.values(ROUTES.public), '/departments', '/tourism', '/services/directory', '/info/about', '/info/history', '/legal', '/legal/privacy', '/legal/terms'])
 export function isSafeErrorDestination(destination, auth = {}) {
   if (typeof destination !== 'string' || !destination.startsWith('/') || destination.startsWith('//') || /[\\?#]/.test(destination)) return false
   if (publicDestinations.has(destination)) return true

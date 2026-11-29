@@ -120,7 +120,7 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
   return (
     <>
       <button type="button" className="ai-assist-button" onClick={openPanel}><WandSparkles size={16} aria-hidden="true"/>AI Assist</button>
-      {open && <ModalDialog onClose={() => setOpen(false)} label="AI Content Studio" size="large" themeClass="ai-content-modal">
+      {open && <ModalDialog onClose={() => setOpen(false)} label="AI Content Studio" size="large" themeClass="ai-content-modal" backdropClass="ai-content-backdrop">
         <div className="ai-content-studio">
           <aside className="ai-content-controls">
             <label>Action<select value={action} onChange={event => { setAction(event.target.value); setResult(null) }}>{ACTIONS.filter(([key]) => !allowedActions || allowedActions.includes(key)).filter(([key]) => key !== 'translate' || canTranslate).filter(([key]) => key === 'translate' || canGenerate).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>

@@ -1164,7 +1164,10 @@ app.get('/api/auth/google/callback', async (req, res) => {
       return res.redirect(`${loginDestination(intended)}#mfa=${encodeURIComponent(challengeId)}`);
     }
     await setSessionCookie(res, makeToken(user, kind, oauthState.remember === true), oauthState.remember === true, kind === 'cms');
-    if (kind === 'cms') return res.redirect(loginDestination(intended));
+    // A successful OAuth callback already has a server-validated account and
+    // session. Send every account type straight to its authorized destination
+    // instead of routing CMS users through the login page and relying on the
+    // client to rediscover the just-created cookie first.
     res.redirect(resolvePostAuthDestination({ ...user, ...onboarding }, intended));
   } catch (error) { console.error('Google OAuth callback failed:', stage, error.code || error.name); res.redirect(loginDestination(intended, { google: stage === 'token_exchange' || stage === 'profile' ? 'provider' : 'unavailable' })); }
 });
@@ -2895,7 +2898,7 @@ app.use('/uploads', (req, res, next) => {
 });
 app.use('/uploads', publicMediaAccess({ getMediaByStoragePath, validateObjectKey }));
 app.use('/uploads', express.static(path.resolve(config.values['storage.localPath'] || 'data/uploads')));
-const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/info/sitemap', '/contact', '/legal/privacy', '/legal/terms', '/services', '/services/directory', '/barangays', '/services/hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/weather', '/news', '/discover', '/tourism', '/events'];
+const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/info/sitemap', '/contact', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/services/hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/weather', '/news', '/discover', '/tourism', '/events'];
 app.get('/sitemap.xml', async (req, res) => {
   const origin = `${req.protocol}://${req.get('host')}`;
   let routes = [...crawlableRoutes];

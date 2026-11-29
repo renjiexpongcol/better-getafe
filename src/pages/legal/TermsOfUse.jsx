@@ -1,2 +1,10 @@
-import PublishedPage from '../../components/PublishedPage'
-export default function Page() { return <PublishedPage contentKey="page-terms" title="Terms of use" legalKey="legal.terms" /> }
+import LegalDocumentPage from '../../components/LegalDocumentPage'
+
+export default function Page() {
+  return <LegalDocumentPage
+    contentKey="page-terms"
+    title="Terms of Use"
+    summary="Conditions for browsing municipal information and using Better Getafe's available online services."
+    legalKey="legal.terms"
+  />
+}

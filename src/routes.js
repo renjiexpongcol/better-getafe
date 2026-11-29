@@ -103,6 +103,7 @@ export const routeTitles = {
   '/contact': 'Contact Us',
   '/legal/privacy': 'Privacy Policy',
   '/legal/terms': 'Terms of Use',
+  '/legal': 'Legal and Policies',
   '/legal/cookies': 'Cookies & Cache',
   '/departments': 'Departments & Offices',
   '/departments/:slug': 'Municipal Department',

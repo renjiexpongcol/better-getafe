@@ -81,7 +81,7 @@ export function useHeaderWeather() {
   const current = weather?.current
   const [description, WeatherIcon] = condition(current?.code, current ? daylight(current, weather?.location?.timezone) : true)
   return weather ? [
-    { icon: WeatherIcon, text: `${Math.round(current.temperature)}°C ${description}${weather.stale ? ' Updating' : ''}` },
+    { icon: WeatherIcon, text: `${Math.round(current.temperature)}°C ${description}` },
     Number.isFinite(current.precipitationProbability) && { icon: CloudRain, text: `${Math.round(current.precipitationProbability)}% rain chance` },
     Number.isFinite(current.feelsLike) && { icon: Thermometer, text: `Feels like ${Math.round(current.feelsLike)}°C` },
     Number.isFinite(current.humidity) && { icon: Droplets, text: `Humidity ${Math.round(current.humidity)}%` },
