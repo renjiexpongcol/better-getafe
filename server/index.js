@@ -49,6 +49,7 @@ import { installSettingsRoutes } from './src/services/settingsRoutes.js';
 import { installAiRoutes } from './src/services/aiRoutes.js';
 import { startAiKnowledgeWorker, stopAiKnowledgeWorker } from './src/services/aiKnowledgeBase.js';
 import { installPublicDataRoutes } from './src/services/publicDataRoutes.js';
+import { installMunicipalDataRoutes } from './src/services/municipalDataRoutes.js';
 import { installAdminUsersRoutes } from './src/services/adminUsersRoutes.js';
 import { installStaffRoutes } from './src/services/staffRoutes.js';
 import { installAccessManagementRoutes } from './src/services/accessManagementRoutes.js';
@@ -1739,6 +1740,7 @@ const eserviceWorker = !localBackgroundJobs ? null : setInterval(async () => {
 }, 30000);
 eserviceWorker?.unref();
 installPublicDataRoutes(app);
+installMunicipalDataRoutes(app, { admin, permission });
 installContactRoutes(app);
 
 const newsletterHandlers = createNewsletterHandlers({
@@ -2295,7 +2297,7 @@ app.post('/api/admin/official-assignments/:id/reject', admin, permission('direct
 });
 app.get('/api/barangays', async (req, res) => {
   try {
-    const decorated = await cacheService.getOrSetStale('barangays-public', 'public', async () => {
+    const decorated = await cacheService.getOrSetStale('barangays-public-v2', 'public', async () => {
     const records = sanitizeBarangays(await getBarangays());
     const psgcReferences = await getLocalGetafePsgc();
     const psgcByName = new Map(psgcReferences.map(item => [normalizePsgcName(item.name), item]));
@@ -2314,7 +2316,8 @@ app.get('/api/barangays', async (req, res) => {
     })}));
     return toPublicBarangays(publicRecords);
     }, { ttlSeconds: 300, staleSeconds: 900 });
-    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400').json(decorated);
+    publicCacheHeaders(res, 'barangays-public-v2', 60);
+    res.json(decorated);
   } catch (error) { console.error('Barangays lookup failed:', error.message); res.status(503).json({ error: 'Barangays are temporarily unavailable.' }); }
 });
 app.post('/api/admin/psgc/sync', admin, permission('directory.manage'), async (req, res) => {
@@ -2341,7 +2344,7 @@ app.put('/api/barangays', admin, permission('directory.manage'), async (req, res
     }
     await syncBarangayTerms(saved, req.admin.id);
     await auditDirectoryAction(req, 'BARANGAY_OFFICIAL_TERMS_UPDATED', 'barangays', null, saved.map(item => ({ id: item.id, captain: item.captain, termStart: item.termStart || null, termEnd: item.termEnd || null })));
-    await cacheService.invalidate('barangays-public');
+    await cacheService.invalidate('barangays-public-v2');
     await cacheService.invalidate('officials-public');
     await cacheService.invalidate('officials-directory-public');
     res.set('Cache-Control', 'no-store, max-age=0');

@@ -14,6 +14,7 @@ const Settings = lazy(() => import('../../components/AdminSettings'));
 const AdminPrivacyRequests = lazy(() => import('../../components/AdminPrivacyRequests'));
 const AdminErrorLogs = lazy(() => import('../../components/AdminErrorLogs'));
 const AdminIntegrations = lazy(() => import('../../components/AdminIntegrations'));
+const AdminMunicipalData = lazy(() => import('../../components/AdminMunicipalData'));
 const AdminAiManagement = lazy(() => import('../../components/AdminAiManagement'));
 const AiContentStudio = lazy(() => import('../../components/AiContentStudio'));
 const SearchManagement = lazy(() => import('../../components/SearchManagement'));
@@ -43,7 +44,7 @@ const toLocalDateTimeInput = value => {
   const pad = number => String(number).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
-const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
+const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
 const blank = {
   title: "",
   slug: "",
@@ -835,7 +836,7 @@ export default function Admin() {
     ["E-Services", [["service-catalog", "Service Catalog"]]],
     ["Search", [["search", "Search Management"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
-    ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"]]],
+    ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"]]],
     ["Access & security", [["groups", "Groups"], ["permissions", "Permissions"], ["policies", "Policies"], ["audit", "Audit log"]]],
     ["Governance", [["privacy", "Privacy Requests"]]],
     ["System", [["ai", "AI Management"], ["settings", "Settings"], ["integrations", "Integrations"], ["errors", "Error Center"]]],
@@ -1298,6 +1299,7 @@ export default function Admin() {
           />
         )}
         {tab === 'integrations' && <AdminIntegrations permissions={user.permissions || []} />}
+        {tab === 'municipal-data' && <AdminMunicipalData canManageSources={can('municipal_data.sources.manage')} canSync={can('municipal_data.sync')} />}
 {tab === "ai" && <AdminAiManagement canManage={can('ai.management.update')} canManageKnowledge={can('ai.knowledge.manage')} canConfigureSecret={can('settings.secrets.edit')} />}
         {tab === "privacy" && <AdminPrivacyRequests onNotice={setNotice} />}
         {confirmDialog?.kind === 'media-references' && (

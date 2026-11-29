@@ -54,6 +54,7 @@ export const MODULE_REGISTRY = {
     media: { permission: 'content.media.manage', title: 'Media library' },
     officials: { permission: 'directory.manage', title: 'Officials' },
     barangays: { permission: 'directory.manage', title: 'Barangays' },
+    'municipal-data': { permission: 'municipal_data.view', title: 'Municipal Data Hub' },
     privacy: { permission: 'privacy.manage', title: 'Privacy requests' },
     access: { permission: 'users.view', title: 'Access management' },
     editor: { permission: 'content.news.manage', title: 'Content editor' },

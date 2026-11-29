@@ -318,5 +318,21 @@ export const endpointPolicies = [
   {"method": "GET","path": "/api/staff/applications/:id","access": "STAFF","permissions": ["requests.view"],"authorization": "rbac","body": "none","ownership": "legacy resource policies or active department membership plus operation permission","csrf": "not applicable","validation": "boundary structural constraints + handler field rules","notes": "Permission plus resource scope; a CMS role alone does not grant access."},
   {"method": "POST","path": "/api/staff/applications/:id/documents","access": "STAFF","permissions": ["documents.process"],"authorization": "rbac","body": "mixed","ownership": "legacy resource policies or active department membership plus operation permission","csrf": "cookie token + origin","validation": "boundary structural constraints + handler field rules","notes": "Permission plus resource scope; a CMS role alone does not grant access."},
   {"method": "PATCH","path": "/api/staff/applications/:id","access": "STAFF","permissions": ["requests.update"],"authorization": "rbac","body": "json","ownership": "legacy resource policies or active department membership plus operation permission","csrf": "cookie token + origin","validation": "boundary structural constraints + handler field rules","notes": "Permission plus resource scope; a CMS role alone does not grant access."},
-  {"method": "GET","path": "/api/auth/csrf","access": "AUTH_FLOW","permissions": [],"authorization": "rbac","body": "none","ownership": "server session or single-use challenge/state; no client-chosen authenticated principal","csrf": "token issuance","validation": "boundary structure","notes": "Route-specific credential/challenge validation; me/csrf/logout inspect cookie state; OAuth verifies state."}
+  {"method": "GET","path": "/api/auth/csrf","access": "AUTH_FLOW","permissions": [],"authorization": "rbac","body": "none","ownership": "server session or single-use challenge/state; no client-chosen authenticated principal","csrf": "token issuance","validation": "boundary structure","notes": "Route-specific credential/challenge validation; me/csrf/logout inspect cookie state; OAuth verifies state."},
+  ...[
+    ...['regions','provinces','cities','municipalities','barangays','districts','sub-municipalities'].map(name => ['GET',`/api/public/geography/${name}`,'none']),
+    ['GET','/api/public/geography/entities/:code','none'],['GET','/api/public/geography/search','none'],['GET','/api/public/geography/sources','none'],
+    ['GET','/api/public/municipal-data/overview','none'],['GET','/api/public/municipal-data/demographics','none'],
+    ['GET','/api/public/municipal-data/facilities','none'],['GET','/api/public/municipal-data/maps','none'],['GET','/api/public/municipal-data/statistics','none'],
+    ['POST','/api/public/municipal-data/contributions','json'],
+  ].map(([method,path,body])=>({method,path,access:'PUBLIC',permissions:[],authorization:'none',body,ownership:'Published municipal observations or moderated public contribution intake',csrf:'not applicable',validation:'Bounded query/input, published-only reads, source provenance, public rate limit'})),
+  ...[
+    ['GET','/api/admin/municipal-data/overview','municipal_data.view'],
+    ['POST','/api/admin/municipal-data/sync','municipal_data.sync'],
+    ['PATCH','/api/admin/municipal-data/sources/:sourceKey','municipal_data.sources.manage'],
+    ['GET','/api/admin/municipal-data/contributions','municipal_data.contributions.review'],
+    ['PATCH','/api/admin/municipal-data/contributions/:id','municipal_data.contributions.review'],
+    ['GET','/api/admin/municipal-data/conflicts','municipal_data.conflicts.manage'],
+    ['PATCH','/api/admin/municipal-data/conflicts/:id','municipal_data.conflicts.manage'],
+  ].map(([method,path,permission])=>({method,path,access:'CMS',permissions:[permission],authorization:'rbac',body:method==='GET'?'none':'json',ownership:'Authorized municipal data reviewers; changes are audited',csrf:method==='GET'?'not applicable':'cookie token + origin',validation:'Permission-scoped review workflow and server-side state transition'}))
 ];

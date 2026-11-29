@@ -44,7 +44,6 @@ export default function NewsSection({ socialCard = null }) {
         {article.featured_image ? <img src={article.featured_image} alt={article.title || 'Municipal update'} loading={featured ? 'eager' : 'lazy'} decoding="async" /> : <><img src="/assets/Getafe_Bohol_1.jpg" alt="Getafe municipal updates" loading={featured ? 'eager' : 'lazy'} decoding="async" /><span className="home-news-placeholder-label"><Newspaper size={19} /> Getafe today</span></>}
       </div>
       <div className="home-news-card-body">
-        <p className="news-category">{article.category?.name || 'Updates'}</p>
         <h3><Link to={`/news/${article.slug}`}>{article.title}</Link></h3>
         <p>{article.excerpt}</p>
         <Link to={`/news/${article.slug}`}>Read story <ArrowUpRight size={15} /></Link>

@@ -6,6 +6,7 @@ const sources = {
   municipal_services: 'SELECT id::text AS id FROM services',
   municipal_departments: 'SELECT id::text AS id FROM departments',
   barangay_profiles: "SELECT 'barangays'::text AS id",
+  geo_municipal_data: "SELECT id::text AS id FROM geo_entities WHERE status='active' AND entity_type IN ('municipality','barangay','facility','landmark')",
   official_faqs: "SELECT key AS id FROM managed_public_content WHERE kind='help'",
   approved_website_pages: "SELECT key AS id FROM managed_public_content WHERE kind='page'",
 };

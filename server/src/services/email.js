@@ -17,7 +17,7 @@ export async function buildEmail(values, { allowUnavailable = false } = {}) {
   try { await candidate.verify(); return candidate; }
   catch (error) {
     if (allowUnavailable) {
-      console.error(JSON.stringify({ event: 'smtp_startup_degraded', pid: process.pid, ...smtpFailure(error) }));
+      console.error(JSON.stringify({ event: 'smtp_degraded', pid: process.pid, ...smtpFailure(error) }));
       candidate.degraded = true;
       candidate.failureReason = dependencyReason(error);
       return candidate;

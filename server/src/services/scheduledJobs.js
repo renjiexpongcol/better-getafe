@@ -27,7 +27,7 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
   if (!claimed.length) return { accepted: false, reason: 'already_claimed_or_completed' };
   try {
     const result = await (work || (name === 'psgc'
-      ? () => syncGetafePsgc({ budgetMs: 35000 })
+      ? () => syncGetafePsgc({ force: true, budgetMs: 35000 })
       : ['notifications', 'knowledge', 'integrations'].includes(name)
         ? async () => (await import('./serverlessJobs.js')).runServerlessJob(name)
       : name === 'media-cleanup'

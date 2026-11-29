@@ -118,7 +118,11 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
       validate(patch, { visiblePatch: true });
       if (req.params.category && Object.keys(patch).some(key => !key.startsWith(`${req.params.category}.`))) return res.status(422).json({ error: 'Settings must belong to the requested category.' });
       authorizeChanges(req.admin, patch);
-    } catch (error) { return res.status(error.message.startsWith('Permission') || error.message.startsWith('Cannot grant') ? 403 : 422).json({ error: 'Invalid settings or insufficient permission for this change.' }); }
+    } catch (error) {
+      const forbidden = error.message.startsWith('Permission') || error.message.startsWith('Cannot grant');
+      const emailValidation = /^(?:Supply settings to update\.|Invalid value for SMTP (?:host|port|username|password|security|sender name|sender email|reply-to email)|Invalid (?:SMTP security|Sender email|Reply-to email)|SMTP password cannot use a masked placeholder)$/.test(error.message);
+      return res.status(forbidden ? 403 : 422).json({ error: emailValidation ? error.message : 'Invalid settings or insufficient permission for this change.' });
+    }
     if (Object.hasOwn(patch, 'storage.provider')) return res.status(422).json({ error: 'Provider activation is separate from Storage settings. Use the verified deployment cutover.' });
     try {
       await config.update(patch, { ...req.admin, ip: req.ip });

@@ -1,16 +1,30 @@
 import { getCmsPool } from '../services/database.js';
 import { syncContentMedia } from './contentMediaRepository.js';
+import { GETAFE_BARANGAY_DIRECTORY } from '../data/getafeBarangayDirectory.js';
 const normalizeRecords = items => {
   if (!Array.isArray(items)) throw new Error('Invalid saved barangay content.');
   return items.map(({ details, ...record }) => ({ ...record, more_information: record.more_information ?? details ?? '', cover_image: record.cover_image || record.heroImage || '', cover_image_alt: record.cover_image_alt || '' }));
 };
+const normalizeName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, ' ').trim();
+const completeDirectory = records => {
+    const configuredByName = new Map(records.map(record => [normalizeName(record.name), record]));
+    const officialNames = new Set(GETAFE_BARANGAY_DIRECTORY.map(record => normalizeName(record.name)));
+    const officialRecords = GETAFE_BARANGAY_DIRECTORY.map(official => {
+      const configured = configuredByName.get(normalizeName(official.name));
+      return configured
+        ? { ...official, ...configured, id: configured.id || official.id, slug: configured.slug || configured.id || official.slug, name: official.name, psgcCode: official.psgcCode }
+        : { ...official };
+    });
+    const additionalRecords = records.filter(record => !officialNames.has(normalizeName(record.name)));
+    return [...officialRecords, ...additionalRecords];
+};
 export async function getBarangays(poolFactory = getCmsPool) {
     const pool = await poolFactory();
     const [rows] = await pool.execute('SELECT content FROM site_pages WHERE slug = ?', ['barangays']);
-    if (!rows[0]) return [];
+    if (!rows[0]) return completeDirectory([]);
     try {
       const saved = typeof rows[0].content === 'string' ? JSON.parse(rows[0].content) : rows[0].content;
-      return normalizeRecords(saved);
+      return completeDirectory(normalizeRecords(saved));
     } catch (error) {
       throw new Error('Saved barangay content is invalid.', { cause: error });
     }

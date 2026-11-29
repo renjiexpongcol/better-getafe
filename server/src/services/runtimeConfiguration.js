@@ -73,7 +73,7 @@ export async function prepareRuntime(values, previous, context = {}) {
     operations.push(async () => {
       const start = Date.now();
       let email, failureReason, failed = false;
-      try { email = await buildEmail(values, { allowUnavailable: context.initializing }); }
+      try { email = await buildEmail(values, { allowUnavailable: true }); }
       catch (error) { if (!context.initializing) throw error; failed = true; failureReason = dependencyReason(error); console.error(`[STARTUP][EMAIL] FAILED Reason: ${failureReason}`); }
       return { activate: () => { activateEmail(email); systemStatus.email = { status: failed || email?.degraded ? 'degraded' : email ? 'connected' : 'disabled', reason: failed ? failureReason : email?.degraded ? email.failureReason : undefined, checkedAt: new Date().toISOString(), latencyMs: Date.now() - start }; }, discard: async () => email?.close() };
     });

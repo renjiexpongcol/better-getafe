@@ -26,6 +26,7 @@ const SOURCE_LABELS = Object.freeze({
   municipal_departments: 'Municipal Offices',
   barangay_profiles: 'Barangay Profiles',
   public_open_data: 'Public Open Data',
+  geo_municipal_data: 'Published Municipal Geographic Data',
   official_faqs: 'Official FAQs',
   ordinances_resolutions: 'Ordinances & Resolutions',
   approved_municipal_documents: 'Approved Municipal Documents',
@@ -86,6 +87,30 @@ async function sourceRecords(sourceKey, recordId = null) {
   } else if (sourceKey === 'barangay_profiles') {
     const barangays = toPublicBarangays(await getBarangays());
     records.push(publicRecord(sourceKey, 'barangays', 'Barangay Profiles of Getafe', flatten(barangays), '/barangays', 'barangays'));
+  } else if (sourceKey === 'geo_municipal_data') {
+    const pool = await getCmsPool();
+    const [rows] = recordId && recordId !== '*'
+      ? await pool.execute(`SELECT entity.id,entity.entity_type,entity.official_code,entity.correspondence_code,entity.name,parent.name AS parent_name,
+          COALESCE(jsonb_agg(jsonb_build_object('field',observation.field_key,'value',observation.value,'period',observation.reference_period,'source',source.name,'sourceUrl',observation.source_url,'version',observation.source_version) ORDER BY observation.field_key,observation.reference_period) FILTER (WHERE observation.id IS NOT NULL),'[]'::jsonb) AS observations
+        FROM geo_entities entity LEFT JOIN geo_entities parent ON parent.id=entity.parent_id
+        LEFT JOIN geo_data_observations observation ON observation.entity_id=entity.id AND observation.status='published'
+        LEFT JOIN geo_data_sources source ON source.source_key=observation.source_key
+        WHERE entity.id=? AND entity.status='active' AND entity.entity_type IN ('municipality','barangay','facility','landmark')
+        GROUP BY entity.id,parent.name`, [recordId])
+      : await pool.execute(`SELECT entity.id,entity.entity_type,entity.official_code,entity.correspondence_code,entity.name,parent.name AS parent_name,
+          COALESCE(jsonb_agg(jsonb_build_object('field',observation.field_key,'value',observation.value,'period',observation.reference_period,'source',source.name,'sourceUrl',observation.source_url,'version',observation.source_version) ORDER BY observation.field_key,observation.reference_period) FILTER (WHERE observation.id IS NOT NULL),'[]'::jsonb) AS observations
+        FROM geo_entities entity LEFT JOIN geo_entities parent ON parent.id=entity.parent_id
+        LEFT JOIN geo_data_observations observation ON observation.entity_id=entity.id AND observation.status='published'
+        LEFT JOIN geo_data_sources source ON source.source_key=observation.source_key
+        WHERE entity.status='active' AND entity.entity_type IN ('municipality','barangay','facility','landmark')
+        GROUP BY entity.id,parent.name`, []);
+    const safeFields = new Set(['population','description','historical_notes','facility_type','address','accessibility','service_information','landmark_type','name','coordinates','hours']);
+    for (const item of rows) {
+      const observations = (item.observations || []).filter(observation => safeFields.has(observation.field)).map(observation => `${observation.field.replaceAll('_',' ')}: ${JSON.stringify(observation.value)}. Source: ${observation.source || 'published municipal record'}${observation.period ? `; reference period: ${observation.period}` : ''}${observation.version ? `; release: ${observation.version}` : ''}${observation.sourceUrl ? `; original source: ${observation.sourceUrl}` : ''}.`).join('\n');
+      const content = [`Administrative type: ${item.entity_type}.`, item.official_code ? `Official PSGC code: ${item.official_code}.` : '', item.correspondence_code ? `PSGC correspondence code: ${item.correspondence_code}.` : '', item.parent_name ? `Parent geographic area: ${item.parent_name}.` : '', observations, 'Use only the linked original source and the stated reference period. Unavailable measures and unverified locations are not inferred.'].filter(Boolean).join('\n');
+      const citationUrl = (item.observations || []).find(observation => safeFields.has(observation.field) && /^https:\/\//i.test(observation.sourceUrl || ''))?.sourceUrl || '/data/municipal-data';
+      records.push(publicRecord(sourceKey, item.id, item.name, content, citationUrl, 'municipal_data'));
+    }
   } else if (sourceKey === 'public_open_data') {
     const datasetResult = recordId && recordId !== '*' && !recordId.startsWith('topic:') ? await statisticsService.dataset(recordId).catch(error => { if (error?.status === 404) return null; throw error; }) : recordId && recordId.startsWith('topic:') ? null : await statisticsService.datasets({ limit: 200, offset: 0 });
     const topicResult = !recordId || recordId === '*' || recordId.startsWith('topic:') ? await statisticsService.topics() : null;

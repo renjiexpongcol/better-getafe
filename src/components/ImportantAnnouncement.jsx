@@ -76,10 +76,8 @@ function AnnouncementDialog({ notice, onDismiss }) {
   const [expanded, setExpanded] = useState(false)
   const dialogRef = useRef(null)
   const closeRef = useRef(null)
-  const readRef = useRef(null)
   const scrollRef = useRef(null)
   const impressionIdRef = useRef(null)
-  const returningToPreview = useRef(false)
   const details = announcementDetails(notice, expanded)
 
   useLayoutEffect(() => {
@@ -107,7 +105,6 @@ function AnnouncementDialog({ notice, onDismiss }) {
   useLayoutEffect(() => {
     scrollRef.current.scrollTop = 0
     if (expanded) closeRef.current.focus({ preventScroll: true })
-    else if (returningToPreview.current) readRef.current.focus({ preventScroll: true })
   }, [expanded])
 
   function expand() {
@@ -116,13 +113,8 @@ function AnnouncementDialog({ notice, onDismiss }) {
   }
 
   function close() {
-    if (expanded) {
-      returningToPreview.current = true
-      setExpanded(false)
-    } else {
-      trackAnnouncementInteraction('dismiss', notice.id, impressionIdRef.current)
-      onDismiss()
-    }
+    trackAnnouncementInteraction('dismiss', notice.id, impressionIdRef.current)
+    onDismiss()
   }
 
   function handleClick(event) {
@@ -133,7 +125,6 @@ function AnnouncementDialog({ notice, onDismiss }) {
         return
       }
     }
-    if (!expanded) expand()
   }
   const image = notice.featured_image || notice.featured_image_path
   const description = notice.excerpt?.trim()
@@ -181,7 +172,7 @@ function AnnouncementDialog({ notice, onDismiss }) {
           )}
           {!expanded && (
             <div className="important-announcement-actions">
-              <button ref={readRef} type="button" className="important-announcement-primary">
+              <button type="button" className="important-announcement-primary" onClick={event => { event.stopPropagation(); expand() }}>
                 Read full announcement <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>

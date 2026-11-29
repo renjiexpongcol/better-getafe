@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "72e7ec407614a7d7dccc22eba8b77ca7e96eae8007418d0b82abf22c06ca677d",
+  "migrationDigest": "3bd4edbff9c86b018fad31fde8c0fcfe09ab32fe1ba521e897eba429922ffe71",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -249,6 +249,10 @@
     {
       "version": "060_civictech_discord_delivery.sql",
       "checksum": "fe2f083c19a237011932e2be520d12abcce62a1ddf621d69fc449445c7d76307"
+    },
+    {
+      "version": "061_municipal_data_hub.sql",
+      "checksum": "59284afd224308f7f67626f9fff0c7306813118d27b144be1b0028cbf67236dd"
     }
   ],
   "catalog": {

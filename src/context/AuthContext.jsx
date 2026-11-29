@@ -89,8 +89,16 @@ export function AuthProvider({ children }) {
   }, [])
 
   const validateSession = useCallback((force = false) => {
-    if (renewalRef.current) return renewalRef.current.then(() => sessionRef.current.user)
-    if (sessionRef.current.promise) return sessionRef.current.promise
+    if (renewalRef.current) return renewalRef.current.then(() => sessionRef.current.user, error => {
+      if (error?.name === 'AbortError') return sessionRef.current.user
+      throw error
+    })
+    if (sessionRef.current.promise) return sessionRef.current.promise.catch(error => {
+      // A newer session read or an auth-state transition can cancel this read.
+      // Cancellation is expected and must not escape a lifecycle-triggered check.
+      if (error?.name === 'AbortError') return sessionRef.current.user
+      throw error
+    })
     if (!force && Date.now() - sessionRef.current.checkedAt < 30000) return Promise.resolve(sessionRef.current.user)
     const requestId = ++requestRef.current
     const controller = new AbortController()

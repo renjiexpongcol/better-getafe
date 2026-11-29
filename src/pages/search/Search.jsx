@@ -26,6 +26,7 @@ const pageKeywords = {
   '/discover': 'places attractions destinations community',
   '/weather': 'forecast rainfall typhoon storm',
   '/data': 'open statistics reports datasets',
+  '/data/municipal-data': 'Getafe municipal data geography population barangays PSGC official data sources',
   '/data/datasets': 'open statistics download',
   '/accessibility': 'assistive access inclusion',
   '/legal/privacy': 'personal information data protection',
@@ -52,6 +53,8 @@ export default function Search() {
   const [suggestionsReady, setSuggestionsReady] = useState(false)
   const [suggestionsAvailable, setSuggestionsAvailable] = useState(false)
   const [data, setData] = useState(null)
+  const [geographicItems, setGeographicItems] = useState([])
+  const [geographicLoading, setGeographicLoading] = useState(false)
   const [aiAssist, setAiAssist] = useState(null)
   const [aiAssistReady, setAiAssistReady] = useState(false)
   const [loading, setLoading] = useState(Boolean(query))
@@ -154,6 +157,17 @@ export default function Search() {
     return () => { active = false }
   }, [effectiveQuery, query, suggestionsAvailable, suggestionsReady, retry])
 
+  useEffect(() => {
+    if (query.length < 2) { setGeographicItems([]); setGeographicLoading(false); return undefined }
+    const controller = new AbortController()
+    setGeographicLoading(true)
+    requestJson(`/api/public/geography/search?q=${encodeURIComponent(effectiveQuery)}&limit=12`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setGeographicItems(result.items || []) })
+      .catch(() => { if (!controller.signal.aborted) setGeographicItems([]) })
+      .finally(() => { if (!controller.signal.aborted) setGeographicLoading(false) })
+    return () => controller.abort()
+  }, [effectiveQuery, query, retry])
+
   const pages = useMemo(() => publicRoutes
     .filter(route => route.path !== '/search')
     .map(route => ({
@@ -173,9 +187,10 @@ export default function Search() {
   const newsItems = (data?.news || []).filter(item => matchesAny(matchQueries, `${item.title} ${item.excerpt || ''} ${item.content || ''}`))
   const eventItems = (data?.events || []).filter(item => matchesAny(matchQueries, `${item.title} ${item.excerpt || ''} ${item.content || ''}`))
   const datasetItems = (data?.datasets || []).filter(item => matchesAny(matchQueries, `${label(item)} ${item.description || ''} ${item.topic || ''} ${item.coverage || ''}`))
+  const geographyResults = geographicItems.filter(item => matchesAny(matchQueries, `${item.name} ${item.official_code || ''} ${item.correspondence_code || ''} ${item.entity_type || ''}`))
   const resultCount = pages.length + serviceItems.length + officeItems.length + barangayItems.length
     + Math.max(newsItems.length, data?.newsTotal || 0) + Math.max(eventItems.length, data?.eventsTotal || 0)
-    + Math.max(datasetItems.length, data?.datasetTotal || 0)
+    + Math.max(datasetItems.length, data?.datasetTotal || 0) + geographyResults.length
 
   let resultPosition = 0
   const pageResults = pages.map(item => ({ item, position: ++resultPosition }))
@@ -186,6 +201,7 @@ export default function Search() {
   const newsResults = indexedResults(newsItems, 'news', item => item.id || item.slug)
   const eventResults = indexedResults(eventItems, 'event', item => item.id || item.slug)
   const datasetResults = indexedResults(datasetItems, 'dataset', item => item.id || item.dataset_id || item.code)
+  const geographyCards = geographyResults.slice(0, 30).map(item => ({ item, position: ++resultPosition, resultId: String(item.id || item.official_code) }))
   const recordResultClick = (resultType, resultId, position) => () => {
     if (!submission?.submissionId || !shouldRecordSearchSubmission()) return
     const click = {
@@ -248,7 +264,7 @@ export default function Search() {
     { title: 'Events & Meetings', href: '/events' },
     { title: 'Open Data', href: '/data/datasets' },
   ]
-  const searchPending = loading || !suggestionsReady || data?.query !== query || data?.effectiveQuery !== effectiveQuery
+  const searchPending = loading || geographicLoading || !suggestionsReady || data?.query !== query || data?.effectiveQuery !== effectiveQuery
   const showNoResults = !searchPending && data?.sourceSucceeded && resultCount === 0
 
   return <main className="service-directory-page site-search-page">
@@ -270,6 +286,7 @@ export default function Search() {
         {serviceItems.length > 0 && <ResultSection title="Services" items={serviceResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Municipal service" title={item.name} description={item.short_description || item.department_name || 'Municipal service information.'} href={item.href || `/services/e-services/${encodeURIComponent(item.slug)}`} action="View service information" onClick={recordResultClick('service', resultId, position)}/>}/>}
         {officeItems.length > 0 && <ResultSection title="Offices" items={officeResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Municipal office" title={item.name} description={item.shortDescription || 'Office information and contact details.'} href={`/departments/${encodeURIComponent(item.slug)}`} action="View office" onClick={recordResultClick('office', resultId, position)}/>}/>}
         {barangayItems.length > 0 && <ResultSection title="Barangays" items={barangayResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Barangay profile" title={item.name} description={item.description || item.more_information || 'Barangay information and local services.'} href={`/barangays/${encodeURIComponent(item.slug || item.id)}`} action="View barangay" onClick={recordResultClick('barangay', resultId, position)}/>}/>}
+        {geographyCards.length > 0 && <ResultSection title="Municipal geography" items={geographyCards} render={({ item, resultId }) => <ResultCard key={resultId} category={item.entity_type === 'barangay' ? `Barangay · PSGC ${item.official_code || 'code unavailable'}` : item.entity_type || 'Geographic record'} title={item.name} description={item.parent_name ? `Part of ${item.parent_name}` : item.official_code ? `Official PSGC code ${item.official_code}` : 'Published municipal geographic record.'} href={item.entity_type === 'barangay' ? `/barangays/${encodeURIComponent(item.slug || item.name.toLowerCase().replace(/\s+/g, '-'))}` : '/data/municipal-data'} action="View municipal data"/>}/>}
         {newsItems.length > 0 && <ResultSection title="News & Updates" items={newsResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="News & Updates" title={item.title} description={item.excerpt || ''} href={`/news/${encodeURIComponent(item.slug)}`} action="Read update" onClick={recordResultClick('news', resultId, position)}/>}/>}
         {eventItems.length > 0 && <ResultSection title="Events & Meetings" items={eventResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Event or meeting" title={item.title} description={item.excerpt || ''} href={`/events/${encodeURIComponent(item.slug)}`} action="View event" onClick={recordResultClick('event', resultId, position)}/>}/>}
         {datasetItems.length > 0 && <ResultSection title="Open Data" items={datasetResults} render={({ item, position, resultId }) => <ResultCard key={resultId || label(item)} category="Public dataset" title={label(item)} description={item.description || item.topic || ''} href={resultId ? `/data/datasets/${encodeURIComponent(resultId)}` : '/data/datasets'} action="View dataset" onClick={recordResultClick('dataset', resultId, position)}/>}/>}

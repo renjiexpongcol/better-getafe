@@ -1,10 +1,10 @@
 import { useDataRevision } from '../../hooks/usePublicResource'
 import { useEffect, useState } from 'react'
-import { ArrowRight, MapPin } from 'lucide-react'
+import { ArrowRight, LoaderCircle, MapPin } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import OpenStreetMap from '../../components/OpenStreetMap'
 import BarangayRelatedSection from '../../components/BarangayRelatedSection'
-import ModalDialog from '../../components/ModalDialog'
+import ReportModal from '../../components/ReportModal'
 import { ErrorPage, ResourceNotFound } from '../../components/RouteStatusPages'
 import { publicApi } from '../../services/apiClient'
 import { securityFetch } from '../../services/securityFetch.js'
@@ -27,6 +27,7 @@ export default function BarangayDetail() {
   const [reportOpen, setReportOpen] = useState(false)
   const [reportSending, setReportSending] = useState(false)
   const [reportNotice, setReportNotice] = useState('')
+  const [reportReference, setReportReference] = useState('')
   const [reportError, setReportError] = useState('')
   const [captchaToken, setCaptchaToken] = useState('')
   const [imageSlide, setImageSlide] = useState(0)
@@ -97,8 +98,9 @@ export default function BarangayDetail() {
         if ([400, 422].includes(response.status) && ['Please complete the verification and try again.', 'Complete your name, valid email, barangay, and the corrected information.'].includes(data.error)) throw new Error(data.error)
         throw new Error('We couldn’t send your report right now. Please try again later.')
       }
-      setReportNotice(`Report sent. Reference: ${data.referenceNumber}`)
-      setReportForm(current => ({ ...current, correctedValue: '', details: '' }))
+      setReportReference(typeof data.referenceNumber === 'string' ? data.referenceNumber : '')
+      setReportNotice('success')
+      setReportForm({ name: '', email: '', field: 'Postal code', currentValue: '', correctedValue: '', details: '' })
     } catch (error) {
       const safeMessages = ['Too many reports were sent recently. Please wait a while and try again.', 'Please complete the verification and try again.', 'Complete your name, valid email, barangay, and the corrected information.', 'Verification is loading. Please try again.']
       setReportError(safeMessages.includes(error.message) ? error.message : 'We couldn’t send your report right now. Please try again later.')
@@ -207,7 +209,7 @@ export default function BarangayDetail() {
           <p className="barangay-data-report-prompt">Found outdated or incorrect data? <button type="button" className="barangay-data-report-trigger" onClick={() => { setReportError(''); setReportNotice(''); setCaptchaToken(''); setReportOpen(true) }}>Report it</button></p>
         </aside>
       </div>
-      {reportOpen && <ModalDialog backdropClass="barangay-report-backdrop" labelledBy="barangay-report-title" busy={reportSending} onClose={() => setReportOpen(false)}><form className="barangay-report-dialog" onSubmit={submitDataReport}><button className="barangay-report-close" type="button" aria-label="Close dialog" disabled={reportSending} onClick={() => setReportOpen(false)} data-icon-button="ghost">×</button><h2 id="barangay-report-title">Report incorrect barangay data</h2><p>Your report will be sent to the website team for review and correction.</p>{reportNotice ? <p className="barangay-report-success" role="status">{reportNotice}</p> : <><label>Your name<input required maxLength="100" value={reportForm.name} onChange={event => setReportForm({ ...reportForm, name: event.target.value })} /></label><label>Email address<input required type="email" maxLength="254" value={reportForm.email} onChange={event => setReportForm({ ...reportForm, email: event.target.value })} /></label><label>Data to correct<select value={reportForm.field} onChange={event => setReportForm({ ...reportForm, field: event.target.value })}><option>Postal code</option><option>Population</option><option>Punong Barangay</option><option>Other barangay information</option></select></label><label>Correct information<input required maxLength="500" value={reportForm.correctedValue} onChange={event => setReportForm({ ...reportForm, correctedValue: event.target.value })} placeholder="Enter the correct value" /></label><label>Additional details<textarea maxLength="2000" rows="3" value={reportForm.details} onChange={event => setReportForm({ ...reportForm, details: event.target.value })} placeholder="Source or explanation (optional)" /></label>{captchaEnabled && <div id="barangay-data-report-recaptcha" className="barangay-report-captcha" aria-label="Spam prevention verification" />}{reportError && <p className="barangay-report-error" role="alert">{reportError}</p>}<div className="barangay-report-actions"><button type="button" disabled={reportSending} onClick={() => setReportOpen(false)}>Cancel</button><button type="submit" disabled={reportSending}>{reportSending ? 'Sending…' : 'Send report'}</button></div></>}{reportNotice && <div className="barangay-report-actions"><button type="button" onClick={() => setReportOpen(false)}>Close</button></div>}</form></ModalDialog>}
+      {reportOpen && <ReportModal state={reportSending ? 'submitting' : reportNotice ? 'success' : reportError ? 'error' : 'idle'} referenceNumber={reportReference} successTitle="Report submitted successfully" successMessage="Thank you for bringing this data issue to our attention. Your report has been received and will be reviewed by the appropriate team." onClose={() => { setReportOpen(false); setReportNotice(''); setReportReference(''); setReportError('') }} labelledBy="barangay-report-title" backdropClass="barangay-report-backdrop"><form className="barangay-report-dialog" onSubmit={submitDataReport}><h2 id="barangay-report-title">Report incorrect barangay data</h2><p>Your report will be sent to the website team for review and correction.</p><label>Your name<input disabled={reportSending} required maxLength="100" value={reportForm.name} onChange={event => setReportForm({ ...reportForm, name: event.target.value })} /></label><label>Email address<input disabled={reportSending} required type="email" maxLength="254" value={reportForm.email} onChange={event => setReportForm({ ...reportForm, email: event.target.value })} /></label><label>Data to correct<select disabled={reportSending} value={reportForm.field} onChange={event => setReportForm({ ...reportForm, field: event.target.value })}><option>Postal code</option><option>Population</option><option>Punong Barangay</option><option>Other barangay information</option></select></label><label>Correct information<input disabled={reportSending} required maxLength="500" value={reportForm.correctedValue} onChange={event => setReportForm({ ...reportForm, correctedValue: event.target.value })} placeholder="Enter the correct value" /></label><label>Additional details<textarea disabled={reportSending} maxLength="2000" rows="3" value={reportForm.details} onChange={event => setReportForm({ ...reportForm, details: event.target.value })} placeholder="Source or explanation (optional)" /></label>{captchaEnabled && <div id="barangay-data-report-recaptcha" className="barangay-report-captcha" aria-label="Spam prevention verification" />}{reportError && <p className="barangay-report-error" role="alert">{reportError}</p>}<div className="barangay-report-actions"><button type="button" disabled={reportSending} onClick={() => setReportOpen(false)}>Cancel</button><button type="submit" disabled={reportSending}>{reportSending ? <><LoaderCircle className="report-submit-spinner" size={16} aria-hidden="true" /> Submitting…</> : 'Submit report'}</button></div></form></ReportModal>}
       <BarangayRelatedSection barangay={barangay} />
     </main>
   )

@@ -38,7 +38,7 @@ const publicUrl = value => {
   }
 }
 
-const numberOrNull = value => Number.isFinite(Number(value)) ? Number(value) : null
+const numberOrNull = value => value === null || value === undefined || value === '' ? null : Number.isFinite(Number(value)) ? Number(value) : null
 
 export function toPublicCategory(category) {
   if (!category || typeof category !== 'object') return null

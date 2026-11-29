@@ -85,7 +85,7 @@ function headerMap(rows) {
   return null
 }
 
-export function parsePsgcWorkbook(buffer, { version, municipalityPrefix }) {
+export function parsePsgcWorkbook(buffer, { version, municipalityPrefix = '0701226' }) {
   const entries = zipEntries(buffer)
   const workbook = entries.get('xl/workbook.xml')
   const types = entries.get('[Content_Types].xml')
@@ -112,7 +112,7 @@ export function parsePsgcWorkbook(buffer, { version, municipalityPrefix }) {
   const records = []
   for (const row of rows.slice(header.rowIndex + 1)) {
     const code = String(row.get(header.code) ?? '').replace(/\D/g, '').padStart(10, '0')
-    if (!code.startsWith(municipalityPrefix)) continue
+    if (municipalityPrefix && !code.startsWith(municipalityPrefix)) continue
     const name = String(row.get(header.name) ?? '').trim()
     const correspondenceCode = String(row.get(header.correspondence) ?? '').replace(/\D/g, '').padStart(9, '0')
     const geographicLevel = String(row.get(header.level) ?? '').trim()
@@ -138,12 +138,12 @@ export function parsePsgcWorkbook(buffer, { version, municipalityPrefix }) {
 }
 
 export function validatePsgcWorkbookResponse({ bytes, contentType, finalUrl, version }) {
-  if (version !== 'Q3_2026') throw new Error(`No official PSA workbook is configured for ${version}.`)
   const mime = String(contentType || '').split(';')[0].trim().toLowerCase()
   if (![XLSX_MIME, 'application/octet-stream', 'application/zip'].includes(mime)) throw new Error(`PSA returned an unexpected content type (${mime || 'missing'}).`)
   if (!Buffer.isBuffer(bytes) || bytes.length < 1000 || bytes.length > MAX_WORKBOOK_BYTES) throw new Error('The PSA workbook is empty or exceeds the allowed size.')
   const url = new URL(finalUrl)
-  if (!['psa.gov.ph'].includes(url.hostname.toLowerCase()) || url.pathname !== '/system/files/scd/PSGC-3Q-2026-Publication-Datafile.xlsx') throw new Error('The PSGC download did not finish at the official Q3_2026 PSA workbook.')
+  const release = url.pathname.match(/^\/system\/files\/scd\/PSGC-([1-4])Q-(20\d{2})-Publication-Datafile\.xlsx$/i)
+  if (url.hostname.toLowerCase() !== 'psa.gov.ph' || !release || version !== `Q${release[1]}_${release[2]}`) throw new Error('The PSGC download did not finish at a recognized official PSA quarterly workbook.')
   if (bytes.readUInt32LE(0) !== 0x04034b50) throw new Error('The PSA response is not an XLSX workbook (it may be an HTML error page).')
   return parsePsgcWorkbook(bytes, { version, municipalityPrefix: '0701226' })
 }
