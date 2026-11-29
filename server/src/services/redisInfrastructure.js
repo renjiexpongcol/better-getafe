@@ -39,6 +39,18 @@ export async function enqueueEmail(message, { priority = message?.priority || 'n
   globalThis.getafeMetrics ||= Object.create(null);
   globalThis.getafeMetrics.job_queued = (globalThis.getafeMetrics.job_queued || 0) + 1;
   globalThis.getafeMetrics.email_queued = (globalThis.getafeMetrics.email_queued || 0) + 1;
+  // Vercel does not run the persistent local worker. Start a bounded,
+  // waitUntil-backed drain as soon as work is queued so Hobby's daily cron is
+  // only a recovery path, not the normal email delivery mechanism.
+  if (process.env.VERCEL === '1') {
+    try {
+      const { kickEmailJobs } = await import('./serverlessJobs.js');
+      kickEmailJobs();
+    } catch (error) {
+      const code = /^[A-Z0-9_]{2,48}$/.test(String(error?.code || '')) ? error.code : 'EMAIL_DRAIN_UNAVAILABLE';
+      console.warn(JSON.stringify({ event: 'email_queue_drain_kick_failed', code }));
+    }
+  }
   return job.id;
 }
 

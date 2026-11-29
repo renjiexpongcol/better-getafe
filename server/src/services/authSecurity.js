@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
 import { stateKey, stateTransaction, putState, readState } from './authState.js';
-import { sendEmail } from './email.js';
+import { emailHealth, sendEmail } from './email.js';
 import { verificationCodeEmail } from '../email/templates/verificationCode.js';
 import { sendSms } from './sms.js';
 import { enqueueEmail } from './redisInfrastructure.js';
@@ -30,6 +30,17 @@ const deliverVerificationEmail = async (email, message) => {
   try {
     return await enqueueEmail(queuedMessage, { priority: 'high' });
   } catch (error) {
+    if (process.env.VERCEL === '1' && error?.message === 'Email queue is full.' && emailHealth().status === 'healthy') {
+      // Preserve sign-in when a stale queue reaches its cap. Kick its normal
+      // durable drain, then deliver this one-time code directly rather than
+      // rejecting the login request.
+      try {
+        const { kickEmailJobs } = await import('./serverlessJobs.js');
+        kickEmailJobs();
+      } catch { /* Direct delivery remains available if background work cannot start. */ }
+      console.warn(JSON.stringify({ event: 'verification_email_queue_full_direct_fallback' }));
+      return sendEmail(email, message.subject, message.text, undefined, undefined, [], message.html);
+    }
     // Production auth traffic is rejected when Redis is unavailable. Keep a
     // direct-delivery fallback for local development, where the existing auth
     // state fallback is intentionally supported.
