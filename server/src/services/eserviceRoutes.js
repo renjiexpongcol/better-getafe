@@ -950,54 +950,35 @@ export function installEserviceRoutes(
 
 // PostgreSQL outbox preserves events through Redis outages. Existing notification
 // preferences and Redis email jobs handle delivery; retries never block requests.
-export async function drainEserviceOutbox(engine = new EserviceEngine()) {
-  if(!await (await import('../database/workerRecovery.js')).recoveryJobsAllowed())return 0;
-  return engine.transaction(async (db) => {
-    const events = await db(
-      "SELECT * FROM eservice_notification_outbox WHERE delivered_at IS NULL AND available_at<=now() ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED",
-    );
-    for (const event of events) {
-      try {
-        const notificationDb = await getPostgresRuntime("portal");
-        await createInAppNotification({
-          db: notificationDb,
-          userId: event.user_id,
-          title: event.title,
-          message: event.message,
-          type: event.event_type,
-          eventKey: `eservices:${event.id}`,
-        });
-        const delivery = await queueOptionalNotification({
-          userId: event.user_id,
-          type: event.event_type,
-          data: {
-            title: event.title,
-            message: event.message,
-            applicationId: event.request_id,
-          },
-          eventId: `eservices:${event.id}`,
-          retryFailed: true,
-        });
-        if (delivery.status === "failed")
-          fail("Notification delivery requires retry.", 503);
-        await db(
-          "UPDATE eservice_notification_outbox SET delivered_at=now(),attempts=attempts+1 WHERE id=?",
-          [event.id],
-        );
-      } catch {
-        await db(
-          "UPDATE eservice_notification_outbox SET attempts=attempts+1,available_at=now()+(LEAST(3600,30*power(2,LEAST(attempts,7)))::text||' seconds')::interval WHERE id=?",
-          [event.id],
-        );
-        console.error(
-          JSON.stringify({
-            event: "eservices.notification.retry",
-            correlation_id: event.id,
-            attempts: event.attempts + 1,
-          }),
-        );
-      }
+export async function drainEserviceOutbox(engine = new EserviceEngine(), {
+  limit = 20, budgetMs = 15000, notify = createInAppNotification, queue = queueOptionalNotification,
+  runtime = () => getPostgresRuntime('portal'),
+  allowed = async () => (await import('../database/workerRecovery.js')).recoveryJobsAllowed(),
+} = {}) {
+  if (!await allowed()) return 0;
+  const deadline = Date.now() + Math.min(30000, Math.max(1000, budgetMs));
+  let processed = 0;
+  while (processed < Math.min(20, limit) && Date.now() < deadline) {
+    // Commit the lease before calling repositories or external queues. Holding
+    // the only Fluid DB connection here deadlocks nested notification reads.
+    const [event] = await engine.read(`UPDATE eservice_notification_outbox SET available_at=now()+interval '2 minutes',attempts=attempts+1
+      WHERE id=(SELECT id FROM eservice_notification_outbox WHERE delivered_at IS NULL AND available_at<=now()
+      ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`);
+    if (!event) break;
+    try {
+      const notificationDb = await runtime();
+      await notify({ db: notificationDb, userId: event.user_id, title: event.title, message: event.message,
+        type: event.event_type, eventKey: `eservices:${event.id}` });
+      const delivery = await queue({ userId: event.user_id, type: event.event_type,
+        data: { title: event.title, message: event.message, applicationId: event.request_id },
+        eventId: `eservices:${event.id}`, retryFailed: true });
+      if (delivery.status === 'failed') fail('Notification delivery requires retry.', 503);
+      await engine.read('UPDATE eservice_notification_outbox SET delivered_at=now() WHERE id=? AND attempts=?', [event.id, event.attempts]);
+    } catch {
+      await engine.read(`UPDATE eservice_notification_outbox SET available_at=now()+(LEAST(3600,30*power(2,LEAST(attempts,7)))::text||' seconds')::interval WHERE id=? AND attempts=?`, [event.id, event.attempts]);
+      console.error(JSON.stringify({ event: 'eservices.notification.retry', correlation_id: event.id, attempts: event.attempts }));
     }
-    return events.length;
-  });
+    processed++;
+  }
+  return processed;
 }

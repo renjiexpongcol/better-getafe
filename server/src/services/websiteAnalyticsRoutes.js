@@ -46,7 +46,8 @@ export async function recordServerOperation({ operation, datasetId = 'none', out
   const safeDatasetId = typeof datasetId === 'string' && DATASET_ID.test(datasetId) ? datasetId : 'unknown'
   const safeOutcome = outcome === 'success' ? 'success' : 'failure'
   const safeCategory = ['none', 'timeout', 'upstream_error', 'invalid_request', 'server_error', 'not_found'].includes(category) ? category : 'server_error'
-  const safeCache = ['hit', 'miss', 'unknown', 'none'].includes(cacheStatus) ? cacheStatus : 'unknown'
+  const normalizedCache = String(cacheStatus).toLowerCase()
+  const safeCache = ['hit', 'miss', 'unknown', 'none'].includes(normalizedCache) ? normalizedCache : 'unknown'
   try {
     const pool = await getPool()
     await pool.execute(

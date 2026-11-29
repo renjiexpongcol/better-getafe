@@ -48,40 +48,79 @@ let emailWorkerStopping = false;
 const processingKey = () => redisKeys.queue('email:processing');
 const retryKey = () => redisKeys.queue('email:retry');
 const queueKeysByPriority = () => [redisKeys.queue('email:high'), redisKeys.queue('email'), redisKeys.queue('email:low')];
+let emailDependencyLogAt = 0;
+function emailDependencyFailure() {
+  if (Date.now() - emailDependencyLogAt < 60000) return;
+  emailDependencyLogAt = Date.now();
+  console.warn(JSON.stringify({ event: 'email_queue_unavailable', code: 'DEPENDENCY_UNAVAILABLE' }));
+}
 export function startEmailWorker(send, onFailure = undefined, canRun = () => true) {
   if (emailWorkerTimer) return;
   globalThis.getafeMetrics ||= Object.create(null);
   emailWorkerStopping = false;
   emailWorkerTimer = setInterval(() => {
     if (emailWorkerTask || emailWorkerStopping || !canRun()) return;
-    emailWorkerTask = (async () => {
-    try{if(!await recoveryJobsAllowed())return;}catch{return;}
+    emailWorkerTask = processEmailJob(send, onFailure).catch(error => {
+      // Includes delivery callbacks and queue bookkeeping, not only SMTP.
+      console.error(JSON.stringify({ event: 'email_worker_failed', code: error?.code || error?.name }));
+    }).finally(() => { emailWorkerTask = null; });
+  }, 500);
+  emailWorkerTimer.unref?.();
+}
+export async function recoverEmailJobs() {
+  if (!isRedisReady() || !await recoveryJobsAllowed()) return 0;
+  // Only reclaim expired leases. A second Fluid invocation must not steal a
+  // message another invocation is currently delivering. Legacy jobs receive
+  // a grace lease on first observation, rather than immediate replay.
+  return Number(await redis.eval(`
+    local recovered=0
+    local items=redis.call('LRANGE',KEYS[1],0,99)
+    for _,item in ipairs(items) do
+      local expiry=redis.call('ZSCORE',KEYS[3],item)
+      if not expiry then redis.call('ZADD',KEYS[3],ARGV[2],item)
+      elseif tonumber(expiry)<=tonumber(ARGV[1]) then
+        if redis.call('LREM',KEYS[1],1,item)==1 then redis.call('LPUSH',KEYS[2],item); recovered=recovered+1 end
+        redis.call('ZREM',KEYS[3],item)
+      end
+    end
+    return recovered`, {keys:[processingKey(),redisKeys.queue('email'),redisKeys.queue('email:leases')],arguments:[String(Date.now()),String(Date.now()+120000)]}));
+}
+
+export async function stopEmailWorker() {
+  emailWorkerStopping = true;
+  clearInterval(emailWorkerTimer);
+  emailWorkerTimer = null;
+  await emailWorkerTask;
+}
+
+export async function processEmailJob(send, onFailure) {
+  globalThis.getafeMetrics ||= Object.create(null);
+    try{if(!await recoveryJobsAllowed())return;}catch{emailDependencyFailure();return;}
     if (!isRedisReady()) return;
     let raw;
     try {
-      const due = await redis.zRangeByScore(retryKey(), 0, Date.now(), { LIMIT: { offset: 0, count: 1 } });
-      if (due.length) {
-        const claimed = await redis.eval("if redis.call('ZREM',KEYS[1],ARGV[1])==1 then redis.call('LPUSH',KEYS[2],ARGV[1]); return 1 end; return 0", { keys: [retryKey(), processingKey()], arguments: [due[0]] });
-        if (Number(claimed) === 1) raw = due[0];
-      }
-      if (!raw) {
-        for (const queueKey of queueKeysByPriority()) {
-          raw = await redis.brPopLPush(queueKey, processingKey(), 0.01);
-          if (raw) break;
-        }
-      }
-    } catch { return; }
-    if (!raw) return;
+      raw = await redis.eval(`
+        local due=redis.call('ZRANGEBYSCORE',KEYS[1],0,ARGV[1],'LIMIT',0,1)
+        local raw=nil
+        if #due>0 and redis.call('ZREM',KEYS[1],due[1])==1 then raw=due[1] end
+        if not raw then for i=4,#KEYS do raw=redis.call('RPOP',KEYS[i]); if raw then break end end end
+        if raw then redis.call('LPUSH',KEYS[2],raw); redis.call('ZADD',KEYS[3],ARGV[2],raw) end
+        return raw`, {keys:[retryKey(),processingKey(),redisKeys.queue('email:leases'),...queueKeysByPriority()],arguments:[String(Date.now()),String(Date.now()+120000)]});
+    } catch { emailDependencyFailure(); return; }
+    if (!raw) return false;
     let job;
     try {
       job = JSON.parse(raw);
       await send(job.message, job);
-      await redis.lRem(processingKey(), 1, raw);
+      await redis.multi().lRem(processingKey(), 1, raw).zRem(redisKeys.queue('email:leases'),raw).exec();
       globalThis.getafeMetrics.job_completed = (globalThis.getafeMetrics.job_completed || 0) + 1;
     } catch (error) {
       if (!job) {
-        await redis.lRem(processingKey(), 1, raw).catch(() => {});
-        return;
+        await redis.eval(`if redis.call('LREM',KEYS[1],1,ARGV[1])==1 then
+          redis.call('RPUSH',KEYS[2],ARGV[1]); redis.call('LTRIM',KEYS[2],-1000,-1); redis.call('EXPIRE',KEYS[2],2592000) end
+          redis.call('ZREM',KEYS[3],ARGV[1]); return 1`, {keys:[processingKey(),redisKeys.queue('email:dead'),redisKeys.queue('email:leases')],arguments:[raw]});
+        console.error(JSON.stringify({ event: 'email_job_dead_letter', code: 'INVALID_JOB_JSON' }));
+        return true;
       }
       job.attempts = (job.attempts || 0) + 1;
       globalThis.getafeMetrics.job_failed = (globalThis.getafeMetrics.job_failed || 0) + 1;
@@ -90,32 +129,25 @@ export function startEmailWorker(send, onFailure = undefined, canRun = () => tru
       // Redis transaction. An outage cannot discard the only copy of a job.
       const moved = await redis.eval(`
         if redis.call('LREM',KEYS[1],1,ARGV[1])==0 then return 0 end
+        redis.call('ZREM',KEYS[4],ARGV[1])
         if tonumber(ARGV[3])<5 then redis.call('ZADD',KEYS[2],ARGV[4],ARGV[2])
         else redis.call('RPUSH',KEYS[3],ARGV[2]); redis.call('LTRIM',KEYS[3],-1000,-1); redis.call('EXPIRE',KEYS[3],2592000) end
-        return 1`, { keys: [processingKey(), retryKey(), redisKeys.queue('email:dead')], arguments: [raw, JSON.stringify(job), String(job.attempts), String(due)] });
+        return 1`, { keys: [processingKey(), retryKey(), redisKeys.queue('email:dead'), redisKeys.queue('email:leases')], arguments: [raw, JSON.stringify(job), String(job.attempts), String(due)] });
       if (job.attempts >= 5 && Number(moved) === 1) {
         await onFailure?.(job.message, job, error);
         console.error(JSON.stringify({ event: 'email_job_dead_letter', job_id: job.id, attempts: job.attempts }));
       }
     }
-    })().catch(error => {
-      // Includes delivery callbacks and queue bookkeeping, not only SMTP.
-      console.error(JSON.stringify({ event: 'email_worker_failed', code: error?.code || error?.name }));
-    }).finally(() => { emailWorkerTask = null; });
-  }, 500);
-  emailWorkerTimer.unref?.();
+
+  return true;
 }
-export async function recoverEmailJobs() {
-  if (!isRedisReady()) return 0;
-  const processing = processingKey();
-  const length = await redis.lLen(processing);
-  if (!length) return 0;
-  const recovered = await redis.eval("local items=redis.call('LRANGE',KEYS[1],0,-1); for _,item in ipairs(items) do redis.call('LPUSH',KEYS[2],item) end; redis.call('DEL',KEYS[1]); return #items", { keys: [processing, redisKeys.queue('email')] });
-  return Number(recovered);
-}
-export async function stopEmailWorker() {
-  emailWorkerStopping = true;
-  clearInterval(emailWorkerTimer);
-  emailWorkerTimer = null;
-  await emailWorkerTask;
+
+export async function drainEmailJobs(send, onFailure, { limit = 2, budgetMs = 20000 } = {}) {
+  let processed = 0;
+  const deadline = Date.now() + Math.min(40000, Math.max(1000, budgetMs));
+  while (processed < Math.min(100, limit) && Date.now() < deadline) {
+    if (!await processEmailJob(send, onFailure)) break;
+    processed++;
+  }
+  return processed;
 }

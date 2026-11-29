@@ -48,6 +48,7 @@ async function upstream(endpoint, { method = 'GET', query, body, ttl = cacheFor(
     cachedBytes -= cached.bytes;
   }
   if (inflight.has(cacheKey)) return inflight.get(cacheKey);
+  if (inflight.size >= 2) throw new StatisticsError('The public statistics service is busy. Please try again shortly.', 503, 'UPSTREAM_BUSY');
   const job = (async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), endpoint.endsWith('/query') ? 120_000 : 12_000);

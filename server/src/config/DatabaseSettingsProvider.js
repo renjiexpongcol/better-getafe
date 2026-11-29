@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { acquirePostgresPool } from '../services/postgresPool.js';
-import { refreshStorageSelection } from '../services/storageSelection.js';
 import { installPoolErrorHandler } from '../services/dependencyFailures.js';
 import { DATABASE_MIGRATION_FREEZE_LOCK_ID, supabaseConnectionOptions } from '../services/postgres.js';
 let pool;
@@ -48,11 +47,10 @@ export class DatabaseSettingsProvider {
   async read() {
     const db = await this.poolProvider();
     if (db) {
-      await refreshStorageSelection(db);
       const [rows] = await db.execute('SELECT setting_key, value FROM system_settings');
       const current=Object.fromEntries(rows.map(row=>[row.setting_key,JSON.parse(row.value)]));
       // A fresh database can exist before the saved settings have been
-      // imported. Keep the configured B2 credentials usable in that state.
+      // imported. Keep the configured storage credentials usable in that state.
       return rows.length ? current : await this.readFileSettings({ storageOnly: true });
     }
     return this.readFileSettings();

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { requestMemo } from './requestScope.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { getActiveDatabaseConnectionOptions } from './database.js'
 import { id, now } from './identifiers.js'
@@ -130,7 +131,12 @@ export async function ensureAuthorizationData() {
   const connection = getActiveDatabaseConnectionOptions('database')
   let pending = connection && authorizationBootstrap.get(connection)
   if (!pending) {
-    pending = getPostgresRuntime('database').then(seedAuthorizationData).catch(error => {
+    pending = getPostgresRuntime('database').then(async db => {
+      // Default permissions/groups are installed by db:seed, never by a cold
+      // function handling a resident request. Missing setup remains fail-closed.
+      const present = await db.prepare('SELECT 1 FROM auth_permissions LIMIT 1').get()
+      if (!present) throw Object.assign(new Error('Authorization setup requires the database maintenance workflow.'), { code: 'AUTHORIZATION_NOT_READY' })
+    }).catch(error => {
       if (connection) authorizationBootstrap.delete(connection)
       throw error
     })
@@ -198,12 +204,21 @@ function policyMatches(condition, user, resource) {
 }
 
 export async function effectiveAccessFor(user, resource = null) {
+  if (resource !== null) return loadEffectiveAccess(user, resource);
+  return requestMemo(`authorization:${user.id}:${user.role}`, () => loadEffectiveAccess(user, null));
+}
+async function loadEffectiveAccess(user, resource) {
   const db = await ensureBootstrapMembership(user)
   const groups = await db.prepare('SELECT g.* FROM auth_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? AND g.enabled=TRUE AND g.archived_at IS NULL ORDER BY g.name').all(user.id)
   const entries = new Map()
+  if (!groups.length) return { groups, permissions: [] }
+  const ids = groups.map(group => group.id)
+  const placeholders = ids.map(() => '?').join(',')
+  const allPermissions = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id IN (${placeholders})`).all(...ids)
+  const allPolicies = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id IN (${placeholders}) AND p.enabled=TRUE`).all(...ids)
   for (const group of groups) {
-    const permissions = await db.prepare('SELECT p.* FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id=?').all(group.id)
-    const policies = await db.prepare('SELECT p.* FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id=? AND p.enabled=TRUE').all(group.id)
+    const permissions = allPermissions.filter(row => row.access_group_id === group.id)
+    const policies = allPolicies.filter(row => row.access_group_id === group.id)
     for (const permission of permissions) {
       const applicable = policies.filter(policy => !policy.permission_id || policy.permission_id === permission.id)
       let allowed = true

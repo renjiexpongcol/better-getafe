@@ -3,14 +3,21 @@ import { aiOverview, generateCmsContent, isAiOperationEnabled, testOpenAiConnect
 import { recordAssistantFeedback, residentAssistantPublicConfig, streamResidentAnswer } from './aiResidentAssistant.js';
 import { deleteManualKnowledgeDocument, knowledgeDashboard, queueKnowledgeDocuments, queueKnowledgeSourceRebuild, saveManualKnowledgeDocument, updateKnowledgeSourcePolicy } from './aiKnowledgeBase.js';
 import { assistSiteSearch } from './aiSmartSearch.js';
+import { withOptionalWork } from './optionalWork.js';
+import { cacheService } from './cacheService.js';
+import { publicCacheHeaders } from './publicCache.js';
 
 export function installAiRoutes(app, admin) {
   app.get('/api/ai/assistant/config', async (_req, res) => {
-    try { res.set('Cache-Control', 'no-store').json(await residentAssistantPublicConfig()); }
+    try {
+      const body = await cacheService.getOrSet('ai-public-config', 'assistant', residentAssistantPublicConfig, 30);
+      publicCacheHeaders(res, 'ai-public-config', 30);
+      res.json(body);
+    }
     catch { res.set('Cache-Control', 'no-store').status(503).json({ error: 'Assistant configuration is unavailable.' }); }
   });
   app.post('/api/ai/assistant/chat', async (req, res) => {
-    try { await streamResidentAnswer(req, res); }
+    try { await withOptionalWork(() => streamResidentAnswer(req, res)); }
     catch (error) {
       if (res.headersSent) { if (!res.destroyed) { res.write('event: error' + String.fromCharCode(10) + 'data: ' + JSON.stringify({ error: 'The assistant could not complete this response.' }) + String.fromCharCode(10, 10)); res.end(); } }
       else res.status(error.status || 503).json({ error: error.status ? error.message : 'The assistant could not complete this response.' });
@@ -22,7 +29,7 @@ export function installAiRoutes(app, admin) {
   });
   app.post('/api/ai/search/assist', async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { res.json(await assistSiteSearch(req)); }
+    try { res.json(await withOptionalWork(() => assistSiteSearch(req))); }
     catch (error) { res.status(error.status || 503).json({ enabled: false, mode: 'traditional', expandedQueries: [], suggestions: [], answerSummary: '', citations: [], ...(error.status ? { error: error.message } : {}) }); }
   });
   app.use('/api/admin/ai', admin, (_req, res, next) => {
@@ -105,7 +112,7 @@ export function installAiRoutes(app, admin) {
     }
   }, async (req, res) => {
     try {
-      res.json(await generateCmsContent(req.body || {}, { ...req.admin, ip: req.ip }));
+      res.json(await withOptionalWork(() => generateCmsContent(req.body || {}, { ...req.admin, ip: req.ip })));
     } catch (error) {
       res.status(error.status || 422).json({ error: error.message });
     }
@@ -114,7 +121,7 @@ export function installAiRoutes(app, admin) {
   app.post('/api/admin/ai/test-connection', allowed('ai.management.view'), allowed('ai.provider.configure'), async (req, res) => {
     try {
       if (!(await isAiOperationEnabled())) return res.status(403).json({ error: 'AI System is disabled. Provider tests are unavailable until AI is enabled.' });
-      res.json(await testOpenAiConnection(req.body?.model, { ...req.admin, ip: req.ip }));
+      res.json(await withOptionalWork(() => testOpenAiConnection(req.body?.model, { ...req.admin, ip: req.ip })));
     }
     catch (error) { res.status(error.status || 422).json({ error: error.message }); }
   });

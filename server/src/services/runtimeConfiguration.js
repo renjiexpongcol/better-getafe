@@ -1,9 +1,8 @@
 import { buildDatabase, activateDatabase, discardDatabase } from './database.js';
-import { buildStorage, activateStorage, getVerifiedAzureStatus, storageHealth } from './storage.js';
+import { buildStorage, activateStorage, storageHealth } from './storage.js';
 import { buildEmail, activateEmail } from './email.js';
 import { config } from '../config/index.js';
 import { dependencyReason } from './startupDiagnostics.js';
-import { storageJournalUnavailable } from './storageSelection.js';
 export const systemStatus = {};
 let initialized = false;
 let lastStorageAttemptAt=0;
@@ -39,30 +38,28 @@ export async function prepareRuntime(values, previous, context = {}) {
   }
   const storageKeys = {
     azure: ['azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString'],
-    backblaze: ['bucket', 'endpoint', 'region', 'keyId', 'applicationKey'],
     local: ['localPath'],
   };
-  const verifiedCutover = Boolean(getVerifiedAzureStatus());
   const storageValues = values;
   const activeStorageChanged = ['provider', ...(storageKeys[storageValues['storage.provider']] || [])]
     .some(key => values[`storage.${key}`] !== previous[`storage.${key}`]);
-  if (!initialized || activeStorageChanged || ((storageHealth().status !== 'healthy' || storageJournalUnavailable()) && Date.now()-lastStorageAttemptAt>60000)) {
+  if (!initialized || activeStorageChanged || ((storageHealth().status !== 'healthy') && Date.now()-lastStorageAttemptAt>60000)) {
     operations.push(async () => {
       lastStorageAttemptAt=Date.now();
       if (context.initializing) console.info('[STARTUP 6/8] Initializing media storage');
       const start = Date.now();
       const requestedProvider = storageValues['storage.provider'] || 'unknown';
-      const providerLabel = requestedProvider === 'backblaze' ? 'backblaze-b2' : requestedProvider;
+      const providerLabel = requestedProvider;
       const azureAuthentication = requestedProvider === 'azure' ? storageValues['storage.azureAuthentication'] : null;
       const credentialSource = requestedProvider !== 'azure' ? null
         : azureAuthentication === 'managed-identity' ? 'managed-identity'
           : storageValues['storage.azureConnectionString']
             ? (config.sources?.['storage.azureConnectionString'] === 'environment' ? 'environment' : 'saved-setting')
             : 'missing';
-      console.info(JSON.stringify({ event: 'storage_provider_selected', provider: providerLabel, provider_source: config.sources?.['storage.provider'] || 'runtime', authentication: azureAuthentication, credential_source: credentialSource, migration_verified: Boolean(verifiedCutover) }));
+      console.info(JSON.stringify({ event: 'storage_provider_selected', provider: providerLabel, provider_source: config.sources?.['storage.provider'] || 'runtime', authentication: azureAuthentication, credential_source: credentialSource,  }));
       console.info(`[Storage] Selected provider: ${providerLabel}; verifying connection`);
       let storage;
-      try { storage = await buildStorage(storageValues, { allowUnavailable: !context.actor, startupCheck: true, verifiedCutover }); }
+      try { storage = await buildStorage(storageValues, { allowUnavailable: !context.actor, startupCheck: true }); }
       catch (error) {
         if (context.actor && activeStorageChanged) throw error;
         console.error(`[STARTUP][MEDIA_STORAGE] FAILED Provider: ${providerLabel} Required: false Reason: ${dependencyReason(error)}`);

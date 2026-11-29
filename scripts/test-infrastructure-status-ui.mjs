@@ -24,7 +24,7 @@ const server = await createServer({ configFile: false, plugins: [react(), { name
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'chrome' } : {}) });
+  browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -32,7 +32,7 @@ try {
   await page.route('**/api/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === '/api/auth/csrf') return route.fulfill({ json: { token: 'fixture' } });
-    if (pathname.endsWith('/status')) return route.fulfill({ json: { redis: { provider: 'Vercel Marketplace Redis', status: 'unconfigured' }, backgroundJobs: { status: 'unavailable', reason: 'Worker heartbeat has not been verified.' } } });
+    if (pathname.endsWith('/status')) return route.fulfill({ json: { resources: { provider: 'Current function process', status: 'observed', reason: 'Instance observations reset on cold start.', measurements: { requests: 12, rssMiB: 180, processCpuMs: 120 }, links: [{label: 'Vercel usage', href: 'https://vercel.com/dashboard/usage'}] }, redis: { provider: 'Vercel Marketplace Redis', status: 'unconfigured' }, backgroundJobs: { status: 'unavailable', reason: 'Worker heartbeat has not been verified.' } } });
     if (pathname.endsWith('/test/redis')) {
       checks++;
       assert.equal(route.request().headers()['x-csrf-token'], 'fixture');
@@ -43,6 +43,8 @@ try {
   const address = server.httpServer.address();
   await page.goto(`http://127.0.0.1:${address.port}/__infrastructure`);
   await page.getByText('Vercel Marketplace Redis').waitFor();
+  await page.getByRole('link', { name: 'Vercel usage' }).waitFor();
+  await page.getByText('12 requests observed', { exact: false }).waitFor();
   const redis = page.locator('article').filter({ hasText: 'Vercel Marketplace Redis' });
   await redis.getByRole('button', { name: 'Test connection' }).click();
   await redis.getByText('healthy', { exact: true }).waitFor();

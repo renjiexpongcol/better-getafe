@@ -28,7 +28,11 @@ export function readCached(key, { persist = false } = {}) {
   if (!entry && persist) {
     try { entry = JSON.parse(sessionStorage.getItem(storagePrefix + key)) } catch { /* Storage can be disabled. */ }
   }
-  if (!entry || entry.expires <= Date.now()) return undefined
+  if (!entry || entry.expires <= Date.now()) {
+    entries.delete(key)
+    if (persist) { try { sessionStorage.removeItem(storagePrefix + key) } catch { /* Optional storage. */ } }
+    return undefined
+  }
   entries.set(key, entry)
   return entry.value
 }
@@ -66,6 +70,7 @@ export function cachedRequest(key, fetcher, { ttl = 60000, force = false, persis
     // A request finishing after logout or a write must not repopulate the cache.
     if (pending.get(key) === request) {
       const entry = { value, expires: Date.now() + ttl }
+      if (entries.size >= 200) entries.delete(entries.keys().next().value)
       entries.set(key, entry)
       if (persist) {
         try { sessionStorage.setItem(storagePrefix + key, JSON.stringify(entry)) } catch { /* Memory cache still works. */ }
@@ -106,6 +111,7 @@ async function fetchJsonWithBackoff(url, options = {}) {
       const fallback = Math.min(5000, 250 * (2 ** attempt))
       const delay = Math.max(retryAfter, fallback) + Math.floor(Math.random() * 125)
       retryCooldowns.set(url, Date.now() + delay)
+      if (retryCooldowns.size > 200) retryCooldowns.delete(retryCooldowns.keys().next().value)
       // A 429 is an explicit server-side back-pressure signal. Preserve the
       // cooldown for a later caller, but do not replay this request here: a
       // page load must not multiply the traffic the limiter is shedding.

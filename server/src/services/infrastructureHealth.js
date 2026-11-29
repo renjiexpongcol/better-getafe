@@ -5,6 +5,8 @@ import { isRedisReady, redisConfig } from '../infrastructure/redis/redisClient.j
 import { storageHealth } from './storage.js';
 import { emailHealth } from './email.js';
 import { systemStatus } from './runtimeConfiguration.js';
+import { resourceStatus } from './resourceStatus.js';
+import { getPoolStatistics } from './postgresPool.js';
 
 // Status comes from actual checks or persisted heartbeats, never credential
 // presence alone. No connection URLs, provider errors or secrets are returned.
@@ -14,13 +16,22 @@ export async function infrastructureStatus() {
   let scheduledTasks = { status: 'unavailable', reason: 'Scheduled execution has not been verified.' };
   try {
     const pool = await getCmsPool();
-    const [[row]] = await pool.execute('SELECT heartbeat_at AS heartbeat FROM managed_worker_state WHERE id=true');
-    const recent = row?.heartbeat && Date.now() - new Date(row.heartbeat).getTime() < 60000;
-    workers = { provider: 'external Node worker', status: recent ? 'healthy' : 'unavailable', checkedAt: row?.heartbeat || null };
+    if (!deployment.serverless) {
+      const [[row]] = await pool.execute('SELECT heartbeat_at AS heartbeat FROM managed_worker_state WHERE id=true');
+      const recent = row?.heartbeat && Date.now() - new Date(row.heartbeat).getTime() < 60000;
+      workers = { provider: 'external Node worker', status: recent ? 'healthy' : 'unavailable', checkedAt: row?.heartbeat || null };
+    }
     const [runs] = await pool.execute('SELECT name,status,updated_at FROM scheduled_job_runs ORDER BY updated_at DESC LIMIT 10');
+    if (deployment.serverless) {
+      const latest = runs.find(row => ['notifications','knowledge','integrations'].includes(row.name));
+      const recent = latest?.updated_at && Date.now() - new Date(latest.updated_at).getTime() < 26 * 3600000;
+      workers = { provider: 'Bounded function batches', status: !latest ? 'unverified' : latest.status === 'succeeded' && recent ? 'healthy' : 'degraded',
+        checkedAt: latest?.updated_at || null, reason: 'Durable queues resume on authenticated triggers. Hobby cron is a daily fallback.' };
+    }
     scheduledTasks = { provider: 'Vercel Cron', status: !runs.length ? 'unconfigured' : runs[0].status === 'succeeded' && Date.now() - new Date(runs[0].updated_at).getTime() < 48 * 3600000 ? 'healthy' : 'degraded', checkedAt: runs[0]?.updated_at || null };
   } catch { /* Unapplied job migration is visible as unavailable. */ }
   return {
+    resources: resourceStatus(getPoolStatistics()),
     application: { provider: deployment.serverless ? 'Vercel Node.js' : 'Node.js', status: config.available ? 'healthy' : 'degraded', checkedAt: now },
     redis: { provider: 'Vercel Marketplace Redis', status: redisConfig.source === 'invalid' ? 'unavailable' : !redisConfig.enabled ? 'unconfigured' : isRedisReady() ? 'healthy' : 'unavailable', checkedAt: now },
     authentication: { provider: 'Redis session registry', status: isRedisReady() ? 'healthy' : 'unavailable', checkedAt: now },

@@ -15,7 +15,7 @@ export const redisKeys = Object.freeze({
   rateLimitWait: (policy, clientId) => `${prefix}local:wait:${safePart(policy)}:${safePart(clientId)}`,
   rateLimitActive: (policy, clientId) => `${prefix}local:active:${safePart(policy)}:${safePart(clientId)}`,
   block: (policy, clientId) => `${prefix}block:${safePart(policy)}:${safePart(clientId)}`,
-  cache: (group, resource, version = '0') => `${prefix}cache:${safePart(group)}:v${safePart(version)}:${safePart(resource)}`,
+  cache: (group, resource, version = '0') => `${prefix}cache:${safePart(group)}:v${safePart(version)}:${digest(resource)}`,
   cacheVersion: group => `${prefix}cache-version:${safePart(group)}`,
   lock: resource => `${prefix}lock:${safePart(resource)}`,
   queue: name => `${prefix}queue:${safePart(name)}`,

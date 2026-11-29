@@ -138,7 +138,7 @@ export async function getMediaByStoragePath(storagePath) {
 export async function getMediaByStorageIdentity(storageProvider, storageBucket, storagePath) {
   if (!isGcp()) {
     const db = await getLocalDb();
-    return (db.media || []).find(item => item.storage_path === storagePath && (item.storage_bucket || '') === (storageBucket || '') && (item.storage_provider || 'backblaze') === storageProvider) || null;
+    return (db.media || []).find(item => item.storage_path === storagePath && (item.storage_bucket || '') === (storageBucket || '') && item.storage_provider === storageProvider) || null;
   }
   const pool = await getCmsPool();
   const [rows] = await pool.execute(
@@ -167,7 +167,7 @@ export async function getMediaByChecksum(checksumSha256, storageProvider = null,
   if (!checksumSha256) return null;
   if (!isGcp()) {
     const db = await getLocalDb();
-    return (db.media || []).find((item) => item.checksum_sha256 === checksumSha256 && (!storageProvider || (item.storage_provider || 'backblaze') === storageProvider) && (!storageBucket || (item.storage_bucket || '') === storageBucket)) || null;
+    return (db.media || []).find((item) => item.checksum_sha256 === checksumSha256 && (!storageProvider || item.storage_provider === storageProvider) && (!storageBucket || (item.storage_bucket || '') === storageBucket)) || null;
   }
   const pool = await getCmsPool();
   const [rows] = await pool.execute(
@@ -186,7 +186,7 @@ export async function createPendingUpload(upload) {
     const pending = {
       id: upload.id,
       storage_path: upload.storagePath,
-      storage_provider: upload.storageProvider || 'backblaze',
+      storage_provider: upload.storageProvider || 'azure',
       storage_bucket: upload.storageBucket || '',
       original_filename: upload.originalFilename,
       content_type: upload.contentType,
@@ -207,7 +207,7 @@ export async function createPendingUpload(upload) {
     `INSERT INTO media_uploads
       (id, storage_path, storage_provider, storage_bucket, original_filename, content_type, file_size, uploaded_by, context, status, expires_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-    [upload.id, upload.storagePath, upload.storageProvider || 'backblaze', upload.storageBucket || '', upload.originalFilename, upload.contentType, upload.fileSize, upload.uploadedBy, upload.context, upload.expiresAt, upload.createdAt]
+    [upload.id, upload.storagePath, upload.storageProvider || 'azure', upload.storageBucket || '', upload.originalFilename, upload.contentType, upload.fileSize, upload.uploadedBy, upload.context, upload.expiresAt, upload.createdAt]
   );
   return upload;
 }
@@ -257,7 +257,7 @@ export async function finalizePendingUpload(upload, media) {
   if (!isGcp()) {
     const db = await getLocalDb();
     const existing = (db.media || []).find((item) => item.storage_path === media.storagePath);
-    const sameFile = media.checksumSha256 && (db.media || []).find((item) => item.checksum_sha256 === media.checksumSha256 && (item.storage_provider || 'backblaze') === (media.storageProvider || 'backblaze') && (item.storage_bucket || '') === (media.storageBucket || ''));
+    const sameFile = media.checksumSha256 && (db.media || []).find((item) => item.checksum_sha256 === media.checksumSha256 && item.storage_provider === (media.storageProvider || 'azure') && (item.storage_bucket || '') === (media.storageBucket || ''));
     if (sameFile) {
       db.media_uploads = (db.media_uploads || []).filter((pending) => pending.storage_path !== media.storagePath);
       await saveLocalDb(db);
@@ -272,7 +272,7 @@ export async function finalizePendingUpload(upload, media) {
       id: media.id,
       original_filename: media.originalFilename,
       storage_bucket: media.storageBucket || null,
-      storage_provider: media.storageProvider || 'backblaze',
+      storage_provider: media.storageProvider || 'azure',
       storage_path: media.storagePath,
       content_type: media.contentType,
       file_size: media.fileSize,
@@ -304,7 +304,7 @@ export async function finalizePendingUpload(upload, media) {
       const [sameFile] = await connection.execute(
         `SELECT * FROM media WHERE checksum_sha256 = ? AND storage_bucket = ?
            AND (storage_provider = ? OR storage_provider IS NULL) FOR UPDATE`,
-        [media.checksumSha256, media.storageBucket, media.storageProvider || 'backblaze'],
+        [media.checksumSha256, media.storageBucket, media.storageProvider || 'azure'],
       );
       if (sameFile[0]) {
         await connection.execute(
@@ -321,7 +321,7 @@ export async function finalizePendingUpload(upload, media) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
         ON CONFLICT DO NOTHING
         RETURNING *`,
-      [media.id, media.originalFilename, media.storageProvider || 'backblaze', media.storageBucket, media.storagePath, media.contentType, media.fileSize, media.uploadedBy, media.relatedRecordId, media.checksumSha256 || null, media.createdAt]
+      [media.id, media.originalFilename, media.storageProvider || 'azure', media.storageBucket, media.storagePath, media.contentType, media.fileSize, media.uploadedBy, media.relatedRecordId, media.checksumSha256 || null, media.createdAt]
     );
     if (!inserted[0]) {
       const [raced] = await connection.execute(
@@ -329,7 +329,7 @@ export async function finalizePendingUpload(upload, media) {
            (checksum_sha256 IS NOT NULL AND checksum_sha256 = ? AND storage_bucket = ?
             AND (storage_provider = ? OR storage_provider IS NULL))
          ORDER BY CASE WHEN storage_path = ? THEN 0 ELSE 1 END LIMIT 1`,
-        [media.storagePath, media.checksumSha256 || '', media.storageBucket, media.storageProvider || 'backblaze', media.storagePath],
+        [media.storagePath, media.checksumSha256 || '', media.storageBucket, media.storageProvider || 'azure', media.storagePath],
       );
       if (!raced[0]) throw new Error('The media record could not be finalized.');
       await connection.commit();
@@ -365,7 +365,7 @@ export async function createMediaRecord(originalFilename, storageBucket, storage
 
   const pool = await getCmsPool();
   await pool.execute(
-    "INSERT INTO media (id, original_filename, storage_provider, storage_bucket, storage_path, content_type, file_size, uploaded_by, related_record_id, status, created_at) VALUES (?, ?, 'backblaze', ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO media (id, original_filename, storage_provider, storage_bucket, storage_path, content_type, file_size, uploaded_by, related_record_id, status, created_at) VALUES (?, ?, 'azure', ?, ?, ?, ?, ?, ?, ?, ?)",
     [item.id, item.original_filename, item.storage_bucket, item.storage_path, item.content_type, item.file_size, item.uploaded_by, item.related_record_id, item.status, item.created_at]
   );
 

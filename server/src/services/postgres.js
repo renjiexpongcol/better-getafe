@@ -1,10 +1,9 @@
-import pg from 'pg';
 import { acquirePostgresPool } from './postgresPool.js';
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { installPoolErrorHandler } from './dependencyFailures.js';
+let bundledRootCa;
 
-const { Pool } = pg;
 export const DATABASE_MIGRATION_FREEZE_LOCK_ID = 69218437;
 
 const isWriteSql = sql => /^\s*(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|CREATE|ALTER|DROP|GRANT|REVOKE|COMMENT|REFRESH|CALL|DO|COPY)\b/i.test(String(sql))
@@ -123,7 +122,7 @@ export function supabaseConnectionOptions(_category, env = process.env) {
         ...options,
         ssl: {
           ...options.ssl,
-          ca: readFileSync(new URL('../../../database/certs/supabase-root-2021.crt', import.meta.url), 'utf8'),
+          ca: bundledRootCa ||= readFileSync(new URL('../../../database/certs/supabase-root-2021.crt', import.meta.url), 'utf8'),
         },
       };
     }
@@ -172,15 +171,6 @@ export function createPostgresResource(values, category, actor) {
   };
   const resource = { pool, connector: null, users: 0, driver: 'postgresql', category, prefix, provider };
   resource.execute = execute;
-  let mediaGatePool;
-  resource.getMediaGateConnection = () => {
-    if (!mediaGatePool) {
-      mediaGatePool = new Pool({ ...poolOptions, max: 2, application_name: 'getafe-media-write-gate' });
-      installPoolErrorHandler(mediaGatePool, category);
-    }
-    return resource.getConnection(mediaGatePool);
-  };
-  resource.closeMediaGate = () => mediaGatePool?.end();
   resource.getConnection = async (connectionPool = pool) => {
     const physical = await connectionPool.connect();
     const client = {};

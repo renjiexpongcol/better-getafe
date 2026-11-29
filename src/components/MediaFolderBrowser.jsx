@@ -78,7 +78,7 @@ export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = fa
     <header className="media-folder-header">
       <div>
         {data?.provider && <p className="media-folder-provider"><Cloud size={16} aria-hidden="true" />
-          {({ azure: 'Microsoft Azure Blob Storage', backblaze: 'Backblaze B2', local: 'Local storage' })[data.provider] || data.provider}
+          {({ azure: 'Microsoft Azure Blob Storage', local: 'Local storage' })[data.provider] || data.provider}
         </p>}
         <nav aria-label="Media folders">
           <ol className="media-folder-path">

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import OpenAI from 'openai';
+import { openAiClient } from './openAiClient.js';
 import { getCmsPool } from './database.js';
 import { openAiApiKey, isAiOperationEnabled } from './aiManagement.js';
 import { getNewsArticles } from '../repositories/newsRepository.js';
@@ -12,6 +12,7 @@ import { statisticsService } from './statisticsService.js';
 import { toPublicBarangays } from './publicApiDtos.js';
 import { dependencyReason } from './startupDiagnostics.js';
 import {recoveryJobsAllowed} from '../database/workerRecovery.js';
+import { expandKnowledgeRebuild } from './knowledgeRebuild.js';
 
 const serviceEngine = new EserviceEngine();
 const contentRepository = managedContentRepository();
@@ -71,13 +72,13 @@ async function sourceRecords(sourceKey, recordId = null) {
       records.push(publicRecord(sourceKey, item.id, item.title, [item.excerpt, item.content].join('\n'), isEvent ? '/events' : `/news/${encodeURIComponent(item.slug)}`, 'news'));
     }
   } else if (sourceKey === 'municipal_services') {
-    const services = recordId && recordId !== '*' ? [await serviceEngine.configuration(recordId).catch(() => null)].filter(Boolean) : await serviceEngine.catalog();
+    const services = recordId && recordId !== '*' ? [await serviceEngine.configuration(recordId).catch(error => { if (error?.status === 404) return null; throw error; })].filter(Boolean) : await serviceEngine.catalog();
     for (const item of services) {
       const safeItem = publicService(item);
       records.push(publicRecord(sourceKey, safeItem.id, safeItem.name, flatten(safeItem), `/services/e-services/${encodeURIComponent(safeItem.slug)}`, 'services'));
     }
   } else if (sourceKey === 'municipal_departments') {
-    const departments = recordId && recordId !== '*' ? [await findDepartment(recordId).catch(() => null)].filter(Boolean) : await listDepartments();
+    const departments = recordId && recordId !== '*' ? [await findDepartment(recordId).catch(error => { if (error?.status === 404) return null; throw error; })].filter(Boolean) : await listDepartments();
     for (const item of departments) {
       const safeItem = { name:item.name, shortDescription:item.shortDescription, description:item.description, responsibilities:item.responsibilities, programs:item.programs, phone:item.phone, email:item.email, location:item.location, hours:item.hours };
       records.push(publicRecord(sourceKey, item.id, item.name, flatten(safeItem), `/departments/${encodeURIComponent(item.slug)}`, 'departments'));
@@ -86,7 +87,7 @@ async function sourceRecords(sourceKey, recordId = null) {
     const barangays = toPublicBarangays(await getBarangays());
     records.push(publicRecord(sourceKey, 'barangays', 'Barangay Profiles of Getafe', flatten(barangays), '/barangays', 'barangays'));
   } else if (sourceKey === 'public_open_data') {
-    const datasetResult = recordId && recordId !== '*' && !recordId.startsWith('topic:') ? await statisticsService.dataset(recordId).catch(() => null) : recordId && recordId.startsWith('topic:') ? null : await statisticsService.datasets({ limit: 200, offset: 0 });
+    const datasetResult = recordId && recordId !== '*' && !recordId.startsWith('topic:') ? await statisticsService.dataset(recordId).catch(error => { if (error?.status === 404) return null; throw error; }) : recordId && recordId.startsWith('topic:') ? null : await statisticsService.datasets({ limit: 200, offset: 0 });
     const topicResult = !recordId || recordId === '*' || recordId.startsWith('topic:') ? await statisticsService.topics() : null;
     const datasets = datasetResult ? listFrom(datasetResult, ['items','datasets','results']).concat(Array.isArray(datasetResult.data) ? datasetResult.data : !Array.isArray(datasetResult.data) ? [datasetResult.data] : []) : [];
     for (const item of datasets) {
@@ -99,7 +100,7 @@ async function sourceRecords(sourceKey, recordId = null) {
     }
   } else if (sourceKey === 'official_faqs' || sourceKey === 'approved_website_pages') {
     const expectedKind = sourceKey === 'official_faqs' ? 'help' : 'page';
-    const rows = recordId && recordId !== '*' ? [await contentRepository.find(recordId).catch(() => null)].filter(Boolean) : await contentRepository.list();
+    const rows = recordId && recordId !== '*' ? [await contentRepository.find(recordId).catch(error => { if (error?.status === 404) return null; throw error; })].filter(Boolean) : await contentRepository.list();
     for (const row of rows) {
       if (row.kind !== expectedKind || !row.published) continue;
       const item = await contentRepository.find(row.key);
@@ -137,7 +138,7 @@ async function vectorAvailable() {
 async function makeEmbeddings(texts) {
   if (!texts.length || !openAiApiKey() || !(await isAiOperationEnabled()) || !(await isAiOperationEnabled('knowledge_base'))) return null;
   try {
-    const client = new OpenAI({ apiKey: openAiApiKey(), timeout: 20000, maxRetries: 1 });
+    const client = await openAiClient({ apiKey: openAiApiKey(), timeout: 12000, maxRetries: 0 });
     const response = await client.embeddings.create({ model: EMBEDDING_MODEL, input: texts });
     return response.data.sort((a, b) => a.index - b.index).map(item => item.embedding);
   } catch (error) {
@@ -154,10 +155,24 @@ async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = c
     await pool.execute('DELETE FROM ai_knowledge_documents WHERE source_key=?', [sourceKey]);
     return { indexed: 0, removed: true };
   }
-  const pieces = records.flatMap(record => chunkText(record.content).map((content, chunkIndex) => ({ ...record, content, chunkIndex, contentHash: crypto.createHash('sha256').update(record.content).digest('hex') })));
+  let pieces = records.flatMap(record => chunkText(record.content).map((content, chunkIndex) => ({ ...record, content, chunkIndex, contentHash: crypto.createHash('sha256').update(record.content).digest('hex') })));
   let embeddings = null;
   let useVector = false;
   try { useVector = await vectorAvailable(); } catch { useVector = false; }
+  if (!rebuild && records.length) {
+    const [existing] = await pool.execute(`SELECT source_record_id,chunk_index,content_hash,title,source_url,indexing_status,embedding_model_version
+      FROM ai_knowledge_documents WHERE source_key=? AND source_record_id=ANY(?::text[])`, [sourceKey, records.map(row => row.sourceRecordId)]);
+    const unchanged = new Set(records.filter(record => {
+      const prior = existing.filter(row => row.source_record_id === record.sourceRecordId);
+      const next = pieces.filter(piece => piece.sourceRecordId === record.sourceRecordId);
+      return prior.length === next.length && next.every(piece => prior.some(row => Number(row.chunk_index) === piece.chunkIndex
+        && row.content_hash === piece.contentHash && row.title === piece.title && row.source_url === piece.sourceUrl
+        && row.indexing_status === 'indexed' && (!useVector || row.embedding_model_version === `${EMBEDDING_MODEL}:1536`)));
+    }).map(record => record.sourceRecordId));
+    records = records.filter(record => !unchanged.has(record.sourceRecordId));
+    pieces = pieces.filter(piece => !unchanged.has(piece.sourceRecordId));
+    if (!records.length) return { indexed: 0, unchanged: unchanged.size };
+  }
   if (useVector && pieces.length) embeddings = await makeEmbeddings(pieces.map(piece => `${piece.title}\n${piece.content}`));
   const connection = await pool.getConnection();
   try {
@@ -184,11 +199,14 @@ async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = c
 }
 
 async function processJob(job) {
-  if (job.source_record_id === '*') {
-    const records = await sourceRecords(job.source_key);
-    return indexRecords(job.source_key, records, { rebuild: true });
+  if (job.source_record_id === '*' || job.source_record_id.startsWith('*:')) {
+    return expandKnowledgeRebuild(await getCmsPool(), job, async () => (await sourceRecords(job.source_key)).map(row => row.sourceRecordId));
   }
   const current = await sourceRecords(job.source_key, job.source_record_id);
+  if (!current.length) {
+    await (await getCmsPool()).execute('DELETE FROM ai_knowledge_documents WHERE source_key=? AND source_record_id=?', [job.source_key, job.source_record_id]);
+    return { removed: true };
+  }
   return indexRecords(job.source_key, current);
 }
 
@@ -200,7 +218,7 @@ export async function processAiKnowledgeJobs(limit = 3) {
   let jobs = [];
   try {
     await connection.beginTransaction();
-    const [rows] = await connection.execute(`SELECT id,source_key,source_record_id,operation,attempts FROM ai_knowledge_jobs WHERE status='pending' ORDER BY requested_at,id LIMIT ? FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(10, Number(limit) || 3))]);
+    const [rows] = await connection.execute(`SELECT id,source_key,source_record_id,operation,attempts,requested_by FROM ai_knowledge_jobs WHERE status='pending' ORDER BY requested_at,id LIMIT ? FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(10, Number(limit) || 3))]);
     jobs = rows;
     for (const job of jobs) await connection.execute(`UPDATE ai_knowledge_jobs SET status='processing',attempts=attempts+1,started_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=?`, [job.id]);
     await connection.commit();

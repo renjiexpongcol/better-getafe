@@ -12,8 +12,8 @@ import { normalizePublicError } from '../services/publicError'
 import './AdminSettings.css'
 
 const sources = { database: 'Saved', 'secret-manager': 'Secure storage', environment: 'Managed by environment', 'unavailable-secret':'Original encryption key required' }
-const storageLabels = { azure: 'Microsoft Azure Blob Storage', backblaze: 'Backblaze B2', local: 'Local storage' }
-const serviceLabels = { application: 'Application runtime', redis: 'Redis', authentication: 'Authentication', backgroundJobs: 'Background jobs', scheduledTasks: 'Scheduled tasks', ai: 'AI services' }
+const storageLabels = { azure: 'Microsoft Azure Blob Storage', local: 'Local storage' }
+const serviceLabels = { resources: 'Resource monitoring', application: 'Application runtime', redis: 'Redis', authentication: 'Authentication', backgroundJobs: 'Background jobs', scheduledTasks: 'Scheduled tasks', ai: 'AI services' }
 const azureAuthenticationLabels = { 'connection-string': 'Connection string', 'managed-identity': 'Managed identity', ...storageLabels }
 async function request(path, options = {}, { connectionTest = false } = {}) {
   const response = await fetch(`/api/admin/settings${path}`, {
@@ -228,9 +228,9 @@ export default function AdminSettings({ category = 'general', settings, settings
   const testable = ['storage', 'email'].includes(activeTab)
     && can('settings.edit') && fields.every(([key, definition]) => definition.secret || writable(key, definition))
     && (activeTab !== 'email' || effectiveSettingsValues['email.enabled'] === true)
-    && (activeTab !== 'storage' || ['backblaze', 'local'].includes(effectiveSettingsValues['storage.configuredProvider']))
+    && (activeTab !== 'storage' || effectiveSettingsValues['storage.configuredProvider'] === 'local')
   const testLabel = activeTab === 'storage'
-    ? (effectiveSettingsValues['storage.configuredProvider'] === 'local' ? 'Test local storage' : 'Test Backblaze B2 connection')
+    ? 'Test local storage'
     : 'Test connection'
 
   const testConnection = async form => {
@@ -259,6 +259,10 @@ export default function AdminSettings({ category = 'general', settings, settings
           {service.provider && <p>{service.provider}</p>}
           <p>{service.latencyMs !== undefined && `${service.latencyMs} ms · `}{service.checkedAt ? new Date(service.checkedAt).toLocaleString() : 'Not checked'}</p>
           {service.reason && <p>{service.reason}</p>}
+          {name === 'resources' && service.measurements && <p>
+            {service.measurements.requests} requests observed · {service.measurements.rssMiB} MiB resident memory · {service.measurements.processCpuMs} ms process CPU
+          </p>}
+          {name === 'resources' && service.links?.map(link => <p key={link.href}><a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a></p>)}
           {name === 'redis' && can('system.infrastructure.view') && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => run(async () => {
             const result = await request('/test/redis', { method: 'POST', body: JSON.stringify({}) })
             setStatus(current => ({ ...current, redis: { ...current.redis, ...result } }))
@@ -274,7 +278,6 @@ export default function AdminSettings({ category = 'general', settings, settings
         {activeTab === 'google' && <p className="settings-notice" role="status">Google OAuth is <strong>not verified</strong> until a fresh sign-in completes Google’s callback, token exchange, verified account lookup, and session creation. Confirm the client ID, secret, and exact callback URI together in Google Cloud Console.</p>}
         {storageUpdateNotice}
         {activeTab === 'storage' && <StorageProviderStatus settings={settings} selected={effectiveSettingsValues['storage.configuredProvider']} />}
-        {activeTab === 'storage' && can('settings.storage.edit') && <MediaMigrationPanel canStart={can('settings.edit')} disabled={busy || dirty} onActivated={() => setSettings(current => ({ ...current, storageRuntime: { activeProvider: 'azure', source: 'migration' } }))} />}
         {databaseTab && <DatabaseRuntimeStatus runtime={settings?.databaseRuntime?.[activeTab]} category={activeTab} />}
         {activeTab==='database'&&can('settings.database.edit')&&<DatabaseManagementPanel/>}
         {filteredSections.map(section => <SettingsSection key={section.title} title={section.title} description={section.description} icon={section.icon}>
@@ -393,82 +396,10 @@ function StorageProviderStatus({ settings, selected }) {
     <dl>
       <div><dt>Configured provider</dt><dd>{saved || 'Unknown'}</dd></div>
       <div><dt>Active provider</dt><dd>{active || 'Unavailable'}</dd></div>
-      <div><dt>Activation source</dt><dd>{runtime?.environmentVariable ? <code>{runtime.environmentVariable}</code> : runtime?.source === 'migration' ? 'Verified Azure migration' : runtime?.source === 'database' ? 'Saved server setting' : runtime?.source === 'default' ? 'Server default' : 'Server configuration'}</dd></div>
+      <div><dt>Activation source</dt><dd>{runtime?.environmentVariable ? <code>{runtime.environmentVariable}</code> : runtime?.source === 'database' ? 'Saved server setting' : runtime?.source === 'default' ? 'Server default' : 'Server configuration'}</dd></div>
     </dl>
-    {saved && active && configured !== runtime.activeProvider && <p>{saved} is saved. {active} is still active{runtime.environmentVariable && <> because <code>{runtime.environmentVariable}</code> is set on the server</>}. Change the server provider after verifying the migration, then restart the backend.</p>}
+    {saved && active && configured !== runtime.activeProvider && <p>{saved} is saved. {active} is still active{runtime.environmentVariable && <> because <code>{runtime.environmentVariable}</code> is set on the server</>}. Activate the saved provider on the server, then restart the backend.</p>}
     {selected && selected !== configured && <p>Saving applies the {storageLabels[selected]} setup. Testing and saving do not switch the active provider.</p>}
-  </section>
-}
-
-function MediaMigrationPanel({ canStart, disabled, onActivated }) {
-  const [snapshot, setSnapshot] = useState(null)
-  const [error, setError] = useState('')
-  const [pending, setPending] = useState(false)
-  const [recheck, setRecheck] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    const refresh = () => request('/media-migration', { signal: controller.signal })
-      .then(result => {
-        if (controller.signal.aborted) return
-        setSnapshot(result)
-        setError('')
-      })
-      .catch(() => { if (!controller.signal.aborted) setError('Migration status could not be loaded. Check the backend and PostgreSQL migration 047.') })
-    refresh()
-    const timer = snapshot?.job?.status === 'running' ? setInterval(refresh, 5000) : null
-    return () => { controller.abort(); clearInterval(timer) }
-  }, [recheck, snapshot?.job?.status])
-  const job = snapshot?.job
-  const totals = job?.totals || {}
-  const locked = disabled || pending || job?.status === 'running'
-  const act = async action => {
-    if (action === 'cutover' && !window.confirm('Pause portal uploads and run final verification? If another app writes directly to Backblaze, pause it before continuing.')) return
-    if (action === 'activate' && !window.confirm('Check the private container and activate Azure for verified media? Uploads remain paused until you accept the cutover.')) return
-    if (action === 'accept' && !window.confirm('Accept this cutover and resume uploads on Azure after checking existing public and restricted media?')) return
-    setPending(true)
-    setError('')
-    try {
-      await request('/media-migration', { method: 'POST', body: JSON.stringify({ action, confirmed: ['cutover', 'activate', 'accept'].includes(action) }) })
-      if (action === 'activate') onActivated()
-      setRecheck(value => value + 1)
-    } catch (failure) { setError(failure.message) }
-    finally { setPending(false) }
-  }
-  return <section className="storage-provider-status" aria-label="Migrate media to Azure">
-    <h3>Migrate media to Azure</h3>
-    {error && <p role="alert">{error} <button type="button" onClick={() => setRecheck(value => value + 1)}>Retry status</button></p>}
-    {!snapshot && !error && <p role="status">Loading migration status…</p>}
-    {snapshot && <>
-      <dl>
-        <div><dt>Source bucket</dt><dd>{snapshot.sourceBucket || 'Unavailable'}</dd></div>
-        <div><dt>Private target</dt><dd>{snapshot.target}</dd></div>
-        <div><dt>Active provider</dt><dd>{storageLabels[snapshot.activeProvider] || 'Unavailable'}</dd></div>
-      </dl>
-      {job && <>
-        <p role="status"><strong>{job.status === 'restart_required' ? 'Ready to activate' : job.status.replaceAll('_', ' ')}</strong>{job.status !== 'restart_required' && <> · {job.stage}</>}</p>
-        {job.error && <p role="alert">{job.error}</p>}
-        <dl>
-          {[['Discovered', 'sourceFiles', 'sourceBytes'], ['Copied', 'copied', 'copiedBytes'], ['Verified', 'verified', 'verifiedBytes'], ['Unresolved files', 'unresolvedFiles', 'unresolvedBytes']].map(([label, count, bytes]) =>
-            <div key={label}><dt>{label}</dt><dd>{Number(totals[count] || 0).toLocaleString()} files · {Number(totals[bytes] || 0).toLocaleString()} bytes</dd></div>)}
-          <div><dt>Unresolved references</dt><dd>{totals.unresolvedReferences ?? 'Pending audit'}</dd></div>
-        </dl>
-        {totals.referenceFindings?.length > 0 && <ul>{totals.referenceFindings.map((item, index) =>
-          <li key={index}>{item.table}.{item.column} · {item.count} · {item.reason}</li>)}</ul>}
-        {job.status === 'ready' && <p>Switch to Azure pauses portal uploads and waits for outstanding upload links before final verification. Public media remains available.</p>}
-        {job.status === 'restart_required' && <p>Final verification passed. Activate Azure to run the connection checks and switch the portal. Uploads stay paused until you accept the cutover.</p>}
-        {job.status === 'active' && <p>Check the Media Library, public images, and restricted downloads. Accept the cutover to resume uploads on Azure.</p>}
-        {job.status === 'accepted' && <p>Cutover accepted. Keep the original bucket available until the rollback window ends.</p>}
-      </>}
-      {canStart && <div className="settings-test-action">
-        {snapshot.activeProvider === 'backblaze' && job?.status !== 'restart_required' && <>
-          <button type="button" className="settings-button secondary" disabled={locked} onClick={() => act('inventory')}>Run inventory</button>
-          <button type="button" className="settings-button secondary" disabled={locked} onClick={() => act('copy')}>{['blocked', 'interrupted'].includes(job?.status) ? 'Resume migration' : 'Start migration'}</button>
-          <button type="button" className="settings-button primary" disabled={locked || job?.status !== 'ready'} onClick={() => act('cutover')}>Switch to Azure</button>
-        </>}
-        {job?.status === 'restart_required' && <button type="button" className="settings-button primary" disabled={locked} onClick={() => act('activate')}>{pending ? 'Checking Azure…' : 'Activate Azure'}</button>}
-        {job?.status === 'active' && <button type="button" className="settings-button primary" disabled={locked} onClick={() => act('accept')}>Accept cutover</button>}
-      </div>}
-    </>}
   </section>
 }
 
@@ -567,7 +498,7 @@ function SettingsField({ settingKey: key, definition, value, secretValue, reset,
       : sources[definition.source]
   const control = definition.type === 'boolean' ? <label className="settings-toggle">
     <input {...inputProps} type="checkbox" role="switch" checked={Boolean(value)} onChange={event => onChange(event.target.checked)} /><span aria-hidden="true" />
-  </label> : definition.options ? <select {...inputProps} value={value ?? ''} onChange={event => onChange(event.target.value)}>{definition.options.map(option => <option key={option} value={option}>{azureAuthenticationLabels[option] || (option === 'allow_multiple' ? 'Allow multiple sessions' : option === 'single_active' ? 'One active session' : option === 'google' || option === 'google-standard' ? 'Google reCAPTCHA (standard)' : option === 'google-enterprise' ? 'Google reCAPTCHA Enterprise' : option === 'starttls' ? 'STARTTLS' : option === 'tls' ? 'TLS' : option === 'backblaze' ? 'Backblaze B2' : option === 'embed' ? 'Embed Facebook Page Plugin' : option === 'fallback' ? 'Use native Getafe fallback card' : option)}</option>)}</select>
+  </label> : definition.options ? <select {...inputProps} value={value ?? ''} onChange={event => onChange(event.target.value)}>{definition.options.map(option => <option key={option} value={option}>{azureAuthenticationLabels[option] || (option === 'allow_multiple' ? 'Allow multiple sessions' : option === 'single_active' ? 'One active session' : option === 'google' || option === 'google-standard' ? 'Google reCAPTCHA (standard)' : option === 'google-enterprise' ? 'Google reCAPTCHA Enterprise' : option === 'starttls' ? 'STARTTLS' : option === 'tls' ? 'TLS' : option === 'embed' ? 'Embed Facebook Page Plugin' : option === 'fallback' ? 'Use native Getafe fallback card' : option)}</option>)}</select>
     : key === 'security.permissionGrants' ? <div className="settings-permissions" role="group" aria-labelledby={`${key}-label`}><SettingsPermissions disabled={disabled || reset} value={value} onChange={onChange} /></div>
       : key === 'storage.azureConnectionString' ? <input {...inputProps} type="password" autoComplete="new-password" value={secretValue} onChange={event => onChange(event.target.value)} />
       : definition.secret ? <SecretInput inputProps={inputProps} value={secretValue} configured={definition.configured} onChange={onChange} />

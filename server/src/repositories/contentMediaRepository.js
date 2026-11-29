@@ -22,6 +22,17 @@ export async function getContentMedia(contentType, contentId) {
   return rows;
 }
 
+export async function getContentMediaBatch(contentType, contentIds) {
+  if (!isGcp() || !contentIds.length) return new Map();
+  const [rows] = await (await getCmsPool()).execute(`SELECT cm.*,m.storage_path,m.storage_bucket,m.storage_provider,
+    m.status AS media_status,m.original_filename,m.content_type,m.file_size
+    FROM content_media cm JOIN media m ON m.id=cm.media_id
+    WHERE cm.content_type=? AND cm.content_id=ANY(?::text[]) ORDER BY cm.role,cm.position,cm.created_at`, [contentType, contentIds]);
+  const grouped = new Map();
+  for (const row of rows) { if (!grouped.has(row.content_id)) grouped.set(row.content_id, []); grouped.get(row.content_id).push(row); }
+  return grouped;
+}
+
 export async function getMediaUsageCounts() {
   if (!isGcp()) return new Map();
   const pool = await getCmsPool();

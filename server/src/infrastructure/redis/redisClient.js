@@ -14,7 +14,10 @@ const basePrefix = String(process.env.REDIS_PREFIX || 'getafe').trim().replace(/
 const isolatedPrefix = process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production'
   ? `${basePrefix}:${process.env.VERCEL_ENV}:${createHash('sha256').update(process.env.VERCEL_GIT_COMMIT_REF || process.env.VERCEL_URL || 'development').digest('hex').slice(0, 12)}`
   : process.env.NODE_ENV === 'production' ? basePrefix : `${basePrefix}:${process.env.NODE_ENV || 'development'}`;
-const databaseIdentity=process.env.DATABASE_INSTANCE_ID || process.env.SUPABASE_PROJECT_REF || '';
+// Azure ownership is provisioned from the same verified installation identity.
+// Public external-data routes can initialize Redis before the DB inspection;
+// their import order must not select a different session/cache namespace.
+const databaseIdentity=process.env.DATABASE_INSTANCE_ID || process.env.AZURE_STORAGE_INSTALLATION_ID || process.env.SUPABASE_PROJECT_REF || '';
 const databasePrefix=databaseIdentity?`${isolatedPrefix}:db:${createHash('sha256').update(databaseIdentity).digest('hex').slice(0,16)}`:isolatedPrefix;
 export const redisConfig = Object.freeze({
   enabled: managed.enabled,
@@ -92,7 +95,7 @@ export function redisHealth() {
 
 export async function connectRedis() {
   if (!redisConfig.enabled) return false;
-  if (redis.isReady) return pingRedis();
+  if (redis.isReady) return true;
   if (redis.isOpen && !connectionPromise) return false;
   if (!connectionPromise) {
     console.info(JSON.stringify({ event: 'redis_connecting', pid: process.pid, host: redisEndpoint?.hostname || null, port: redisEndpoint ? Number(redisEndpoint.port || (redisEndpoint.protocol === 'rediss:' ? 6380 : 6379)) : null, source: managed.source }));

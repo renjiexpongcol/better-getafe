@@ -65,12 +65,13 @@ export class ConfigService {
       } else { values[key] = environment ?? d.default; sources[key] = environment !== undefined ? 'environment' : 'default'; }
     }
     const selectedProvider = selectedStorageProvider(values['storage.provider']);
-    if (selectedProvider !== values['storage.provider']) sources['storage.provider'] = 'migration-journal';
+    if (selectedProvider !== values['storage.provider']) sources['storage.provider'] = 'default';
     values['storage.provider'] = selectedProvider;
-    if (stored['storage.configuredProvider'] == null || sources['storage.provider'] === 'environment' || sources['storage.provider'] === 'migration-journal') {
+    if (stored['storage.configuredProvider'] == null || sources['storage.provider'] === 'environment') {
       values['storage.configuredProvider'] = values['storage.provider'];
       sources['storage.configuredProvider'] = sources['storage.provider'];
     }
+    values['storage.configuredProvider'] = selectedStorageProvider(values['storage.configuredProvider']);
     const idleMinutes = values['authentication.sessionIdleMinutes'];
     const warningKey = 'authentication.sessionWarningMinutes';
     if (Number.isFinite(idleMinutes) && values[warningKey] >= idleMinutes) {

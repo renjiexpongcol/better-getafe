@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import OpenAI from 'openai';
+import { openAiClient } from './openAiClient.js';
 import { getCmsPool } from './database.js';
 import { openAiApiKey, isAiOperationEnabled } from './aiManagement.js';
 import { retrieveKnowledge } from './aiKnowledgeBase.js';
@@ -79,7 +79,7 @@ export async function streamResidentAnswer(req, res) {
     const sourceContext = docs.map((item, index) => `[${index + 1}] ${item.title} (${item.type}; ${item.url})\n${item.text}`).join('\n\n');
     try {
       if (!(await isAiOperationEnabled('resident_assistant')) || !(await isAiOperationEnabled('knowledge_base'))) throw Object.assign(new Error('AI is disabled.'), { code: 'ai_disabled' });
-      const client = new OpenAI({ apiKey: key, timeout: 30000, maxRetries: 1 });
+      const client = await openAiClient({ apiKey: key, timeout: 30000, maxRetries: 1 });
       const stream = await client.responses.create({
         model,
         stream: true,

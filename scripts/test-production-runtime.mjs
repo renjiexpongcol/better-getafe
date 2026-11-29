@@ -11,6 +11,38 @@ test('Vercel uses production cookie semantics despite a legacy development varia
   assert.ifError(result.error);assert.equal(result.status,0,result.stderr);
 });
 
+test('Express recognizes Vercel HTTPS while rejecting forwarded protocol spoofing outside Vercel', () => {
+  const script = `
+    import assert from 'node:assert/strict';
+    const { default: app } = await import('./server/index.js');
+    const trust = app.get('trust proxy fn');
+    const request = Object.create(app.request);
+    Object.defineProperties(request, {
+      socket: { value: { remoteAddress: '10.12.0.8' } },
+      headers: { value: { 'x-forwarded-proto': 'https', 'x-forwarded-for': '198.51.100.4, 203.0.113.9' } },
+    });
+    assert.equal(request.secure, true, 'Vercel TLS termination must be recognized');
+    assert.equal(request.protocol, 'https');
+    assert.equal(request.ip, '203.0.113.9', 'only the immediate forwarding hop is trusted');
+    assert.equal(trust('10.12.0.8', 0), true);
+    assert.equal(trust('203.0.113.9', 1), false);
+    request.headers['x-forwarded-proto'] = 'http';
+    assert.equal(request.secure, false, 'HTTP must still be rejected');
+    request.headers['x-forwarded-proto'] = 'https';
+    delete process.env.VERCEL;
+    assert.equal(request.secure, false, 'a direct caller cannot spoof TLS with a header');
+    assert.equal(trust('10.12.0.8', 0), false);
+    assert.equal(trust('127.0.0.1', 0), true, 'configured proxy CIDRs remain supported');
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    env: { SystemRoot: process.env.SystemRoot, NODE_ENV: 'production', VERCEL: '1', VERCEL_ENV: 'production',
+      AUTH_SESSION_SECRET: 'production-runtime-fixture-secret-value-32-chars', RATE_LIMIT_TRUSTED_PROXY_CIDRS: '127.0.0.1/32' },
+    timeout: 15000, encoding: 'utf8', windowsHide: true,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('unconfigured function liveness returns 200 and other requests return controlled 503', async () => {
   const { default: handler } = await import('../api/index.js');
   const response = () => ({ headers: {}, setHeader(k,v) { this.headers[k]=v; }, end(body) { this.body=JSON.parse(body); } });

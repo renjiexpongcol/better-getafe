@@ -64,16 +64,9 @@ The following inventory includes retained compatibility, local/test and operatio
 | `AUTH_SESSION_IDLE_ENABLED` | `setting: authentication.sessionIdleEnabled` |
 | `AUTH_SESSION_IDLE_MINUTES` | `setting: authentication.sessionIdleMinutes` |
 | `AUTH_SESSION_SECRET` | `server/index.js`, `server/src/services/authSecurity.js`, `server/src/services/mfa.js` |
-| `AZURE_MEDIA_MIGRATION_VERIFIED` | `server/src/services/storage.js` |
 | `AZURE_STORAGE_ACCOUNT_NAME` | `setting: storage.azureAccount` |
 | `AZURE_STORAGE_CONNECTION_STRING` | `setting: storage.azureConnectionString` |
 | `AZURE_STORAGE_CONTAINER_NAME` | `setting: storage.azureContainer` |
-| `B2_APPLICATION_KEY` | `setting: storage.applicationKey` |
-| `B2_BUCKET_NAME` | `setting: storage.bucket` |
-| `B2_ENDPOINT` | `setting: storage.endpoint` |
-| `B2_KEY_ID` | `setting: storage.keyId` |
-| `B2_PUBLIC_BASE_URL` | `setting: storage.publicBaseUrl` |
-| `B2_REGION` | `setting: storage.region` |
 | `BACKEND_PORT` | `scripts/backend-connection.mjs` |
 | `CI` | `server/src/config/supabaseSetup.js` |
 | `CMS_DB_CONNECT_TIMEOUT_MS` | `setting: database.connectTimeout` |
@@ -118,7 +111,6 @@ The following inventory includes retained compatibility, local/test and operatio
 | `INTERNAL_SERVICE_SECRET` | `server/src/services/trafficProtection.js` |
 | `LOCAL_STORAGE_PATH` | `setting: storage.localPath` |
 | `LOCATION_LABEL` | `setting: general.locationLabel` |
-| `MEDIA_MIGRATION_FREEZE` | `server/index.js`, `server/src/services/mediaWriteGate.js`, `server/src/services/storage.js` |
 | `MFA_ENCRYPTION_KEY` | `server/src/services/mfa.js` |
 | `MOBILE_VERIFICATION_ENABLED` | `setting: authentication.mobileVerificationEnabled` |
 | `MY_PREFIX_POSTGRES_URL_NON_POOLING` | `server/src/services/postgres.js` |
@@ -226,7 +218,6 @@ The following inventory includes retained compatibility, local/test and operatio
 | `SMTP_USER` | `setting: email.username` |
 | `STATISTICS_API_URL` | `server/src/services/statisticsService.js` |
 | `STORAGE_PROVIDER` | `setting: storage.provider`, `server/src/config/deployment.js` |
-| `STORAGE_PUBLIC_BASE_URL` | `setting: storage.publicBaseUrl` |
 | `SUPABASE_DATA_API_PUBLISHABLE_KEY` | `server/src/services/supabaseDataApi.js` |
 | `SUPABASE_DATA_API_URL` | `server/src/services/supabaseDataApi.js` |
 | `SUPABASE_DATABASE_URL` | `server/src/services/postgres.js` |

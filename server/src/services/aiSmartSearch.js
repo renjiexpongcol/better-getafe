@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import OpenAI from 'openai';
+import { openAiClient } from './openAiClient.js';
 import { getCmsPool } from './database.js';
 import { isAiOperationEnabled, openAiApiKey } from './aiManagement.js';
 import { retrieveKnowledge } from './aiKnowledgeBase.js';
@@ -39,7 +39,7 @@ export async function assistSiteSearch(req) {
   let outputTokens = 0;
   try {
     const knowledgeEnabled = await isAiOperationEnabled('knowledge_base');
-    const client = new OpenAI({ apiKey: openAiApiKey(), timeout: 18000, maxRetries: 0 });
+    const client = await openAiClient({ apiKey: openAiApiKey(), timeout: 18000, maxRetries: 0 });
     const maxOutputTokens = Math.max(250, Math.min(900, Number(configuration.maxOutputTokens) || 500));
     const expansionResponse = await client.responses.create({
       model, max_output_tokens: Math.min(350, maxOutputTokens),

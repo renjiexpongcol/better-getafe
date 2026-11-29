@@ -20,6 +20,7 @@ export async function securityFetch(input, options = {}) {
     headers.set('X-CSRF-Token', data.token)
   }
   const response = await globalThis.fetch(input, { ...options, headers, credentials })
-  if (response.ok && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !publicRequest) publishDataChanged()
+  if (response.ok && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !publicRequest
+    && !/^\/api\/(?:auth|portal-auth)\/renew\/?$/.test(pathname)) publishDataChanged()
   return response
 }

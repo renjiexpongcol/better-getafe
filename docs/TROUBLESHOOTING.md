@@ -10,7 +10,7 @@
 | Builder rejects a backend port | Production builds must not resolve local backend proxy settings. The Vite configuration now skips them in production. Remove HOST/PORT/VITE_PORT from Vercel when no longer needed. |
 | Native Vercel CLI Windows EPERM | This host cannot create builder symbolic links. Use a supported Linux build runner, enable the required Windows capability through the operator, or use the recorded JavaScript CLI diagnostic fallback. Do not change application permissions to hide this. |
 | Azure uploads fail before finalization | Check exact-origin Blob CORS, the BlockBlob header, SAS expiry and HTTPS. The container stays private. |
-| Media rows exist but previews fail | Distinguish Azure object absence, provider/container mismatch and expired signing credentials. Do not recreate IDs or fall back silently to B2. |
+| Media rows exist but previews fail | Distinguish Azure object absence, provider/container mismatch and expired signing credentials. Do not recreate IDs or change providers silently. |
 | Settings cannot decrypt | Recover the original SETTINGS_ENCRYPTION_KEY; a fresh key cannot decrypt saved settings. |
 | OAuth redirect mismatch | Register APP_URL/auth/callback exactly, with environment-specific ID/secret/redirect tuple. HTTPS and trusted-origin checks remain enabled. |
 | Jobs stay pending | Provision the external worker; check its singleton lock, dependency access and persisted heartbeat. A Vercel function does not run it in the background. |

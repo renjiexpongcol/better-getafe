@@ -3,8 +3,50 @@ import { test } from 'node:test'
 import { cachedJson, cachedRequest, readCached, clearPrivateCache, invalidateCached, invalidateCachedPrefix } from '../src/services/requestCache.js'
 import { publicApi } from '../src/services/apiClient.js'
 import { apiFetch } from '../src/services/apiTransport.js'
-import { publishDataChanged } from '../src/services/dataChanges.js'
+import { onDataChanged, publishDataChanged } from '../src/services/dataChanges.js'
 import { routeRequest } from '../src/services/routeRequests.js'
+import { residentPreferencesApi } from '../src/services/citizenData.js'
+
+test('saving resident preferences does not abort the refresh started by the successful mutation', async () => {
+  const originalFetch = globalThis.fetch
+  const path = '/api/citizen/dashboard?qa=settings-save-refresh'
+  let refresh, finishRefresh, refreshSignal, reads = 0
+  const unsubscribe = onDataChanged(() => {
+    refresh = routeRequest(path, { scope: 'citizen:settings-save', ttl: 60000 })
+    // Observe immediately so the regression reports the cancellation as an
+    // assertion failure rather than creating its own unhandled rejection.
+    refresh.catch(() => {})
+  })
+  globalThis.fetch = async (url, options) => {
+    if (url === '/api/auth/csrf') return Response.json({ token: 'csrf-fixture' })
+    if (url === '/api/users/me/preferences' && options.method === 'PATCH') return Response.json({ preferences: { appearance: { theme: 'dark' } } })
+    assert.equal(url, path)
+    reads++
+    refreshSignal = options.signal
+    return new Promise((resolve, reject) => {
+      finishRefresh = () => resolve(Response.json({ revision: 'saved' }))
+      options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true })
+    })
+  }
+  try {
+    await cachedRequest('citizen:settings-save-old', async () => ({ revision: 'old' }))
+    const saved = await residentPreferencesApi.update({ appearance: { theme: 'dark' } })
+    assert.equal(saved.preferences.appearance.theme, 'dark')
+    assert.equal(readCached('citizen:settings-save-old'), undefined, 'the mutation still invalidates stale private data')
+    assert.ok(finishRefresh, 'the data-change event started a new dashboard read')
+    finishRefresh()
+    assert.deepEqual(await refresh, { revision: 'saved' })
+    assert.equal(refreshSignal.aborted, false)
+    assert.deepEqual(await routeRequest(path, { scope: 'citizen:settings-save', ttl: 60000 }), { revision: 'saved' })
+    assert.equal(reads, 1, 'the successful refresh remains reusable')
+  } finally {
+    unsubscribe()
+    finishRefresh?.()
+    await refresh?.catch(() => {})
+    globalThis.fetch = originalFetch
+    clearPrivateCache()
+  }
+})
 
 test('a successful data change invalidates public caches and detaches older route generations', async () => {
   const original = globalThis.fetch

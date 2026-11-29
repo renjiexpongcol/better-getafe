@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "b46cb69e0e229570655b0e98390fe6cbb7f6dddac2e7527b1e577301b396bc22",
+  "migrationDigest": "72e7ec407614a7d7dccc22eba8b77ca7e96eae8007418d0b82abf22c06ca677d",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -245,6 +245,10 @@
     {
       "version": "059_civictech_requests.sql",
       "checksum": "f84a5179698d0a037bae832505e7d76af1862083328615c3c6b9e114b26fb4b5"
+    },
+    {
+      "version": "060_civictech_discord_delivery.sql",
+      "checksum": "fe2f083c19a237011932e2be520d12abcce62a1ddf621d69fc449445c7d76307"
     }
   ],
   "catalog": {
@@ -14646,6 +14650,50 @@
         "identity": "",
         "generated": "",
         "ordinal": 9
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "discord_notification_status",
+        "type": "text",
+        "not_null": true,
+        "default": "'sent'::text",
+        "identity": "",
+        "generated": "",
+        "ordinal": 10
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "discord_notification_attempts",
+        "type": "integer",
+        "not_null": true,
+        "default": "0",
+        "identity": "",
+        "generated": "",
+        "ordinal": 11
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "discord_notification_next_attempt_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP",
+        "identity": "",
+        "generated": "",
+        "ordinal": 12
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "discord_notification_sent_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 13
       }
     ],
     "constraints": [
@@ -17931,6 +17979,20 @@
         "name": "civictech_requests_title_check",
         "type": "c",
         "definition": "CHECK (char_length(title) >= 8 AND char_length(title) <= 120)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_discord_notification_attempts_check",
+        "type": "c",
+        "definition": "CHECK (discord_notification_attempts >= 0)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_discord_notification_status_check",
+        "type": "c",
+        "definition": "CHECK (discord_notification_status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text]))"
       }
     ],
     "indexes": [
@@ -19751,6 +19813,12 @@
         "table": "civictech_requests",
         "name": "civictech_requests_status_created_idx",
         "definition": "CREATE INDEX civictech_requests_status_created_idx ON public.civictech_requests USING btree (status, created_at DESC)"
+      },
+      {
+        "schema": "public",
+        "table": "civictech_requests",
+        "name": "civictech_requests_discord_retry_idx",
+        "definition": "CREATE INDEX civictech_requests_discord_retry_idx ON public.civictech_requests USING btree (discord_notification_next_attempt_at, created_at) WHERE (discord_notification_status = 'pending'::text)"
       }
     ],
     "functions": [

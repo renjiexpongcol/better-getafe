@@ -24,7 +24,7 @@ try {
   for (let attempt = 1; ; attempt++) {
     try {
       const setup = await ensureSupabaseConfigured({ verify: async url => {
-        await checkBetterGetafeSchema(url, selectedCmsUrl(process.env) === url ? { pool: await getConfigPool() } : {});
+        await checkBetterGetafeSchema(url, { allowOptionalMigrations: true, ...(selectedCmsUrl(process.env) === url ? { pool: await getConfigPool() } : {}) });
       } });
       if (setup.cancelled) process.exit(0);
       console.info(JSON.stringify({ event: 'supabase_ready', pid: process.pid, startup_attempt_id: process.env.PORTAL_STARTUP_ATTEMPT_ID || null }));

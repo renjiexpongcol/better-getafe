@@ -1,7 +1,17 @@
 import pg from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
 import { deployment } from '../config/deployment.js';
 
 const pools = new Map();
+export function getPoolStatistics() {
+  const result = { pools: pools.size, connections: 0, idle: 0, waiting: 0 };
+  for (const { pool } of pools.values()) {
+    result.connections += pool.totalCount || 0;
+    result.idle += pool.idleCount || 0;
+    result.waiting += pool.waitingCount || 0;
+  }
+  return result;
+}
 const SESSION_CAPACITY_RETRY_DELAYS_MS = [150, 300, 600, 1000];
 
 function isSessionCapacityError(error) {
@@ -33,6 +43,13 @@ export function acquirePostgresPool(options, { separate = false } = {}) {
   let entry = pools.get(identity);
   if (!entry) {
     entry = { pool: new pg.Pool(normalized), leases: 0 };
+    // Fluid can suspend before pg's idle timer fires. Keep the instance alive
+    // until idle clients are released instead of stranding database sessions.
+    attachDatabasePool(entry.pool);
+    // Record only the non-secret project reference, never the connection URL.
+    const databaseUrl = new URL(normalized.connectionString);
+    const projectRef = decodeURIComponent(databaseUrl.username).split('.').at(-1);
+    if (/^[a-z0-9]{20}$/.test(projectRef)) console.info(JSON.stringify({ event: 'database_pool_created', project_ref: projectRef }));
     pools.set(identity, entry);
   }
   entry.leases++;

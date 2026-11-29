@@ -5,7 +5,6 @@ const icons = { general: Settings, database: Database, portalDatabase: Database,
 export const sectionIcon = category => icons[category] || Settings
 const storageProviderFields = {
   azure: new Set(['azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString']),
-  backblaze: new Set(['bucket', 'endpoint', 'region', 'keyId', 'applicationKey', 'visibility', 'publicBaseUrl']),
   local: new Set(['localPath']),
 }
 
@@ -14,7 +13,6 @@ export function storageFieldIsVisible(key, values) {
   if (!Object.values(storageProviderFields).some(fields => fields.has(name))) return undefined
   if (!storageProviderFields[values['storage.configuredProvider']]?.has(name)) return false
   if (name === 'azureConnectionString') return values['storage.azureAuthentication'] === 'connection-string'
-  if (name === 'publicBaseUrl') return values['storage.visibility'] === 'public'
   return true
 }
 export const categoryDescriptions = {
@@ -70,7 +68,7 @@ const layouts = {
     ['Mobile number verification', 'Configure SMS delivery and verification requirements for new Google sign-ins.', ShieldCheck, ['mobileVerificationEnabled', 'smsApiKey', 'smsSenderName', 'requireMobileVerification']],
   ],
   storage: [
-    ['Storage provider', 'Choose and test a provider. Activation is a separate deployment step.', Folder, ['configuredProvider', 'azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString', 'bucket', 'endpoint', 'region', 'keyId', 'applicationKey', 'visibility', 'publicBaseUrl', 'localPath']],
+    ['Storage provider', 'Choose and test a provider. Activation is a separate deployment step.', Folder, ['configuredProvider', 'azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString', 'localPath']],
     ['Shared storage settings', 'Set the media folder, upload rules, and link lifetime.', Image, ['prefix', 'maxUploadMb', 'allowedTypes', 'signedUrlMinutes']],
   ],
   email: [

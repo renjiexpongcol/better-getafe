@@ -1,22 +1,20 @@
 import { config } from '../config/index.js';
 import { installDatabaseManagementRoutes } from '../database/managementRoutes.js';
-import { deployment } from '../config/deployment.js';
 import { categories, definitions, validate, visibleSettingDependencies } from '../config/defaults.js';
 import { authorizeChanges, permissionsFor, requirePermission } from '../config/permissions.js';
 import { databaseHealth, getDatabaseRuntimeStatus } from './database.js';
 import { testDatabaseConnection } from './databaseConnectionTest.js';
 import { randomUUID } from 'node:crypto';
-import { buildStorage, getVerifiedAzureStatus, storageLocation } from './storage.js';
+import { buildStorage, storageLocation } from './storage.js';
 import { testAzureStorage } from './azureStorageTest.js';
-import { acceptMediaMigration, activatePreparedAzureCutover, mediaMigrationStatus, startMediaMigration } from './mediaMigration.js';
 import { buildEmail, sendEmail } from './email.js';
 import { systemStatus } from './runtimeConfiguration.js';
 import { getCmsUsers } from '../repositories/cmsUserRepository.js';
 import { checkRequestOrigin } from './requestOrigin.js';
+import { cacheService } from './cacheService.js';
+import { publicConfigKeys } from './publicApiDtos.js';
 export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
   const permission = name => (req, res, next) => { try { requirePermission(req.admin, name); next(); } catch { res.status(403).json({ error: `Permission required: ${name}` }); } };
-  const migrationAdmin = (req, res, next) => ['admin', 'super_admin'].includes(req.admin?.role)
-    ? next() : res.status(403).json({ error: 'Administrator access is required for storage migration.' });
   const originCheck = (req, res, next) => {
     if (['GET', 'HEAD'].includes(req.method)) return next();
     const decision = checkRequestOrigin(req, () => config.get('general.url'), { isTrustedProxy });
@@ -33,31 +31,15 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
     databaseRuntime: Object.fromEntries(['database', 'portalDatabase'].map(category => [category, getDatabaseRuntimeStatus(category)])),
     storageRuntime: {
       activeProvider: storageLocation().provider,
-      source: getVerifiedAzureStatus() ? 'migration' : config.sources['storage.provider'],
-      environmentVariable: !getVerifiedAzureStatus() && config.sources['storage.provider'] === 'environment'
+      source: config.sources['storage.provider'],
+      environmentVariable: config.sources['storage.provider'] === 'environment'
         ? definitions['storage.provider'].env.find(name => config.env[name]) : undefined,
     },
   });
   app.get('/api/admin/settings', permission('settings.view'), (req, res) => res.json(snapshot(req.admin)));
-  app.get('/api/admin/settings/media-migration', migrationAdmin, permission('settings.storage.edit'), async (_req, res) => {
-    try { res.json(await mediaMigrationStatus()); }
-    catch { res.status(503).json({ error: 'Migration status is unavailable. Check that PostgreSQL migration 047 has been applied.' }); }
-  });
-  app.post('/api/admin/settings/media-migration', migrationAdmin, permission('settings.storage.edit'), permission('settings.edit'), async (req, res) => {
-    if (deployment.serverless) return res.status(409).json({ error: 'Run media migrations with the documented external migration command; they cannot run inside a Vercel Function.' });
-    const { action, confirmed } = req.body || {};
-    if (!['inventory', 'copy', 'cutover', 'activate', 'accept'].includes(action) || (['cutover', 'activate', 'accept'].includes(action) && confirmed !== true)) {
-      return res.status(422).json({ error: 'Choose a valid migration action and confirm deployment changes.' });
-    }
-    try {
-      if (action === 'accept') { await acceptMediaMigration(req.admin.id); return res.json({ ok: true }); }
-      if (action === 'activate') { await activatePreparedAzureCutover(req.admin.id); return res.json({ ok: true }); }
-      res.status(202).json(await startMediaMigration(action, req.admin.id));
-    } catch (error) {
-      if ([409, 422].includes(error.status)) return res.status(error.status).json({ error: error.message });
-      res.status(503).json({ error: 'The migration could not start. Check Supabase PostgreSQL and the backend configuration.' });
-    }
-  });
+  const retiredMediaMigration = (_req, res) => res.status(410).json({ error: 'Media migration tooling is retired. Configure Azure storage directly.' });
+  app.get('/api/admin/settings/media-migration', permission('settings.storage.edit'), retiredMediaMigration);
+  app.post('/api/admin/settings/media-migration', permission('settings.storage.edit'), permission('settings.edit'), retiredMediaMigration);
   const retiredDatabaseMigration = (_req, res) => res.status(410).json({ error: 'The portal uses Supabase PostgreSQL. Local database migration and rollback are retired.' });
   app.get('/api/admin/settings/database-migration', permission('settings.database.edit'), retiredDatabaseMigration);
   app.post('/api/admin/settings/database-migration', permission('settings.database.edit'), permission('settings.edit'), retiredDatabaseMigration);
@@ -125,7 +107,7 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
     } catch (error) {
       if (req.params.service === 'email') resource?.close();
       const message = String(error?.message || '');
-      const safe = /Permission required:|Enter a valid email address|Database connection or schema validation failed|Storage test failed|Backblaze B2|B2_ENDPOINT|B2_REGION|B2_BUCKET_NAME|B2_KEY_ID|B2_APPLICATION_KEY|SMTP connection failed|does not exist or is not accessible|TLS certificate validation failed|host is required|IP address is required|A persistent configuration database is required/.test(message);
+      const safe = /Permission required:|Enter a valid email address|Database connection or schema validation failed|Storage test failed|SMTP connection failed|does not exist or is not accessible|TLS certificate validation failed|host is required|IP address is required|A persistent configuration database is required/.test(message);
       const forbidden = message.startsWith('Permission required:') || message.startsWith('Cannot grant');
       res.status(forbidden ? 403 : 422).json({ error: safe ? message : 'Connection test failed. Check the connection fields, credentials and required service permissions.' });
     }
@@ -140,10 +122,11 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
     if (Object.hasOwn(patch, 'storage.provider')) return res.status(422).json({ error: 'Provider activation is separate from Storage settings. Use the verified deployment cutover.' });
     try {
       await config.update(patch, { ...req.admin, ip: req.ip });
+      if (Object.keys(patch).some(key => publicConfigKeys.includes(key))) await cacheService.invalidate('public-config');
       res.json({ ...snapshot(req.admin), saved: true });
     }
     catch (error) {
-      const safe = /^(Azure activation requires a verified media migration|Azure runtime storage requires Connection string authentication|Set AZURE_STORAGE_CONNECTION_STRING or save the Azure connection string|Use an HTTPS Azure account-key connection string|Google OAuth requires both a client ID and client secret|Google OAuth redirect URI must be the registered browser callback|Database connection or schema validation failed|Storage test failed|Backblaze B2|B2_ENDPOINT|B2_REGION|B2_BUCKET_NAME|B2_KEY_ID|B2_APPLICATION_KEY|SMTP connection failed|Configure the bootstrap SETTINGS_ENCRYPTION_KEY|Configure SETTINGS_SECRET_PROJECT|Enable and configure SMTP|SMTP host and sender email are required|SMTP TLS is required|Could not load the default credentials|A persistent configuration database is required)/.test(error.message);
+      const safe = /^(Azure runtime storage requires Connection string authentication|Set AZURE_STORAGE_CONNECTION_STRING or save the Azure connection string|Use an HTTPS Azure account-key connection string|Google OAuth requires both a client ID and client secret|Google OAuth redirect URI must be the registered browser callback|Database connection or schema validation failed|Storage test failed|SMTP connection failed|Configure the bootstrap SETTINGS_ENCRYPTION_KEY|Configure SETTINGS_SECRET_PROJECT|Enable and configure SMTP|SMTP host and sender email are required|SMTP TLS is required|Could not load the default credentials|A persistent configuration database is required)/.test(error.message);
       res.status(422).json({ error: safe ? error.message : 'Settings could not be saved. Current configuration remains active. Check validation, secret store and configuration database availability.' });
     }
   };

@@ -11,9 +11,12 @@ export function authorizedCron(header, secret = process.env.CRON_SECRET) {
 }
 
 export async function runScheduledJob(name, { now = new Date(), pool, work } = {}) {
-  if (!['psgc', 'media-cleanup', 'civictech-discord'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
+  if (!['psgc', 'media-cleanup', 'civictech-discord', 'notifications', 'knowledge', 'integrations'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
   pool ||= await getCmsPool();
-  const key = `${name}:${now.toISOString().slice(0, 10)}`;
+  const bounded = ['notifications', 'knowledge', 'integrations'].includes(name);
+  // Daily Hobby cron is a fallback. An existing external authenticated trigger
+  // can resume bounded queues in five-minute windows without replaying a batch.
+  const key = `${name}:${bounded ? Math.floor(now.getTime() / 300000) : now.toISOString().slice(0, 10)}`;
   const [claimed] = await pool.execute(`INSERT INTO scheduled_job_runs(run_key,name,status,attempts,lease_until)
     VALUES (?,?,'running',1,CURRENT_TIMESTAMP + INTERVAL '2 minutes')
     ON CONFLICT(run_key) DO UPDATE SET status='running',attempts=scheduled_job_runs.attempts+1,
@@ -25,13 +28,15 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
   try {
     const result = await (work || (name === 'psgc'
       ? () => syncGetafePsgc({ budgetMs: 35000 })
+      : ['notifications', 'knowledge', 'integrations'].includes(name)
+        ? async () => (await import('./serverlessJobs.js')).runServerlessJob(name)
       : name === 'media-cleanup'
         ? () => cleanupExpiredPendingUploads({ limit: 100 })
         : async () => {
           const { retryCivicTechDiscordNotifications } = await import('./civictechRoutes.js');
           return retryCivicTechDiscordNotifications({ limit: 25 });
         }))();
-    if (result?.error || result?.failed > 0) throw new Error('Scheduled dependency failed.');
+    if (result?.error || result?.failed > 0 || result?.busy || result?.paused) throw new Error('Scheduled dependency failed.');
     await pool.execute("UPDATE scheduled_job_runs SET status='succeeded',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_key=?", [key]);
     return { accepted: true, completed: true };
   } catch {

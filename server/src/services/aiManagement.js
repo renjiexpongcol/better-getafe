@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
-import OpenAI from 'openai';
+import { openAiClient } from './openAiClient.js';
 import { config } from '../config/index.js';
 import { getCmsPool } from './database.js';
 import { sanitizeRichText } from './sanitizeHtml.js';
+import { cacheService } from './cacheService.js';
 
 export const AI_MODULE_KEYS = [
   'resident_assistant',
@@ -73,6 +74,7 @@ export async function updateAiSettings({ enabled, defaultModel, monthlyBudgetUsd
     `INSERT INTO ai_audit_logs (id, user_id, action, details, ip_address) VALUES (?, ?, 'ai.settings.update', ?::jsonb, ?)`,
     [crypto.randomUUID(), actor.id, JSON.stringify({ enabled: Boolean(enabled), defaultModel: model, monthlyBudgetUsd }), actor.ip || ''],
   );
+  await cacheService.invalidate('ai-public-config');
 }
 
 export async function updateAiModule(moduleKey, { enabled, model, configuration }, actor) {
@@ -88,6 +90,7 @@ export async function updateAiModule(moduleKey, { enabled, model, configuration 
     `INSERT INTO ai_audit_logs (id, user_id, action, module_key, details, ip_address) VALUES (?, ?, 'ai.module.update', ?, ?::jsonb, ?)`,
     [crypto.randomUUID(), actor.id, moduleKey, JSON.stringify({ enabled: Boolean(enabled), model: model || null, configuration: safeConfiguration }), actor.ip || ''],
   );
+  await cacheService.invalidate('ai-public-config');
 }
 
 export async function generateCmsContent({ action, tone, facts, selectedText, title, excerpt, targetLanguage, contentType }, actor) {
@@ -108,7 +111,7 @@ export async function generateCmsContent({ action, tone, facts, selectedText, ti
   const safeContentType = String(contentType || 'municipal content').slice(0, 80);
   const start = Date.now();
   try {
-    const client = new OpenAI({ apiKey: key, timeout: 30000, maxRetries: 1 });
+    const client = await openAiClient({ apiKey: key, timeout: 30000, maxRetries: 1 });
     const response = await client.responses.create({
       model,
       instructions: `You are a municipal CMS writing assistant for ${safeContentType}. Never invent facts, dates, figures, quotations, officials, sponsors, fees, deadlines, requirements, services, or policies. Use only the facts and selected text supplied by the authorized employee. If information is missing, omit it or mark it as needing staff verification. Use ${tone || 'Formal Government'} tone. Return only the requested structured fields. Use safe HTML paragraphs and lists for content fields. Preserve official names, legal references, and meaning. Public text must not present AI output as an official decision. Keep generated material as an unpublished draft for a human editor.`,
@@ -177,11 +180,11 @@ export async function testOpenAiConnection(model, actor) {
   const start = Date.now();
   const pool = await getCmsPool();
   try {
-    const client = new OpenAI({ apiKey: key, timeout: 15000, maxRetries: 1 });
+    const client = await openAiClient({ apiKey: key, timeout: 15000, maxRetries: 1 });
     const response = await client.responses.create({
       model: String(model || '').trim() || 'gpt-4.1-mini',
       input: 'Reply with the single word "Connected".',
-      max_output_tokens: 10,
+      max_output_tokens: 32,
     });
     const text = String(response.output_text || '').trim();
     await pool.execute(

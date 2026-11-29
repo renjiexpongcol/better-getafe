@@ -2,6 +2,8 @@ import { managedContentRepository } from '../repositories/managedContentReposito
 import { sanitizeRichText } from './sanitizeHtml.js'
 import { getCmsPool } from './database.js'
 import crypto from 'node:crypto'
+import { cacheService } from './cacheService.js'
+import { publicCacheHeaders } from './publicCache.js'
 
 const kinds = new Set(['page','hotlines','navigation','actions','home','help'])
 const keyPattern = /^[a-z0-9][a-z0-9-]{0,119}$/
@@ -75,7 +77,12 @@ export function registerManagedContentRoutes(app, { admin, permission, repositor
       await work(req, res)
     } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Content is temporarily unavailable. Please try again.' }) }
   }
-  app.get('/api/public/content/:key', handle(async (req, res) => res.json({ item: await repository.find(req.params.key) })))
+  app.get('/api/public/content/:key', handle(async (req, res) => {
+    const group = `managed-content-${req.params.key}`
+    const item = await cacheService.getOrSet(group, 'published', () => repository.find(req.params.key), 30)
+    publicCacheHeaders(res, group, ['hotlines', 'actions'].includes(req.params.key) ? 5 : 30)
+    res.json({ item })
+  }))
   const guard = [admin, permission('content.news.manage')]
   app.get('/api/admin/public-content', ...guard, handle(async (_req, res) => res.json({ items: await repository.list() })))
   app.get('/api/admin/public-content/:key', ...guard, handle(async (req, res) => res.json({ item: await repository.find(req.params.key, true) })))
@@ -89,6 +96,7 @@ export function registerManagedContentRoutes(app, { admin, permission, repositor
     const actorId = req.admin?.id
     if (!actorId) return res.status(403).json({ error: 'An authenticated editor is required.' })
     const item = await repository.save(req.params.key, data, actorId)
+    await cacheService.invalidate(`managed-content-${req.params.key}`)
     const pool = await getCmsPool()
     const generatedId = String(req.body?.ai_generation_id || '')
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generatedId)

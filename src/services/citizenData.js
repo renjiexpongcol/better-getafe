@@ -1,4 +1,3 @@
-import { clearPrivateCache } from './requestCache.js'
 import { ROUTES } from '../routeRegistry.js'
 import { formatResidentDate } from './residentPreferences.js'
 import { requestJson } from './apiTransport.js'
@@ -11,7 +10,8 @@ async function requestApi(path, options = {}) {
     const body = await (readOnly
       ? routeRequest(path.startsWith('/api/') ? path : '/api'+path, {scope:'citizen',errorContext:'services',...options})
       : requestJson(path, { errorContext: 'form', ...options }))
-    if (!['GET', 'HEAD'].includes((options.method || 'GET').toUpperCase())) clearPrivateCache()
+    // The transport publishes successful mutations. Its subscribers invalidate
+    // stale data and start refreshes before this response reaches the caller.
     return body
   } catch (error) {
     if (error.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('auth-session-expired'))

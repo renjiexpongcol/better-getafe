@@ -33,7 +33,7 @@ async function dispose(resource) {
   if (!resource || resource.closing) return resource?.closing;
   if (resource.users > 0) return;
   resource.closed = true;
-  resource.closing = (async () => { try { await Promise.all([resource.pool.end(), resource.closeMediaGate?.()]); } finally { retired.delete(resource); } })();
+  resource.closing = (async () => { try { await resource.pool.end(); } finally { retired.delete(resource); } })();
   return resource.closing;
 }
 function retire(resource) { if (!resource) return; resource.retiring = true; retired.add(resource); void dispose(resource).catch(error => console.error('Retired PostgreSQL cleanup failed:', error.message)); }
@@ -43,7 +43,7 @@ export async function discardDatabase(resource) { await dispose(resource); }
 function facade(category) {
   return {
     async execute(...args) { const resource = active.get(category); if (!resource) throw new Error('PostgreSQL is not connected.'); resource.users++; try { return await resource.execute(...args); } finally { resource.users--; if (resource.retiring) retire(resource); } },
-    async getConnection({ mediaGate = false } = {}) { const resource = active.get(category); if (!resource) throw new Error('PostgreSQL is not connected.'); const connection = await (mediaGate ? resource.getMediaGateConnection() : resource.getConnection()); const release = connection.release.bind(connection); let released = false; connection.release = () => { if (released) return; released = true; release(); if (resource.retiring) retire(resource); }; return connection; },
+    async getConnection() { const resource = active.get(category); if (!resource) throw new Error('PostgreSQL is not connected.'); const connection = await resource.getConnection(); const release = connection.release.bind(connection); let released = false; connection.release = () => { if (released) return; released = true; release(); if (resource.retiring) retire(resource); }; return connection; },
   };
 }
 const cms = facade('database');

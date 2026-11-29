@@ -23,7 +23,7 @@ export function PublicConfigProvider({ children, enabled = true }) {
    const requestId = ++latestRequest
    // Bound the entire initial load, including retries and response parsing.
    // A stalled request must reach the recovery screen rather than block routing.
-   return cachedRequest(cacheKey, () => requestJson('/api/public/config', { cache: 'no-store', timeoutMs: 3000, signal: AbortSignal.timeout(5000) }), { ...cacheOptions, persist: publicCacheEnabled(), force: force || !publicCacheEnabled(), coalesce: true })
+   return cachedRequest(cacheKey, () => requestJson('/api/public/config', { cache: 'default', timeoutMs: 3000, signal: AbortSignal.timeout(5000) }), { ...cacheOptions, persist: publicCacheEnabled(), force: force || !publicCacheEnabled(), coalesce: true })
     .then(body => {
       if (!active || requestId !== latestRequest) return
       configureWebsiteAnalytics(body?.['analytics.collectionEnabled'])

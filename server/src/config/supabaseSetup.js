@@ -58,7 +58,7 @@ export async function verifySupabaseConnection(url, { ClientClass = Client } = {
   }
 }
 
-export async function checkBetterGetafeSchema(url, { PoolClass = Pool, pool: existingPool } = {}) {
+export async function checkBetterGetafeSchema(url, { PoolClass = Pool, pool: existingPool, allowOptionalMigrations = false } = {}) {
   const pool = existingPool || new PoolClass({ ...resolverOptions(url), max: 1, connectionTimeoutMillis: 7000, query_timeout: 5000, application_name: 'better-getafe-schema-check' });
   try {
     const result = await pool.query(`SELECT table_name FROM information_schema.tables
@@ -78,11 +78,14 @@ export async function checkBetterGetafeSchema(url, { PoolClass = Pool, pool: exi
       const expected = (await fs.readdir(migrationDir)).filter(file => /^\d+.*\.sql$/.test(file)).sort();
       missingMigrations = expected.filter(file => !appliedVersions.has(file));
     } else missingMigrations = ['schema_migrations'];
-    if (missing.length || missingMigrations.length) {
+    const optional = allowOptionalMigrations ? missingMigrations.filter(version => version === '060_civictech_discord_delivery.sql') : [];
+    const requiredMigrations = missingMigrations.filter(version => !optional.includes(version));
+    if (missing.length || requiredMigrations.length) {
       const missingTables = missing.length ? ` Missing tables: ${missing.join(', ')}.` : '';
       const migrationGap = missingMigrations.length ? ` Pending schema migrations: ${missingMigrations.slice(0, 8).join(', ')}${missingMigrations.length > 8 ? ', …' : ''}.` : '';
       throw new Error(`Database connection verified, but Better Getafe schema is not ready.${missingTables}${migrationGap} Next step: run npm run migrate:postgres, then run npm run dev again. Schema migration does not copy local records. The retained local PostgreSQL volume is only a backup and is not used during startup.`);
     }
+    if (optional.length) console.warn(JSON.stringify({ event: 'optional_migrations_pending', migrations: optional, reason: 'Review the historical Discord requeue before applying this migration.' }));
   } catch (error) {
     if (error.message.startsWith('Database connection verified')) throw error;
     throw databaseCheckError(error);

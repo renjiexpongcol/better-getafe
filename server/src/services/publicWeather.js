@@ -504,7 +504,7 @@ export function weatherHeaderSummary(data) {
   }
 }
 
-export function createPublicWeatherHandler(weatherService = service) {
+export function createPublicWeatherHandler(weatherService = service, { fetchImpl = globalThis.fetch } = {}) {
   return async function publicWeatherHandler(req, res) {
     const pathname = String(req.url || req.originalUrl || '/').split('?')[0]
     if (!isPublicWeatherPath(pathname)) return false

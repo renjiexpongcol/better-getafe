@@ -1,5 +1,6 @@
 import { deployment } from '../server/src/config/deployment.js';
 import { isPublicWeatherPath, publicWeatherHandler } from '../server/src/services/publicWeather.js';
+import { observeInvocation } from '../server/src/services/resourceStatus.js';
 
 // Imported project variables can contain a legacy development NODE_ENV. Vercel
 // always needs production auth/cookie semantics before loading the application.
@@ -12,6 +13,7 @@ let diagnosticAt=0;
 let lastBootstrapFailure = null;
 
 function safeBootstrapCode(error) {
+  if (/max clients reached in session mode/i.test(String(error?.message || error?.cause?.message || ''))) return 'DATABASE_SESSION_CAPACITY_EXCEEDED';
   const code = error?.code || error?.cause?.code;
   if (/^[A-Z0-9_]{2,48}$/.test(String(code || ''))) return String(code);
   const message = String(error?.message || '');
@@ -26,6 +28,7 @@ function safeBootstrapCode(error) {
 // Importing this entry point does not connect to services or start listeners.
 // Failed configuration still permits a dependency-free liveness response.
 export default async function handler(req, res) {
+  observeInvocation(res);
   const pathname = String(req.url || '/').split('?')[0];
   res.setHeader('Cache-Control', 'no-store');
   if (['/health', '/healthz', '/health/live', '/api/health', '/api/health/live'].includes(pathname)) {
@@ -36,6 +39,10 @@ export default async function handler(req, res) {
   // Weather is a public data service. Dispatch it before loading route policy,
   // database inspection, Redis, configuration stores, or the CMS application.
   if (isPublicWeatherPath(pathname)) return publicWeatherHandler(req, res);
+  if (pathname.startsWith('/api/public-data/')) {
+    const { publicDataHandler } = await import('../server/src/services/publicDataHandler.js');
+    return publicDataHandler(req, res);
+  }
   try {
     const {resolveApiRoutePolicy}=await import('../server/src/services/apiRoutePolicy.js');
     const policy=resolveApiRoutePolicy(req.method,pathname);

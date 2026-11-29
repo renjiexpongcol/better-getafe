@@ -65,6 +65,9 @@ import { createNewsletterHandlers, newsletterPublicOrigin } from './src/services
 import { AdaptiveTrafficProtector, isTrustedProxyAddress, resolveClient, resolveClientAddress } from './src/services/trafficProtection.js';
 import { installContactRoutes } from './src/services/contactRoutes.js';
 import { cacheService } from './src/services/cacheService.js';
+import { publicCacheHeaders } from './src/services/publicCache.js';
+import { withRequestScope } from './src/services/requestScope.js';
+import { retainBackgroundTask } from './src/services/backgroundTask.js';
 import redis, { isRedisReady } from './src/infrastructure/redis/redisClient.js';
 import { redisKeys } from './src/infrastructure/redis/redisKeys.js';
 import { enqueueEmail, recoverEmailJobs, startEmailWorker, stopEmailWorker } from './src/services/redisInfrastructure.js';
@@ -88,7 +91,8 @@ import { getNewsArticles, getNewsArticleBySlug, createNewsArticle, updateNewsArt
 import { getMedia, getMediaPage, finalizePendingUpload, createPendingUpload, deletePendingUpload, getMediaByStoragePath, getMediaByStorageIdentity, getMediaByChecksum, getPendingUpload, registerAzureMedia } from "./src/repositories/mediaRepository.js";
 import { listAzureMediaFolder, readAzureMediaVersion, mediaWriteRoute } from './src/services/storage.js';
 import { publicMediaAccess } from './src/services/publicMediaAccess.js';
-import { getContentMedia } from './src/repositories/contentMediaRepository.js';
+import { getContentMedia, getContentMediaBatch } from './src/repositories/contentMediaRepository.js';
+import { getNewsPage } from './src/repositories/newsPage.js';
 import { cleanupExpiredPendingUploads, deleteMediaAsset, mediaErrorPayload } from './src/services/mediaService.js';
 import { getCmsUsers, getCmsUserById, getCmsUserByEmail, saveCmsAvatar } from "./src/repositories/cmsUserRepository.js";
 import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUserMfa, consumePortalRecoveryCode } from "./src/repositories/portalUserRepository.js";
@@ -115,7 +119,6 @@ const invalidatePublicNewsCaches = async () => {
   await Promise.all([
     cacheService.invalidate('news-public'),
     cacheService.invalidate('news-article-public'),
-    cacheService.invalidate('news-article-public-missing'),
     cacheService.invalidate('notifications'),
   ]);
 };
@@ -130,7 +133,7 @@ let lifecycle = 'STARTING', initialized = false, coreReady = false;
 let databaseInspection={state:'not_checked',missingObjects:[]};
 let lifecycleTimer, lifecycleCheck, lastCheckedAt = 0;
 const publicAvailable = () => coreReady && config.available && lifecycle !== 'SHUTTING_DOWN' && Date.now() - lastCheckedAt < 20000;
-const available = () => publicAvailable() && databaseInspection.state==='healthy';
+const available = () => publicAvailable() && (databaseInspection.state==='healthy' || databaseInspection.runtimeCompatible === true);
 let dependencySnapshot = [];
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -159,9 +162,9 @@ app.use((req, res, next) => {
   next()
 })
 const adminAvatarFailures = new Map();
-// Production is behind one trusted proxy. Do not trust forwarded
-// client-IP headers during local development, where they can be forged.
-app.set('trust proxy', address => isTrustedProxyAddress(address));
+// Vercel terminates TLS before forwarding to the function. Trust that one
+// platform hop; other deployments retain their configured proxy CIDRs.
+app.set('trust proxy', (address, hop) => process.env.VERCEL === '1' ? hop === 0 : isTrustedProxyAddress(address));
 
 // Every request gets a server-generated correlation identifier. It is safe to
 // expose to callers and lets operators connect a rejected API response with a
@@ -172,6 +175,22 @@ app.use((req, res, next) => {
   next();
 });
 installResponseSanitizer(app);
+app.use(withRequestScope);
+app.use((req, res, next) => {
+  // Process committed outbox work after a successful interactive write. The
+  // durable queues survive termination; this is an opportunistic wake-up.
+  if (deployment.serverless && ['POST','PUT','PATCH','DELETE'].includes(req.method)
+    && /^\/api\/(?:citizen|staff|admin|eservices|requests|billing|payments|appointments)(?:\/|$)/.test(req.path)
+    && !/\/(?:renew|csrf)$/.test(req.path)) {
+    const finished = new Promise(resolve => { res.once('finish', resolve); res.once('close', resolve); });
+    retainBackgroundTask(finished.then(async () => {
+      if (res.writableFinished && res.statusCode < 400 && (req.admin?.id || req.resident?.id)) {
+        await (await import('./src/services/serverlessJobs.js')).kickNotificationJobs();
+      }
+    }));
+  }
+  next();
+});
 app.use((req, res, next) => {
   const pathname = String(req.originalUrl || req.url || '').split('?')[0];
   const policy = /^\/api\//i.test(pathname) ? resolveApiRoutePolicy(req.method, pathname) : null;
@@ -210,7 +229,7 @@ const checkLifecycle = () => {
   ];
   const result = evaluateDependencies(dependencySnapshot);
   coreReady = result.ready;
-  if (lifecycle !== 'SHUTTING_DOWN') lifecycle = result.status === 'healthy' ? 'READY' : result.ready ? 'DEGRADED' : 'FAILED';
+  if (lifecycle !== 'SHUTTING_DOWN') lifecycle = result.status === 'healthy' && databaseInspection.state === 'healthy' ? 'READY' : result.ready ? 'DEGRADED' : 'FAILED';
   })().catch(error => { coreReady = false; if (lifecycle !== 'SHUTTING_DOWN') lifecycle = 'FAILED'; dependencySnapshot = [{ name: error.subsystem || 'RUNTIME_CONFIG', required: true, status: 'unhealthy', reason: dependencyReason(error) }]; console.error(JSON.stringify({ event: 'readiness_failed', subsystem: error.subsystem || 'RUNTIME_CONFIG', reason: dependencyReason(error) })); }).finally(() => { lastCheckedAt = Date.now(); lifecycleCheck = null; });
   return lifecycleCheck;
 };
@@ -729,7 +748,7 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
     categories: await getCategories(),
     users: await getCmsUsers(),
   }))();
-  const relationships = article.id ? await getContentMedia('news', article.id) : [];
+  const relationships = lookups?.media ? lookups.media.get(article.id) || [] : article.id ? await getContentMedia('news', article.id) : [];
   const featuredRelationship = relationships.find((item) => item.role === 'featured');
   const galleryRelationships = new Map(relationships.filter((item) => item.role === 'gallery').map((item) => [item.storage_path, item]));
   const publicImageUrl = (url, selector) => publicRequest && activeAzureImageKey(url)
@@ -1707,7 +1726,8 @@ installCitizenRoutes(app, resident, safeUser, { rotateSession: async (req, res) 
 } });
 installEserviceRoutes(app, { resident, admin, permission });
 let eserviceWorkerBusy = false;
-const eserviceWorker = deployment.serverless ? null : setInterval(async () => {
+const localBackgroundJobs = !deployment.serverless && process.env.GETAFE_DISABLE_BACKGROUND_JOBS !== '1';
+const eserviceWorker = !localBackgroundJobs ? null : setInterval(async () => {
   if (eserviceWorkerBusy) return;
   eserviceWorkerBusy = true;
   try { await drainEserviceOutbox(); await drainStaffNotifications(); }
@@ -1742,12 +1762,16 @@ app.get('/api/public/config', async (req, res) => {
   try {
     // Settings can be saved by a different application instance. Refresh the
     // shared settings snapshot before returning it to public pages.
-    try { await config.load(true); } catch { /* Keep the last known working snapshot. */ }
-    const publicKeys = publicConfigKeys.filter(key => Object.hasOwn(config.values, key));
-    res.json({
-      ...Object.fromEntries(publicKeys.map(key => [key, config.get(key)])),
-      'analytics.collectionEnabled': isAnalyticsCollectionEnabled() && !config.get('maintenance.enabled'),
-    });
+    const body = await cacheService.getOrSet('public-config', 'bootstrap', async () => {
+      await config.load(true);
+      const publicKeys = publicConfigKeys.filter(key => Object.hasOwn(config.values, key));
+      return {
+        ...Object.fromEntries(publicKeys.map(key => [key, config.get(key)])),
+        'analytics.collectionEnabled': isAnalyticsCollectionEnabled() && !config.get('maintenance.enabled'),
+      };
+    }, 5);
+    publicCacheHeaders(res, 'public-config', 5);
+    res.json(body);
   } catch (error) {
     console.error('Public configuration unavailable:', error.message);
     // Keep the public site usable while the settings store is recovering.
@@ -1842,6 +1866,14 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
 
     const buildResponse = async () => {
       failureStage = publicRequest ? 'public_database' : 'database';
+      const paged = await getNewsPage(query, { admin: isAdmin });
+      if (paged) {
+        const [categories, media] = await Promise.all([getCategories(), getContentMediaBatch('news', paged.items.map(item => item.id))]);
+        const authorIds = [...new Set(paged.items.map(item => item.author_id).filter(Boolean))];
+        const [users] = authorIds.length ? await (await getCmsPool()).execute('SELECT id,name FROM users WHERE id=ANY(?::text[])', [authorIds]) : [[]];
+        const decorated = await Promise.all(paged.items.map(article => decorate(article, { categories, users, media }, publicRequest)));
+        return { ...paged, items: publicRequest ? decorated.map(toPublicNews) : decorated };
+      }
       const allNews = await getNewsArticles();
       const now = new Date();
       let items = allNews.filter((n) => publicRequest
@@ -1903,11 +1935,11 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
       };
     };
 
-    const cachePublicNews = publicRequest && storageLocation().provider !== 'azure';
+    const cachePublicNews = publicRequest;
     const result = cachePublicNews
-      ? await cacheService.getOrSetStale('news-public', JSON.stringify(query), buildResponse, { ttlSeconds: 300, staleSeconds: 900 })
+      ? await cacheService.getOrSet('news-public', JSON.stringify(query), buildResponse, 30)
       : await buildResponse();
-    if (cachePublicNews) res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+    if (cachePublicNews && requestedPublic) publicCacheHeaders(res, 'news-public', query.important ? 5 : 30);
     else res.set('Cache-Control', 'no-store, max-age=0');
     logPublicNews('response_ready', { cache_mode: cacheMode, total: result.total, returned: result.items.length });
     res.json(result);
@@ -1946,7 +1978,8 @@ async function sendPublishedArticleImage(req, res, article, selector) {
       source?.destroy();
       return res.sendStatus(404);
     }
-    res.set({ 'Content-Type': blob.contentType, 'Cache-Control': 'public, max-age=60', 'X-Content-Type-Options': 'nosniff' });
+    publicCacheHeaders(res, 'news-public', 60);
+    res.set({ 'Content-Type': blob.contentType, 'X-Content-Type-Options': 'nosniff' });
     if (Number.isSafeInteger(blob.contentLength)) res.set('Content-Length', String(blob.contentLength));
     if (req.method === 'HEAD') { source.destroy(); return res.end(); }
     await pipeline(source, res);
@@ -1991,7 +2024,7 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
       ? await cacheService.getOrSetNegative('news-article-public', `portal-media:${identifier}`, loadPublicArticle, 600, 45)
       : await loadArticle();
     if (!article) return res.status(404).json({ error: 'Article not found.' });
-    if (publicRequest) res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+    if (publicRequest && requestedPublic) publicCacheHeaders(res, 'news-article-public', 30);
     else res.set('Cache-Control', 'no-store, max-age=0');
     res.json(publicRequest ? article : await decorate(article));
   } catch (error) {
@@ -2402,7 +2435,7 @@ app.get('/api/media/folders', admin, permission('content.media.manage'), async (
         };
       })) : [];
     } else {
-      if (!['backblaze', 'local'].includes(location.provider)) throw new Error('Media provider unavailable.');
+      if (location.provider !== 'local') throw new Error('Media provider unavailable.');
       const offset = cursor === undefined ? 0 : Number(cursor);
       if (!Number.isSafeInteger(offset) || offset < 0) return res.status(422).json({ error: 'Invalid media page.' });
       const paths = new Map();
@@ -2581,9 +2614,7 @@ app.post("/api/storage/upload-url", admin, permission('content.media.manage'), m
       id: uuid, storagePath, storageProvider: requestedStorageProvider, storageBucket: requestedStorageBucket, originalFilename: filename, contentType, fileSize,
       uploadedBy: req.admin.id, context, expiresAt, createdAt, checksumSha256,
     });
-    const uploadUrl = process.env.NODE_ENV !== 'production' && requestedStorageProvider === 'backblaze'
-      ? `/api/media/upload-proxy?storagePath=${encodeURIComponent(storagePath)}&contentType=${encodeURIComponent(contentType)}`
-      : await createUploadUrl(storagePath, contentType, fileSize);
+    const uploadUrl = await createUploadUrl(storagePath, contentType, fileSize);
     res.json({
       uploadUrl,
       storagePath,
@@ -2969,7 +3000,7 @@ export async function startServer() {
     console.log(`[STARTUP 2/8] Environment: ${process.env.NODE_ENV || 'development'}`);
 
     console.log(`[STARTUP 3/8] Validating ${isProd ? 'production' : 'development'} configuration`);
-    for (const key of ['CMS_SUPABASE_DATABASE_URL', 'MY_REDIS_REDIS_URL', 'REDIS_URL', 'CMS_MEDIA_PROVIDER', 'STORAGE_PROVIDER', 'AZURE_STORAGE_CONNECTION_STRING', 'B2_ENDPOINT', 'B2_BUCKET_NAME', 'B2_KEY_ID', 'B2_APPLICATION_KEY']) console.info(`[STARTUP][ENV] ${key}: ${process.env[key] ? 'configured' : 'unset'}`);
+    for (const key of ['CMS_SUPABASE_DATABASE_URL', 'MY_REDIS_REDIS_URL', 'REDIS_URL', 'CMS_MEDIA_PROVIDER', 'STORAGE_PROVIDER', 'AZURE_STORAGE_CONNECTION_STRING']) console.info(`[STARTUP][ENV] ${key}: ${process.env[key] ? 'configured' : 'unset'}`);
     if (isProd && !authSecretConfigured) throw new Error('A random AUTH_SESSION_SECRET of at least 32 characters is required in production.');
     const unifiedDevelopment = !isProd && process.env.PORTAL_UNIFIED_DEV_SERVER === 'true';
     const PORT = Number(isProd ? process.env.PORT || 8080 : unifiedDevelopment ? process.env.VITE_PORT || 5173 : process.env.PORT || process.env.VITE_PORT || 5173);
@@ -3036,11 +3067,11 @@ export async function startServer() {
         }
         if (emailHealth().status === 'degraded') retryEmailVerification();
         if (!ready) return;
-        if (!knowledgeWorkerStarted && serviceStatus.cmsDatabase === 'connected') {
+        if (localBackgroundJobs && !knowledgeWorkerStarted && serviceStatus.cmsDatabase === 'connected') {
           knowledgeWorkerStarted = true;
           startAiKnowledgeWorker({ isReady: () => serviceStatus.cmsDatabase === 'connected' && !stopping });
         }
-        if (!maintenanceStarted) {
+        if (localBackgroundJobs && !maintenanceStarted) {
           maintenanceStarted = true;
           orphanCleanupTimer = setInterval(() => {
             if (available() && !cleanupTask && storageHealth().status === 'healthy') {
@@ -3050,7 +3081,7 @@ export async function startServer() {
           }, 3600000);
           orphanCleanupTimer.unref();
         }
-        if (!emailStarted && isRedisReady() && emailHealth().status === 'healthy') {
+        if (localBackgroundJobs && !emailStarted && isRedisReady() && emailHealth().status === 'healthy') {
           await recoverEmailJobs();
           if (stopping || !available()) return;
           emailStarted = true;
