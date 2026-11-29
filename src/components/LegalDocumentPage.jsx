@@ -15,7 +15,7 @@ function PublishedText({ value, query = '' }) {
   return <div className="legal-document-prose">{matching.length ? matching.map((paragraph, index) => <p key={index}>{paragraph}</p>) : <p>No paragraphs match your search.</p>}</div>
 }
 
-export default function LegalDocumentPage({ contentKey, title, summary, legalKey, extraSections = [] }) {
+export default function LegalDocumentPage({ contentKey, title, summary, legalKey, extraSections = [], showBreadcrumb = true, showCopyLinks = true, showSummary = true, showBackToTop = true }) {
   const resource = usePublishedContent(contentKey)
   const config = usePublicConfig()
   const [query, setQuery] = useState('')
@@ -76,9 +76,9 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
 
   return <main className="legal-document-page">
     <div className="legal-document-container">
-      <nav className="legal-document-breadcrumb" aria-label="Breadcrumb">
+      {showBreadcrumb && <nav className="legal-document-breadcrumb" aria-label="Breadcrumb">
         <Link to="/">Home</Link><span aria-hidden="true">/</span><Link to="/legal">Legal and policies</Link><span aria-hidden="true">/</span><span aria-current="page">{content?.title || title}</span>
-      </nav>
+      </nav>}
       <header className="legal-document-header">
         <div className="legal-document-heading">
           <span className="legal-document-icon" aria-hidden="true"><FileText size={22} /></span>
@@ -94,10 +94,10 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
         </div>
       </header>
 
-      <section className="legal-document-summary" aria-label="Document summary">
+      {showSummary && <section className="legal-document-summary" aria-label="Document summary">
         <strong>About this document</strong>
         <p>{summary}</p>
-      </section>
+      </section>}
 
       <div className="legal-document-tools">
         <label htmlFor="legal-document-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search this document</span></label>
@@ -109,7 +109,7 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
         <aside className="legal-document-toc" aria-label="Document navigation">
           <h2>On this page</h2>
           {visibleSections.length ? <ol>{visibleSections.map(section => <li key={section.id}><a className={activeId === section.id ? 'is-active' : ''} href={`#${section.id}`}>{section.title}</a></li>)}</ol> : <p>No sections match your search.</p>}
-          <a className="legal-back-top" href="#top" onClick={event => { event.preventDefault(); window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}><ArrowUp size={15} aria-hidden="true" />Back to top</a>
+          {showBackToTop && <a className="legal-back-top" href="#top" onClick={event => { event.preventDefault(); window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}><ArrowUp size={15} aria-hidden="true" />Back to top</a>}
         </aside>
         <details className="legal-document-mobile-toc">
           <summary>On this page <span>{visibleSections.length} sections</span></summary>
@@ -117,12 +117,12 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
         </details>
         <article className="legal-document-article">
           {visibleSections.length ? visibleSections.map(section => <section className="legal-document-section" id={section.id} key={section.id}>
-            <div className="legal-document-section-heading"><h2>{section.title}</h2><button type="button" onClick={() => copyLink(section.id)} aria-label={`Copy link to ${section.title}`} title="Copy section link">{copied === section.id ? <Check size={16} /> : <Copy size={16} />}</button></div>
+            <div className="legal-document-section-heading"><h2>{section.title}</h2>{showCopyLinks && <button type="button" onClick={() => copyLink(section.id)} aria-label={`Copy link to ${section.title}`} title="Copy section link">{copied === section.id ? <Check size={16} /> : <Copy size={16} />}</button>}</div>
             {section.html && <div className="legal-document-rich-text" dangerouslySetInnerHTML={{ __html: section.html }} />}
             {section.plain && <PublishedText value={section.plain} query={query} />}
             {section.content && <div className="legal-document-prose">{section.content}</div>}
           </section>) : <p className="legal-document-empty">No published policy text is available yet. Please contact the Municipality for current guidance.</p>}
-          <p className="legal-document-copy-status" role="status" aria-live="polite">{copied === 'link-opened' ? 'Section link opened.' : copied ? 'Section link copied.' : ''}</p>
+          {showCopyLinks && <p className="legal-document-copy-status" role="status" aria-live="polite">{copied === 'link-opened' ? 'Section link opened.' : copied ? 'Section link copied.' : ''}</p>}
           {resource.error && <p className="legal-document-stale" role="status">The latest policy text could not be retrieved. The available text may be out of date.</p>}
         </article>
       </div>}

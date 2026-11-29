@@ -20,5 +20,9 @@ export default function Page() {
     summary="How the Municipality handles information when you browse Better Getafe or use its digital services."
     legalKey="legal.privacy"
     extraSections={[analyticsSection]}
+    showBreadcrumb={false}
+    showCopyLinks={false}
+    showSummary={false}
+    showBackToTop={false}
   />
 }

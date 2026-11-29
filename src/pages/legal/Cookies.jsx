@@ -18,5 +18,9 @@ export default function Page() {
     summary="How Better Getafe uses browser storage for sign-in, preferences, caching, and optional analytics."
     legalKey="legal.cookies"
     extraSections={[preferenceSection]}
+    showBreadcrumb={false}
+    showCopyLinks={false}
+    showSummary={false}
+    showBackToTop={false}
   />
 }
