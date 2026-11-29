@@ -1,4 +1,5 @@
 import LegalDocumentPage from '../../components/LegalDocumentPage'
+import { termsOfUseSections } from './legalPolicyContent'
 
 export default function Page() {
   return <LegalDocumentPage
@@ -6,6 +7,8 @@ export default function Page() {
     title="Terms of Use"
     summary="Conditions for browsing municipal information and using Better Getafe's available online services."
     legalKey="legal.terms"
+    defaultSections={termsOfUseSections}
+    documentStatus="Draft for municipal legal review. Effective date, version number, and formal approval must be supplied by the Municipality before adoption."
     showBreadcrumb={false}
     showCopyLinks={false}
     showSummary={false}

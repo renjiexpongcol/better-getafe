@@ -15,7 +15,7 @@ function PublishedText({ value, query = '' }) {
   return <div className="legal-document-prose">{matching.length ? matching.map((paragraph, index) => <p key={index}>{paragraph}</p>) : <p>No paragraphs match your search.</p>}</div>
 }
 
-export default function LegalDocumentPage({ contentKey, title, summary, legalKey, extraSections = [], showBreadcrumb = true, showCopyLinks = true, showSummary = true, showBackToTop = true }) {
+export default function LegalDocumentPage({ contentKey, title, summary, legalKey, defaultSections = [], extraSections = [], showBreadcrumb = true, showCopyLinks = true, showSummary = true, showBackToTop = true, documentStatus = '' }) {
   const resource = usePublishedContent(contentKey)
   const config = usePublicConfig()
   const [query, setQuery] = useState('')
@@ -30,6 +30,34 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
       html: section.body || '',
       text: `${section.title || ''} ${section.body || ''}`,
     }))
+    if (defaultSections.length) {
+      const defaults = defaultSections.map((section, index) => ({
+        id: slug(section.id || section.title || `section-${index + 1}`),
+        title: section.title || `Section ${index + 1}`,
+        text: section.text || section.body || '',
+        plain: section.text || section.body || '',
+        content: section.content,
+      }))
+      const used = new Set()
+      const merged = defaults.map(section => {
+        const matchIndex = fromContent.findIndex((published, index) => !used.has(index) && (published.id === section.id || published.title.trim().toLocaleLowerCase() === section.title.trim().toLocaleLowerCase()))
+        if (matchIndex < 0) return section
+        used.add(matchIndex)
+        const published = fromContent[matchIndex]
+        return {
+          ...section,
+          ...published,
+          id: section.id,
+          html: published.html || '',
+          plain: published.html ? '' : section.plain,
+          content: section.content,
+          text: published.text || section.text,
+        }
+      })
+      fromContent.forEach((section, index) => { if (!used.has(index)) merged.push(section) })
+      if (content?.body) merged.unshift({ id: 'overview', title: 'Overview', html: content.body, text: content.body })
+      return [...merged, ...extraSections]
+    }
     if (fromContent.length) {
       if (content?.body) fromContent.unshift({ id: 'overview', title: 'Overview', html: content.body, text: content.body })
       return [...fromContent, ...extraSections]
@@ -40,7 +68,7 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
       ...extraSections,
     ]
     return extraSections
-  }, [content, legalText, extraSections])
+  }, [content, legalText, defaultSections, extraSections])
   const visibleSections = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     return needle ? sections.filter(section => String(section.text || section.plain || '').toLocaleLowerCase().includes(needle)) : sections
@@ -93,6 +121,8 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
           <button type="button" onClick={() => window.print()}><Printer size={16} aria-hidden="true" />Print or save as PDF</button>
         </div>
       </header>
+
+      {documentStatus && <p className="legal-document-stale" role="note">{documentStatus}</p>}
 
       {showSummary && <section className="legal-document-summary" aria-label="Document summary">
         <strong>About this document</strong>

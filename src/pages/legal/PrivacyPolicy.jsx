@@ -1,8 +1,9 @@
 import LegalDocumentPage from '../../components/LegalDocumentPage'
+import { privacyPolicySections } from './legalPolicyContent'
 
 const analyticsSection = {
   id: 'website-analytics-and-reliability',
-  title: 'Website analytics and service reliability',
+  title: 'Website Usage and Analytics',
   text: 'Optional visitor analytics is on by default unless you turn it off using the preference controls on the Cookies & Cache Notice page. It helps the Municipality understand how public pages, services, search, and Open Data features are used. Collection also depends on the server-side setting. Visitors who opt out are not sent interaction events. Analytics uses allowlisted events and does not create a visitor ID. Operational reliability and security logs are separate. Temporary event receipts are configured to expire after 1 to 30 days (7 days by default); daily rollups are configurable from 1 to 36 months (13 months by default). The active production settings and backups should be confirmed by the Municipality.',
   content: <>
     <p>Optional visitor analytics is on by default unless you turn it off using the preference controls on the <a href="/legal/cookies">Cookies &amp; Cache page</a>. Collection also depends on the server-side setting. Visitors who opt out are not sent eligible interaction events.</p>
@@ -13,13 +14,16 @@ const analyticsSection = {
   </>,
 }
 
+const fullPrivacySections = privacyPolicySections.map(section => section.title === analyticsSection.title ? { ...section, ...analyticsSection } : section)
+
 export default function Page() {
   return <LegalDocumentPage
     contentKey="page-privacy"
     title="Privacy Policy"
     summary="How the Municipality handles information when you browse Better Getafe or use its digital services."
     legalKey="legal.privacy"
-    extraSections={[analyticsSection]}
+    defaultSections={fullPrivacySections}
+    documentStatus="Draft for municipal legal and Data Protection Officer review. Operational contact, retention schedule, provider safeguards, and approval details must be confirmed before adoption."
     showBreadcrumb={false}
     showCopyLinks={false}
     showSummary={false}
