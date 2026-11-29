@@ -187,7 +187,12 @@ export async function resendCode(id, purpose, email, { accountIdentity } = {}) {
   const message = verificationMessage(reservation.replacementCode, purpose);
   try {
     await deliverVerificationEmail(email, message);
-  } catch {
+  } catch (error) {
+    const errorCode = String(error?.code || error?.cause?.code || error?.name || 'UNKNOWN').toUpperCase();
+    console.warn(JSON.stringify({
+      event: 'verification_email_delivery_failed',
+      error_code: /^[A-Z0-9_]{2,48}$/.test(errorCode) ? errorCode : 'UNKNOWN',
+    }));
     await stateTransaction(key, async value => {
       if (!value || value.resendPending?.id !== reservation.replacementId) return { value, expires: value?.pendingExpiresAt || Date.now() + verificationChallengeLifetimeMs, result: resendError('delivery_failed') };
       const restored = { ...value, nextResendAt: Date.now(), resendPending: null };
