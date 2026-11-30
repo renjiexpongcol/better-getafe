@@ -2405,7 +2405,7 @@ app.post('/api/admin/official-assignments/:id/reject', admin, permission('direct
 });
 app.get('/api/barangays', async (req, res) => {
   try {
-    const decorated = await cacheService.getOrSetStale('barangays-public-v2', 'public', async () => {
+    const decorated = await cacheService.getOrSetStale('barangays-public-v3', 'public', async () => {
     const records = sanitizeBarangays(await getBarangays());
     const psgcReferences = await getLocalGetafePsgc();
     const psgcByName = new Map(psgcReferences.map(item => [normalizePsgcName(item.name), item]));
@@ -2424,7 +2424,7 @@ app.get('/api/barangays', async (req, res) => {
     })}));
     return toPublicBarangays(publicRecords);
     }, { ttlSeconds: 300, staleSeconds: 900 });
-    publicCacheHeaders(res, 'barangays-public-v2', 60);
+    publicCacheHeaders(res, 'barangays-public-v3', 60);
     res.json(decorated);
   } catch (error) { console.error('Barangays lookup failed:', error.message); res.status(503).json({ error: 'Barangays are temporarily unavailable.' }); }
 });
@@ -2452,7 +2452,7 @@ app.put('/api/barangays', admin, permission('directory.manage'), async (req, res
     }
     await syncBarangayTerms(saved, req.admin.id);
     await auditDirectoryAction(req, 'BARANGAY_OFFICIAL_TERMS_UPDATED', 'barangays', null, saved.map(item => ({ id: item.id, captain: item.captain, termStart: item.termStart || null, termEnd: item.termEnd || null })));
-    await cacheService.invalidate('barangays-public-v2');
+    await cacheService.invalidate('barangays-public-v3');
     await cacheService.invalidate('officials-public');
     await cacheService.invalidate('officials-directory-public');
     res.set('Cache-Control', 'no-store, max-age=0');

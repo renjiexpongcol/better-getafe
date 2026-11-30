@@ -52,22 +52,25 @@ export default function BarangayModal({ barangay, onClose }) {
 
   if (!barangay) return null
 
+  const research = barangay.researchData || {}
+  const sourceCoordinates = barangay.coords || research.philAtlas?.coordinates || null
   const hasCoordinates =
-    barangay.coords &&
-    Number.isFinite(Number(barangay.coords.lat)) &&
-    Number.isFinite(Number(barangay.coords.lng))
+    sourceCoordinates &&
+    Number.isFinite(Number(sourceCoordinates.lat)) &&
+    Number.isFinite(Number(sourceCoordinates.lng))
 
-  const lat = hasCoordinates ? Number(barangay.coords.lat) : null
-  const lng = hasCoordinates ? Number(barangay.coords.lng) : null
+  const lat = hasCoordinates ? Number(sourceCoordinates.lat) : null
+  const lng = hasCoordinates ? Number(sourceCoordinates.lng) : null
 
   const mapLink = hasCoordinates
     ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=15/${lat}/${lng}`
     : null
 
-  const population =
-    typeof barangay.population === 'number'
-      ? barangay.population.toLocaleString('en-PH')
-      : null
+  const populationYear = research.population2024 != null ? 2024 : research.philAtlas?.population2020 != null ? 2020 : null
+  const modalPopulation = research.population2024 ?? barangay.population ?? research.philAtlas?.population2020
+  const population = modalPopulation != null && Number.isFinite(Number(modalPopulation))
+    ? Number(modalPopulation).toLocaleString('en-PH')
+    : null
 
   const formatTermDate = (date) =>
     date
@@ -78,7 +81,6 @@ export default function BarangayModal({ barangay, onClose }) {
     typeof barangay.captain === 'string' &&
     barangay.captain.trim().length > 0
 
-  const research = barangay.researchData || {}
   const descriptionIsPlaceholder = /detailed description for barangay .* is not currently available/i.test(barangay.description || '')
   const sourcedDescription = descriptionIsPlaceholder ? '' : barangay.description?.trim()
   const municipalSummary = typeof research.municipalContext === 'string' ? research.municipalContext.trim() : ''
@@ -142,7 +144,7 @@ export default function BarangayModal({ barangay, onClose }) {
               </div>
 
               <div className="info-content">
-                <span className="info-label">Population</span>
+                <span className="info-label">Population{populationYear ? ` (${populationYear})` : ''}</span>
 
                 {population ? (
                   <strong className="info-value">
@@ -155,7 +157,7 @@ export default function BarangayModal({ barangay, onClose }) {
                 )}
 
                 <small className="info-meta">
-                  {settings['contact.populationSource'] || 'Published population record'}
+                  {populationYear === 2020 ? 'PhilAtlas · PSA Census' : settings['contact.populationSource'] || 'Published population record'}
                 </small>
               </div>
             </div>

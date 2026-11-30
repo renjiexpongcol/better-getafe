@@ -1,6 +1,7 @@
 import { getCmsPool } from '../services/database.js';
 import { syncContentMedia } from './contentMediaRepository.js';
 import { GETAFE_BARANGAY_DIRECTORY } from '../data/getafeBarangayDirectory.js';
+import { GETAFE_PHILATLAS_PROFILES } from '../data/getafePhilAtlasProfiles.js';
 const normalizeRecords = items => {
   if (!Array.isArray(items)) throw new Error('Invalid saved barangay content.');
   return items.map(({ details, ...record }) => ({ ...record, more_information: record.more_information ?? details ?? '', cover_image: record.cover_image || record.heroImage || '', cover_image_alt: record.cover_image_alt || '' }));
@@ -11,9 +12,22 @@ const completeDirectory = records => {
     const officialNames = new Set(GETAFE_BARANGAY_DIRECTORY.map(record => normalizeName(record.name)));
     const officialRecords = GETAFE_BARANGAY_DIRECTORY.map(official => {
       const configured = configuredByName.get(normalizeName(official.name));
-      return configured
+      const philAtlas = GETAFE_PHILATLAS_PROFILES[official.slug || official.id];
+      const base = configured
         ? { ...official, ...configured, id: configured.id || official.id, slug: configured.slug || configured.id || official.slug, name: official.name, psgcCode: official.psgcCode }
         : { ...official };
+      if (!philAtlas) return base;
+      const researchData = base.researchData && typeof base.researchData === 'object' ? base.researchData : {};
+      const sources = [...(Array.isArray(researchData.sources) ? researchData.sources : []), ...(Array.isArray(philAtlas.sources) ? philAtlas.sources : [])];
+      return {
+        ...base,
+        researchData: {
+          ...philAtlas,
+          ...researchData,
+          philAtlas: { ...philAtlas.philAtlas, ...(researchData.philAtlas || {}) },
+          sources: [...new Map(sources.filter(source => source?.url).map(source => [source.url, source])).values()],
+        },
+      };
     });
     const additionalRecords = records.filter(record => !officialNames.has(normalizeName(record.name)));
     return [...officialRecords, ...additionalRecords];

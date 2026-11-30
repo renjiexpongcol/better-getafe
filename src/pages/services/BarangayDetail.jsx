@@ -194,7 +194,7 @@ export default function BarangayDetail() {
             <div><dt>Barangay officials</dt><dd><Link to={`/barangays/${barangay.id}/officials`}>View directory <ArrowRight size={14} aria-hidden="true" /></Link></dd></div>
             <div><dt>Barangay Services</dt><dd><Link to={`/services/barangay/${encodeURIComponent(barangay.id)}`}>Browse services <ArrowRight size={14} aria-hidden="true" /></Link></dd></div>
             {(barangay.termStart || barangay.termEnd) && <div><dt>Term</dt><dd>{formatDate(barangay.termStart) || '—'} – {formatDate(barangay.termEnd) || 'Present'}</dd></div>}
-            <div><dt>Postal code</dt><dd>6334</dd><small><a href="https://phlpost.gov.ph/post-office-locator/" target="_blank" rel="noreferrer">Getafe · PhilPost</a></small></div>
+            <div><dt>Postal code</dt><dd>{research?.philAtlas?.postalCode || '6308'}</dd><small><a href={sourceLinks.find(source => /PhilAtlas/i.test(source.label))?.url || 'https://www.philatlas.com/visayas/r07/bohol/getafe.html'} target="_blank" rel="noreferrer">Getafe · PhilAtlas</a></small></div>
           </dl>
           <section className="barangay-facts-location" aria-labelledby="barangay-location-title">
             <h3 id="barangay-location-title"><MapPin size={16} aria-hidden="true" /> Location</h3>
