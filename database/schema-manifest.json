@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "b40ec20c4645d4d5ee7105ab2237aa9b54848b2a47823b5cfef04504ba5d6bdf",
+  "migrationDigest": "c19e37373c041eb60d90e8f3cea5216781d48e3bcae8043c623d11cbdcec078e",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
