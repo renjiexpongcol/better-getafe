@@ -13,6 +13,46 @@ const metFixture = { properties: { timeseries: [
 ] } }
 const response = (value, status = 200) => ({ ok: status >= 200 && status < 300, status, text: async () => typeof value === 'string' ? value : JSON.stringify(value) })
 
+test('MetService shares one keyed forecast across views and warm workers', async () => {
+  const now = () => Date.parse('2026-11-28T08:30:00Z')
+  const times = Array.from({ length: 192 }, (_, index) => new Date(Date.parse('2026-11-27T16:00:00Z') + index * 3600000).toISOString())
+  const stored = new Map()
+  const sharedForecastCache = { get: async key => stored.get(key), set: async (key, value) => stored.set(key, value) }
+  let calls = 0
+  const options = { now, sharedForecastCache, metServiceApiKey: 'fixture-key', fetchImpl: async (url, options) => {
+    calls++
+    assert.equal(url.hostname, 'forecast-v2.metoceanapi.com')
+    assert.equal(options.headers['x-api-key'], 'fixture-key')
+    assert.equal(url.href.includes('fixture-key'), false)
+    return response({ dimensions: { time: { data: times } }, variables: { 'air.temperature.at-2m': { data: times.map(() => 302.15) } } })
+  } }
+  const first = createWeatherService(options)
+  const [current, hourly, forecast] = await Promise.all([first.current(), first.hourly(), first.forecast()])
+  assert.equal(current.providers.name, 'MetService')
+  assert.equal(current.current.temperature, 29)
+  assert.equal(hourly.hourly.length, 24)
+  assert.equal(forecast.daily.length, 7)
+  assert.equal((await createWeatherService(options).current()).providers.name, 'MetService')
+  assert.equal(calls, 1)
+})
+
+test('empty MetService forecasts use MET Norway and cool down before another request', async () => {
+  let time = Date.parse('2026-11-28T08:30:00Z')
+  let metServiceCalls = 0
+  const weather = createWeatherService({ now: () => time, metServiceApiKey: 'fixture-key', fetchImpl: async url => {
+    if (url.hostname === 'forecast-v2.metoceanapi.com') {
+      metServiceCalls++
+      return response({ dimensions: { time: { data: ['2026-11-28T08:00:00Z'] } }, variables: {} })
+    }
+    assert.equal(new URL(url).hostname, 'api.met.no')
+    return response(metFixture)
+  } })
+  assert.equal((await weather.current()).providers.name, 'MET Norway')
+  time += 6 * 60 * 1000
+  assert.equal((await weather.current()).providers.name, 'MET Norway')
+  assert.equal(metServiceCalls, 1)
+})
+
 test('primary current weather uses fixed Getafe coordinates and requests no seven-day forecast', async () => {
   const urls = []
   const weather = createWeatherService({ fetchImpl: async url => { urls.push(new URL(url)); return response(currentFixture) } })

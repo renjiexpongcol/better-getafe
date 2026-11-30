@@ -1,6 +1,7 @@
 /* Catalog styles own their layout; shared application workspace rules stay separate. */
 #services-page { background: var(--gov-cream, #fffaf2); }
 #services-page .services-page-content { width: min(1280px, calc(100% - 48px)); max-width: 1280px; margin-inline: auto; padding-block: 36px 56px; }
+#services-page .barangay-services-empty .ui-empty { justify-items: center; text-align: center; }
 #services-page .page-header { padding-block: 0; }
 #services-page .page-header .page-header-inner { width: min(1280px, calc(100% - 48px)); padding-block: 64px; }
 .municipal-catalog, .mc-popular { min-width: 0; color: var(--color-text); }

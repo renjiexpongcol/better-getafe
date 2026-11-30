@@ -1,9 +1,15 @@
+import '../config/bootstrap.js'
+import { getCache } from '@vercel/functions'
+
 const GETAFE = Object.freeze({
   name: 'Getafe, Bohol', municipality: 'Getafe', province: 'Bohol', region: 'Central Visayas',
   country: 'Philippines', latitude: 10.1496, longitude: 124.1534, timezone: 'Asia/Manila',
 })
 const OPEN_METEO = 'https://api.open-meteo.com/v1/forecast'
 const MET_NORWAY = 'https://api.met.no/weatherapi/locationforecast/2.0/compact'
+const METSERVICE = 'https://forecast-v2.metoceanapi.com/point/time'
+const METSERVICE_VARIABLES = ['air.temperature.at-2m', 'air.humidity.at-2m', 'cloud.cover', 'precipitation.rate', 'wind.speed.at-10m', 'wind.direction.at-10m']
+const METSERVICE_REFRESH_SECONDS = 6 * 60 * 60
 const PAGASA_FEED = 'https://publicalert.pagasa.dost.gov.ph/feeds/'
 const PAGASA_HOME = 'https://bagong.pagasa.dost.gov.ph/weather'
 const PAGASA_ADVISORY = 'https://bagong.pagasa.dost.gov.ph/weather/weather-advisory'
@@ -148,11 +154,15 @@ function normalizeMet(source, kind, fetchedAt, location = GETAFE) {
       precipitation: finite(next.details?.precipitation_amount), ...conditions(code), symbol: next.summary?.symbol_code,
     }
   }).filter(point => point.time !== null)
-  const now = fetchedAt
+  return normalizeForecastPoints(points, kind, fetchedAt, location, 'MET Norway')
+}
+
+function normalizeForecastPoints(points, kind, fetchedAt, location, provider, validAt = fetchedAt) {
+  const now = validAt
   const currentPoint = [...points].reverse().find(point => point.time <= now) || points[0]
-  const output = metadata('MET Norway', fetchedAt, 'model_forecast', location)
+  const output = metadata(provider, fetchedAt, 'model_forecast', location)
   if (kind === 'current') {
-    if (currentPoint.temperature === null) throw new Error('Weather provider current values are missing.')
+    if (!currentPoint || currentPoint.temperature === null) throw new Error('Weather provider current values are missing.')
     output.current = { ...currentPoint, observationTime: null, modelValidAt: currentPoint.time, lastUpdatedAt: fetchedAt, isDay: null }
     return output
   }
@@ -162,21 +172,61 @@ function normalizeMet(source, kind, fetchedAt, location = GETAFE) {
     return output
   }
   const days = new Map()
+  const today = dateInManila(now)
   for (const point of points) {
     const date = dateInManila(point.time)
-    const day = days.get(date) || { date, values: [], conditionCounts: new Map(), precipitation: 0 }
+    if (date < today) continue
+    const day = days.get(date) || { date, values: [], conditionCounts: new Map(), precipitation: null }
     day.values.push(point)
-    day.conditionCounts.set(point.code, (day.conditionCounts.get(point.code) || 0) + 1)
-    day.precipitation += point.precipitation || 0
+    if (point.code != null) day.conditionCounts.set(point.code, (day.conditionCounts.get(point.code) || 0) + 1)
+    if (point.precipitation != null) day.precipitation = (day.precipitation ?? 0) + point.precipitation
     days.set(date, day)
   }
   output.daily = [...days.values()].slice(0, 7).map(day => {
     const values = day.values.map(point => point.temperature).filter(value => value !== null)
-    const code = [...day.conditionCounts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 3
-    return { date: day.date, ...conditions(code), temperatureMax: values.length ? Math.max(...values) : null, temperatureMin: values.length ? Math.min(...values) : null, precipitation: day.precipitation }
+    const code = [...day.conditionCounts].sort((a, b) => b[1] - a[1])[0]?.[0]
+    return { date: day.date, ...(code == null ? {} : conditions(code)), temperatureMax: values.length ? Math.max(...values) : null, temperatureMin: values.length ? Math.min(...values) : null, precipitation: day.precipitation }
   })
   if (!output.daily.length) throw new Error('Weather provider daily values are missing.')
   return output
+}
+
+async function fetchMetServiceSnapshot(fetchImpl, apiKey, location, fetchedAt) {
+  const url = new URL(METSERVICE)
+  const manilaOffset = 8 * 3600
+  const localMidnight = Math.floor((fetchedAt + manilaOffset) / 86400) * 86400 - manilaOffset
+  url.search = new URLSearchParams({
+    lat: String(location.latitude), lon: String(location.longitude),
+    variables: METSERVICE_VARIABLES.join(','), interval: '1h', repeat: '192',
+    from: new Date(localMidnight * 1000).toISOString(),
+  }).toString()
+  const response = await fetchImpl(url, {
+    headers: { Accept: 'application/json', 'User-Agent': APP_USER_AGENT, 'x-api-key': apiKey },
+    signal: AbortSignal.timeout(6000), redirect: 'error',
+  })
+  if (!response.ok) throw new Error('MetService forecast unavailable.')
+  const body = await response.text()
+  if (body.length > 1_000_000) throw new Error('MetService response is too large.')
+  const data = JSON.parse(body)
+  const times = data.dimensions?.time?.data
+  if (!Array.isArray(times)) throw new Error('MetService forecast times are missing.')
+  const [temperature, humidity, clouds, rain, wind, direction] = METSERVICE_VARIABLES.map(key => data.variables?.[key]?.data || [])
+  const points = times.slice(0, 192).flatMap((value, index) => {
+    const time = epoch(value)
+    const kelvin = finite(temperature[index])
+    if (time === null || kelvin === null || kelvin < 180 || kelvin > 340) return []
+    const cloudCover = finite(clouds[index])
+    const precipitation = finite(rain[index])
+    const code = precipitation >= 0.1 ? 63 : cloudCover == null ? null : cloudCover < 20 ? 0 : cloudCover < 80 ? 2 : 3
+    const weather = code == null ? { code: null, condition: null, description: null } : conditions(code)
+    return [{
+      time, temperature: Math.round((kelvin - 273.15) * 10) / 10, humidity: finite(humidity[index]),
+      cloudCover, precipitation, windSpeed: finite(wind[index]), windDegrees: finite(direction[index]),
+      windDirection: compass(direction[index]), ...weather,
+    }]
+  }).sort((a, b) => a.time - b.time)
+  if (!points.length) throw new Error('MetService forecast data is missing.')
+  return { points, fetchedAt }
 }
 
 function normalizeOpenWeather(source, kind, fetchedAt, location = GETAFE) {
@@ -331,13 +381,26 @@ export function parsePagasaBulletin(html, fetchedAt = Math.floor(Date.now() / 10
     forecastConditions: conditions, windAndCoastal: wind, stale: false }
 }
 
-export function createWeatherService({ fetchImpl = globalThis.fetch, openWeatherApiKey = process.env.OPENWEATHERMAP_API_KEY || process.env.OPENWEATHER_API_KEY || '', now = () => Date.now(), location = GETAFE } = {}) {
+export function createWeatherService({
+  fetchImpl = globalThis.fetch,
+  openWeatherApiKey = process.env.OPENWEATHERMAP_API_KEY || process.env.OPENWEATHER_API_KEY || '',
+  metServiceApiKey = '',
+  sharedForecastCache,
+  now = () => Date.now(),
+  location = GETAFE,
+} = {}) {
   const latitude = finite(location?.latitude)
   const longitude = finite(location?.longitude)
   if (latitude === null || latitude < -90 || latitude > 90 || longitude === null || longitude < -180 || longitude > 180) throw new Error('Weather location coordinates are invalid.')
   const fixedLocation = Object.freeze({ ...GETAFE, ...location, latitude, longitude, timezone: GETAFE.timezone })
   const cache = new Map()
   const inflight = new Map()
+  const useMetService = Boolean(metServiceApiKey && latitude === GETAFE.latitude && longitude === GETAFE.longitude)
+  const forecastCacheKey = 'better-getafe:metservice:forecast:v1'
+  let metServiceEntry = null
+  let metServiceInFlight = null
+  let metNorwayInFlight = null
+  let metNorwayEntry = null
   let advisoriesCache = null
   let advisoriesCacheAt = 0
   let advisoriesInFlight = null
@@ -345,12 +408,56 @@ export function createWeatherService({ fetchImpl = globalThis.fetch, openWeather
   let bulletinCachedAt = 0
   let bulletinInFlight = null
 
+  async function metServiceSnapshot(fetchedAt) {
+    if (metServiceEntry?.expiresAt > now()) return metServiceEntry.snapshot
+    if (!metServiceInFlight) {
+      metServiceInFlight = (async () => {
+        const cached = await sharedForecastCache?.get(forecastCacheKey).catch(() => null)
+        if (cached?.expiresAt > now()) {
+          metServiceEntry = cached
+          return cached.snapshot
+        }
+        let snapshot = null
+        try { snapshot = await fetchMetServiceSnapshot(fetchImpl, metServiceApiKey, fixedLocation, fetchedAt) }
+        catch { /* Cache provider failure too, so subsequent requests use the fallback. */ }
+        const ttl = METSERVICE_REFRESH_SECONDS
+        metServiceEntry = { snapshot, expiresAt: now() + ttl * 1000 }
+        await sharedForecastCache?.set(forecastCacheKey, metServiceEntry, { ttl }).catch(() => {})
+        return snapshot
+      })().finally(() => { metServiceInFlight = null })
+    }
+    return metServiceInFlight
+  }
+
+  async function metNorwaySnapshot(fetchedAt) {
+    if (metNorwayEntry && fetchedAt - metNorwayEntry.fetchedAt < cacheSeconds.hourly) return metNorwayEntry
+    metNorwayInFlight ||= responseJson(fetchImpl, metUrl(fixedLocation))
+      .then(data => (metNorwayEntry = { data, fetchedAt }))
+      .finally(() => { metNorwayInFlight = null })
+    return metNorwayInFlight
+  }
+
   async function fetchProvider(kind) {
     const fetchedAt = Math.floor(now() / 1000)
+    const metNorway = async () => {
+      const snapshot = await metNorwaySnapshot(fetchedAt)
+      return normalizeMet(snapshot.data, kind, snapshot.fetchedAt, fixedLocation)
+    }
+    if (useMetService) {
+      const snapshot = await metServiceSnapshot(fetchedAt)
+      if (snapshot) {
+        try { return normalizeForecastPoints(snapshot.points, kind, snapshot.fetchedAt, fixedLocation, 'MetService', fetchedAt) }
+        catch { /* Try MET Norway when the forecast cannot supply this view. */ }
+      }
+      try { return await metNorway() }
+      catch { /* Continue to Open-Meteo. */ }
+    }
     try { return normalizeOpenMeteo(await responseJson(fetchImpl, openMeteoUrl(kind, fixedLocation)), kind, fetchedAt, fixedLocation) }
     catch { /* Continue to the global secondary provider. */ }
-    try { return normalizeMet(await responseJson(fetchImpl, metUrl(fixedLocation), { Accept: 'application/json' }), kind, fetchedAt, fixedLocation) }
-    catch { /* Continue to an explicitly configured provider. */ }
+    if (!useMetService) {
+      try { return await metNorway() }
+      catch { /* Continue to an explicitly configured provider. */ }
+    }
     if (openWeatherApiKey) {
       try {
         const url = new URL(`https://api.openweathermap.org/data/2.5/${kind === 'current' ? 'weather' : 'forecast'}`)
@@ -441,7 +548,10 @@ export const isPublicWeatherPath = pathname => [
   '/api/public/weather/current', '/api/public/weather/forecast', '/api/public/weather/hourly', '/api/public/weather/advisories', '/api/public/weather/bulletin', '/api/public/weather/locations',
 ].includes(String(pathname || '').split('?')[0])
 
-const service = createWeatherService()
+const service = createWeatherService({
+  metServiceApiKey: (process.env.METSERVICE_API_KEY || '').trim(),
+  sharedForecastCache: process.env.VERCEL === '1' ? getCache() : undefined,
+})
 export const publicWeatherService = service
 const coordinateServices = new Map()
 const knownLocations = [
