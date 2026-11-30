@@ -27,6 +27,9 @@ export class ConfigService {
   }
   async resolve(stored) {
     const values = {}, sources = {};
+    const legacyMediaTypes = String(stored['storage.allowedTypes'] || '').split(',').map(type => type.trim()).filter(Boolean);
+    const hasLegacyMediaDefaults = legacyMediaTypes.length === 3
+      && ['image/jpeg', 'image/png', 'image/webp'].every(type => legacyMediaTypes.includes(type));
     for (const [key, d] of Object.entries(definitions)) {
       const environment = environmentValue(key, this.env);
       const localGoogle = this.localGoogleConfiguration();
@@ -53,7 +56,10 @@ export class ConfigService {
         values[key] = environment;
         sources[key] = 'environment';
       } else if (stored[key] !== undefined && stored[key] !== null) {
-        if(d.secret) {
+        if (hasLegacyMediaDefaults && (key === 'storage.allowedTypes' || (key === 'storage.maxUploadMb' && Number(stored[key]) === 5))) {
+          values[key] = d.default;
+          sources[key] = 'database-default-upgrade';
+        } else if(d.secret) {
           try {values[key]=await this.secrets.open(key,stored[key]);sources[key]='database';}
           catch {
             values[key]=environment??d.default;sources[key]='unavailable-secret';

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { config } from '../config/index.js';
 import { BlobServiceClient, BlobSASPermissions } from '@azure/storage-blob';
 import { azureCredential, testAzureStorage } from './azureStorageTest.js';
+import { validateMediaUpload, newsInlineMediaLimit } from './supportedMedia.js';
 
 const maxDirectUploadSeconds = 900;
 let activeStorage = { provider: null, client: null, bucket: null, root: null };
@@ -175,6 +176,7 @@ export function validateImageUpload(bytes, contentType, maxBytes) {
   if (!allowed.includes(contentType) || !Buffer.isBuffer(bytes) || !bytes.length || bytes.length > maxBytes || !imageSignatureMatches(bytes, contentType)) return false;
   return true;
 }
+export { validateMediaUpload, newsInlineMediaLimit };
 
 function azureBlob(key, bucket = activeStorage.bucket) {
   if (!activeStorage.client) throw storageUnavailable();
@@ -260,9 +262,23 @@ export async function listAzureMediaFolder(prefix, continuationToken) {
     .byPage({ continuationToken, maxPageSize: 40 }).next();
   return {
     folders: (value?.segment.blobPrefixes || []).map(folder => folder.name.slice(0, -1)),
-    files: value?.segment.blobItems || [],
+    files: (value?.segment.blobItems || []).filter(blob => blob.name !== prefix + '.folder'),
     next: value?.continuationToken || null,
   };
+}
+// A private marker keeps an empty virtual directory visible in Azure listings.
+export async function createAzureMediaFolder(key) {
+  return runMediaWrite(async () => {
+    if (storageProvider() !== 'azure' || !validObjectKey(key)) throw storageUnavailable();
+    try {
+      await azureBlob(key + '/.folder').uploadData(Buffer.alloc(0), {
+        conditions: { ifNoneMatch: '*' },
+        blobHTTPHeaders: { blobContentType: 'application/x-directory' },
+      });
+    } catch (error) {
+      if (!['BlobAlreadyExists', 'ConditionNotMet'].includes(error.code)) throw error;
+    }
+  });
 }
 async function statLocalObject(objectKey) {
   try { const stat = await fs.stat(localPath(objectKey)); return { ContentLength: stat.size, LastModified: stat.mtime, ContentType: 'application/octet-stream' }; }

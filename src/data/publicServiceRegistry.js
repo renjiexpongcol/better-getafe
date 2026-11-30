@@ -4,7 +4,7 @@
 const informationOnly = 'Information guide; confirm current details with the responsible office.'
 const service = (id, name, description, icon) => ({
   id, name, description, icon, availability: 'information-only', availabilityLabel: informationOnly,
-  href: `/services/directory?service=${encodeURIComponent(id)}`,
+  href: id === 'emergency-hotlines' ? '/emergency-hotlines' : `/services/directory?service=${encodeURIComponent(id)}`,
 })
 
 export const PUBLIC_SERVICE_CATEGORIES = Object.freeze([

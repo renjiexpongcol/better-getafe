@@ -20,7 +20,14 @@ export function checkInstalledDependencies({ root = repositoryRoot, development 
     try {
       const entry = find(name.startsWith('@types/') ? `${name}/package.json` : name);
       if (!existsSync(entry)) missing.push(name);
-    } catch { missing.push(name); }
+    } catch (error) {
+      // Some packages intentionally export only explicit subpaths and have no
+      // package-root entry point (for example @tiptap/pm). Treat their package
+      // metadata as the installation boundary instead of marking them absent.
+      const packageInstalled = error?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED'
+        && (require.resolve.paths(name) || []).some(directory => existsSync(path.join(directory, name, 'package.json')));
+      if (!packageInstalled) missing.push(name);
+    }
   }
   if (missing.length) {
     throw Object.assign(new Error(`Missing or incomplete ${development ? 'development/runtime' : 'runtime'} dependencies: ${missing.join(', ')}. Stop other installs and run npm ci${development ? ' --include=dev' : ''} from the repository root, then retry.`), { code: 'DEPENDENCIES_MISSING', dependencies: missing });

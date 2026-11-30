@@ -5,16 +5,27 @@ import { deleteContentMediaForContent, syncContentMediaWithConnection } from './
 import { inlineNewsMediaIds } from '../services/sanitizeHtml.js';
 
 const truthy = (value) => value === true || value === 1;
+const contentOrigin = (value, fallback = 'human') => ['human', 'ai_assisted', 'ai_generated'].includes(value) ? value : fallback;
 const IMPORTANT_LOCK_KEY = 'getafe:news:important';
-const contentFields = (body, existing = {}) => ({
-  content_type: ['news', 'event', 'meeting'].includes(body.content_type) ? body.content_type : (existing.content_type || 'news'),
-  event_start_at: body.event_start_at || null,
-  event_end_at: body.event_end_at || null,
-  show_in_news: body.show_in_news === undefined ? (existing.show_in_news === undefined ? true : truthy(existing.show_in_news)) : body.show_in_news === true,
-  show_in_upcoming: body.show_in_upcoming === undefined ? truthy(existing.show_in_upcoming) : body.show_in_upcoming === true,
-  show_in_events: body.show_in_events === undefined ? truthy(existing.show_in_events) : body.show_in_events === true,
-  show_on_homepage: body.show_on_homepage === undefined ? (existing.show_on_homepage === undefined ? true : truthy(existing.show_on_homepage)) : body.show_on_homepage === true,
-});
+const contentSlug = (value, type) => {
+  const slug = slugify(value);
+  return (type === 'resolution' ? slug.slice(0, 180).replace(/-+$/, '') : slug) || null;
+};
+const contentFields = (body, existing = {}) => {
+  const type = ['news', 'event', 'meeting', 'resolution'].includes(body.content_type) ? body.content_type : (existing.content_type || 'news');
+  const resolution = type === 'resolution';
+  return {
+    content_type: type,
+    event_start_at: resolution ? null : body.event_start_at || null,
+    event_end_at: resolution ? null : body.event_end_at || null,
+    // Resolutions have their own public archive and must never be placed in
+    // the news, events, or homepage feeds, even if a stale form submits flags.
+    show_in_news: !resolution && (body.show_in_news === undefined ? truthy(existing.show_in_news) : body.show_in_news === true),
+    show_in_upcoming: !resolution && (body.show_in_upcoming === undefined ? truthy(existing.show_in_upcoming) : body.show_in_upcoming === true),
+    show_in_events: !resolution && (body.show_in_events === undefined ? truthy(existing.show_in_events) : body.show_in_events === true),
+    show_on_homepage: !resolution && (body.show_on_homepage === undefined ? truthy(existing.show_on_homepage) : body.show_on_homepage === true),
+  };
+};
 
 async function withNewsTransaction(work) {
   const pool = await getCmsPool();
@@ -53,10 +64,10 @@ export async function getNewsArticles() {
       content_type: article.content_type || (legacyEvent ? 'event' : 'news'),
       event_start_at: article.event_start_at || null,
       event_end_at: article.event_end_at || null,
-      show_in_news: article.show_in_news === undefined ? !legacyEvent : truthy(article.show_in_news),
-      show_in_upcoming: article.show_in_upcoming === undefined ? legacyEvent : truthy(article.show_in_upcoming),
-      show_in_events: article.show_in_events === undefined ? legacyEvent : truthy(article.show_in_events),
-      show_on_homepage: article.show_on_homepage === undefined ? true : truthy(article.show_on_homepage),
+      show_in_news: article.content_type === 'resolution' ? false : article.show_in_news === undefined ? !legacyEvent : truthy(article.show_in_news),
+      show_in_upcoming: article.content_type === 'resolution' ? false : article.show_in_upcoming === undefined ? legacyEvent : truthy(article.show_in_upcoming),
+      show_in_events: article.content_type === 'resolution' ? false : article.show_in_events === undefined ? legacyEvent : truthy(article.show_in_events),
+      show_on_homepage: article.content_type === 'resolution' ? false : article.show_on_homepage === undefined ? true : truthy(article.show_on_homepage),
     };
   });
 }
@@ -70,7 +81,7 @@ export async function createNewsArticle(b, author_id) {
   const created = now();
   const allNews = await getNewsArticles();
   
-  let baseSlug = slugify(b.slug || b.title) || null;
+  let baseSlug = contentSlug(b.slug || b.title, b.content_type);
   let finalSlug = baseSlug;
   let n = 2;
   while (finalSlug && allNews.some((x) => x.slug === finalSlug)) {
@@ -86,9 +97,10 @@ export async function createNewsArticle(b, author_id) {
     featured_image: b.featured_image || "",
     gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : [],
     category_id: b.category_id || null,
+    content_origin: contentOrigin(b.content_origin),
     author_id,
     status: b.status === "published" ? "published" : "draft",
-    is_important: b.is_important === true,
+    is_important: b.content_type !== 'resolution' && b.is_important === true,
     ...contentFields(b),
     published_at: b.status === "published" ? (b.published_at || created) : null,
     autosave_version: 0,
@@ -100,8 +112,8 @@ export async function createNewsArticle(b, author_id) {
   if (isGcp()) {
     const insert = async (connection) => {
       await connection.execute(
-        "INSERT INTO news (id, title, slug, excerpt, content, featured_image, gallery_images, category_id, author_id, status, published_at, created_at, updated_at, is_important, content_type, event_start_at, event_end_at, show_in_news, show_in_upcoming, show_in_events, show_on_homepage, autosave_version, last_autosaved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [article.id, article.title, article.slug, article.excerpt, article.content, article.featured_image, JSON.stringify(article.gallery_images), article.category_id, article.author_id, article.status, article.published_at, article.created_at, article.updated_at, article.is_important, article.content_type, article.event_start_at, article.event_end_at, article.show_in_news, article.show_in_upcoming, article.show_in_events, article.show_on_homepage, article.autosave_version, article.last_autosaved_at]
+        "INSERT INTO news (id, title, slug, excerpt, content, featured_image, gallery_images, category_id, content_origin, author_id, status, published_at, created_at, updated_at, is_important, content_type, event_start_at, event_end_at, show_in_news, show_in_upcoming, show_in_events, show_on_homepage, autosave_version, last_autosaved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [article.id, article.title, article.slug, article.excerpt, article.content, article.featured_image, JSON.stringify(article.gallery_images), article.category_id, article.content_origin, article.author_id, article.status, article.published_at, article.created_at, article.updated_at, article.is_important, article.content_type, article.event_start_at, article.event_end_at, article.show_in_news, article.show_in_upcoming, article.show_in_events, article.show_on_homepage, article.autosave_version, article.last_autosaved_at]
       );
       await syncContentMediaWithConnection(connection, 'news', article.id, {
         featuredImage: article.featured_image,
@@ -129,7 +141,7 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
   const existing = allNews.find(n => n.id === articleId);
   if (!existing) return null;
 
-  let baseSlug = slugify(b.slug || b.title) || null;
+  let baseSlug = contentSlug(b.slug || b.title, b.content_type || existing.content_type);
   let finalSlug = baseSlug;
   let n = 2;
   while (finalSlug && allNews.some((x) => x.slug === finalSlug && x.id !== articleId)) {
@@ -138,16 +150,16 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
   
   const updated = now();
   const newStatus = b.status === "published" ? "published" : "draft";
-  const important = b.is_important === undefined ? Boolean(existing.is_important) : b.is_important === true;
   const placement = contentFields(b, existing);
+  const important = placement.content_type !== 'resolution' && (b.is_important === undefined ? Boolean(existing.is_important) : b.is_important === true);
   const newPublishedAt = newStatus === "published" ? (b.published_at || existing.published_at || updated) : null;
 
   if (isGcp()) {
     const update = async (connection) => {
       const [rows, result] = await connection.execute(
-        `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, gallery_images=?, category_id=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, autosave_version=autosave_version+1, last_autosaved_at=?
+        `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, gallery_images=?, category_id=?, content_origin=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, autosave_version=autosave_version+1, last_autosaved_at=?
          WHERE id=?${expectedVersion === null ? '' : ' AND autosave_version=?'}`,
-        [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
+        [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
       );
       if (!result.rowCount) throw Object.assign(new Error('This draft was changed in another window. Reload it before saving.'), { status: 409, code: 'DRAFT_CONFLICT' });
       await syncContentMediaWithConnection(connection, 'news', articleId, {
@@ -169,13 +181,13 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
     db.news[index] = { 
       ...existing, 
       title: b.title.trim(), slug: finalSlug, excerpt: b.excerpt.trim(), content: b.content.trim(),
-      featured_image: b.featured_image || "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null,
+      featured_image: b.featured_image || "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null, content_origin: contentOrigin(b.content_origin, contentOrigin(existing.content_origin)),
       status: newStatus, published_at: newPublishedAt, updated_at: updated, is_important: important, autosave_version: Number(existing.autosave_version || 0) + 1, last_autosaved_at: updated, ...placement
     };
     await saveLocalDb(db);
   }
 
-  return { ...existing, title: b.title.trim(), slug: finalSlug, excerpt: b.excerpt.trim(), content: b.content.trim(), featured_image: b.featured_image || "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null, status: newStatus, published_at: newPublishedAt, updated_at: updated, is_important: important, autosave_version: Number(existing.autosave_version || 0) + 1, last_autosaved_at: updated, ...placement };
+  return { ...existing, title: b.title.trim(), slug: finalSlug, excerpt: b.excerpt.trim(), content: b.content.trim(), featured_image: b.featured_image || "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null, content_origin: contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), status: newStatus, published_at: newPublishedAt, updated_at: updated, is_important: important, autosave_version: Number(existing.autosave_version || 0) + 1, last_autosaved_at: updated, ...placement };
 }
 
 export async function deleteNewsArticle(articleId) {

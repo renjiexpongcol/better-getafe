@@ -11,16 +11,23 @@ mock.module('../server/src/config/index.js', { namedExports: { config: { values,
 mock.module('../server/src/services/azureStorageTest.js', { namedExports: { azureCredential: () => ({}), testAzureStorage: async () => { throw Error('startup must not write test blobs'); } } });
 let propertiesCalls = 0, azureFailure, azurePublic = false;
 const operations = [];
+let folderUploadError, folderUploadOptions, folderBlobs = [];
 const container = {
   url: 'https://lgumedia.blob.core.windows.net/portal-media',
   async getProperties() { propertiesCalls++; if (azureFailure) throw azureFailure; return azurePublic ? { blobPublicAccess: 'blob' } : {}; },
   getBlockBlobClient(key) { return {
-    async uploadData(bytes) { operations.push(['upload', key, bytes.toString()]); },
+    async uploadData(bytes, options) {
+      if (key.endsWith('/.folder')) {
+        folderUploadOptions = options;
+        if (folderUploadError) throw folderUploadError;
+      }
+      operations.push(['upload', key, bytes.toString()]);
+    },
     async downloadToBuffer() { operations.push(['download', key]); return Buffer.from('fixture'); },
     async generateSasUrl(options) { operations.push(['url', key, options]); return 'https://fixture.invalid/signed'; },
     async getProperties() { return { contentLength: 7 }; },
   }; },
-  listBlobsByHierarchy() { return { byPage: () => ({ next: async () => ({ value: { segment: { blobPrefixes: [{ name: 'news/' }], blobItems: [] } } }) }) }; },
+  listBlobsByHierarchy() { return { byPage: () => ({ next: async () => ({ value: { segment: { blobPrefixes: [{ name: 'news/' }], blobItems: folderBlobs } } }) }) }; },
 };
 mock.module('@azure/storage-blob', { namedExports: {
   BlobServiceClient: class { getContainerClient() { return container; } },
@@ -49,6 +56,21 @@ test('Azure activation verifies the container and all operations use that contai
   assert.equal(options.protocol, 'https');
   assert.ok(options.expiresOn.getTime() - Date.now() <= 900000);
 });
+test('Azure empty folders use a hidden marker without overwriting existing blobs', async () => {
+  await storage.createAzureMediaFolder('news/Events');
+  assert.deepEqual(operations.at(-1), ['upload', 'news/Events/.folder', '']);
+  assert.deepEqual(folderUploadOptions.conditions, { ifNoneMatch: '*' });
+  assert.equal(folderUploadOptions.blobHTTPHeaders.blobContentType, 'application/x-directory');
+  folderBlobs = [{ name: 'news/Events/.folder' }, { name: 'news/Events/photo.jpg' }];
+  try {
+    assert.deepEqual((await storage.listAzureMediaFolder('news/Events/')).files, [{ name: 'news/Events/photo.jpg' }]);
+    folderUploadError = Object.assign(Error('exists'), { code: 'BlobAlreadyExists' });
+    await storage.createAzureMediaFolder('news/Events');
+    folderUploadError = Object.assign(Error('denied'), { code: 'AuthorizationFailure' });
+    await assert.rejects(storage.createAzureMediaFolder('news/Events'), /denied/);
+  } finally { folderUploadError = undefined; folderBlobs = []; }
+});
+
 test('storage health checks are cached, coalesced and report Azure unavailable without switching providers', async () => {
   const before = propertiesCalls;
   await storage.refreshStorageHealth();

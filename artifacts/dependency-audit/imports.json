@@ -1,7 +1,7 @@
 {
-  "files": 544,
+  "files": 593,
   "workspaces": 14,
-  "productionModules": 165,
+  "productionModules": 181,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -187,6 +187,40 @@
       "star": false
     },
     {
+      "file": "src/components/AdminEmergencyManagement.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useEffect",
+        "useMemo",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AdminEmergencyManagement.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "AlertTriangle",
+        "Check",
+        "Clock3",
+        "Plus",
+        "RefreshCw",
+        "ShieldCheck"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/AdminErrorLogs.jsx",
       "owner": "package.json",
       "package": "react",
@@ -263,6 +297,39 @@
         "Plug",
         "RefreshCw",
         "Search"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AdminMunicipalData.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AdminMunicipalData.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Database",
+        "RefreshCw",
+        "MapPinned",
+        "ShieldCheck",
+        "AlertTriangle",
+        "CheckCircle2"
       ],
       "star": false
     },
@@ -890,6 +957,36 @@
       "star": false
     },
     {
+      "file": "src/components/EmergencyPublicBanner.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/EmergencyPublicBanner.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "AlertTriangle",
+        "ArrowUpRight",
+        "Phone",
+        "X"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/EmployeeProfile.jsx",
       "owner": "package.json",
       "package": "react",
@@ -1131,7 +1228,7 @@
       "declaration": "dependencies",
       "specifier": "react",
       "dynamic": false,
-      "line": 3,
+      "line": 2,
       "requested": [
         "useEffect",
         "useLayoutEffect",
@@ -1147,7 +1244,7 @@
       "declaration": "dependencies",
       "specifier": "react-router-dom",
       "dynamic": false,
-      "line": 4,
+      "line": 3,
       "requested": [
         "NavLink",
         "Link",
@@ -1162,7 +1259,7 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 5,
+      "line": 4,
       "requested": [
         "Accessibility",
         "ArrowRight",
@@ -1257,6 +1354,7 @@
         "Cloud",
         "CloudFog",
         "CloudLightning",
+        "CloudMoon",
         "CloudRain",
         "CloudSun",
         "Droplets",
@@ -1426,6 +1524,51 @@
       "star": false
     },
     {
+      "file": "src/components/LegalDocumentPage.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useMemo",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/LegalDocumentPage.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/LegalDocumentPage.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "ArrowUp",
+        "Check",
+        "Copy",
+        "Printer",
+        "Search"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/LguUpdatesFeed.jsx",
       "owner": "package.json",
       "package": "lucide-react",
@@ -1461,6 +1604,8 @@
       "line": 1,
       "requested": [
         "useEffect",
+        "useId",
+        "useRef",
         "useState"
       ],
       "star": false
@@ -1476,7 +1621,11 @@
       "requested": [
         "ChevronRight",
         "Cloud",
+        "FileAudio",
+        "FileText",
+        "FileVideo",
         "Folder",
+        "FolderPlus",
         "ImageOff",
         "Search",
         "Trash2",
@@ -1555,6 +1704,44 @@
       "star": false
     },
     {
+      "file": "src/components/MunicipalDataMap.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useRef"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/MunicipalDataMap.jsx",
+      "owner": "package.json",
+      "package": "leaflet",
+      "declaration": "dependencies",
+      "specifier": "leaflet",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/MunicipalDataMap.jsx",
+      "owner": "package.json",
+      "package": "leaflet",
+      "declaration": "dependencies",
+      "specifier": "leaflet/dist/leaflet.css",
+      "dynamic": false,
+      "line": 3,
+      "requested": [],
+      "star": false
+    },
+    {
       "file": "src/components/NarrationControl.jsx",
       "owner": "package.json",
       "package": "lucide-react",
@@ -1567,6 +1754,141 @@
         "Pause",
         "Play",
         "Square"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/NewsMediaNodes.js",
+      "owner": "package.json",
+      "package": "@tiptap/core",
+      "declaration": "dependencies",
+      "specifier": "@tiptap/core",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "Node",
+        "mergeAttributes"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useEffect",
+        "useMemo",
+        "useRef",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "@tiptap/react",
+      "declaration": "dependencies",
+      "specifier": "@tiptap/react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "EditorContent",
+        "useEditor"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "@tiptap/starter-kit",
+      "declaration": "dependencies",
+      "specifier": "@tiptap/starter-kit",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "@tiptap/extension-image",
+      "declaration": "dependencies",
+      "specifier": "@tiptap/extension-image",
+      "dynamic": false,
+      "line": 4,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "@tiptap/extension-link",
+      "declaration": "dependencies",
+      "specifier": "@tiptap/extension-link",
+      "dynamic": false,
+      "line": 5,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "@tiptap/extension-underline",
+      "declaration": "dependencies",
+      "specifier": "@tiptap/extension-underline",
+      "dynamic": false,
+      "line": 6,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "@tiptap/extension-placeholder",
+      "declaration": "dependencies",
+      "specifier": "@tiptap/extension-placeholder",
+      "dynamic": false,
+      "line": 7,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/news/RichContentEditor.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 8,
+      "requested": [
+        "Bold",
+        "Heading2",
+        "Heading3",
+        "ImagePlus",
+        "Italic",
+        "Link2",
+        "List",
+        "ListOrdered",
+        "LoaderCircle",
+        "Music2",
+        "Underline",
+        "Video",
+        "FolderOpen"
       ],
       "star": false
     },
@@ -1856,6 +2178,33 @@
       "line": 1,
       "requested": [
         "NavLink"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/ReportModal.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useRef"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/ReportModal.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "CheckCircle2"
       ],
       "star": false
     },
@@ -2753,6 +3102,7 @@
       "line": 10,
       "requested": [
         "lazy",
+        "Suspense",
         "useEffect",
         "useRef",
         "useState"
@@ -2782,7 +3132,7 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 25,
+      "line": 27,
       "requested": [
         "LayoutDashboard",
         "Newspaper",
@@ -2821,7 +3171,8 @@
         "BarChart3",
         "Clock3",
         "RefreshCw",
-        "Sparkles"
+        "Sparkles",
+        "FolderOpen"
       ],
       "star": false
     },
@@ -2832,7 +3183,7 @@
       "declaration": "dependencies",
       "specifier": "@getafe/auth-client",
       "dynamic": false,
-      "line": 33,
+      "line": 35,
       "requested": [
         "hasPermission"
       ],
@@ -3092,7 +3443,7 @@
       "dynamic": false,
       "line": 6,
       "requested": [
-        "X"
+        "LoaderCircle"
       ],
       "star": false
     },
@@ -3485,11 +3836,24 @@
     {
       "file": "src/pages/community/CivicTechCommunity.jsx",
       "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/community/CivicTechCommunity.jsx",
+      "owner": "package.json",
       "package": "react-router-dom",
       "declaration": "dependencies",
       "specifier": "react-router-dom",
       "dynamic": false,
-      "line": 1,
+      "line": 2,
       "requested": [
         "Link"
       ],
@@ -3502,13 +3866,14 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 2,
+      "line": 3,
       "requested": [
         "ArrowLeft",
         "CheckCircle2",
         "ExternalLink",
         "Lightbulb",
         "MessageSquare",
+        "Send",
         "Users",
         "Wrench"
       ],
@@ -3764,6 +4129,67 @@
       "star": false
     },
     {
+      "file": "src/pages/data/MunicipalData.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/data/MunicipalData.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/data/MunicipalData.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "lazy",
+        "Suspense"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/data/MunicipalData.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 4,
+      "requested": [
+        "ArrowRight",
+        "ExternalLink",
+        "MapPin",
+        "Search",
+        "ShieldCheck",
+        "Users",
+        "Send"
+      ],
+      "star": false
+    },
+    {
       "file": "src/pages/data/SupabaseTodos.jsx",
       "owner": "package.json",
       "package": "react",
@@ -3920,7 +4346,7 @@
       "declaration": "dependencies",
       "specifier": "react-router-dom",
       "dynamic": false,
-      "line": 9,
+      "line": 10,
       "requested": [
         "Link"
       ],
@@ -3992,35 +4418,18 @@
     {
       "file": "src/pages/info/Contact.jsx",
       "owner": "package.json",
-      "package": "react",
-      "declaration": "dependencies",
-      "specifier": "react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "useEffect",
-        "useState"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/pages/info/Contact.jsx",
-      "owner": "package.json",
       "package": "lucide-react",
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 3,
+      "line": 1,
       "requested": [
-        "MapPin",
-        "Mail",
         "Clock",
-        "Send",
-        "User",
-        "Building2",
-        "MessageSquare",
+        "ExternalLink",
         "Landmark",
-        "CheckCircle2",
+        "Mail",
+        "MapPin",
+        "MessageSquare",
         "Phone"
       ],
       "star": false
@@ -4138,6 +4547,34 @@
       "star": false
     },
     {
+      "file": "src/pages/info/Resolutions.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/info/Resolutions.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link",
+        "useSearchParams"
+      ],
+      "star": false
+    },
+    {
       "file": "src/pages/info/Sitemap.jsx",
       "owner": "package.json",
       "package": "react-router-dom",
@@ -4169,6 +4606,36 @@
       "star": false
     },
     {
+      "file": "src/pages/legal/LegalCenter.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "Link"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/legal/LegalCenter.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "ArrowRight",
+        "BookOpen",
+        "Cookie",
+        "FileText",
+        "ShieldCheck"
+      ],
+      "star": false
+    },
+    {
       "file": "src/pages/news/Article.jsx",
       "owner": "package.json",
       "package": "react",
@@ -4178,6 +4645,7 @@
       "line": 2,
       "requested": [
         "useEffect",
+        "useRef",
         "useState"
       ],
       "star": false
@@ -4193,6 +4661,7 @@
       "requested": [
         "ArrowUpRight",
         "Flag",
+        "LoaderCircle",
         "MoreVertical",
         "Share2",
         "SlidersHorizontal",
@@ -4328,6 +4797,7 @@
       "line": 3,
       "requested": [
         "ArrowRight",
+        "LoaderCircle",
         "MapPin"
       ],
       "star": false
@@ -4608,6 +5078,8 @@
       "dynamic": false,
       "line": 1,
       "requested": [
+        "useEffect",
+        "useMemo",
         "useState"
       ],
       "star": false
@@ -4622,20 +5094,16 @@
       "line": 2,
       "requested": [
         "AlertTriangle",
-        "Ambulance",
-        "ArrowRight",
+        "ArrowUpRight",
         "Check",
-        "CloudSun",
-        "Droplets",
-        "HeartHandshake",
-        "Landmark",
+        "Clock3",
+        "Copy",
+        "ExternalLink",
+        "Mail",
         "MapPin",
-        "Package",
         "Phone",
-        "ShieldAlert",
-        "ShieldCheck",
-        "Siren",
-        "Waves"
+        "Search",
+        "ShieldCheck"
       ],
       "star": false
     },
@@ -4650,6 +5118,19 @@
       "requested": [
         "Navigate",
         "useParams"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/services/Services.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "Navigate"
       ],
       "star": false
     },
@@ -4723,15 +5204,23 @@
       "requested": [
         "Activity",
         "AlertTriangle",
+        "ArrowRight",
         "CalendarDays",
         "ChevronDown",
         "CircleHelp",
+        "Cloud",
+        "CloudDrizzle",
+        "CloudFog",
+        "CloudLightning",
+        "CloudMoon",
         "CloudRain",
+        "CloudSun",
         "Droplets",
         "Eye",
         "Gauge",
         "MapPin",
-        "RefreshCw",
+        "Moon",
+        "Snowflake",
         "Sun",
         "Sunrise",
         "Thermometer",
@@ -4814,7 +5303,7 @@
       "declaration": "dependencies",
       "specifier": "express",
       "dynamic": false,
-      "line": 36,
+      "line": 37,
       "requested": [
         "default"
       ],
@@ -4827,7 +5316,7 @@
       "declaration": "dependencies",
       "specifier": "qrcode",
       "dynamic": false,
-      "line": 45,
+      "line": 46,
       "requested": [
         "default"
       ],
@@ -4840,7 +5329,7 @@
       "declaration": "devDependencies",
       "specifier": "vite",
       "dynamic": true,
-      "line": 2973,
+      "line": 3153,
       "requested": [],
       "star": false
     },
@@ -4854,53 +5343,6 @@
       "line": 1,
       "requested": [
         "default"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/scripts/diagnose-b2.js",
-      "owner": "package.json",
-      "package": "@aws-sdk/client-s3",
-      "declaration": "dependencies",
-      "specifier": "@aws-sdk/client-s3",
-      "dynamic": false,
-      "line": 8,
-      "requested": [
-        "DeleteObjectCommand",
-        "GetObjectCommand",
-        "HeadBucketCommand",
-        "HeadObjectCommand",
-        "PutObjectCommand",
-        "S3Client"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/scripts/diagnose-b2.js",
-      "owner": "package.json",
-      "package": "@smithy/node-http-handler",
-      "declaration": "dependencies",
-      "specifier": "@smithy/node-http-handler",
-      "dynamic": false,
-      "line": 16,
-      "requested": [
-        "NodeHttpHandler"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/scripts/test-b2-network.js",
-      "owner": "package.json",
-      "package": "@aws-sdk/client-s3",
-      "declaration": "dependencies",
-      "specifier": "@aws-sdk/client-s3",
-      "dynamic": false,
-      "line": 4,
-      "requested": [
-        "DeleteObjectCommand",
-        "GetObjectCommand",
-        "HeadObjectCommand",
-        "PutObjectCommand"
       ],
       "star": false
     },
@@ -5023,99 +5465,6 @@
       "star": false
     },
     {
-      "file": "server/src/services/aiKnowledgeBase.js",
-      "owner": "package.json",
-      "package": "openai",
-      "declaration": "dependencies",
-      "specifier": "openai",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "default"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/aiManagement.js",
-      "owner": "package.json",
-      "package": "openai",
-      "declaration": "dependencies",
-      "specifier": "openai",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "default"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/aiResidentAssistant.js",
-      "owner": "package.json",
-      "package": "openai",
-      "declaration": "dependencies",
-      "specifier": "openai",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "default"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/aiSmartSearch.js",
-      "owner": "package.json",
-      "package": "openai",
-      "declaration": "dependencies",
-      "specifier": "openai",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "default"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/azureMediaCopy.js",
-      "owner": "package.json",
-      "package": "@aws-sdk/client-s3",
-      "declaration": "dependencies",
-      "specifier": "@aws-sdk/client-s3",
-      "dynamic": false,
-      "line": 3,
-      "requested": [
-        "S3Client",
-        "ListObjectsV2Command",
-        "GetObjectCommand"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/azureMediaCopy.js",
-      "owner": "package.json",
-      "package": "@smithy/node-http-handler",
-      "declaration": "dependencies",
-      "specifier": "@smithy/node-http-handler",
-      "dynamic": false,
-      "line": 6,
-      "requested": [
-        "NodeHttpHandler"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/azureMediaCopy.js",
-      "owner": "package.json",
-      "package": "@azure/storage-blob",
-      "declaration": "dependencies",
-      "specifier": "@azure/storage-blob",
-      "dynamic": false,
-      "line": 7,
-      "requested": [
-        "BlobServiceClient"
-      ],
-      "star": false
-    },
-    {
       "file": "server/src/services/azureStorageTest.js",
       "owner": "package.json",
       "package": "@azure/identity",
@@ -5139,6 +5488,19 @@
       "requested": [
         "BlobServiceClient",
         "StorageSharedKeyCredential"
+      ],
+      "star": false
+    },
+    {
+      "file": "server/src/services/backgroundTask.js",
+      "owner": "package.json",
+      "package": "@vercel/functions",
+      "declaration": "dependencies",
+      "specifier": "@vercel/functions",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "waitUntil"
       ],
       "star": false
     },
@@ -5219,7 +5581,18 @@
       "star": false
     },
     {
-      "file": "server/src/services/postgres.js",
+      "file": "server/src/services/openAiClient.js",
+      "owner": "package.json",
+      "package": "openai",
+      "declaration": "dependencies",
+      "specifier": "openai",
+      "dynamic": true,
+      "line": 8,
+      "requested": [],
+      "star": false
+    },
+    {
+      "file": "server/src/services/postgresPool.js",
       "owner": "package.json",
       "package": "pg",
       "declaration": "dependencies",
@@ -5234,9 +5607,35 @@
     {
       "file": "server/src/services/postgresPool.js",
       "owner": "package.json",
-      "package": "pg",
+      "package": "@vercel/functions",
       "declaration": "dependencies",
-      "specifier": "pg",
+      "specifier": "@vercel/functions",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "attachDatabasePool"
+      ],
+      "star": false
+    },
+    {
+      "file": "server/src/services/publicCache.js",
+      "owner": "package.json",
+      "package": "@vercel/functions",
+      "declaration": "dependencies",
+      "specifier": "@vercel/functions",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "dangerouslyDeleteByTag"
+      ],
+      "star": false
+    },
+    {
+      "file": "server/src/services/publicDataHandler.js",
+      "owner": "package.json",
+      "package": "express",
+      "declaration": "dependencies",
+      "specifier": "express",
       "dynamic": false,
       "line": 1,
       "requested": [
@@ -5273,57 +5672,11 @@
     {
       "file": "server/src/services/storage.js",
       "owner": "package.json",
-      "package": "@aws-sdk/client-s3",
-      "declaration": "dependencies",
-      "specifier": "@aws-sdk/client-s3",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "S3Client",
-        "HeadBucketCommand",
-        "HeadObjectCommand",
-        "ListObjectsV2Command",
-        "DeleteObjectCommand",
-        "PutObjectCommand",
-        "GetObjectCommand",
-        "GetBucketAclCommand"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/storage.js",
-      "owner": "package.json",
-      "package": "@aws-sdk/s3-request-presigner",
-      "declaration": "dependencies",
-      "specifier": "@aws-sdk/s3-request-presigner",
-      "dynamic": false,
-      "line": 12,
-      "requested": [
-        "getSignedUrl"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/storage.js",
-      "owner": "package.json",
-      "package": "@smithy/node-http-handler",
-      "declaration": "dependencies",
-      "specifier": "@smithy/node-http-handler",
-      "dynamic": false,
-      "line": 13,
-      "requested": [
-        "NodeHttpHandler"
-      ],
-      "star": false
-    },
-    {
-      "file": "server/src/services/storage.js",
-      "owner": "package.json",
       "package": "@azure/storage-blob",
       "declaration": "dependencies",
       "specifier": "@azure/storage-blob",
       "dynamic": false,
-      "line": 22,
+      "line": 4,
       "requested": [
         "BlobServiceClient",
         "BlobSASPermissions"
@@ -5403,19 +5756,6 @@
       "line": 5,
       "requested": [
         "parse"
-      ],
-      "star": false
-    },
-    {
-      "file": "scripts/migrate-b2-to-azure.mjs",
-      "owner": "package.json",
-      "package": "dotenv",
-      "declaration": "dependencies",
-      "specifier": "dotenv",
-      "dynamic": false,
-      "line": 4,
-      "requested": [
-        "default"
       ],
       "star": false
     },
@@ -5520,6 +5860,45 @@
       "star": false
     },
     {
+      "file": "scripts/test-media-folders-ui.mjs",
+      "owner": "package.json",
+      "package": "vite",
+      "declaration": "devDependencies",
+      "specifier": "vite",
+      "dynamic": false,
+      "line": 4,
+      "requested": [
+        "createServer"
+      ],
+      "star": false
+    },
+    {
+      "file": "scripts/test-media-folders-ui.mjs",
+      "owner": "package.json",
+      "package": "@vitejs/plugin-react",
+      "declaration": "devDependencies",
+      "specifier": "@vitejs/plugin-react",
+      "dynamic": false,
+      "line": 5,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "scripts/test-media-folders-ui.mjs",
+      "owner": "package.json",
+      "package": "playwright",
+      "declaration": "devDependencies",
+      "specifier": "playwright",
+      "dynamic": false,
+      "line": 6,
+      "requested": [
+        "chromium"
+      ],
+      "star": false
+    },
+    {
       "file": "scripts/test-recovery-operations-live.mjs",
       "owner": "package.json",
       "package": "pg",
@@ -5529,6 +5908,45 @@
       "line": 4,
       "requested": [
         "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "scripts/test-resolutions-ui.mjs",
+      "owner": "package.json",
+      "package": "vite",
+      "declaration": "devDependencies",
+      "specifier": "vite",
+      "dynamic": false,
+      "line": 4,
+      "requested": [
+        "createServer"
+      ],
+      "star": false
+    },
+    {
+      "file": "scripts/test-resolutions-ui.mjs",
+      "owner": "package.json",
+      "package": "@vitejs/plugin-react",
+      "declaration": "devDependencies",
+      "specifier": "@vitejs/plugin-react",
+      "dynamic": false,
+      "line": 5,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "scripts/test-resolutions-ui.mjs",
+      "owner": "package.json",
+      "package": "playwright",
+      "declaration": "devDependencies",
+      "specifier": "playwright",
+      "dynamic": false,
+      "line": 6,
+      "requested": [
+        "chromium"
       ],
       "star": false
     },
@@ -5594,6 +6012,19 @@
       "line": 6,
       "requested": [
         "chromium"
+      ],
+      "star": false
+    },
+    {
+      "file": "scripts/verify-email-leases.mjs",
+      "owner": "package.json",
+      "package": "dotenv",
+      "declaration": "dependencies",
+      "specifier": "dotenv",
+      "dynamic": false,
+      "line": 6,
+      "requested": [
+        "default"
       ],
       "star": false
     },
@@ -5827,7 +6258,20 @@
     }
   ],
   "problems": [],
-  "cycles": [],
+  "cycles": [
+    [
+      "server/src/services/aiKnowledgeBase.js",
+      "server/src/services/aiManagement.js",
+      "server/src/services/authSecurity.js",
+      "server/src/services/cacheService.js",
+      "server/src/services/eserviceEngine.js",
+      "server/src/services/eserviceRoutes.js",
+      "server/src/services/notificationService.js",
+      "server/src/services/redisInfrastructure.js",
+      "server/src/services/serverlessJobs.js",
+      "server/src/services/staffNotifications.js"
+    ]
+  ],
   "unresolvedDynamicImports": [
     {
       "file": "scripts/test-weather-api-entry.mjs",
@@ -5867,6 +6311,17 @@
         "5.0.1": [
           "node_modules/eslint/node_modules/eslint-visitor-keys",
           "node_modules/espree/node_modules/eslint-visitor-keys"
+        ]
+      }
+    },
+    {
+      "name": "ignore",
+      "versions": {
+        "5.3.2": [
+          "node_modules/eslint/node_modules/ignore"
+        ],
+        "7.0.17": [
+          "node_modules/ignore"
         ]
       }
     },

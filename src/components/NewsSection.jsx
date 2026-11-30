@@ -3,17 +3,26 @@ import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { publicApi } from '../services/apiClient'
 
+const NEWS_CACHE_KEY = 'better-getafe:homepage-news:v1'
+
+function readCachedNews() {
+  try {
+    const cached = JSON.parse(window.sessionStorage.getItem(NEWS_CACHE_KEY) || '[]')
+    return Array.isArray(cached) ? cached : []
+  } catch {
+    return []
+  }
+}
+
 export default function NewsSection({ socialCard = null }) {
   const pageSize = 100
-  const [articles, setArticles] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [articles, setArticles] = useState(readCachedNews)
+  const [loading, setLoading] = useState(() => readCachedNews().length === 0)
   const [error, setError] = useState('')
   const [retry] = useState(0)
   const [sidePage, setSidePage] = useState(0)
 
   useEffect(() => {
-    setLoading(true)
-    setError('')
     const loadAllHomepageNews = async () => {
       const fetchPage = page => {
         const query = new URLSearchParams({ display: 'news', homepage: 'true', public: 'true', page: String(page), limit: String(pageSize) })
@@ -24,11 +33,12 @@ export default function NewsSection({ socialCard = null }) {
         const firstPage = await fetchPage(1)
         const pageCount = Math.max(1, Number(firstPage.pages) || 1)
         const remainingPages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) => fetchPage(index + 2)))
-        setArticles([...(firstPage.items || []), ...remainingPages.flatMap(page => page.items || [])])
-        setSidePage(0)
+        const nextArticles = [...(firstPage.items || []), ...remainingPages.flatMap(page => page.items || [])]
+        setArticles(nextArticles)
+        try { window.sessionStorage.setItem(NEWS_CACHE_KEY, JSON.stringify(nextArticles)) } catch { /* Storage is optional. */ }
+        setError('')
       } catch {
-        setArticles([])
-        setError('The latest updates are temporarily unavailable.')
+        setError(articles.length ? '' : 'The latest updates are temporarily unavailable.')
       } finally {
         setLoading(false)
       }
@@ -82,16 +92,13 @@ export default function NewsSection({ socialCard = null }) {
           <Link to="/news" className="home-news-all">View all updates <ArrowUpRight size={16} /></Link>
         </div>
         <div className={`home-news-content${socialCard ? ' has-social-card' : ''}`}>
-          <div className="home-news-feature-row">
-            <div className="home-news-featured-column">
-            {loading ? <p className="home-news-state" role="status">Loading the latest updates…</p>
+          <div className="home-news-featured-column">
+            {loading && !articles.length ? <p className="home-news-state" role="status">Loading the latest updates…</p>
               : error ? <div className="home-news-error" role="status" aria-live="polite"><strong>News is temporarily unavailable</strong><p>We could not load the latest news right now. Please try again in a moment.</p></div>
-              : articles.length ? renderCard(articles[0], true)
+              : articles.length ? <>{renderCard(articles[0], true)}{secondaryContent}</>
               : <div className="home-news-empty"><Newspaper size={22} /><p>No new municipal announcements are published yet.</p><Link to="/news">Visit News &amp; Updates</Link></div>}
-            </div>
-            {socialCard}
           </div>
-          {!loading && !error && secondaryContent}
+          {socialCard}
         </div>
       </div>
     </section>

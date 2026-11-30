@@ -1,5 +1,5 @@
 import MediaFolderPicker, { MediaFolderBrowser } from '../../components/MediaFolderBrowser'
-import { uploadMediaImage } from '../../services/mediaUpload'
+import { uploadMediaFile } from '../../services/mediaUpload'
 import ModalDialog from '../../components/ModalDialog'
 import { PageHeader, Button, Field, ErrorState, Alert, EmptyState } from '../../components/ui/Primitives'
 import { requestJson, apiFetch } from '../../services/apiTransport.js';
@@ -7,7 +7,7 @@ const AdminPublicContent = lazy(() => import('../../components/AdminPublicConten
 const AdminDepartments = lazy(() => import('../../components/AdminDepartments'));
 const AdminEservices = lazy(() => import('../../components/AdminEservices'));
 const AdminDestinations = lazy(() => import('../../components/AdminDestinations'));
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 const Settings = lazy(() => import('../../components/AdminSettings'));
@@ -24,7 +24,7 @@ const AdminAccessManagement = lazy(() => import('../../components/AdminAccessMan
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import "../../citizen.css";
 import "./AdminDashboard.css";
-import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles } from "lucide-react";
+import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
 import { ModuleAccessDeniedPage, ModuleNotFoundPage } from "../../components/RouteStatusPages";
 import StableAvatar from "../../components/StableAvatar";
@@ -34,6 +34,7 @@ import { normalizePublicError } from "../../services/publicError";
 import { routeRequest } from '../../services/routeRequests';
 import { hasPermission } from '@getafe/auth-client';
 const ImageLightbox = lazy(() => import('../../components/ImageLightbox'));
+const RichContentEditor = lazy(() => import('../../components/news/RichContentEditor.jsx'));
 const normalizeAdminTab = value => value === 'system-settings' ? 'settings' : value;
 const toIsoDateTime = value => value ? new Date(value).toISOString() : value;
 const accessActivityLabel = value => String(value || 'Activity').toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
@@ -52,6 +53,7 @@ const blank = {
   excerpt: "",
   content: "",
   category_id: "",
+  content_origin: "human",
   status: "draft",
   content_type: "news",
   event_start_at: "",
@@ -65,6 +67,25 @@ const blank = {
   ai_generation_id: "",
   featured_image: "",
   gallery_images: [],
+};
+const articleMediaMarkup = item => {
+  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(item?.id || '')) throw new Error('The uploaded file could not be linked to the article.');
+  const id = item.id;
+  const type = item.content_type || '';
+  const name = String(item.original_filename || 'Attached file').replace(/[\r\n]/g, ' ').slice(0, 180);
+  const escapeAttribute = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const safeName = escapeAttribute(name);
+  const rawUrl = item.preview_url || item.url;
+  if (!rawUrl) throw new Error('This media file has no preview URL. Try selecting it again.');
+  let parsedUrl;
+  try { parsedUrl = new URL(rawUrl, window.location.origin); } catch { throw new Error('The media preview URL is invalid.'); }
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('The media preview URL is not secure.');
+  const safeUrl = escapeAttribute(parsedUrl.origin === window.location.origin ? `${parsedUrl.pathname}${parsedUrl.search}` : parsedUrl.href);
+  if (type.startsWith('image/')) return `<img src="${safeUrl}" data-news-media="${id}" alt="${safeName}" />`;
+  if (type.startsWith('video/')) return `<video src="${safeUrl}" controls preload="metadata" data-news-media="${id}"></video>`;
+  if (type.startsWith('audio/')) return `<audio src="${safeUrl}" controls preload="metadata" data-news-media="${id}"></audio>`;
+  const label = type === 'application/pdf' ? `${safeName} (PDF)` : `Download ${safeName}`;
+  return `<a href="${safeUrl}" data-news-media="${id}" title="${safeName}">${label}</a>`;
 };
 const api = (url, _token, options = {}) => (!options.method || options.method === 'GET') ? routeRequest(url, { scope: 'cms', ...options }) : requestJson(url, options);
 const putFile = (url, file, onProgress) => {
@@ -244,6 +265,7 @@ export default function Admin() {
     [newsMediaUpload, setNewsMediaUpload] = useState(''),
     [newsMediaError, setNewsMediaError] = useState(''),
     [galleryLibraryOpen, setGalleryLibraryOpen] = useState(false),
+    [contentLibraryOpen, setContentLibraryOpen] = useState(false),
     [featuredPickerOpen, setFeaturedPickerOpen] = useState(false),
     [mediaFolderRevision, setMediaFolderRevision] = useState(0),
     [galleryMenuOpen, setGalleryMenuOpen] = useState(null),
@@ -541,6 +563,14 @@ export default function Admin() {
   const saveArticle = async (e) => {
     e.preventDefault();
     if (saving || newsMediaUpload) return;
+    const contentText = String(form.content || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').trim();
+    const containsMedia = /<(?:img|audio|video)\b/i.test(String(form.content || ''));
+    if (!contentText && !containsMedia) {
+      setNewsMediaError('Add article text or media before saving.');
+      newsContentRef.current?.commands?.focus();
+      return;
+    }
+    setNewsMediaError('');
     setSaving(true);
     clearTimeout(autosaveTimer.current);
     autosaveTimer.current = null;
@@ -754,6 +784,21 @@ export default function Admin() {
     });
     setGalleryLibraryOpen(false);
   };
+  const addSelectedMediaToContent = items => {
+    const editor = newsContentRef.current;
+    if (!editor || editor.isDestroyed) {
+      setNewsMediaError('The content editor is still loading. Please select the media again.');
+      return;
+    }
+    try {
+      items.forEach(item => editor.chain().focus().insertContent(articleMediaMarkup(item)).run());
+      setNewsMediaError('');
+    } catch (error) {
+      setNewsMediaError(error.message || 'The selected media could not be added.');
+      return;
+    }
+    setContentLibraryOpen(false);
+  };
   const uploadNewsMedia = async (event, target) => {
     const input = event.currentTarget;
     const files = [...input.files];
@@ -772,13 +817,10 @@ export default function Admin() {
         while (!completed && attempts < 4 && input.isConnected) {
           attempts += 1;
           try {
-            const item = await uploadMediaImage(file, { context: 'news' });
+            const item = await uploadMediaFile(file, { context: 'news' });
             if (!input.isConnected) break;
             if (target === 'featured') setFeaturedMedia(item);
-            else if (target === 'content') {
-              if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{4}-[\da-f]{12}$/i.test(item?.id || '')) throw new Error('The uploaded image could not be linked to the article.');
-              setForm(current => ({ ...current, content: current.content.trimEnd() + '\n<img data-news-media="' + item.id + '" alt="" />\n' }));
-            } else addSelectedMediaToGallery([item]);
+            else addSelectedMediaToGallery([item]);
             completed = true;
           } catch (error) {
             if (error.code !== 'rate_limited' && error.code !== 'temporarily_blocked') {
@@ -791,14 +833,14 @@ export default function Admin() {
               continue;
             }
             const waitSeconds = Math.min(300, Math.max(1, Number(error.retryAfter) || attempts * 2));
-            cooldownMessage = `Redis upload limit reached. Retrying the remaining batch in ${waitSeconds} seconds…`;
+            cooldownMessage = `Upload limit reached. Retrying the remaining files in ${waitSeconds} seconds…`;
             if (input.isConnected) setNewsMediaError(cooldownMessage);
             await new Promise(resolve => window.setTimeout(resolve, waitSeconds * 1000));
           }
         }
       }
       if (input.isConnected && (failures.length || cooldownMessage)) {
-        setNewsMediaError([cooldownMessage && 'Some images could not be uploaded after automatic retries.', ...failures].filter(Boolean).join(' '));
+        setNewsMediaError([cooldownMessage && 'Some files could not be uploaded after automatic retries.', ...failures].filter(Boolean).join(' '));
       }
     } finally {
       setNewsMediaUpload('');
@@ -807,7 +849,7 @@ export default function Admin() {
   const newsUploadControl = (target, label) => can('content.media.manage') && (
     <label className="media-folder-upload">
       <Plus size={16} aria-hidden="true" />{newsMediaUpload === target ? 'Uploading…' : label}
-      <input type="file" accept="image/jpeg,image/png,image/webp" multiple={target !== 'featured'}
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple={target !== 'featured'}
         disabled={Boolean(newsMediaUpload) || saving} onChange={event => uploadNewsMedia(event, target)} />
     </label>
   );
@@ -829,11 +871,16 @@ export default function Admin() {
   if (!user) return <Navigate to="/auth/login" replace />;
   if (!["admin", "super_admin", "staff", "it_support", "content_manager"].includes(user.role))
     return <Navigate to="/" replace />;
+  const addContent = (type = 'news') => {
+    const next = { ...blank, content_type: type, ...(type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false } : {}) };
+    skipDraftRestoreRef.current = true;
+    formRef.current = next; setForm(next); editingRef.current = null; setEditing(null); setAutosaveState(''); navigate(ROUTES.admin.editor);
+  };
   if (!requestedModuleAccess) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleNotFoundPage home={location.pathname.startsWith(`${ROUTES.admin.settings}/`) ? ROUTES.admin.setting('general') : undefined} /></main>;
   if (!routeAuthorized) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleAccessDeniedPage /></main>;
   const published = articleCounts.published;
   const navigationGroups = [
-    ["Main", [["dashboard", "Dashboard"], ["news", "News & Events"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
+    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
     ["E-Services", [["service-catalog", "Service Catalog"]]],
     ["Search", [["search", "Search Management"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
@@ -980,7 +1027,7 @@ export default function Admin() {
         )}
         {tab === "news" && (
           <>
-            <PageHeader title="News & events" actions={<Button onClick={() => { skipDraftRestoreRef.current = true; formRef.current = blank; setForm(blank); editingRef.current = null; setEditing(null); setAutosaveState(''); navigate(ROUTES.admin.editor); }}>Add content</Button>}/>
+            <PageHeader title="Content" actions={<><NavLink to="/resolutions">View SB Resolutions</NavLink><Button onClick={() => addContent('resolution')}>Add resolution</Button><Button onClick={() => addContent()}>Add content</Button></>}/>
             {newsLoading && <p role="status">Loading news and events.</p>}
             {newsError && <div role="alert"><p>{newsError}</p><button type="button" onClick={() => setNewsReloadRevision(value => value + 1)}>Try again</button></div>}
             <ArticleTable
@@ -1015,7 +1062,7 @@ export default function Admin() {
         {tab === "editor" && (
           <form className="cms-editor" onSubmit={saveArticle}>
             <div className="cms-title">
-              <h1>{editing ? "Edit content" : "Add content"}</h1>
+              <h1>{form.content_type === 'resolution' ? (editing ? 'Edit SB resolution' : 'Add SB resolution') : (editing ? "Edit content" : "Add content")}</h1>
               {(can('ai.content.generate') || can('ai.content.translate')) && <AiContentStudio form={form} setForm={setForm} contentRef={newsContentRef} contentType={form.content_type || 'news'} canGenerate={can('ai.content.generate')} canTranslate={can('ai.content.translate')} />}
               {autosaveState && <span className={`cms-autosave-status cms-autosave-${autosaveState}`} role="status">
                 {autosaveState === 'saving' || autosaveState === 'unsaved' ? 'Saving draft…' : autosaveState === 'retrying' ? 'Not saved — retrying…' : autosaveState === 'saved' ? 'Draft saved' : autosaveState === 'recovered' ? 'Recovered local draft' : autosaveState === 'conflict' ? 'Draft changed elsewhere' : autosaveState === 'error' ? 'Not saved — edit or save again' : 'Draft needs attention'}
@@ -1057,33 +1104,27 @@ export default function Admin() {
             </fieldset>
             <fieldset className="cms-form-section">
               <legend>Article content</legend>
-            <label>
-              Full content
-              <textarea
-                className="content-box"
-                ref={newsContentRef}
-                required
-                value={form.content}
-                onChange={(e) => setForm({ ...form, content: e.target.value })}
-              />
-              <small>
-                HTML is supported (for example, &lt;p&gt;paragraph&lt;/p&gt;).
-              </small>
-            </label>
-            <div className="cms-news-media-actions">
-              {newsUploadControl('content', 'Upload images to article')}
+            <div className="cms-rich-editor-field" role="group" aria-labelledby="news-content-label">
+              <span id="news-content-label" className="cms-rich-editor-label">Full content</span>
+              <Suspense fallback={<div className="cms-rich-editor-loading" role="status">Loading editor…</div>}>
+                <RichContentEditor value={form.content} editorRef={newsContentRef}
+                  onChange={content => setForm(current => ({ ...current, content }))}
+                  uploadFile={file => uploadMediaFile(file, { context: 'news-inline' })}
+                  onUploadingChange={uploading => setNewsMediaUpload(uploading ? 'content' : '')}
+                  onBrowseLibrary={() => setContentLibraryOpen(true)} disabled={saving} />
+              </Suspense>
             </div>
-            {can('content.media.manage') && <small>Uploads appear at the end of the article. Add a description in each image’s alt attribute.</small>}
+            {newsMediaError && <p className="cms-rich-editor-error" role="alert">{newsMediaError}</p>}
             </fieldset>
             <fieldset className="cms-form-section">
               <legend>Publication and schedule</legend>
             <div className="cms-row">
               <label>
                 Content type
-                <select value={form.content_type} onChange={(e) => { const content_type = e.target.value; setForm({ ...form, content_type, ...(editing ? {} : content_type === 'news' ? { show_in_news: true, show_in_upcoming: false, show_in_events: false } : { show_in_news: false, show_in_upcoming: true, show_in_events: true }) }); }}>
+                <select value={form.content_type} onChange={(e) => { const content_type = e.target.value; setForm({ ...form, content_type, ...(content_type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, event_start_at: '', event_end_at: '' } : editing ? {} : content_type === 'news' ? { show_in_news: true, show_in_upcoming: false, show_in_events: false } : { show_in_news: false, show_in_upcoming: true, show_in_events: true }) }); }}>
                   <option value="news">News</option>
                   <option value="event">Event</option>
-                  <option value="meeting">Meeting</option>
+                  <option value="meeting">Meeting</option><option value="resolution">SB Resolution</option>
                 </select>
               </label>
               <label>
@@ -1100,6 +1141,14 @@ export default function Admin() {
                       {c.name}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label>
+                Content origin
+                <select value={form.content_origin || 'human'} onChange={event => setForm({ ...form, content_origin: event.target.value })}>
+                  <option value="human">Human-created</option>
+                  <option value="ai_assisted">AI-assisted</option>
+                  <option value="ai_generated">AI-generated</option>
                 </select>
               </label>
               <label>
@@ -1126,15 +1175,15 @@ export default function Admin() {
             {['event', 'meeting'].includes(form.content_type) && <div className="cms-row"><label>Starts at<input required type="datetime-local" value={form.event_start_at} onChange={(e) => setForm({ ...form, event_start_at: e.target.value })} /></label><label>Ends at<input type="datetime-local" value={form.event_end_at} onChange={(e) => setForm({ ...form, event_end_at: e.target.value })} /></label></div>}
             </fieldset>
             <fieldset className="cms-form-section">
-              <legend>Public visibility</legend>
-            <fieldset className="cms-display-options"><legend>Display on</legend><p>Choose every public location where this single content item should appear.</p><div>
-              <label><input type="checkbox" checked={Boolean(form.show_in_news)} onChange={(e) => setForm({ ...form, show_in_news: e.target.checked })} /> News page</label>
-              <label><input type="checkbox" checked={Boolean(form.show_in_upcoming)} onChange={(e) => { const show_in_upcoming = e.target.checked; setForm(current => show_in_upcoming && current.content_type === 'news' ? { ...current, content_type: 'event', show_in_upcoming: true, show_in_events: true } : { ...current, show_in_upcoming }) }} /> Upcoming Events &amp; Meetings</label>
-              <label><input type="checkbox" checked={Boolean(form.show_in_events)} onChange={(e) => setForm({ ...form, show_in_events: e.target.checked })} /> Events page (/events)</label>
-              <label><input type="checkbox" checked={Boolean(form.show_on_homepage)} onChange={(e) => setForm({ ...form, show_on_homepage: e.target.checked })} /> Homepage</label>
-            </div></fieldset>
+              <legend>{form.content_type === 'resolution' ? 'Resolution publication' : 'Public visibility'}</legend>
+              {form.content_type === 'resolution' ? <div className="cms-display-options"><p>Published resolutions appear only in the <NavLink to="/resolutions">SB Resolutions archive</NavLink>. Their publication date sets the archive month. They are excluded from News &amp; Updates, event listings, homepage announcements, and the news RSS feed.</p></div> : <fieldset className="cms-display-options"><legend>Display on</legend><p>Choose every public location where this single content item should appear.</p><div>
+                <label><input type="checkbox" checked={Boolean(form.show_in_news)} onChange={(e) => setForm({ ...form, show_in_news: e.target.checked })} /> News page</label>
+                <label><input type="checkbox" checked={Boolean(form.show_in_upcoming)} onChange={(e) => { const show_in_upcoming = e.target.checked; setForm(current => show_in_upcoming && current.content_type === 'news' ? { ...current, content_type: 'event', show_in_upcoming: true, show_in_events: true } : { ...current, show_in_upcoming }) }} /> Upcoming Events &amp; Meetings</label>
+                <label><input type="checkbox" checked={Boolean(form.show_in_events)} onChange={(e) => setForm({ ...form, show_in_events: e.target.checked })} /> Events page (/events)</label>
+                <label><input type="checkbox" checked={Boolean(form.show_on_homepage)} onChange={(e) => setForm({ ...form, show_on_homepage: e.target.checked })} /> Homepage</label>
+              </div></fieldset>}
             {form.show_in_upcoming && <p className="cms-schedule-help" role="status">Upcoming content must be an Event or Meeting with a start date. Select the event type and enter “Starts at” above.</p>}
-            <label className="cms-important-control">
+            {form.content_type !== 'resolution' && <label className="cms-important-control">
               <input
                 type="checkbox"
                 checked={Boolean(form.is_important)}
@@ -1149,9 +1198,9 @@ export default function Admin() {
                   removes the status from any previous important announcement. Uncheck this option to leave none active.
                 </small>
               </span>
-            </label>
+            </label>}
             </fieldset>
-            <fieldset className="cms-form-section">
+            {form.content_type !== 'resolution' && <fieldset className="cms-form-section">
               <legend>Media</legend>
             <div className="cms-news-media-actions">
               <strong>Featured image</strong>
@@ -1227,13 +1276,15 @@ export default function Admin() {
                 })}
               </div> : <div className="cms-gallery-empty"><Images size={28} aria-hidden="true" /><strong>No gallery images yet</strong><p>Upload images or choose them from the Media Library.</p></div>}
             </div>
-            {newsMediaUpload && <p role="status">Uploading {({ featured: 'the featured image', gallery: 'gallery images', content: 'article images' })[newsMediaUpload]}…</p>}
+            {newsMediaUpload && <p role="status">Uploading {({ featured: 'the featured image', gallery: 'gallery images', content: 'article media' })[newsMediaUpload]}…</p>}
             {newsMediaError && <p className="media-folder-message" role="alert">{newsMediaError}</p>}
             {galleryLibraryOpen && <MediaFolderPicker title="Select gallery images" multiple
               attached={(form.gallery_images || []).map(image => image.storage_path)}
               onClose={() => setGalleryLibraryOpen(false)} onSelect={addSelectedMediaToGallery} />}
+            {contentLibraryOpen && <MediaFolderPicker title="Choose article media" multiple kind="all"
+              onClose={() => setContentLibraryOpen(false)} onSelect={addSelectedMediaToContent} />}
             {galleryPreviewIndex !== null && <ImageLightbox images={(form.gallery_images || []).map((image, index) => ({ ...image, url: galleryImageUrl(image), alt: image.alt || `Gallery image ${index + 1}` }))} currentIndex={galleryPreviewIndex} articleTitle={form.title || 'Article gallery'} onClose={() => setGalleryPreviewIndex(null)} onPrevious={() => setGalleryPreviewIndex(current => (current - 1 + (form.gallery_images || []).length) % (form.gallery_images || []).length)} onNext={() => setGalleryPreviewIndex(current => (current + 1) % (form.gallery_images || []).length)} />}
-            </fieldset>
+            </fieldset>}
             <div className="cms-editor-actions">
               {autosaveState === 'conflict' && <small className="cms-autosave-help">This draft changed in another window. Reload the News list before continuing.</small>}
               <button type="submit" disabled={saving || Boolean(newsMediaUpload)} aria-busy={saving}>
@@ -1537,7 +1588,7 @@ function ArticleTable({
   const [timeFilter, setTimeFilter] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
-  const locations = (article) => [article.show_in_news && 'News', article.show_in_upcoming && 'Upcoming', article.show_in_events && 'Events', article.show_on_homepage && 'Homepage'].filter(Boolean).join(', ') || 'Hidden';
+  const locations = (article) => [article.content_type === 'resolution' && 'SB Resolutions', article.show_in_news && 'News', article.show_in_upcoming && 'Upcoming', article.show_in_events && 'Events', article.show_on_homepage && 'Homepage'].filter(Boolean).join(', ') || 'Hidden';
   const updateFilter = (key, value) => {
     const setter = onFiltersChange || (() => {});
     setter({ ...(filters || {}), [key]: value });
@@ -1550,7 +1601,7 @@ function ArticleTable({
     if (timeFilter === 'upcoming' && (!schedule || schedule < new Date())) return false;
     if (timeFilter === 'past' && (!schedule || schedule >= new Date())) return false;
     const locationField = { news: 'show_in_news', upcoming: 'show_in_upcoming', events: 'show_in_events', homepage: 'show_on_homepage' }[locationFilter] || locationFilter;
-    if (locationFilter && !article[locationField]) return false;
+    if (locationFilter && (locationFilter === 'resolutions' ? article.content_type !== 'resolution' : !article[locationField])) return false;
     if (dateFilter && String(article.published_at || '').slice(0, 10) !== dateFilter) return false;
     return true;
   });
@@ -1573,8 +1624,8 @@ function ArticleTable({
     else setSelected(filteredArticles.filter(article => article.status === choice).map(article => article.id));
   };
   return (
-    <div className="cms-table cms-content-table" role="region" aria-label="News and events list" tabIndex={0}>
-      <div className="cms-content-filters" aria-label="Filter content"><select aria-label="Filter by content type" value={filters?.type ?? typeFilter} onChange={(e) => { setTypeFilter(e.target.value); updateFilter('type', e.target.value); }}><option value="">All types</option><option value="news">News</option><option value="event">Events</option><option value="meeting">Meetings</option></select><select aria-label="Filter by status" value={filters?.status ?? statusFilter} onChange={(e) => { setStatusFilter(e.target.value); updateFilter('status', e.target.value); }}><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option></select><select aria-label="Filter by schedule" value={filters?.temporal ?? timeFilter} onChange={(e) => { setTimeFilter(e.target.value); updateFilter('temporal', e.target.value); }}><option value="">Any date</option><option value="upcoming">Upcoming</option><option value="past">Past</option></select><select aria-label="Filter by display location" value={filters?.display ?? locationFilter} onChange={(e) => { setLocationFilter(e.target.value); updateFilter('display', e.target.value); }}><option value="">All locations</option><option value="news">News page</option><option value="upcoming">Upcoming</option><option value="events">Events page</option><option value="homepage">Homepage</option></select><input aria-label="Filter by published date" type="date" value={filters?.day ?? dateFilter} onChange={(e) => { setDateFilter(e.target.value); updateFilter('day', e.target.value); }} /></div>
+    <div className="cms-table cms-content-table" role="region" aria-label="Municipal content list" tabIndex={0}>
+      <div className="cms-content-filters" aria-label="Filter content"><select aria-label="Filter by content type" value={filters?.type ?? typeFilter} onChange={(e) => { setTypeFilter(e.target.value); updateFilter('type', e.target.value); }}><option value="">All types</option><option value="news">News</option><option value="event">Events</option><option value="meeting">Meetings</option><option value="resolution">SB Resolutions</option></select><select aria-label="Filter by status" value={filters?.status ?? statusFilter} onChange={(e) => { setStatusFilter(e.target.value); updateFilter('status', e.target.value); }}><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option></select><select aria-label="Filter by schedule" value={filters?.temporal ?? timeFilter} onChange={(e) => { setTimeFilter(e.target.value); updateFilter('temporal', e.target.value); }}><option value="">Any date</option><option value="upcoming">Upcoming</option><option value="past">Past</option></select><select aria-label="Filter by display location" value={filters?.display ?? locationFilter} onChange={(e) => { setLocationFilter(e.target.value); updateFilter('display', e.target.value); }}><option value="">All locations</option><option value="news">News page</option><option value="resolutions">SB Resolutions</option><option value="upcoming">Upcoming</option><option value="events">Events page</option><option value="homepage">Homepage</option></select><input aria-label="Filter by published date" type="date" value={filters?.day ?? dateFilter} onChange={(e) => { setDateFilter(e.target.value); updateFilter('day', e.target.value); }} /></div>
       {selectedRows.length > 0 && <div className="bulk-toolbar visible content-bulk-toolbar" role="group" aria-label="Selected content actions">
         <strong role="status">{selectedRows.length} of {visibleIds.length} shown selected</strong>
         <div className="content-bulk-actions">
@@ -1588,7 +1639,7 @@ function ArticleTable({
           <button className="danger" onClick={() => onBulkAction('delete', selectedIds)}>Delete</button>
         </div>
       </div>}
-      <div role="table" aria-label="News and events"><div className="cms-table-head" role="row">
+      <div role="table" aria-label="Municipal content"><div className="cms-table-head" role="row">
         <span role="columnheader">
           <input
             type="checkbox"
@@ -1618,7 +1669,7 @@ function ArticleTable({
             />
           </span>
           <strong role="cell">{a.title || 'Untitled draft'}{a.is_important && <span className="cms-important-badge">Important</span>}</strong>
-          <span role="cell" className="content-type" data-label="Type">{a.content_type || 'news'}</span>
+          <span role="cell" className="content-type" data-label="Type">{a.content_type === 'resolution' ? 'SB Resolution' : a.content_type || 'news'}</span>
           <span role="cell" data-label="Published">{displayDate(a.published_at)}</span>
           <span role="cell" data-label="Status" className={`status ${a.status}`}>{a.status}</span>
           <span role="cell" data-label="Display locations" className="content-locations">{locations(a)}</span>

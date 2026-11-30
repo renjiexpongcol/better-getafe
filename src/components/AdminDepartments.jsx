@@ -55,7 +55,7 @@ export default function AdminDepartments({ canManageMedia }) {
       <p>Selected files become public when this office is published.</p>
     </fieldset>
     {picker && <MediaFolderPicker title={picker === 'documents' ? 'Choose office documents' : 'Choose office header image'} kind={picker}
-      multiple={picker === 'documents'} canUpload={picker === 'images'} attached={picker === 'documents' ? form.documentPaths : []}
+      multiple={picker === 'documents'} canUpload attached={picker === 'documents' ? form.documentPaths : []}
       onClose={() => setPicker(null)} onSelect={items => {
         setForm(current => picker === 'documents'
           ? { ...current, documentPaths: [...new Set([...current.documentPaths, ...items.map(item => item.storage_path)])] }

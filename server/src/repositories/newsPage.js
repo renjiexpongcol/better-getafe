@@ -7,7 +7,11 @@ export function newsPageFilter(query, { admin = false } = {}) {
   if (!admin || query.important) add("n.status='published' AND n.published_at IS NOT NULL AND n.published_at<=CURRENT_TIMESTAMP");
   if (query.important) add('n.is_important=TRUE AND n.show_on_homepage=TRUE');
   if (admin && query.status) add('n.status=?', query.status);
+  // Public resolution requests are served only from their dedicated archive.
+  // This also protects feeds and homepage queries from legacy visibility flags.
+  if (!admin && query.type !== 'resolution' && query.display !== 'resolutions') add("n.content_type IS DISTINCT FROM 'resolution'");
   if (query.type) add('n.content_type=?', query.type);
+  if (query.display === 'resolutions') add("n.content_type='resolution'");
   const field = { news: 'show_in_news', upcoming: 'show_in_upcoming', events: 'show_in_events', homepage: 'show_on_homepage' }[query.display];
   if (field) add(`n.${field}=TRUE`);
   if (query.homepage) add('n.show_on_homepage=TRUE');
@@ -20,6 +24,7 @@ export function newsPageFilter(query, { admin = false } = {}) {
     add("n.content_type IN ('event','meeting') AND n.event_start_at<? AND COALESCE(n.event_end_at,n.event_start_at)>=?", until, from);
   }
   if (query.day) add("to_char(n.published_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD')=?", query.day);
+  if (query.published_month) add("to_char(n.published_at AT TIME ZONE 'Asia/Manila','YYYY-MM')=?", query.published_month);
   if (['upcoming','past'].includes(query.temporal)) add(`n.content_type IN ('event','meeting') AND n.event_start_at IS NOT NULL AND COALESCE(n.event_end_at,n.event_start_at)${query.temporal === 'upcoming' ? '>=' : '<'}CURRENT_TIMESTAMP`);
   const order = query.sort === 'title' ? 'n.title ASC,n.id ASC' : query.sort === 'oldest' ? "COALESCE(n.published_at,'1970-01-01'::timestamptz) ASC,n.id ASC"
     : query.sort === 'event_soonest' || query.temporal === 'upcoming' || query.display === 'upcoming' ? "COALESCE(n.event_start_at,'1970-01-01'::timestamptz) ASC,n.id ASC"
@@ -35,6 +40,13 @@ export async function getNewsPage(query, options = {}) {
     count(*) FILTER (WHERE n.status='published')::int AS published,count(*) FILTER (WHERE n.status='draft')::int AS draft${from}${clause}`, values);
   const total = Number(counts.total), pages = Math.max(1, Math.ceil(total / query.limit)), page = Math.min(query.page, pages);
   const [items] = await pool.execute(`SELECT n.*${from}${clause} ORDER BY ${order} LIMIT ? OFFSET ?`, [...values, query.limit, (page - 1) * query.limit]);
+  let archives;
+  if (!options.admin && query.type === 'resolution') {
+    [archives] = await pool.execute(`SELECT to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') AS month, count(*)::int AS count
+      FROM news WHERE content_type='resolution' AND status='published' AND published_at<=CURRENT_TIMESTAMP
+      GROUP BY month ORDER BY month DESC`);
+  }
   return { items, total, pages, page, limit: query.limit, hasNext: page < pages, hasPrevious: page > 1,
+    ...(archives ? { archives } : {}),
     ...(options.admin ? { statusCounts: { published: Number(counts.published), draft: Number(counts.draft) } } : {}) };
 }

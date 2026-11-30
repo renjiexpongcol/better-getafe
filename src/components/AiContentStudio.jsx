@@ -37,7 +37,11 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
 
   const openPanel = () => {
     const node = contentRef?.current
-    setSelection(node ? { start: node.selectionStart, end: node.selectionEnd, text: String(form.content || '').slice(node.selectionStart, node.selectionEnd) } : { start: 0, end: 0, text: '' })
+    const editorSelection = node?.state?.selection
+    setSelection(editorSelection
+      ? { start: editorSelection.from, end: editorSelection.to, text: node.state.doc.textBetween(editorSelection.from, editorSelection.to, '\n') }
+      : node ? { start: node.selectionStart, end: node.selectionEnd, text: String(form.content || '').slice(node.selectionStart, node.selectionEnd) }
+        : { start: 0, end: 0, text: '' })
     setFacts(form.title ? `${form.title}\n${form.excerpt || ''}\n${form.content ? form.content.replace(/<[^>]+>/g, ' ') : ''}`.trim() : '')
     setOpen(true)
   }
@@ -84,12 +88,13 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
     setCopied(true)
   }
 
-  const appendContent = value => setForm(current => ({ ...current, ai_generation_id: result.generationId || current.ai_generation_id || '', content: `${current.content || ''}${current.content ? '\n' : ''}${value}` }))
+  const appendContent = value => setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', content: `${current.content || ''}${current.content ? '\n' : ''}${value}` }))
   const insertDraft = () => {
     const overwrites = ['title', 'slug', 'excerpt', 'content'].filter(key => result[key] && form[key] && String(result[key]) !== String(form[key]))
     if (overwrites.length && !window.confirm(`Replace the existing ${overwrites.join(', ')} field${overwrites.length === 1 ? '' : 's'} with this generated draft? Your current editor autosave history will remain available.`)) return
     setForm(current => ({
       ...current,
+      content_origin: 'ai_assisted',
       title: result.title || current.title,
       slug: result.slug || current.slug,
       excerpt: result.excerpt || current.excerpt,
@@ -99,17 +104,24 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
   }
   const insertOutput = () => {
     if (action === 'faq' && onFaqSuggestions) { onFaqSuggestions(result.faq || []); return }
-    if (action === 'titles') { if (form.title && !window.confirm('Replace the existing title with this suggestion?')) return; return setForm(current => ({ ...current, ai_generation_id: result.generationId || current.ai_generation_id || '', title: result.output || result.title || current.title })) }
-    if (action === 'excerpt') { if (form.excerpt && !window.confirm('Replace the existing excerpt with this suggestion?')) return; return setForm(current => ({ ...current, ai_generation_id: result.generationId || current.ai_generation_id || '', excerpt: result.output || result.excerpt || current.excerpt })) }
-    if (action === 'slug') { if (form.slug && !window.confirm('Replace the existing URL slug with this suggestion?')) return; return setForm(current => ({ ...current, ai_generation_id: result.generationId || current.ai_generation_id || '', slug: result.slug || result.output || current.slug })) }
+    if (action === 'titles') { if (form.title && !window.confirm('Replace the existing title with this suggestion?')) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', title: result.output || result.title || current.title })) }
+    if (action === 'excerpt') { if (form.excerpt && !window.confirm('Replace the existing excerpt with this suggestion?')) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', excerpt: result.output || result.excerpt || current.excerpt })) }
+    if (action === 'slug') { if (form.slug && !window.confirm('Replace the existing URL slug with this suggestion?')) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', slug: result.slug || result.output || current.slug })) }
     appendContent(result.output || result.content || result.summary || '')
   }
   const replaceSelected = () => {
     if (!selection.text) return
     if (!window.confirm('Replace the selected text with the AI result?')) return
     const value = result.output || result.content || ''
+    const editor = contentRef?.current
+    if (editor?.commands?.insertContentAt && editor.state?.selection) {
+      editor.chain().focus().insertContentAt({ from: selection.start, to: selection.end }, value).run()
+      setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '' }))
+      return
+    }
     setForm(current => ({
       ...current,
+      content_origin: 'ai_assisted',
       ai_generation_id: result.generationId || current.ai_generation_id || '',
       content: `${current.content.slice(0, selection.start)}${value}${current.content.slice(selection.end)}`,
     }))

@@ -1,5 +1,6 @@
 import { getCmsPool } from '../services/database.js';
 import { isGcp } from './postgresCompatibility.js';
+import { MEDIA_TYPES } from '../services/supportedMedia.js';
 
 const uniquePaths = (featuredImage, galleryImages) => [...new Set([
   featuredImage,
@@ -87,8 +88,8 @@ export async function syncContentMediaWithConnection(connection, contentType, co
 
   if (inlineIds.length) {
     const [inline] = await connection.execute(
-      "SELECT id FROM media WHERE id = ANY(?) AND status = 'active' AND content_type IN ('image/jpeg', 'image/png', 'image/webp')",
-      [inlineIds],
+      "SELECT id FROM media WHERE id = ANY(?) AND status = 'active' AND content_type = ANY(?)",
+      [inlineIds, MEDIA_TYPES],
     );
     const available = new Set(inline.map(item => item.id));
     inlineIds.forEach((id, index) => {

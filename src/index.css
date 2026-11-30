@@ -2125,11 +2125,23 @@ button:focus-visible {
 }
 
 .article-meta {
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   color: var(--muted);
   font-size: 0.8rem;
   margin-bottom: 12px;
 }
+.article-meta .article-date { margin: 0; }
+.article-body img,.article-body video { display:block;max-width:100%;height:auto;margin:24px auto;border-radius:var(--radius-panel); }
+.article-body video { width:100%;max-height:70vh;background:#0b1f35; }
+.article-body audio { display:block;width:min(100%,640px);margin:20px 0; }
+.article-body a { overflow-wrap:anywhere; }
+.article-ai-label,.news-ai-label { display:inline-flex;align-items:center;border-radius:999px;padding:3px 9px;background:#e9f2fb;color:#174873;font-size:.78rem;font-weight:700; }
+.news-card-meta { display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;color:var(--muted);font-size:.82rem;margin:12px 0; }
+.news-card-meta>span+span:before { content:'·';margin-right:9px;color:#90a0b4; }
+.news-card-meta .news-ai-label:before { content:none; }
 
 .contact-grid {
   grid-template-columns: 1fr 1fr;
@@ -11834,35 +11846,3 @@ body { background: var(--surface-muted); color: var(--text-primary); }
   }
 }
 
-/* Keep carousel changes from resizing the Facebook embed viewport. */
-@media (min-width: 900px) {
-  .municipality-updates-section .home-news-content.has-social-card { display: block; }
-  .municipality-updates-section .home-news-feature-row {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: var(--home-news-column-gap, 16px);
-    align-items: stretch;
-  }
-  .municipality-updates-section .home-news-feature-row > .home-news-featured-column { grid-column: span 2; min-height: 0; }
-  .municipality-updates-section .home-news-feature-row > .facebook-page-feed {
-    height: 460px;
-    min-height: 460px;
-    max-height: 460px;
-    align-self: start;
-  }
-  .municipality-updates-section .home-news-feature-row .facebook-page-feed-embed {
-    flex: 1 1 0;
-    min-height: 0;
-    height: auto;
-    aspect-ratio: auto;
-  }
-  .municipality-updates-section .home-news-feature-row .facebook-page-feed-embed iframe { height: 100%; }
-  .municipality-updates-section .home-news-secondary { margin-top: 24px; }
-}
-
-@media (max-width: 899px) {
-  .municipality-updates-section .home-news-feature-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .municipality-updates-section .home-news-feature-row > .facebook-page-feed { height: auto; }
-  .municipality-updates-section .home-news-feature-row .facebook-page-feed-embed { height: 420px; flex: 0 0 420px; aspect-ratio: auto; }
-  .municipality-updates-section .home-news-secondary { margin-top: 24px; }
-}

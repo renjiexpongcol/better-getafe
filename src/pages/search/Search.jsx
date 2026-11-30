@@ -257,6 +257,11 @@ export default function Search() {
     const resolved = makeSearchSubmission(value, suggestions, 'suggested')
     navigate(searchResultsPath(resolved.query), { state: { searchSubmission: resolved.submission } })
   }
+  const followSuggestedSearch = (event, value) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    searchSuggested(value)
+  }
 
   const destinations = [
     { title: 'Services & offices', href: '/services/directory' },
@@ -281,7 +286,7 @@ export default function Search() {
         <p className="service-directory-result-count" role="status">{searchPending ? 'Searching public pages and listings…' : `${resultCount} ${resultCount === 1 ? 'result' : 'results'} for “${query}”`}</p>
         {aiAssist && <p className="site-search-method" role="status">{aiAssist.mode === 'semantic' ? 'Semantic search used approved municipal sources.' : 'Search phrases expanded to include related terms.'}</p>}
         {aiAssist?.answerSummary && <section className="site-search-ai-summary" aria-labelledby="site-search-ai-title"><h2 id="site-search-ai-title"><Sparkles size={17} aria-hidden="true"/> AI search summary</h2><p>{aiAssist.answerSummary}</p><small>Summary based on approved municipal sources. Verify details in the linked source pages.</small><nav aria-label="Sources for AI search summary">{aiAssist.citations.map((source, index) => <a key={`${source.url}-${index}`} href={source.url} target={source.url.startsWith('http') ? '_blank' : undefined} rel={source.url.startsWith('http') ? 'noreferrer' : undefined}>[{index + 1}] {source.title}</a>)}</nav></section>}
-        {!!aiAssist?.suggestions?.length && <nav className="site-search-ai-suggestions" aria-label="Related search suggestions"><span>Related searches:</span>{aiAssist.suggestions.map(term => <button type="button" key={term} onClick={() => searchSuggested(term)}>{term}</button>)}</nav>}
+        {!!aiAssist?.suggestions?.length && <nav className="site-search-ai-suggestions" aria-label="Related search suggestions"><span>Related searches:</span>{aiAssist.suggestions.map(term => <Link to={searchResultsPath(term)} key={term} onClick={event => followSuggestedSearch(event, term)}>{term}</Link>)}</nav>}
         {searchError && <p className="search-results-warning" role="status">{searchError} <button type="button" onClick={() => { setSuggestionsReady(false); setRetry(value => value + 1) }}>Retry search</button></p>}
         {pages.length > 0 && <section aria-labelledby="site-search-pages"><h2 id="site-search-pages">Website pages</h2><div className="service-directory-grid">{pageResults.map(({ item: page, position }) => <article className="service-directory-card" key={page.href}><p className="service-directory-label">{page.category}</p><h2>{page.title}</h2><p>Open this public section of the Getafe website.</p><Link to={page.href} onClick={recordResultClick('page', page.href.replace(/^\//, '') || 'home', position)} className="service-directory-link">View page <ArrowRight size={16} aria-hidden="true"/></Link></article>)}</div></section>}
         {serviceItems.length > 0 && <ResultSection title="Services" items={serviceResults} render={({ item, position, resultId }) => <ResultCard key={resultId} category="Municipal service" title={item.name} description={item.short_description || item.department_name || 'Municipal service information.'} href={item.href || `/services/e-services/${encodeURIComponent(item.slug)}`} action="View service information" onClick={recordResultClick('service', resultId, position)}/>}/>}

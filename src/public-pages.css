@@ -141,11 +141,11 @@ html:not([data-focus-modality="pointer"]) .site-search-toolbar .site-search-bar:
 .site-search-ai-summary p { margin: 0 0 8px; line-height: 1.55; }
 .site-search-ai-summary small { color: var(--color-text-secondary); }
 .site-search-ai-summary nav,.site-search-ai-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.site-search-ai-summary nav a,.site-search-ai-suggestions button { border: 1px solid #c9d7ec; border-radius: 999px; padding: 5px 10px; background: #fff; color: #24548f; font-size: .85rem; text-decoration: none; }
+.site-search-ai-summary nav a,.site-search-ai-suggestions a { padding:0; border:0; border-radius:0; background:transparent; color:#1769aa; font-size:.88rem; text-decoration:underline; text-underline-offset:2px; }
 .site-search-ai-suggestions { margin: 0 0 18px; }
 .site-search-ai-suggestions span { color: var(--color-text-secondary); font-size: .88rem; }
-.site-search-ai-suggestions button { cursor: pointer; }
-.site-search-ai-suggestions button:hover,.site-search-ai-summary nav a:hover { background: #eef4fd; }
+.site-search-ai-suggestions a:hover,.site-search-ai-summary nav a:hover { color:#104d81; }
+.site-search-ai-suggestions a:focus-visible,.site-search-ai-summary nav a:focus-visible { border-radius:2px; outline:2px solid #1769aa; outline-offset:3px; }
 .site-search-page .service-directory-result-count {
   max-inline-size: min(100%, 80ch);
   overflow: hidden;

@@ -140,6 +140,8 @@ const authSustainedMax = firstInteger(['RATE_LIMIT_AUTH_SUSTAINED_MAX', 'AUTH_SU
 const authSustainedWindow = firstInteger(['RATE_LIMIT_AUTH_SUSTAINED_WINDOW_MS', 'AUTH_SUSTAINED_WINDOW_MS'], 900_000, 1);
 const otpMax = firstInteger(['RATE_LIMIT_OTP_MAX', 'OTP_RATE_LIMIT_MAX'], 5, 1);
 const otpWindow = firstInteger(['RATE_LIMIT_OTP_WINDOW_MS', 'OTP_RATE_LIMIT_WINDOW_MS'], 60_000, 1);
+const csrfMax = firstInteger(['RATE_LIMIT_CSRF_MAX', 'CSRF_RATE_LIMIT_MAX'], 60, 1);
+const csrfWindow = firstInteger(['RATE_LIMIT_CSRF_WINDOW_MS', 'CSRF_RATE_LIMIT_WINDOW_MS'], 60_000, 1);
 
 export const policies = Object.freeze({
   public: policy([
@@ -161,6 +163,9 @@ export const policies = Object.freeze({
     limit(authMax, authWindow, firstInteger(['RATE_LIMIT_AUTH_BURST', 'AUTH_RATE_LIMIT_BURST'], authMax, 1)),
     limit(authSustainedMax, authSustainedWindow, firstInteger(['RATE_LIMIT_AUTH_SUSTAINED_BURST', 'AUTH_SUSTAINED_BURST'], authSustainedMax, 1)),
   ], { maxDelayMs: 0, concurrency: 3 }),
+  csrf: policy([
+    limit(csrfMax, csrfWindow, firstInteger(['RATE_LIMIT_CSRF_BURST', 'CSRF_RATE_LIMIT_BURST'], 15, 1)),
+  ], { maxDelayMs: 0, concurrency: 12 }),
   otp: policy([
     limit(otpMax, otpWindow, firstInteger(['RATE_LIMIT_OTP_BURST', 'OTP_RATE_LIMIT_BURST'], otpMax, 1)),
     limit(firstInteger(['RATE_LIMIT_OTP_SUSTAINED_MAX', 'OTP_SUSTAINED_MAX'], 20, 1), firstInteger(['RATE_LIMIT_OTP_SUSTAINED_WINDOW_MS', 'OTP_SUSTAINED_WINDOW_MS'], 900_000, 1), firstInteger(['RATE_LIMIT_OTP_SUSTAINED_BURST', 'OTP_SUSTAINED_BURST'], 20, 1)),
@@ -190,6 +195,7 @@ export function policyFor(req, context = false) {
   const isAuthenticated = Boolean(session);
   const mutation = isMutation(req.method);
   const apiRoute = isApiRoute(path);
+  if (req.method === 'GET' && path === '/api/auth/csrf') return 'csrf';
   // CMS media uploads are authenticated, permission checked, validated and
   // size limited at their handlers. They must not consume shared Redis upload
   // tokens, which otherwise blocks a multi image editor upload.
@@ -278,6 +284,7 @@ class LocalStore {
 
 const bucketName = (name, index) => ({
   authentication: index === 0 ? 'auth:burst' : 'auth:sustained',
+  csrf: 'csrf',
   otp: index === 0 ? 'otp' : 'otp:sustained',
   contact_form: 'contact',
   uploads: 'upload',
@@ -384,7 +391,7 @@ export class AdaptiveTrafficProtector {
       const client = resolveClient(req, this.getAuthenticatedId);
       const service = client.principal || this.getServicePrincipal(req);
       const name = policyFor(req, { session, service });
-      const authPolicy = name === 'authentication' || name === 'otp';
+      const authPolicy = name === 'authentication' || name === 'otp' || name === 'csrf';
       if (!trafficConfig.enabled && !authPolicy) return next();
       const identityType = service?.verified
         ? 'service'
@@ -506,7 +513,7 @@ export class AdaptiveTrafficProtector {
         method: req.method,
         policy: name,
         route_policy: name,
-        route: requestPath(req),
+        route: requestPath(req).split('?')[0],
         client_type: identityType,
         identity_type: identityType,
         action: 'reject',

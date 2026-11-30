@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
-import { ChevronRight, Cloud, Folder, ImageOff, Search, Trash2, Upload } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronRight, Cloud, FileAudio, FileText, FileVideo, Folder, FolderPlus, ImageOff, Search, Trash2, Upload } from 'lucide-react'
 import ModalDialog from './ModalDialog'
 import { requestJson } from '../services/apiTransport'
 import { routeRequest } from '../services/routeRequests'
-import { uploadMediaImage } from '../services/mediaUpload'
+import { uploadMediaFile } from '../services/mediaUpload'
 import './MediaFolderBrowser.css'
 
 const post = (url, body) => requestJson(url, { method: 'POST', body: JSON.stringify(body), errorContext: 'form' })
+const mediaFileTypes = 'image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/x-m4v,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/flac,audio/aac,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv'
+const documentFileTypes = 'video/mp4,video/x-m4v,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/flac,audio/aac,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv'
 
 export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = false, attached = [], revision = 0, renderActions, canUpload = true, kind = 'images' }) {
   const [folder, setFolder] = useState(null)
@@ -20,6 +22,18 @@ export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = fa
   const [pending, setPending] = useState([])
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
+  const [creatingFolder, setCreatingFolder] = useState(false)
+  const [folderName, setFolderName] = useState('')
+  const [folderError, setFolderError] = useState('')
+  const folderFormId = useId()
+  const folderInput = useRef(null)
+  const folderTrigger = useRef(null)
+  useEffect(() => {
+    if (creatingFolder && window.matchMedia('(pointer: fine)').matches) folderInput.current?.focus()
+  }, [creatingFolder])
+  useEffect(() => {
+    if (folderError && !busy) folderInput.current?.focus()
+  }, [folderError, busy])
   useEffect(() => { setPending([]) }, [revision])
   useEffect(() => {
     const controller = new AbortController()
@@ -45,6 +59,9 @@ export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = fa
   }, [folder, cursor, request, revision, kind, onBrowse])
 
   function navigate(next) {
+    setCreatingFolder(false)
+    setFolderName('')
+    setFolderError('')
     setPending([])
     setSearch('')
     setActionError('')
@@ -66,6 +83,25 @@ export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = fa
     onSelect(items)
   })
   const root = data?.root
+  const cancelFolder = () => {
+    setCreatingFolder(false)
+    setFolderName('')
+    setFolderError('')
+    folderTrigger.current?.focus()
+  }
+  const createFolder = async event => {
+    event.preventDefault()
+    if (busy) return
+    setFolderError('')
+    setBusy(true)
+    try {
+      const result = await post('/api/media/folders', { parent: folder ?? root, name: folderName })
+      navigate(result.folder)
+      refresh()
+    } catch (failure) {
+      setFolderError(failure.message || 'Could not create this folder. Try again.')
+    } finally { setBusy(false) }
+  }
   const items = (data?.items || []).filter(item => item.original_filename.toLowerCase().includes(search.trim().toLowerCase()))
   const chosenIds = pending.map(item => item.id).filter(Boolean)
   const crumbs = folder && root ? folder.slice(root.length).split('/').filter(Boolean) : []
@@ -90,18 +126,37 @@ export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = fa
           </ol>
         </nav>
       </div>
-      {!loading && !error && data && folder !== null && canUpload && <label className="media-folder-upload">
-        <Upload size={17} aria-hidden="true" />{busy ? 'Working…' : 'Upload images'}
-        <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={event => {
+      {!loading && !error && data && canUpload && <div className="media-folder-header-actions">
+        {data.provider === 'azure' && <button type="button" className="media-folder-new" ref={folderTrigger}
+          disabled={busy} aria-expanded={creatingFolder} aria-controls={folderFormId}
+          onClick={() => creatingFolder ? cancelFolder() : setCreatingFolder(true)}>
+          <FolderPlus size={17} aria-hidden="true" /> New folder
+        </button>}
+        {folder !== null && <label className="media-folder-upload">
+        <Upload size={17} aria-hidden="true" />{busy ? 'Working…' : kind === 'images' ? 'Upload images' : kind === 'documents' ? 'Upload office files' : 'Upload media files'}
+        <input type="file" accept={kind === 'images' ? 'image/jpeg,image/png,image/webp,image/avif' : kind === 'documents' ? documentFileTypes : mediaFileTypes} multiple disabled={busy} onChange={event => {
           const files = [...event.target.files]
           event.target.value = ''
           if (files.length) run(async () => {
-            try { for (const file of files) await uploadMediaImage(file, { folder: data.provider === 'azure' ? folder : undefined }) }
+            try { for (const file of files) await uploadMediaFile(file, { folder: data.provider === 'azure' ? folder : undefined }) }
             finally { setCursors([null]); refresh() }
           })
         }} />
       </label>}
+      </div>}
     </header>
+    {creatingFolder && <form id={folderFormId} className="media-folder-create" onSubmit={createFolder}
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busy) cancelFolder() } }}>
+      <label htmlFor={`${folderFormId}-name`}>Folder name</label>
+      <input id={`${folderFormId}-name`} ref={folderInput} value={folderName} required maxLength={100} disabled={busy}
+        aria-invalid={Boolean(folderError)} aria-describedby={folderError ? `${folderFormId}-error` : undefined}
+        onChange={event => { setFolderName(event.target.value); setFolderError('') }} />
+      {folderError && <p id={`${folderFormId}-error`} role="alert">{folderError}</p>}
+      <div className="media-folder-header-actions">
+        <button type="submit" className="primary-button" disabled={busy}>{busy ? 'Creating…' : 'Create folder'}</button>
+        <button type="button" className="media-folder-cancel" disabled={busy} onClick={cancelFolder}>Cancel</button>
+      </div>
+    </form>}
     {actionError && <p className="media-folder-message" role="alert">{actionError}</p>}
     {loading ? <p role="status">Loading folder…</p> : error ? <div className="media-folder-message" role="alert">{error} <button type="button" onClick={refresh}>Try again</button></div> : data && <>
       {folder === null && <p className="media-folder-hint">Choose a folder to browse media.</p>}
@@ -132,8 +187,13 @@ export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = fa
         {items.map(item => {
           const selected = pending.some(value => value.storage_path === item.storage_path)
           const alreadyAttached = attached.includes(item.storage_path)
-          const image = <><span className="cms-gallery-library-thumb">{item.preview_url && item.content_type?.startsWith('image/')
-            ? <img src={item.preview_url} alt="" loading="lazy" /> : <ImageOff size={20} aria-hidden="true" />}</span>
+          const mediaPreview = item.content_type?.startsWith('image/') && item.preview_url
+            ? <img src={item.preview_url} alt="" loading="lazy" />
+            : item.content_type?.startsWith('video/') ? <FileVideo size={22} aria-hidden="true" />
+              : item.content_type?.startsWith('audio/') ? <FileAudio size={22} aria-hidden="true" />
+                : item.content_type?.startsWith('application/') || item.content_type?.startsWith('text/') ? <FileText size={22} aria-hidden="true" />
+                  : <ImageOff size={20} aria-hidden="true" />
+          const image = <><span className="cms-gallery-library-thumb">{mediaPreview}</span>
             <span className="media-folder-filename">{item.original_filename}</span></>
           return onSelect ? <button type="button" key={item.storage_path} className={`cms-gallery-library-item${selected ? ' is-selected' : ''}`}
             aria-pressed={selected} disabled={busy || alreadyAttached} onClick={() => setPending(multiple

@@ -307,7 +307,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       if (!await hubAvailable(pool)) return res.status(503).json({ error: 'Municipal data hub migrations have not been applied.' })
       const [entities] = await pool.execute('SELECT entity_type,COUNT(*)::int AS count FROM geo_entities GROUP BY entity_type ORDER BY entity_type')
       const [sources] = await pool.execute('SELECT source_key,name,source_type,source_url,authority_rank,enabled,reference_only,updated_at FROM geo_data_sources ORDER BY authority_rank,name')
-      const [jobs] = await pool.execute('SELECT id,source_key,operation,status,requested_version,record_count,total_records,accepted_records,rejected_records,conflict_count,error_code,error_message,created_at,completed_at FROM geo_import_jobs ORDER BY created_at DESC LIMIT 20')
+      const [jobs] = await pool.execute('SELECT id,source_key,operation,status,requested_version,total_records AS record_count,total_records,accepted_records,rejected_records,conflict_count,error_code,error_message,created_at,completed_at FROM geo_import_jobs ORDER BY created_at DESC LIMIT 20')
       const [counts] = await pool.execute(`SELECT (SELECT COUNT(*)::int FROM geo_data_conflicts WHERE status='open') AS open_conflicts,
         (SELECT COUNT(*)::int FROM geo_community_submissions WHERE status IN ('submitted','pending_review','under_review','additional_information_required')) AS pending_contributions,
         (SELECT COUNT(*)::int FROM geo_data_observations WHERE status='published') AS published_observations`)

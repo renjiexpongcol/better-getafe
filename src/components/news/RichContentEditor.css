@@ -1,0 +1,39 @@
+.cms-rich-editor { border:1px solid #d1d5db; border-radius:9px; overflow:hidden; background:#fff; color:#142f4e; }
+.cms-rich-editor-field { display:grid; gap:7px; }
+.cms-rich-editor-label { color:#173656; font-size:.8rem; font-weight:650; }
+.cms-rich-editor-loading { display:grid; min-height:250px; place-items:center; border:1px solid #d1d5db; border-radius:9px; background:#f8fafc; color:#64748b; font-size:.82rem; }
+.cms-rich-editor.is-disabled { background:#f3f4f6; opacity:.82; }
+.cms-rich-editor-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:7px; border-bottom:1px solid #d1d5db; background:#f8fafc; }
+.admin-portal .cms-rich-editor-tool { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:38px; min-height:38px; margin:0; padding:7px 9px; border:1px solid transparent; border-radius:6px; background:transparent; color:#334e68; font:inherit; font-size:.76rem; cursor:pointer; }
+.admin-portal .cms-rich-editor-tool:hover:not(:disabled), .admin-portal .cms-rich-editor-tool[aria-pressed="true"] { border-color:#cbd5e1; background:#fff; color:#123f70; }
+.admin-portal .cms-rich-editor-tool:focus-visible { outline:3px solid #76b7ee; outline-offset:1px; }
+.admin-portal .cms-rich-editor-tool:disabled { cursor:not-allowed; opacity:.5; }
+.admin-portal .cms-rich-editor-library { border-color:#d1d5db; background:#fff; }
+.cms-rich-editor-divider { width:1px; height:25px; margin:0 3px; background:#d1d5db; }
+.cms-rich-editor-uploading { display:inline-flex; align-items:center; gap:6px; padding:0 6px; color:#285b88; font-size:.75rem; }
+.cms-rich-editor-spinner { animation:cms-editor-spin .9s linear infinite; }
+@keyframes cms-editor-spin { to { transform:rotate(360deg); } }
+.cms-rich-editor-file-input { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; clip-path:inset(50%); }
+.cms-rich-editor-frame { min-height:250px; max-height:70vh; overflow:auto; padding:14px 16px; }
+.cms-rich-editor-content { min-height:220px; outline:none; color:#1f2937; font-size:.92rem; line-height:1.7; overflow-wrap:anywhere; }
+.cms-rich-editor-content > *:first-child { margin-top:0; }
+.cms-rich-editor-content > *:last-child { margin-bottom:0; }
+.cms-rich-editor-content h2 { margin:1.3em 0 .55em; color:#15385d; font-size:1.45rem; line-height:1.3; }
+.cms-rich-editor-content h3 { margin:1.15em 0 .5em; color:#15385d; font-size:1.2rem; line-height:1.35; }
+.cms-rich-editor-content p { margin:.65em 0; }
+.cms-rich-editor-content p.is-editor-empty:first-child::before { color:#94a3b8; content:attr(data-placeholder); float:left; height:0; pointer-events:none; }
+.cms-rich-editor-content ul,.cms-rich-editor-content ol { padding-left:1.6rem; }
+.cms-rich-editor-content a { color:#0869ae; text-decoration:underline; }
+.cms-rich-editor-content img { display:block; max-width:min(100%,720px); max-height:480px; margin:12px 0; object-fit:contain; border-radius:6px; }
+.cms-rich-editor-content video { display:block; width:min(100%,720px); max-height:440px; margin:12px 0; border-radius:6px; background:#0b1725; }
+.cms-rich-editor-content audio { display:block; width:min(100%,560px); max-width:100%; margin:12px 0; }
+.cms-rich-editor-content [data-news-media] { user-select:all; }
+.cms-rich-editor-content [contenteditable="false"] { cursor:move; }
+.cms-rich-editor-error { margin:0; padding:9px 12px; border-top:1px solid #fecaca; background:#fff7f7; color:#a3232e; font-size:.78rem; }
+.cms-rich-editor-help { margin:0; padding:7px 12px; border-top:1px solid #e5e7eb; color:#64748b; font-size:.72rem; }
+@media (max-width:650px) {
+  .cms-rich-editor-toolbar { gap:3px; padding:6px; }
+  .admin-portal .cms-rich-editor-tool { min-width:36px; min-height:40px; padding:7px; }
+  .admin-portal .cms-rich-editor-library { flex:1 1 auto; }
+  .cms-rich-editor-frame { min-height:250px; padding:12px; }
+}

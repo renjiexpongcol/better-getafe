@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "68f318fc718dfee924cfd9ad66fccdde9acdc553da3debd498497ca87617defb",
+  "migrationDigest": "b40ec20c4645d4d5ee7105ab2237aa9b54848b2a47823b5cfef04504ba5d6bdf",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -257,6 +257,14 @@
     {
       "version": "062_emergency_hotlines.sql",
       "checksum": "acf4201695258e6afc76dfafea2ee44fd8d412b93b5d6f6d7b6adfee2d9c0777"
+    },
+    {
+      "version": "063_news_content_origin.sql",
+      "checksum": "3dfb146225c1830c7ad38ad0c0ffbf75f7dae446a009a8ae0912cdd63d887561"
+    },
+    {
+      "version": "064_seed_news_categories.sql",
+      "checksum": "d043a73944266f58b3b9412a05590479e5ad257778d9e33a9c40dfbd3c2b9228"
     }
   ],
   "catalog": {
@@ -14756,6 +14764,17 @@
         "identity": "",
         "generated": "",
         "ordinal": 13
+      },
+      {
+        "schema": "public",
+        "table": "news",
+        "name": "content_origin",
+        "type": "character varying(24)",
+        "not_null": true,
+        "default": "'human'::character varying",
+        "identity": "",
+        "generated": "",
+        "ordinal": 24
       }
     ],
     "constraints": [
@@ -18055,6 +18074,13 @@
         "name": "civictech_requests_discord_notification_status_check",
         "type": "c",
         "definition": "CHECK (discord_notification_status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "news",
+        "name": "news_content_origin_check",
+        "type": "c",
+        "definition": "CHECK (content_origin::text = ANY (ARRAY['human'::character varying, 'ai_assisted'::character varying, 'ai_generated'::character varying]::text[]))"
       }
     ],
     "indexes": [

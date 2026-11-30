@@ -1,6 +1,7 @@
 import { endpointPolicies } from './apiEndpointPolicies.js';
 import { validateApiInput } from './apiInputValidation.js';
 import { checkRequestOrigin } from './requestOrigin.js';
+import { MEDIA_TYPES } from './supportedMedia.js';
 const CMS_ROLES = new Set(['admin', 'super_admin', 'staff', 'it_support', 'content_manager']);
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -209,7 +210,7 @@ export function createApiSecurityMiddleware({ authenticate, isRevoked, validateA
     if (MUTATING_METHODS.has(req.method) && hasBody && policy.body === 'raw-image' && !['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
       return privateError(res, 415, 'Use a supported image content type.');
     }
-    if (MUTATING_METHODS.has(req.method) && hasBody && policy.body === 'mixed' && contentType !== 'application/json' && !['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+    if (MUTATING_METHODS.has(req.method) && hasBody && policy.body === 'mixed' && contentType !== 'application/json' && !MEDIA_TYPES.includes(contentType)) {
       return privateError(res, 415, 'Unsupported request content type.');
     }
     const inputError = validateApiInput(req, policy);

@@ -8,7 +8,7 @@ import { activeAzureImageKey, openAzureArticleImage, activateStorage } from './s
 import { validatePasswordLogin } from '../src/services/loginValidation.js';
 import { sendStartupPage } from './src/services/startupPage.js';
 import { drainStaffNotifications, markStaffEmailDelivery, validateStaffEmailDelivery } from './src/services/staffNotifications.js';
-import { createCsrfProtection } from './src/services/csrf.js';
+import { clearAnonymousCsrfCookie, createCsrfProtection, createCsrfTokenEndpoint } from './src/services/csrf.js';
 import { requirePermission as requireSettingsPermission } from './src/config/permissions.js';
 import { checkRequestOrigin } from './src/services/requestOrigin.js';
 import { authDiagnostics } from './src/services/authDiagnostics.js';
@@ -85,16 +85,18 @@ import { initializeServices, serviceStatus } from "./src/services/initialization
 import { systemStatus } from './src/services/runtimeConfiguration.js';
 import { emailHealth, activateEmail, retryEmailVerification } from './src/services/email.js';
 import { evaluateDependencies, reportStartup, dependencyReason } from './src/services/startupDiagnostics.js';
-import { createUploadUrl, uploadObject, createDownloadUrl, deleteObject, getObjectMetadata, readObject, imageSignatureMatches, validateImageUpload, validateObjectKey, storageIsLocal, storageLocation, storageHealth, refreshStorageHealth, initializeStorage, writePrivateFile, readPrivateFile, deletePrivateFile, isStorageNotFoundError } from "./src/services/storage.js";
+import { createUploadUrl, uploadObject, createDownloadUrl, deleteObject, getObjectMetadata, readObject, imageSignatureMatches, validateImageUpload, validateMediaUpload, validateObjectKey, storageIsLocal, storageLocation, storageHealth, refreshStorageHealth, initializeStorage, writePrivateFile, readPrivateFile, deletePrivateFile, isStorageNotFoundError, newsInlineMediaLimit } from "./src/services/storage.js";
+import { MEDIA_EXTENSIONS, MEDIA_TYPES, IMAGE_MEDIA_TYPES, DOCUMENT_MEDIA_TYPES, INLINE_MEDIA_TYPES } from './src/services/supportedMedia.js';
 
 import { getCategories, createCategory, updateCategory, deleteCategory } from "./src/repositories/categoryRepository.js";
 import { getPopularServices } from "./src/repositories/popularServicesRepository.js";
 import { getNewsArticles, getNewsArticleBySlug, createNewsArticle, updateNewsArticle, deleteNewsArticle, bulkUpdateNewsArticles } from "./src/repositories/newsRepository.js";
 import { getMedia, getMediaPage, finalizePendingUpload, createPendingUpload, deletePendingUpload, getMediaByStoragePath, getMediaByStorageIdentity, getMediaByChecksum, getPendingUpload, registerAzureMedia } from "./src/repositories/mediaRepository.js";
-import { listAzureMediaFolder, readAzureMediaVersion, mediaWriteRoute } from './src/services/storage.js';
+import { listAzureMediaFolder, createAzureMediaFolder, readAzureMediaVersion, mediaWriteRoute } from './src/services/storage.js';
 import { publicMediaAccess } from './src/services/publicMediaAccess.js';
 import { getContentMedia, getContentMediaBatch } from './src/repositories/contentMediaRepository.js';
 import { getNewsPage } from './src/repositories/newsPage.js';
+import { publicationMonth, resolutionArchives } from './src/services/resolutionArchives.js';
 import { cleanupExpiredPendingUploads, deleteMediaAsset, mediaErrorPayload } from './src/services/mediaService.js';
 import { getCmsUsers, getCmsUserById, getCmsUserByEmail, saveCmsAvatar } from "./src/repositories/cmsUserRepository.js";
 import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUserMfa, consumePortalRecoveryCode } from "./src/repositories/portalUserRepository.js";
@@ -103,11 +105,11 @@ import { getOfficials, saveOfficials } from "./src/repositories/officialsReposit
 import { getBarangays, saveBarangays } from "./src/repositories/barangaysRepository.js";
 import { decorateLegacyOfficials, getOfficialDirectory, syncLegacyOfficials, syncBarangayTerms, findElectionMatches, connectElectionRecord, disconnectElectionRecord, rejectElectionRecord, refreshElectionRecord, officialsDataQuality, getOfficeholder, createHistoricalOfficeAssignment } from './src/repositories/governmentOfficialsRepository.js';
 import { getPostgresRuntime } from './src/repositories/postgresRuntime.js';
-import { renderNewsMedia, sanitizeRichText, sanitizeOfficials, sanitizeBarangays } from './src/services/sanitizeHtml.js';
+import { renderNewsMedia, hydrateNewsMediaForEditor, sanitizeRichText, sanitizeOfficials, sanitizeBarangays } from './src/services/sanitizeHtml.js';
 import { id as createId, now as dbNow } from './src/services/identifiers.js';
 import { createPkcePair, getGoogleRedirectUri, googleRedirectFromState } from './src/services/googleOAuth.js';
 import { verifyRecaptchaToken } from './src/services/recaptchaVerification.js';
-import { isMediaUploadPath, isMediaFolderKey, isAzureMediaUploadPath } from './src/services/mediaUploadPath.js';
+import { isMediaUploadPath, isMediaFolderKey, newMediaFolderKey, isAzureMediaUploadPath } from './src/services/mediaUploadPath.js';
 import { createApiCorsMiddleware, createApiSecurityMiddleware, installApiRegistrationGuard, resolveApiRoutePolicy } from './src/services/apiRoutePolicy.js';
 import { publicConfigKeys, toPublicBarangays, toPublicCategory, toPublicNews, toPublicOfficials, toPublicOfficialsDirectory, toPublicPopularService } from './src/services/publicApiDtos.js';
 import { installResponseSanitizer, sendPublicError, recordDiagnosticError, redactDiagnostic } from './src/services/errorHandling.js';
@@ -419,7 +421,13 @@ app.use('/api', createApiSecurityMiddleware({
   },
 }));
 
-app.get('/api/auth/csrf', (req, res) => { res.set('Cache-Control', 'no-store, private').json({ token: csrf.issue(req) }); });
+app.get('/api/auth/csrf', createCsrfTokenEndpoint({
+  csrf,
+  configuredOrigin: () => config.get('general.url'),
+  isTrustedProxy: isTrustedProxyAddress,
+  secretAvailable: () => authSecretConfigured,
+  secure: () => process.env.NODE_ENV === 'production',
+}));
 
 app.post('/api/client-errors', async (req, res) => {
   const message = String(req.body?.message || '').slice(0, 2000);
@@ -600,11 +608,13 @@ const setSessionCookie = async (res, token, remember, recordLogin = false) => {
   // public visit. New login/renewal replaces it with the API-scoped cookie.
   res.append('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
   res.append('Set-Cookie', `${SESSION_COOKIE}=${encodeURIComponent(token)}; ${attributes.join('; ')}`);
+  res.append('Set-Cookie', clearAnonymousCsrfCookie({ secure: process.env.NODE_ENV === 'production' }));
   console.info(JSON.stringify({ event: 'session_created', request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind }));
 };
 
 const clearSessionCookie = (res) => {
   for (const cookiePath of ['/', '/api']) res.append('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Path=${cookiePath}; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+  res.append('Set-Cookie', clearAnonymousCsrfCookie({ secure: process.env.NODE_ENV === 'production' }));
 };
 
 const setGoogleOAuthStateCookie = (res, value, secure) => {
@@ -620,8 +630,12 @@ const clearGoogleOAuthStateCookie = (res, secure) => {
 };
 
 function validateArticle(body, res) {
-  if (body.content_type !== undefined && !['news', 'event', 'meeting'].includes(body.content_type)) {
-    res.status(422).json({ error: "Content type must be News, Event, or Meeting." });
+  if (body.content_origin !== undefined && !['human', 'ai_assisted', 'ai_generated'].includes(body.content_origin)) {
+    res.status(422).json({ error: "Choose a valid content origin." });
+    return false;
+  }
+  if (body.content_type !== undefined && !['news', 'event', 'meeting', 'resolution'].includes(body.content_type)) {
+    res.status(422).json({ error: "Content type must be News, Event, Meeting, or SB Resolution." });
     return false;
   }
   for (const field of ['show_in_news', 'show_in_upcoming', 'show_in_events', 'show_on_homepage']) {
@@ -688,8 +702,12 @@ const linkAiContentDraft = async (body, article, actorId) => {
 };
 
 function validateDraft(body, res) {
-  if (body.content_type !== undefined && !['news', 'event', 'meeting'].includes(body.content_type)) {
-    res.status(422).json({ error: "Content type must be News, Event, or Meeting." });
+  if (body.content_origin !== undefined && !['human', 'ai_assisted', 'ai_generated'].includes(body.content_origin)) {
+    res.status(422).json({ error: "Choose a valid content origin." });
+    return false;
+  }
+  if (body.content_type !== undefined && !['news', 'event', 'meeting', 'resolution'].includes(body.content_type)) {
+    res.status(422).json({ error: "Content type must be News, Event, Meeting, or SB Resolution." });
     return false;
   }
   for (const field of ['show_in_news', 'show_in_upcoming', 'show_in_events', 'show_on_homepage']) {
@@ -756,10 +774,15 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
   const publicImageUrl = (url, selector) => publicRequest && activeAzureImageKey(url)
     ? `/api/news/${encodeURIComponent(article.slug || article.id)}?image=${selector}`
     : url;
+  const publicAttachmentUrl = (url, mediaId) => publicRequest && activeAzureImageKey(url)
+    ? `/api/news/${encodeURIComponent(article.slug || article.id)}?attachment=${encodeURIComponent(mediaId)}`
+    : url;
   const content = sanitizeRichText(String(article.content || '').replace(/^\s*```(?:html)?\s*/i, '').replace(/\s*```\s*$/, ''));
-  const inlineUrls = publicRequest && content.includes('data-news-media')
+  const inlineUrls = content.includes('data-news-media')
     ? new Map(await Promise.all(relationships.filter(item => item.role === 'inline' && item.media_status === 'active').map(async item => [
-      item.media_id, publicImageUrl(await articleImageUrl(null, item).catch(() => ''), `inline-${encodeURIComponent(item.media_id)}`),
+      item.media_id, publicRequest
+        ? publicAttachmentUrl(await articleImageUrl(null, item).catch(() => ''), item.media_id)
+        : await articleImageUrl(null, item).catch(() => ''),
     ])))
     : null;
   return {
@@ -769,7 +792,7 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
     show_in_upcoming: article.show_in_upcoming === true || article.show_in_upcoming === 1,
     show_in_events: article.show_in_events === true || article.show_in_events === 1,
     show_on_homepage: article.show_on_homepage === true || article.show_on_homepage === 1,
-    content: inlineUrls ? renderNewsMedia(content, inlineUrls) : content,
+    content: inlineUrls ? (publicRequest ? renderNewsMedia(content, inlineUrls) : hydrateNewsMediaForEditor(content, inlineUrls)) : content,
     featured_image: publicImageUrl(await articleImageUrl(article.featured_image, featuredRelationship), 'featured'),
     featured_image_path: article.featured_image,
     featured_media_id: featuredRelationship?.media_id || null,
@@ -796,9 +819,30 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
 const NEWS_PUBLIC_LIMIT_DEFAULT = 20;
 const NEWS_PUBLIC_LIMIT_MAX = 100;
 const NEWS_PAGE_MAX = 10_000;
-const NEWS_DISPLAYS = new Set(['news', 'upcoming', 'events', 'homepage']);
-const NEWS_TYPES = new Set(['news', 'event', 'meeting']);
+const NEWS_DISPLAYS = new Set(['news', 'upcoming', 'events', 'homepage', 'resolutions']);
+const NEWS_TYPES = new Set(['news', 'event', 'meeting', 'resolution']);
 const NEWS_TEMPORAL = new Set(['upcoming', 'past']);
+
+async function getNewsViewCounts(articles) {
+  const ids = [...new Set(articles.map(article => String(article?.id || '')).filter(id => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(id)))];
+  if (!ids.length) return new Map();
+  try {
+    const pool = await getCmsPool();
+    const placeholders = ids.map(() => '?').join(',');
+    const [rows] = await pool.execute(
+      `SELECT content_id AS "contentId", SUM(views)::text AS views
+         FROM website_content_view_daily
+        WHERE content_type IN ('news','announcement','event','meeting')
+          AND content_id IN (${placeholders})
+          AND report_date >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date - 29)
+        GROUP BY content_id`, ids,
+    );
+    return new Map(rows.map(row => [String(row.contentId), Number(row.views) || 0]));
+  } catch {
+    // Keep public content available if analytics storage is not installed or reachable.
+    return new Map();
+  }
+}
 
 const queryValue = (value, fallback = '') => Array.isArray(value) ? String(value[0] ?? fallback) : String(value ?? fallback);
 const strictPositiveInteger = (value, fallback, max) => {
@@ -816,6 +860,11 @@ function parseNewsQuery(query, { admin: isAdmin = false } = {}) {
   if (page === null) return { error: `page must be an integer between 1 and ${NEWS_PAGE_MAX}.` };
 
   const normalized = { limit, page };
+  if (query.published_month !== undefined) {
+    const month = queryValue(query.published_month);
+    if (!/^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/.test(month)) return { error: 'published_month must use YYYY-MM.' };
+    normalized.published_month = month;
+  }
   if (query.month !== undefined) {
     const month = queryValue(query.month);
     if (!/^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/.test(month)) return { error: 'month must use YYYY-MM.' };
@@ -860,7 +909,7 @@ app.get('/rss.xml', async (req, res) => {
   try {
     const baseUrl = siteUrl(req);
     const published = (await getNewsArticles())
-      .filter((article) => article.status === 'published' && (article.show_in_news === true || article.show_in_news === 1) && article.published_at && new Date(article.published_at) <= new Date())
+      .filter((article) => article.content_type !== 'resolution' && article.status === 'published' && (article.show_in_news === true || article.show_in_news === 1) && article.published_at && new Date(article.published_at) <= new Date())
       .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))
       .slice(0, 50);
     const items = published.map((article) => {
@@ -1839,7 +1888,7 @@ app.get('/api/notifications', async (req, res) => {
   if (!config.get('notifications.enabled')) return res.status(403).json({ error: 'Notifications are disabled.' });
   try {
     const notifications = await cacheService.getOrSetStale('notifications', 'latest', async () => (await getNewsArticles())
-      .filter(article => article.status === 'published' && (article.show_in_news === true || article.show_in_news === 1) && article.published_at && new Date(article.published_at) <= new Date())
+      .filter(article => article.content_type !== 'resolution' && article.status === 'published' && (article.show_in_news === true || article.show_in_news === 1) && article.published_at && new Date(article.published_at) <= new Date())
       .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))
       .slice(0, 10)
       .map(article => ({ id: article.id, title: article.title, slug: article.slug })), { ttlSeconds: 300, staleSeconds: 900 });
@@ -1881,9 +1930,10 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
         return { ...paged, items: publicRequest ? decorated.map(toPublicNews) : decorated };
       }
       const allNews = await getNewsArticles();
+      const archives = publicRequest && query.type === 'resolution' ? resolutionArchives(allNews) : undefined;
       const now = new Date();
       let items = allNews.filter((n) => publicRequest
-        ? n.status === 'published' && n.published_at && new Date(n.published_at) <= now
+        ? n.status === 'published' && n.published_at && new Date(n.published_at) <= now && (query.type === 'resolution' || query.display === 'resolutions' || n.content_type !== 'resolution')
         : true);
 
       if (query.important === true) {
@@ -1892,6 +1942,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
 
       if (query.status && isAdmin) items = items.filter((n) => n.status === query.status);
       if (query.type) items = items.filter((n) => n.content_type === query.type);
+      if (query.display === 'resolutions') items = items.filter(n => n.content_type === 'resolution');
 
       const displayField = { news: 'show_in_news', upcoming: 'show_in_upcoming', events: 'show_in_events', homepage: 'show_on_homepage' }[query.display];
       if (displayField) items = items.filter((n) => n[displayField] === true || n[displayField] === 1);
@@ -1903,6 +1954,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
         items = items.filter(n => ['event', 'meeting'].includes(n.content_type) && n.event_start_at && new Date(n.event_start_at) < until && new Date(n.event_end_at || n.event_start_at) >= from);
       }
       if (query.day) items = items.filter(n => String(n.published_at || '').slice(0, 10) === query.day);
+      if (query.published_month) items = items.filter(n => publicationMonth(n.published_at) === query.published_month);
       if (query.temporal === 'upcoming') {
         items = items.filter((n) => ['event', 'meeting'].includes(n.content_type) && n.event_start_at && new Date(n.event_end_at || n.event_start_at) >= now);
       } else if (query.temporal === 'past') {
@@ -1928,6 +1980,10 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
       const paginated = items.slice((page - 1) * query.limit, page * query.limit);
       failureStage = 'content_decoration';
       const decorated = await Promise.all(paginated.map(n => decorate(n, { categories, users }, publicRequest)));
+      if (publicRequest) {
+        const viewCounts = await getNewsViewCounts(decorated);
+        for (const item of decorated) item.views_last_30_days = viewCounts.get(String(item.id)) ?? null;
+      }
       const responseItems = publicRequest ? decorated.map(toPublicNews) : decorated;
       return {
         items: responseItems,
@@ -1938,6 +1994,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
         hasNext: page < pages,
         hasPrevious: page > 1,
         ...(statusCounts ? { statusCounts } : {}),
+        ...(archives ? { archives } : {}),
       };
     };
 
@@ -1998,6 +2055,45 @@ async function sendPublishedArticleImage(req, res, article, selector) {
   } finally { clearTimeout(deadline); }
 }
 
+async function sendPublishedArticleAttachment(req, res, article, mediaId) {
+  if (storageLocation().provider !== 'azure' || article.status !== 'published' || !article.published_at || new Date(article.published_at) > new Date()) return res.sendStatus(404);
+  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(mediaId)) return res.sendStatus(404);
+  const item = (await getContentMedia('news', article.id)).find(media => media.role === 'inline' && media.media_id === mediaId && media.media_status === 'active');
+  if (!item || !MEDIA_TYPES.includes(item.content_type)) return res.sendStatus(404);
+  const downloadUrl = await articleImageUrl(null, item).catch(() => null);
+  const key = activeAzureImageKey(downloadUrl);
+  if (!key) return res.sendStatus(404);
+  const controller = new AbortController();
+  res.once('close', () => controller.abort());
+  const deadline = setTimeout(() => controller.abort(), 30000);
+  let source;
+  try {
+    const blob = await openAzureArticleImage(key, controller.signal);
+    source = blob.readableStreamBody;
+    if (!MEDIA_TYPES.includes(blob.contentType) || blob.contentType !== item.content_type || !source) {
+      source?.destroy();
+      return res.sendStatus(404);
+    }
+    const filename = String(item.original_filename || `attachment.${item.content_type.split('/')[1] || 'bin'}`).replace(/[\r\n"\\]/g, '_').slice(0, 180);
+    const disposition = INLINE_MEDIA_TYPES.has(item.content_type) ? 'inline' : 'attachment';
+    publicCacheHeaders(res, 'news-public', 60);
+    res.set({
+      'Content-Type': item.content_type,
+      'Content-Disposition': `${disposition}; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    if (Number.isSafeInteger(blob.contentLength)) res.set('Content-Length', String(blob.contentLength));
+    if (req.method === 'HEAD') { source.destroy(); return res.end(); }
+    await pipeline(source, res);
+  } catch (error) {
+    if (res.headersSent || res.destroyed) return;
+    if (isStorageNotFoundError(error)) return res.sendStatus(404);
+    logApiFailure(req, 'published_article_attachment', error, 503);
+    res.removeHeader('Content-Length');
+    res.set('Cache-Control', 'no-store').status(503).json({ error: 'The article attachment is temporarily unavailable.' });
+  } finally { clearTimeout(deadline); }
+}
+
 app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
   const identifier = queryValue(req.params.slug).trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(identifier)) return res.status(404).json({ error: 'Article not found.' });
@@ -2006,7 +2102,8 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
     // in their URL. Accept both forms without changing the public contract.
     const session = authenticated(req);
     const imageRequested = !req.path.startsWith('/api/admin/') && Object.hasOwn(req.query, 'image');
-    const requestedPublic = imageRequested || queryValue(req.query.public).toLowerCase() === 'true';
+    const attachmentRequested = !req.path.startsWith('/api/admin/') && Object.hasOwn(req.query, 'attachment');
+    const requestedPublic = imageRequested || attachmentRequested || queryValue(req.query.public).toLowerCase() === 'true';
     const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session)) ? await getCmsUserById(session.id) : null;
     const isAdmin = Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
     const publicRequest = !isAdmin;
@@ -2019,12 +2116,22 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
     };
     const loadPublicArticle = async () => {
       const found = await loadArticle();
-      return found ? toPublicNews(await decorate(found, null, true)) : null;
+      if (!found) return null;
+      const [categories, author] = await Promise.all([getCategories(), found.author_id ? getCmsUserById(found.author_id) : null]);
+      const decorated = await decorate(found, { categories, users: author ? [author] : [] }, true);
+      const viewCounts = await getNewsViewCounts([found]);
+      decorated.views_last_30_days = viewCounts.get(String(found.id)) ?? null;
+      return toPublicNews(decorated);
     };
     if (imageRequested) {
       const found = await loadArticle();
       if (!found) return res.sendStatus(404);
       return await sendPublishedArticleImage(req, res, found, queryValue(req.query.image));
+    }
+    if (attachmentRequested) {
+      const found = await loadArticle();
+      if (!found) return res.sendStatus(404);
+      return await sendPublishedArticleAttachment(req, res, found, queryValue(req.query.attachment));
     }
     const article = publicRequest
       ? await cacheService.getOrSetNegative('news-article-public', `portal-media:${identifier}`, loadPublicArticle, 600, 45)
@@ -2412,7 +2519,19 @@ registerIntegrationHubRoutes(app, { admin, permission });
 installExternalApiRoutes(app, { admin, permission, permissionAny });
 
 // -- CMS Media --
-const mediaImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const mediaImageTypes = IMAGE_MEDIA_TYPES;
+app.post('/api/media/folders', admin, permission('content.media.manage'), mediaWriteRoute(async (req, res) => {
+  const key = newMediaFolderKey(req.body?.parent, req.body?.name, config.get('storage.prefix'));
+  if (!key) return res.status(422).json({ error: 'Enter a folder name of 1–100 characters without slashes, control characters, or a final dot. The name .folder is reserved.' });
+  if (storageLocation().provider !== 'azure') return res.status(409).json({ error: 'Folder creation requires Azure storage.' });
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    await createAzureMediaFolder(key);
+    res.status(201).json({ folder: key });
+  } catch {
+    res.status(503).json({ error: 'Could not create this folder. Try again.' });
+  }
+}));
 app.get('/api/media/folders', admin, permission('content.media.manage'), async (req, res) => {
   const root = config.get('storage.prefix');
   const folder = req.query.folder ?? root;
@@ -2425,7 +2544,7 @@ app.get('/api/media/folders', admin, permission('content.media.manage'), async (
   try {
     const prefix = folder + '/';
     const validFile = key => validateObjectKey(key) && key.startsWith(prefix) && !key.slice(prefix.length).includes('/');
-    const accepts = type => kind === 'all' || (kind === 'images' ? mediaImageTypes.has(type) : !type?.startsWith('image/'));
+    const accepts = type => kind === 'all' || (kind === 'images' ? mediaImageTypes.has(type) : DOCUMENT_MEDIA_TYPES.has(type));
     let folders, items, next, rootFiles;
     if (location.provider === 'azure') {
       const page = await listAzureMediaFolder(prefix, cursor || undefined);
@@ -2435,7 +2554,7 @@ app.get('/api/media/folders', admin, permission('content.media.manage'), async (
       next = page.next;
       items = opened ? await Promise.all(files.map(async blob => {
         const record = await getMediaByStorageIdentity('azure', location.bucket, blob.name);
-        if (record ? record.status !== 'active' : !mediaImageTypes.has(blob.properties.contentType)) return null;
+        if (record ? record.status !== 'active' : !Object.hasOwn(MEDIA_EXTENSIONS, blob.properties.contentType)) return null;
         return {
           ...record, storage_path: blob.name, content_type: blob.properties.contentType,
           original_filename: record?.original_filename || blob.name.split('/').at(-1),
@@ -2485,9 +2604,9 @@ app.post('/api/media/register', admin, permission('content.media.manage'), async
     const size = Number(metadata.ContentLength);
     const type = metadata.ContentType;
     const limit = config.get('storage.maxUploadMb') * 1024 * 1024;
-    if (!mediaImageTypes.has(type) || !Number.isSafeInteger(size) || size < 1 || size > limit
-        || !validateImageUpload(await readAzureMediaVersion(key, size, metadata.ETag), type, limit)) {
-      return res.status(422).json({ error: 'This blob is not a supported image within the media size limit.' });
+    if (!Object.hasOwn(MEDIA_EXTENSIONS, type) || !Number.isSafeInteger(size) || size < 1 || size > limit
+        || !validateMediaUpload(await readAzureMediaVersion(key, size, metadata.ETag), type, limit)) {
+      return res.status(422).json({ error: 'This blob is not a supported media file within the size limit.' });
     }
     const item = await registerAzureMedia({ key, bucket: location.bucket, contentType: type, size, uploadedBy: req.admin.id });
     if (!item || item.status !== 'active') return res.status(409).json({ error: 'This key conflicts with another media record. Verify its migration before registering it.' });
@@ -2573,22 +2692,28 @@ app.post("/api/storage/upload-url", admin, permission('content.media.manage'), m
   }
 
   // Validate context and file
-  if (context !== 'media' && context !== 'news') {
+  if (context !== 'media' && context !== 'news' && context !== 'news-inline') {
     return res.status(422).json({ error: "Invalid upload context." });
   }
 
-  const allowedTypes = new Set(config.get('storage.allowedTypes').split(',').map(type => type.trim()));
+  const configuredAllowedTypes = config.get('storage.allowedTypes').split(',').map(type => type.trim()).filter(Boolean);
+  const allowedTypes = context === 'news-inline'
+    ? new Set(configuredAllowedTypes.filter(type => newsInlineMediaLimit(type) > 0))
+    : new Set(configuredAllowedTypes.length === 3 && ['image/jpeg', 'image/png', 'image/webp'].every(type => configuredAllowedTypes.includes(type))
+    ? MEDIA_TYPES : configuredAllowedTypes);
   if (!allowedTypes.has(contentType)) {
-    return res.status(422).json({ error: "Use a JPG, PNG, or WEBP image." });
+    return res.status(422).json({ error: 'This file type is not enabled for Media Library uploads.' });
   }
   const extension = filename.toLowerCase().split('.').pop();
-  const allowedExtensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-  if (extension !== allowedExtensions[contentType] && !(contentType === 'image/jpeg' && extension === 'jpeg')) {
+  if (extension !== MEDIA_EXTENSIONS[contentType] && !(contentType === 'image/jpeg' && extension === 'jpeg')) {
     return res.status(422).json({ error: "The filename extension must match the content type." });
   }
 
-  if (fileSize > config.get('storage.maxUploadMb') * 1024 * 1024) {
-    return res.status(422).json({ error: "File size exceeds the configured upload limit." });
+  const configuredLimit = config.get('storage.maxUploadMb') * 1024 * 1024;
+  const contextLimit = context === 'news-inline' ? newsInlineMediaLimit(contentType) : configuredLimit;
+  if (context === 'news-inline' && !contextLimit) return res.status(415).json({ error: 'Choose JPEG, PNG, WebP, MP3, WAV, OGG, MP4, or WebM media.' });
+  if (fileSize > Math.min(configuredLimit, contextLimit)) {
+    return res.status(413).json({ error: 'File size exceeds the limit for this media type.' });
   }
 
   const folder = req.body.folder;
@@ -2608,7 +2733,7 @@ app.post("/api/storage/upload-url", admin, permission('content.media.manage'), m
     }
   }
 
-  const ext = contentType === "image/jpeg" ? "jpg" : contentType.split('/')[1];
+  const ext = MEDIA_EXTENSIONS[contentType];
   const uuid = crypto.randomUUID();
   const date = new Date();
   const yyyy = date.getFullYear();
@@ -2636,17 +2761,20 @@ app.post("/api/storage/upload-url", admin, permission('content.media.manage'), m
   }
 }));
 
-app.put('/api/media/upload-proxy', admin, permission('content.media.manage'), express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '25mb' }), mediaWriteRoute(async (req, res) => {
+app.put('/api/media/upload-proxy', admin, permission('content.media.manage'), express.raw({ type: MEDIA_TYPES, limit: `${config.get('storage.maxUploadMb')}mb` }), mediaWriteRoute(async (req, res) => {
   const storagePath = String(req.query.storagePath || '');
   const contentType = String(req.query.contentType || '');
   const validPath = storageLocation().provider === 'azure' ? isAzureMediaUploadPath : isMediaUploadPath;
-  if (!validateObjectKey(storagePath) || !validPath(storagePath, config.get('storage.prefix')) || !['image/jpeg', 'image/png', 'image/webp'].includes(contentType) || !Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Invalid upload request.' });
-  if (!validateImageUpload(req.body, contentType, config.get('storage.maxUploadMb') * 1024 * 1024)) return res.status(422).json({ error: 'The uploaded file is not a valid supported image.' });
+  if (!validateObjectKey(storagePath) || !validPath(storagePath, config.get('storage.prefix')) || !Object.hasOwn(MEDIA_EXTENSIONS, contentType) || !Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Invalid upload request.' });
+  if (!validateMediaUpload(req.body, contentType, config.get('storage.maxUploadMb') * 1024 * 1024)) return res.status(422).json({ error: 'The uploaded file is not a valid supported media file.' });
   // Authorization is outside the storage retry: a failed lookup must never
   // enter a retry that writes bytes without a validated upload grant.
   const location = storageLocation();
   const pending = await getPendingUpload(storagePath, req.admin.id, location.provider, location.bucket || 'local');
   if (!pending || pending.content_type !== contentType || Number(pending.file_size) !== req.body.length) return res.status(403).json({ error: 'Upload was not issued to this administrator or has expired.' });
+  if (pending.context === 'news-inline' && (!newsInlineMediaLimit(contentType) || req.body.length > newsInlineMediaLimit(contentType))) {
+    return res.status(422).json({ error: 'The inline news media type or size is not allowed.' });
+  }
   try {
     await uploadObject(storagePath, req.body, contentType);
     res.sendStatus(200);
@@ -2673,7 +2801,7 @@ app.post("/api/media/complete", admin, permission('content.media.manage'), media
   const azureUpload = storageLocation().provider === 'azure';
   if (!storagePath || !validateObjectKey(storagePath) || (azureUpload
     ? !isAzureMediaUploadPath(storagePath, config.get('storage.prefix'))
-    : !/^[a-zA-Z0-9_\/-]+\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(storagePath))) {
+    : !isMediaUploadPath(storagePath, config.get('storage.prefix')))) {
     return res.status(422).json({ error: "Invalid storage path." });
   }
   if (relatedRecordId && !/^[0-9a-f-]{36}$/i.test(String(relatedRecordId))) {
@@ -2715,6 +2843,11 @@ app.post("/api/media/complete", admin, permission('content.media.manage'), media
 
   const verifiedContentType = isLocalStorage ? pending.content_type : (storageMetadata.ContentType || 'application/octet-stream');
   const verifiedFileSize = isLocalStorage ? pending.file_size : (Number(storageMetadata.ContentLength) || 0);
+  if (pending.context === 'news-inline' && (!newsInlineMediaLimit(verifiedContentType) || verifiedFileSize > newsInlineMediaLimit(verifiedContentType))) {
+    await deleteObject(storagePath, bucketName).catch(() => {});
+    await deletePendingUpload(storagePath).catch(() => {});
+    return res.status(422).json({ error: 'The uploaded inline media type or size is not allowed.' });
+  }
   if (!isLocalStorage && (verifiedContentType !== pending.content_type || verifiedFileSize !== Number(pending.file_size))) {
     return res.status(422).json({ error: "Uploaded object metadata does not match the issued upload." });
   }
@@ -2726,10 +2859,10 @@ app.post("/api/media/complete", admin, permission('content.media.manage'), media
   } catch {
     return res.status(404).json({ error: "Uploaded file could not be read. Upload may have failed." });
   }
-  if (!validateImageUpload(uploadedBytes, pending.content_type, config.get('storage.maxUploadMb') * 1024 * 1024)) {
+  if (!validateMediaUpload(uploadedBytes, pending.content_type, config.get('storage.maxUploadMb') * 1024 * 1024)) {
     await deleteObject(storagePath, bucketName).catch(() => {});
     await deletePendingUpload(storagePath).catch(() => {});
-    return res.status(422).json({ error: 'The uploaded file is not a valid supported image.' });
+    return res.status(422).json({ error: 'The uploaded file is not a valid supported media file.' });
   }
   const actualChecksum = crypto.createHash('sha256').update(uploadedBytes).digest('hex');
   if (requestedChecksum && requestedChecksum !== actualChecksum) {
@@ -2860,14 +2993,15 @@ app.get('/api/health/database', admin, permission('system.infrastructure.view'),
   res.status(health.status === 'healthy' || health.status === 'local' ? 200 : 503).json({ status: health.status === 'healthy' ? 'healthy' : health.status });
 });
 
-app.put(/^\/api\/storage\/local-upload\/(.+)$/, admin, permission('content.media.manage'), express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
+app.put(/^\/api\/storage\/local-upload\/(.+)$/, admin, permission('content.media.manage'), express.raw({ type: '*/*', limit: `${config.get('storage.maxUploadMb')}mb` }), async (req, res) => {
   const relative = req.params[0];
-  if (!relative || relative.includes('..') || relative.includes('\\') || !/^[a-zA-Z0-9_\/-]+\.(jpg|png|webp)$/.test(relative)) return res.status(400).json({ error: 'Invalid upload path.' });
+  if (!relative || relative.includes('..') || relative.includes('\\') || !/^[a-zA-Z0-9_\/-]+\.[a-z0-9]+$/i.test(relative) || !Object.values(MEDIA_EXTENSIONS).includes(relative.split('.').at(-1).toLowerCase())) return res.status(400).json({ error: 'Invalid upload path.' });
   if (!isMediaUploadPath(relative, config.get('storage.prefix'))) return res.status(403).json({ error: 'Upload path was not issued by the server.' });
   const pending = await getPendingUpload(relative, req.admin.id);
-  const contentType = relative.endsWith('.jpg') ? 'image/jpeg' : relative.endsWith('.png') ? 'image/png' : 'image/webp';
+  const extension = relative.split('.').at(-1).toLowerCase();
+  const contentType = Object.entries(MEDIA_EXTENSIONS).find(([, value]) => value === extension)?.[0];
   if (!pending || pending.content_type !== contentType || Number(pending.file_size) !== req.body?.length) return res.status(403).json({ error: 'Upload was not issued to this administrator or has expired.' });
-  if (!Buffer.isBuffer(req.body) || req.body.length > config.get('storage.maxUploadMb') * 1024 * 1024 || !imageSignatureMatches(req.body, contentType)) return res.status(422).json({ error: 'The uploaded file is not a valid supported image.' });
+  if (!validateMediaUpload(req.body, contentType, config.get('storage.maxUploadMb') * 1024 * 1024)) return res.status(422).json({ error: 'The uploaded file is not a valid supported media file.' });
   try {
     if (!storageIsLocal()) {
       await uploadObject(relative, req.body, contentType);

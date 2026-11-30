@@ -26,7 +26,6 @@ export default function EmergencyHotlines() {
       <div className="emergency-directory-tools"><div><h2>Public safety directory</h2><p>Only currently verified contact methods are shown.</p></div>{data?.settings?.allow_search!==false&&<label className="emergency-search"><Search size={18}/><span className="sr-only">Search emergency agencies</span><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search agency, service, or number"/></label>}</div>
       {data?.settings?.allow_category_filter!==false&&<div className="emergency-category-filters" role="group" aria-label="Filter by agency category"><button type="button" aria-pressed={category==='all'} onClick={()=>setCategory('all')}>All agencies</button>{categories.map(item=><button type="button" key={item.id} aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}>{item.label}</button>)}</div>}
       {section('Emergency responders',emergencyItems)}{section('Government and community assistance',otherItems)}{!items.length&&<p className="emergency-directory-empty">No matching agencies found. Try another search or category.</p>}
-      <p className="emergency-directory-footnote"><ShieldCheck size={16}/>Contact details are published only after municipal verification. If a number appears unavailable, use another verified channel or seek immediate assistance in person.</p>
     </>}</div>
   </main>
 }

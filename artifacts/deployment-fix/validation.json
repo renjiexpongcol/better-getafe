@@ -37,14 +37,6 @@
       "passed": true
     },
     {
-      "name": "syntax server/scripts/diagnose-b2.js",
-      "passed": true
-    },
-    {
-      "name": "syntax server/scripts/test-b2-network.js",
-      "passed": true
-    },
-    {
       "name": "syntax server/src/config/bootstrap.js",
       "passed": true
     },
@@ -105,7 +97,15 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/database/migrationConnection.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/database/operator.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/database/readiness.js",
       "passed": true
     },
     {
@@ -221,6 +221,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/repositories/newsPage.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/repositories/newsRepository.js",
       "passed": true
     },
@@ -250,6 +254,10 @@
     },
     {
       "name": "syntax server/src/services/adminUsersRoutes.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/aiBudget.js",
       "passed": true
     },
     {
@@ -317,15 +325,11 @@
       "passed": true
     },
     {
-      "name": "syntax server/src/services/azureMediaCopy.js",
-      "passed": true
-    },
-    {
       "name": "syntax server/src/services/azureStorageTest.js",
       "passed": true
     },
     {
-      "name": "syntax server/src/services/b2HttpAgent.js",
+      "name": "syntax server/src/services/backgroundTask.js",
       "passed": true
     },
     {
@@ -346,6 +350,10 @@
     },
     {
       "name": "syntax server/src/services/citizenRoutes.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/civictechRoutes.js",
       "passed": true
     },
     {
@@ -393,6 +401,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/emergencyRoutes.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/employeeProvisioning.js",
       "passed": true
     },
@@ -433,6 +445,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/geographicDataSources.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/getafeWeather.js",
       "passed": true
     },
@@ -469,6 +485,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/knowledgeRebuild.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/loginAccount.js",
       "passed": true
     },
@@ -481,14 +501,6 @@
       "passed": true
     },
     {
-      "name": "syntax server/src/services/mediaMigration.js",
-      "passed": true
-    },
-    {
-      "name": "syntax server/src/services/mediaRecovery.js",
-      "passed": true
-    },
-    {
       "name": "syntax server/src/services/mediaService.js",
       "passed": true
     },
@@ -497,11 +509,11 @@
       "passed": true
     },
     {
-      "name": "syntax server/src/services/mediaWriteGate.js",
+      "name": "syntax server/src/services/mfa.js",
       "passed": true
     },
     {
-      "name": "syntax server/src/services/mfa.js",
+      "name": "syntax server/src/services/municipalDataRoutes.js",
       "passed": true
     },
     {
@@ -514,6 +526,14 @@
     },
     {
       "name": "syntax server/src/services/officials/termResolver.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/openAiClient.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/optionalWork.js",
       "passed": true
     },
     {
@@ -553,6 +573,14 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/publicCache.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/publicDataHandler.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/publicDataRoutes.js",
       "passed": true
     },
@@ -577,7 +605,19 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/requestScope.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/residentPreferences.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/resolutionArchives.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/resourceStatus.js",
       "passed": true
     },
     {
@@ -594,6 +634,10 @@
     },
     {
       "name": "syntax server/src/services/searchRoutes.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/serverlessJobs.js",
       "passed": true
     },
     {
@@ -658,6 +702,10 @@
     },
     {
       "name": "syntax server/src/services/supabaseDataApi.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/supportedMedia.js",
       "passed": true
     },
     {

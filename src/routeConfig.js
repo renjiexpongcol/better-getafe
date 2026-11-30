@@ -14,6 +14,8 @@ export const routeOverrides = {
   './pages/discover/Destination.jsx': '/discover/:slug',
   './pages/admin/Admin.jsx': '/admin',
   './pages/news/Article.jsx': '/news/:slug',
+  './pages/info/Resolutions.jsx': '/resolutions',
+  './pages/info/ResolutionArticle.jsx': '/resolutions/:slug',
   './pages/events/EventArticle.jsx': '/events/:slug',
   './pages/info/Officials.jsx': '/officials',
   './pages/info/OfficialProfile.jsx': '/officials/:id',

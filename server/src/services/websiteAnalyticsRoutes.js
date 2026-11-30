@@ -13,7 +13,7 @@ const ANNOUNCEMENT_INTERACTIONS = new Set(['impression', 'open', 'dismiss'])
 const NAVIGATION_VIEWPORTS = VIEWPORTS
 const PLACEMENT_KEY = /^(?:home\.[a-z0-9._-]{1,58}|header\.[a-z0-9_-]{1,48}|footer\.[a-z0-9_-]{1,48}|services\.[a-z0-9_-]{1,48})$/
 const DATASET_ID = /^[A-Za-z0-9][A-Za-z0-9._~:-]{0,191}$/
-const PUBLIC_ROUTE_ROOTS = new Set(['accessibility', 'barangays', 'community', 'contact', 'data', 'departments', 'discover', 'events', 'info', 'legal', 'news', 'newsletter', 'officials', 'search', 'services', 'tourism', 'weather'])
+const PUBLIC_ROUTE_ROOTS = new Set(['accessibility', 'barangays', 'community', 'contact', 'data', 'departments', 'discover', 'emergency-hotlines', 'events', 'info', 'legal', 'news', 'newsletter', 'officials', 'resolutions', 'search', 'services', 'tourism', 'weather'])
 const ROUTE_PARAMETER = /^:(?:id|kind|officialslug|slug|token)$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export const isAnalyticsCollectionEnabled = () => process.env.NODE_ENV === 'production' && process.env.WEBSITE_ANALYTICS_ENABLED !== 'false'

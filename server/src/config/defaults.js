@@ -1,3 +1,5 @@
+import { MEDIA_TYPES } from '../services/supportedMedia.js'
+
 const text = (label, env, value = '', extra = {}) => ({ label, env: env ? env.split('|') : [], default: value, type: 'string', ...extra });
 const number = (label, env, value, min, max) => ({ ...text(label, env, value), type: 'number', min, max });
 const bool = (label, env, value = false) => ({ ...text(label, env, value), type: 'boolean' });
@@ -43,8 +45,8 @@ export const definitions = {
   'storage.azureAuthentication': choice('Authentication method', '', 'connection-string', ['connection-string', 'managed-identity']),
   'storage.azureConnectionString': secret('Connection string', 'AZURE_STORAGE_CONNECTION_STRING'),
   'storage.signedUrlMinutes': number('Signed URL lifetime (minutes)', '', 15, 1, 10080),
-  'storage.maxUploadMb': number('Maximum upload (MB)', '', 5, 1, 500),
-  'storage.allowedTypes': text('Allowed image MIME types (comma separated)', '', 'image/jpeg,image/png,image/webp'),
+  'storage.maxUploadMb': number('Maximum upload (MB)', '', 100, 1, 500),
+  'storage.allowedTypes': text('Allowed media MIME types (comma separated)', '', MEDIA_TYPES.join(',')),
   'storage.prefix': text('Storage folder', '', 'media'),
   'email.enabled': bool('Enable SMTP', 'SMTP_ENABLED'),
   'email.smtpHost': text('SMTP host', 'SMTP_HOST'),
@@ -240,7 +242,7 @@ export function validate(values, { visiblePatch = false } = {}) {
     if (key === 'storage.prefix' && !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(value)) throw new Error('Use folder names separated by slashes.');
     if (key === 'storage.azureAccount' && !/^[a-z0-9]{3,24}$/.test(value)) throw new Error('Invalid Azure storage account.');
     if (key === 'storage.azureContainer' && !/^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){1,61}[a-z0-9]$/.test(value)) throw new Error('Invalid Azure container.');
-    if (key === 'storage.allowedTypes' && (!value || value.split(',').some(type => !['image/jpeg', 'image/png', 'image/webp'].includes(type.trim())))) throw new Error('Allowed types must be JPG, PNG or WEBP MIME types.');
+    if (key === 'storage.allowedTypes' && (!value || value.split(',').some(type => !MEDIA_TYPES.includes(type.trim())))) throw new Error('Choose supported image, video, audio, PDF, Office, or text MIME types.');
     if (key === 'maintenance.expectedCompletion' && value && Number.isNaN(Date.parse(value))) throw new Error('Invalid expected completion time.');
     if (key === 'security.permissionGrants') {
       const grants = JSON.parse(value);

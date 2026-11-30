@@ -1,8 +1,13 @@
 import sanitizeHtml from 'sanitize-html'
 
 const options = {
-  allowedTags: ['p', 'br', 'strong', 'em', 'u', 's', 'blockquote', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'a', 'img', 'hr'],
-  allowedAttributes: { a: ['href', 'title', 'target', 'rel'], img: ['src', 'alt', 'width', 'height', 'data-news-media'] },
+  allowedTags: ['p', 'br', 'strong', 'em', 'u', 's', 'blockquote', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'a', 'img', 'video', 'audio', 'hr'],
+  allowedAttributes: {
+    a: ['href', 'title', 'target', 'rel', 'data-news-media'],
+    img: ['src', 'alt', 'width', 'height', 'data-news-media'],
+    video: ['src', 'controls', 'preload', 'width', 'height', 'data-news-media'],
+    audio: ['src', 'controls', 'preload', 'data-news-media'],
+  },
   allowedSchemes: ['http', 'https', 'mailto'],
   allowedSchemesByTag: { img: ['http', 'https'] },
   allowProtocolRelative: false,
@@ -15,27 +20,50 @@ export const sanitizeRichText = value => sanitizeHtml(String(value || ''), optio
 
 export function inlineNewsMediaIds(content) {
   const ids = new Set()
+  const collect = (tagName, attribs) => {
+    const id = attribs['data-news-media']
+    if (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id || '')) ids.add(id)
+    return { tagName, attribs }
+  }
   sanitizeHtml(String(content || ''), {
     ...options,
-    transformTags: { img(tagName, attribs) {
-      const id = attribs['data-news-media']
-      if (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id || '')) ids.add(id)
-      return { tagName, attribs }
-    } },
+    transformTags: { ...options.transformTags, a: collect, img: collect, video: collect, audio: collect },
   })
   return [...ids]
 }
 
 export function renderNewsMedia(content, urls) {
+  const resolveMedia = attribute => (tagName, attribs) => {
+    const id = attribs['data-news-media']
+    if (!id) {
+      return { tagName, attribs: tagName === 'a' ? { ...attribs, rel: 'noopener noreferrer', target: '_blank' } : attribs }
+    }
+    const { 'data-news-media': _mediaId, [attribute]: _existing, ...rest } = attribs
+    const url = id ? urls.get(id) : null
+    if (tagName === 'a') {
+      const safeLink = { ...rest, rel: 'noopener noreferrer', target: '_blank' }
+      if (url) safeLink.href = url
+      return { tagName, attribs: safeLink }
+    }
+    return { tagName, attribs: url ? { ...rest, [attribute]: url } : rest }
+  }
   return sanitizeHtml(content, {
     ...options,
-    transformTags: { ...options.transformTags, img(tagName, attribs) {
-      if (!Object.hasOwn(attribs, 'data-news-media')) return { tagName, attribs }
-      const { 'data-news-media': id, src: _src, ...rest } = attribs
-      const src = urls.get(id)
-      return { tagName, attribs: src ? { ...rest, src } : rest }
-    } },
-    exclusiveFilter: frame => frame.tag === 'img' && !frame.attribs.src,
+    transformTags: { ...options.transformTags, a: resolveMedia('href'), img: resolveMedia('src'), video: resolveMedia('src'), audio: resolveMedia('src') },
+    exclusiveFilter: frame => ['img', 'video', 'audio'].includes(frame.tag) && !frame.attribs.src,
+  })
+}
+
+export function hydrateNewsMediaForEditor(content, urls) {
+  const resolve = attribute => (tagName, attribs) => {
+    const id = attribs['data-news-media']
+    const url = id ? urls.get(id) : null
+    return { tagName, attribs: url ? { ...attribs, [attribute]: url } : attribs }
+  }
+  return sanitizeHtml(content, {
+    ...options,
+    transformTags: { ...options.transformTags, a: resolve('href'), img: resolve('src'), video: resolve('src'), audio: resolve('src') },
+    exclusiveFilter: frame => ['img', 'video', 'audio'].includes(frame.tag) && !frame.attribs.src,
   })
 }
 
