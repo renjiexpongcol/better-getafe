@@ -49,7 +49,8 @@ export function installPolicyWorkspace(app, validateCondition) {
   app.post('/api/admin/policy-workspace/simulate',handler(async (db,actor,req) => {
     await requireAccess(actor,'users.view')
     await requireAccess(actor,'policies.manage')
-    const {user_id,permission,resource} = req.body
+    const {user_id,permission,resource} = req.body || {}
+    if (typeof user_id !== 'string' || !user_id || typeof permission !== 'string' || !permission) fail(422,'Choose an employee and permission to evaluate.')
     if (!resource || typeof resource !== 'object' || Array.isArray(resource)) fail(422,'Enter a resource context.')
     if (!await db.prepare('SELECT id FROM auth_permissions WHERE id=?').get(permission)) fail(422,'Unknown permission.')
     const target=await getCmsUserById(user_id)

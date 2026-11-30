@@ -265,6 +265,10 @@
     {
       "version": "064_seed_news_categories.sql",
       "checksum": "d043a73944266f58b3b9412a05590479e5ad257778d9e33a9c40dfbd3c2b9228"
+    },
+    {
+      "version": "065_enable_philatlas_barangay_fallback.sql",
+      "checksum": "a1eba0309dbf89a8e64f2172524e7a18e8a4a0ccfefe434180f105f40b34d5f7"
     }
   ],
   "catalog": {

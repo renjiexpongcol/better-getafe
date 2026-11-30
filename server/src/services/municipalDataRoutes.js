@@ -1,4 +1,4 @@
-import crypto from 'node:crypto'
+﻿import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 import { actionThrottle } from './authSecurity.js'
 import { resolveClient } from './trafficProtection.js'
@@ -6,9 +6,11 @@ import { publicCacheHeaders } from './publicCache.js'
 import { syncGetafePsgc, getPsgcSyncState, getLocalGetafePsgc } from './psgcSyncService.js'
 import { geographicSourceAdapters } from './geographicDataSources.js'
 import { hasAccess } from './authorizationService.js'
+import { getEffectiveGetafeBarangays, philAtlasFallbackStatus } from './philAtlasFallback.js'
 
 const validUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''))
 const positiveInt = (value, fallback, maximum) => Math.max(1, Math.min(maximum, Number.parseInt(value, 10) || fallback))
+const PHILATLAS_GETAFE_URL = 'https://www.philatlas.com/visayas/r07/bohol/getafe.html'
 const safeHttpsUrl = value => {
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : '' } catch { return '' }
 }
@@ -27,12 +29,30 @@ async function listGeography({ type, parentCode = '', query = '', limit = 100, o
   const pool = await getCmsPool()
   if (!await hubAvailable(pool)) {
     if (type !== 'barangay' && type !== 'municipality') return { items: [], pagination: { limit, offset, total: 0 } }
-    const rows = await getLocalGetafePsgc()
+    const rows = await getEffectiveGetafeBarangays()
     const filtered = type === 'barangay'
-      ? rows.filter(item => item.geographicLevel === 'Bgy').map(item => ({ id: item.psgcCode, entity_type: 'barangay', official_code: item.psgcCode, correspondence_code: item.correspondenceCode, name: item.name, slug: item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), status: 'active', properties: { urbanRural: item.urbanRural, oldName: item.oldName }, sourceVersion: item.sourceVersion, sourceUrl: 'https://psa.gov.ph/classification/psgc' }))
+      ? rows.filter(item => item.geographicLevel === 'Bgy').map(item => ({ id: item.id || item.psgcCode, entity_type: 'barangay', official_code: item.psgcCode, correspondence_code: item.correspondenceCode, name: item.name, slug: item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), status: 'active', properties: { urbanRural: item.urbanRural, oldName: item.oldName }, sourceKey: item.sourceKey, sourceName: item.sourceName, sourceVersion: item.sourceVersion, sourceUrl: item.sourceUrl }))
       : [{ id: '07012260-0000-4000-8000-000000000000', entity_type: 'municipality', official_code: '0701226000', correspondence_code: '071226000', name: 'Getafe', slug: 'getafe', status: 'active', properties: { province: 'Bohol', region: 'Central Visayas' }, sourceUrl: 'https://psa.gov.ph/classification/psgc' }]
-    const found = query ? filtered.filter(item => `${item.name} ${item.psgcCode}`.toLowerCase().includes(query.toLowerCase())) : filtered
+    const found = query ? filtered.filter(item => `${item.name} ${item.official_code || ''}`.toLowerCase().includes(query.toLowerCase())) : filtered
     return { items: found.slice(offset, offset + limit), pagination: { limit, offset, total: found.length } }
+  }
+  if (type === 'barangay' && (!parentCode || parentCode === '0701226000')) {
+    const { psaUnavailable, philAtlasEnabled } = await philAtlasFallbackStatus()
+    if (psaUnavailable && philAtlasEnabled) {
+      const records = await getEffectiveGetafeBarangays()
+      if (records.some(record => record.sourceKey === 'philatlas_reference')) {
+        const [officialRows] = await pool.execute(`SELECT id,official_code,correspondence_code,name FROM geo_entities
+          WHERE entity_type='barangay' AND parent_id=(SELECT id FROM geo_entities WHERE official_code='0701226000' AND status='active' LIMIT 1) AND status='active'`)
+        const officialByName = new Map(officialRows.map(item => [item.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), item]))
+        const items = records.filter(record => record.geographicLevel === 'Bgy').map(record => {
+          const normalized = record.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+          const official = officialByName.get(normalized)
+          const slug = record.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+          return { id: official?.id || record.id, entity_type: 'barangay', official_code: record.psgcCode || official?.official_code || '', correspondence_code: record.correspondenceCode || official?.correspondence_code || '', name: record.name, slug, status: 'active', sourceKey: record.sourceKey, sourceName: record.sourceName, sourceVersion: record.sourceVersion, sourceUrl: record.sourceUrl, populationData: record.populationData }
+        }).filter(item => !query || `${item.name} ${item.official_code} ${item.correspondence_code}`.toLowerCase().includes(query.toLowerCase()))
+        return { items: items.slice(offset, offset + limit), pagination: { limit, offset, total: items.length } }
+      }
+    }
   }
   const allowed = new Set(['region','province','city','municipality','barangay','district','sub_municipality'])
   if (!allowed.has(type)) return { items: [], pagination: { limit, offset, total: 0 } }
@@ -53,8 +73,8 @@ async function listGeography({ type, parentCode = '', query = '', limit = 100, o
 async function publicOverview() {
   const pool = await getCmsPool()
   if (!await hubAvailable(pool)) {
-    const barangays = await getLocalGetafePsgc()
-    return { municipality: { name: 'Getafe', province: 'Bohol', region: 'Central Visayas', psgcCode: '0701226000' }, barangayCount: barangays.length, population: null, source: { name: 'Philippine Statistics Authority — PSGC', url: 'https://psa.gov.ph/classification/psgc', version: barangays[0]?.sourceVersion || null }, updatedAt: barangays[0]?.syncedAt || null, limitations: ['Municipal population and area are not shown unless a verified published observation is available.'] }
+    const barangays = await getEffectiveGetafeBarangays()
+    return { municipality: { name: 'Getafe', province: 'Bohol', region: 'Central Visayas', psgcCode: '0701226000' }, barangayCount: barangays.length, population: null, source: { name: barangays[0]?.sourceName || 'Philippine Statistics Authority PSGC', url: barangays[0]?.sourceUrl || 'https://psa.gov.ph/classification/psgc', version: barangays[0]?.sourceVersion || null }, updatedAt: barangays[0]?.syncedAt || null, limitations: ['Municipal population and area are not shown unless a verified published observation is available.'] }
   }
   const [entityRows] = await pool.execute("SELECT id,official_code,name,properties,updated_at FROM geo_entities WHERE entity_type='municipality' AND official_code='0701226000' AND status='active' LIMIT 1")
   const entity = entityRows[0]
@@ -184,13 +204,20 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
   app.get('/api/public/geography/sources', async (_req, res) => {
     try {
       const pool = await getCmsPool()
-      if (!await hubAvailable(pool)) return sendPublic(res, 'municipal-geography-sources', [
-        { source_key: 'psa_psgc', name: 'Philippine Statistics Authority — PSGC', source_url: 'https://psa.gov.ph/classification/psgc', authority_rank: 1, license_name: 'PSA dataset terms', status: 'last verified snapshot' },
-        { source_key: 'osm', name: 'OpenStreetMap', source_url: 'https://www.openstreetmap.org', authority_rank: 5, license_name: 'ODbL 1.0', status: 'map tiles only' },
-        { source_key: 'philatlas_reference', name: 'PhilAtlas', source_url: 'https://www.philatlas.com/municipality/getafe-bohol.html', authority_rank: 4, license_name: 'All rights reserved', status: 'reference link only' },
-      ])
+      if (!await hubAvailable(pool)) {
+        const { psaUnavailable, philAtlasEnabled } = await philAtlasFallbackStatus()
+        return sendPublic(res, 'municipal-geography-sources', [
+          { source_key: 'psa_psgc', name: 'Philippine Statistics Authority PSGC', source_url: 'https://psa.gov.ph/classification/psgc', authority_rank: 1, license_name: 'PSA dataset terms', status: 'last verified snapshot', enabled: !psaUnavailable },
+          { source_key: 'osm', name: 'OpenStreetMap', source_url: 'https://www.openstreetmap.org', authority_rank: 5, license_name: 'ODbL 1.0', status: 'map tiles only' },
+          { source_key: 'philatlas_reference', name: 'PhilAtlas Getafe profile', source_url: PHILATLAS_GETAFE_URL, authority_rank: 4, license_name: 'Authorized data use', status: 'fallback source', reference_only: false, enabled: philAtlasEnabled, fallbackForBarangays: psaUnavailable && philAtlasEnabled },
+        ])
+      }
       const [rows] = await pool.execute(`SELECT source_key,name,source_type,source_url,authority_rank,supported_categories,license_name,license_url,reuse_policy,enabled,reference_only FROM geo_data_sources ORDER BY authority_rank,name`)
-      return sendPublic(res, 'municipal-geography-sources', rows)
+      const { psaUnavailable, philAtlasEnabled } = await philAtlasFallbackStatus()
+      const sources = rows.map(source => source.source_key === 'philatlas_reference'
+        ? { ...source, source_url: PHILATLAS_GETAFE_URL, license_name: 'Authorized data use', reuse_policy: 'Use within the rights-holder permission obtained by the Municipality; attribute PhilAtlas and honor its terms.', reference_only: false, fallbackForBarangays: psaUnavailable && philAtlasEnabled }
+        : source)
+      return sendPublic(res, 'municipal-geography-sources', sources)
     } catch (error) { console.error('Geographic source directory failed:', error.message); return res.status(503).json({ error: 'Data source information is temporarily unavailable.' }) }
   })
 
@@ -203,9 +230,15 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     try {
       const code = String(req.query.barangay || '').replace(/\D/g, '').slice(0, 10)
       const pool = await getCmsPool()
+      const { psaUnavailable, philAtlasEnabled } = await philAtlasFallbackStatus()
+      if (psaUnavailable && philAtlasEnabled) {
+        const records = await getEffectiveGetafeBarangays()
+        const selected = records.filter(item => !code || item.psgcCode === code)
+        return sendPublic(res, `municipal-demographics-${code || 'all'}-philatlas`, selected.map(item => ({ entity: { code: item.psgcCode, name: item.name }, population: item.populationData, source: { name: item.sourceName, url: item.sourceUrl, version: item.sourceVersion, retrievedAt: item.syncedAt } })))
+      }
       if (!await hubAvailable(pool)) {
         const records = await getLocalGetafePsgc()
-        return sendPublic(res, 'municipal-demographics', records.filter(item => !code || item.psgcCode === code).map(item => ({ entity: { code: item.psgcCode, name: item.name }, population: item.populationData, source: { name: 'Philippine Statistics Authority — PSGC', url: 'https://psa.gov.ph/classification/psgc', version: item.sourceVersion, retrievedAt: item.syncedAt } })))
+        return sendPublic(res, 'municipal-demographics', records.filter(item => !code || item.psgcCode === code).map(item => ({ entity: { code: item.psgcCode, name: item.name }, population: item.populationData, source: { name: 'Philippine Statistics Authority â€” PSGC', url: 'https://psa.gov.ph/classification/psgc', version: item.sourceVersion, retrievedAt: item.syncedAt } })))
       }
       const params = code ? [code] : []
       const [rows] = await pool.execute(`SELECT entity.official_code,entity.name,observation.value AS population,observation.reference_period,observation.source_version,observation.source_url,observation.published_at
@@ -246,7 +279,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
             return { id: row.id, entityId: row.entity_id, entityName: row.entity_name, entityType: row.entity_type, geometry: shape, source: { key: row.source_key, name: row.source_name, url: row.source_url, version: row.source_version, license: row.license_name } }
           }).filter(Boolean)
         }
-        return sendPublic(res, `municipal-data-${name}`, { items: rows, geometries, attribution: name === 'maps' ? { label: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', license: 'ODbL 1.0' } : undefined })
+        return sendPublic(res, `municipal-data-${name}`, { items: rows, geometries, attribution: name === 'maps' ? { label: 'Â© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', license: 'ODbL 1.0' } : undefined })
       } catch (error) { console.error(`Municipal ${name} lookup failed:`, error.message); return res.status(503).json({ error: 'Municipal information is temporarily unavailable.' }) }
     })
   }
@@ -306,7 +339,8 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       const pool = await getCmsPool()
       if (!await hubAvailable(pool)) return res.status(503).json({ error: 'Municipal data hub migrations have not been applied.' })
       const [entities] = await pool.execute('SELECT entity_type,COUNT(*)::int AS count FROM geo_entities GROUP BY entity_type ORDER BY entity_type')
-      const [sources] = await pool.execute('SELECT source_key,name,source_type,source_url,authority_rank,enabled,reference_only,updated_at FROM geo_data_sources ORDER BY authority_rank,name')
+      const [sourceRows] = await pool.execute('SELECT source_key,name,source_type,source_url,authority_rank,enabled,reference_only,updated_at FROM geo_data_sources ORDER BY authority_rank,name')
+      const sources = sourceRows.map(source => source.source_key === 'philatlas_reference' ? { ...source, name: 'PhilAtlas Getafe profile', source_url: PHILATLAS_GETAFE_URL, reference_only: false } : source)
       const [jobs] = await pool.execute('SELECT id,source_key,operation,status,requested_version,total_records AS record_count,total_records,accepted_records,rejected_records,conflict_count,error_code,error_message,created_at,completed_at FROM geo_import_jobs ORDER BY created_at DESC LIMIT 20')
       const [counts] = await pool.execute(`SELECT (SELECT COUNT(*)::int FROM geo_data_conflicts WHERE status='open') AS open_conflicts,
         (SELECT COUNT(*)::int FROM geo_community_submissions WHERE status IN ('submitted','pending_review','under_review','additional_information_required')) AS pending_contributions,

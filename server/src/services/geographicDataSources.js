@@ -63,5 +63,5 @@ export async function downloadPsaPsgcWorkbook({ url, version, timeoutMs = 18000 
 export const geographicSourceAdapters = Object.freeze({
   psaPsgc: Object.freeze({ sourceKey: 'psa_psgc', label: 'Philippine Statistics Authority PSGC', authorityRank: 1, discover: discoverLatestPsaPsgc, download: downloadPsaPsgcWorkbook }),
   osm: Object.freeze({ sourceKey: 'osm', label: 'OpenStreetMap', authorityRank: 5, enabled: false, reason: 'No verified Getafe boundary or licensed extract has been configured for bounded Overpass imports.' }),
-  philAtlas: Object.freeze({ sourceKey: 'philatlas_reference', label: 'PhilAtlas', authorityRank: 4, enabled: false, referenceOnly: true, reason: 'PhilAtlas terms prohibit copying or storing site content without written permission; only attributed links are used.' }),
+  philAtlas: Object.freeze({ sourceKey: 'philatlas_reference', label: 'PhilAtlas Getafe profile', authorityRank: 4, enabled: true, referenceOnly: false, reason: 'Authorized for use as the barangay data fallback when the PSA PSGC source is disabled or unavailable.' }),
 })

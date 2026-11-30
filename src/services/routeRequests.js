@@ -53,7 +53,7 @@ export function routeRequest(path, options = {}) {
   }
   clearTimeout(entry.timer)
   entry.users++
-  return new Promise((resolve, reject) => {
+  const requestPromise = new Promise((resolve, reject) => {
     let released = false
     const release = () => {
       if (released) return
@@ -67,4 +67,10 @@ export function routeRequest(path, options = {}) {
     signal?.addEventListener('abort', abort, { once: true })
     entry.promise.then(value => { if (!released) { release(); resolve(value) } }, error => { if (!released) { release(); reject(error) } })
   })
+  // An abandoned caller can intentionally ignore its promise during teardown.
+  // Mark expected cancellations as handled at this boundary while preserving
+  // rejection for callers that await the request. Non-abort failures still
+  // surface as unhandled if a caller forgets its error path.
+  requestPromise.catch(error => { if (error?.name !== 'AbortError') throw error })
+  return requestPromise
 }

@@ -105,7 +105,7 @@ export function AuthProvider({ children }) {
     sessionControllerRef.current = controller
     // Loading is only for the initial session check. Background checks run on
     // focus/visibility events; hiding the app here unmounts open dialogs.
-    const promise = (async () => { try {
+    const requestPromise = (async () => { try {
       // Transport owns bounded network retries. An unavailable backend keeps
       // the session in recovery state; only a session 401 is definitive sign-out.
       let response, body
@@ -163,6 +163,13 @@ export function AuthProvider({ children }) {
       if (requestId === requestRef.current) { sessionRef.current.promise = null; setLoading(false); setSessionInitialized(true) }
     }
     })()
+    // Keep cancellation contained even if a future edit adds a throw in the
+    // request finalizer. Auth checks triggered by focus/unmount are advisory;
+    // an aborted check must never become an unhandled browser rejection.
+    const promise = requestPromise.catch(error => {
+      if (error?.name === 'AbortError') return sessionRef.current.user
+      throw error
+    })
     sessionRef.current.promise = promise
     return promise
   }, [applySessionPolicy, clearClientAuthState])
