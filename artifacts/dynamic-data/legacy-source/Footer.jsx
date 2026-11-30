@@ -79,7 +79,7 @@ const SOCIAL_LINKS = [
   },
   {
     name: 'Discord',
-    url: 'https://discord.gg/URZKjsFNq',
+    url: 'https://discord.gg/WEXJnWx7s9',
     iconPath: '/assets/icons/icon%20pack/discord.png',
   },
   {

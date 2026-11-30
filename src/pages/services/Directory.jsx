@@ -1,7 +1,8 @@
 import { useDataRevision } from '../../hooks/usePublicResource'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Building2, FileCheck2, Search } from 'lucide-react'
+import { ArrowRight, Building2, FileCheck2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { SearchInput } from '../../components/ui/Primitives'
 import { publicApi } from '../../services/apiClient'
 import { matchesDirectory } from '../../services/directorySearch'
 import { PUBLIC_SERVICE_CATEGORIES, PUBLIC_SERVICE_REGISTRY } from '../../data/publicServiceRegistry.js'
@@ -52,7 +53,7 @@ export default function Directory() {
 
   return <main className="service-directory-page"><div className="page-header"><div className="container page-header-inner"><div><h1 className="page-title">{heading}</h1><p className="page-subtitle">Find municipal service information and the responsible office.</p></div></div></div>
     <section className="service-directory-content section"><div className="container">
-      <div className="service-directory-toolbar"><label className="service-directory-search"><span>Search services and offices</span><span className="service-directory-search-field"><Search size={18} aria-hidden="true" /><input value={query} onChange={event => setParams(event.target.value ? { search: event.target.value } : {})} placeholder="e.g. business permit or health" type="search" /></span></label>{query && <button type="button" className="service-directory-clear" onClick={() => setParams({})}>Clear search</button>}</div>
+      <div className="service-directory-toolbar"><div className="service-directory-search"><span>Search services and offices</span><SearchInput label="Search services and offices" className="service-directory-search-bar" value={query} onChange={event => setParams(event.target.value ? { search: event.target.value } : {})} placeholder="e.g. business permit or health" /></div></div>
       {unavailable && <p className="service-directory-status" role="status">Some live office or online-service details could not be loaded. The public service directory remains available.</p>}
       {service ? service.id === 'emergency-hotlines'
         ? <article className="service-directory-detail"><FileCheck2 size={26} aria-hidden="true" /><p className="eyebrow">{service.categoryLabel}</p><h2>{service.name}</h2><p>Find published emergency agencies and contact details for public safety and emergency assistance in Getafe.</p><div className="published-page-actions"><Link className="ui-button ui-button--primary" to="/emergency-hotlines">View emergency hotlines <ArrowRight size={16} aria-hidden="true" /></Link><Link className="ui-button ui-button--outline" to="/services/directory">Browse all services</Link></div></article>

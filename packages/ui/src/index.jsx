@@ -1,6 +1,6 @@
 import { forwardRef, useId, cloneElement } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, FolderOpen, Search, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, FolderOpen, Search, X } from 'lucide-react'
 import { statusPresentation } from '@getafe/design-system'
 import './styles.css'
 
@@ -28,9 +28,9 @@ export function Field({ label, hint, error, required, children, id: suppliedId }
   return <div className="ui-field"><label htmlFor={id}>{label}{required && <span aria-hidden="true"> *</span>}</label>{cloneElement(children, { id, required: required || children.props.required, 'aria-invalid': error ? true : children.props['aria-invalid'], 'aria-describedby': describedBy })}{hint && <small id={`${id}-hint`}>{hint}</small>}{error && <p id={`${id}-error`} role="alert">{error}</p>}</div>
 }
 export function FormSection({ title, description, children }) { return <fieldset className="ui-form-section"><legend>{title}</legend>{description && <p>{description}</p>}<div className="ui-form-grid">{children}</div></fieldset> }
-export function SearchInput({ label = 'Search', value, onChange, ...props }) {
+export function SearchInput({ label = 'Search', value, onChange, submitLabel, onClear, className = '', ...props }) {
   const generatedId = useId(), id = props.id || generatedId
-  return <div className="ui-search"><label className="sr-only" htmlFor={id}>{label}</label><Search size={18} aria-hidden="true"/><input {...props} id={id} type="search" value={value} onChange={onChange}/>{value && <IconButton label={`Clear ${label.toLowerCase()}`} disabled={props.disabled} onClick={event => { const input = event.currentTarget.parentElement.querySelector('input'); onChange({ target: { value: '' } }); input?.focus() }}><X size={16} aria-hidden="true"/></IconButton>}</div>
+  return <div className={`ui-search ${className}`.trim()}><label className="sr-only" htmlFor={id}>{label}</label><Search className="ui-search-icon" size={18} aria-hidden="true"/><input {...props} className={`ui-search-input ${props.className || ''}`.trim()} id={id} type="search" value={value} onChange={onChange}/>{value && <button type="button" className="ui-search-clear" aria-label={`Clear ${label.toLowerCase()}`} disabled={props.disabled} onClick={event => { const input = event.currentTarget.parentElement.querySelector('input'); onChange({ target: { value: '' } }); onClear?.(); input?.focus() }}><X size={16} aria-hidden="true"/></button>}{submitLabel && <button type="submit" className="ui-search-submit" disabled={props.disabled}><span>{submitLabel}</span><ArrowRight size={16} aria-hidden="true"/></button>}</div>
 }
 export function StatusBadge({ value, audience = 'resident', label, className = '' }) {
   const status = statusPresentation(value, audience)

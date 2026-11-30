@@ -223,8 +223,10 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
         ['getafe_barangays',MUNICIPALITY_CODE,requestedVersion,MUNICIPALITY_CODE,MUNICIPALITY_CODE,attemptedAt,failureMessage]).catch(()=>{})
       const state = await getPsgcSyncState()
       const activeVersion = state?.source_version || 'unknown'
+      const localSnapshot = await getLocalGetafePsgc()
+      const recordCount = localSnapshot.length
       console.error(`[PSGC] Refresh failed; requested=${requestedVersion || 'latest'}; active=${activeVersion}; reason=${failureMessage}`)
-      return { configured: true, synced: false, version: requestedVersion, requestedVersion, activeVersion, error: `Requested ${requestedVersion || 'latest'}; active local snapshot is ${activeVersion}. ${failureMessage}` }
+      return { configured: true, synced: false, snapshotAvailable: recordCount === 24, recordCount, version: requestedVersion, requestedVersion, activeVersion, error: `Could not check for a newer PSA release. The active local snapshot is ${activeVersion} (${recordCount} barangays). ${failureMessage}` }
     } finally { syncInFlight = null }
   })()
   return syncInFlight

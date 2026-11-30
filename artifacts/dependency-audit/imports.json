@@ -4547,6 +4547,49 @@
       "star": false
     },
     {
+      "file": "src/pages/info/ResolutionArticle.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useMemo",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/info/ResolutionArticle.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link",
+        "useParams"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/info/ResolutionArticle.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "ArrowLeft",
+        "Printer"
+      ],
+      "star": false
+    },
+    {
       "file": "src/pages/info/Resolutions.jsx",
       "owner": "package.json",
       "package": "react",
@@ -4739,7 +4782,6 @@
       "line": 2,
       "requested": [
         "ArrowRight",
-        "Search",
         "Sparkles"
       ],
       "star": false
@@ -4753,7 +4795,7 @@
       "dynamic": false,
       "line": 3,
       "requested": [
-        "Button"
+        "SearchInput"
       ],
       "star": false
     },

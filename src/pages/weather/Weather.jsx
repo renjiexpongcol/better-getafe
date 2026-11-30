@@ -475,20 +475,15 @@ function WeatherLocations({ onSelect }) {
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    let refreshing = false
     const refresh = async () => {
-      if (refreshing) return
-      refreshing = true
       const results = await Promise.allSettled(featuredWeatherLocations.map(location => requestWeather('current', { signal: controller.signal, location })))
       if (active) {
         setForecasts(Object.fromEntries(results.flatMap((result, index) => result.status === 'fulfilled' ? [[featuredWeatherLocations[index].name, result.value]] : [])))
         setFeaturedLoading(false)
       }
-      refreshing = false
     }
     refresh()
-    const timer = setInterval(refresh, 15 * 60 * 1000)
-    return () => { active = false; controller.abort(); clearInterval(timer) }
+    return () => { active = false; controller.abort() }
   }, [])
   useEffect(() => {
     if (!showMore) return undefined
@@ -548,14 +543,9 @@ export default function Weather() {
   const [officialData, setOfficialData] = useState(null)
   const hourlyPanelRef = useRef(null)
   const weatherController = useRef(null)
-  const lastWeatherLoad = useRef(0)
   const lastWeather = useRef(null)
-  const retryCount = useRef(0)
-  const retryTimer = useRef(null)
   const loadRef = useRef(null)
   const load = async ({ force = false } = {}) => {
-    if (document.visibilityState === 'hidden') return
-    clearTimeout(retryTimer.current)
     weatherController.current?.abort()
     const controller = new AbortController()
     weatherController.current = controller
@@ -581,10 +571,6 @@ export default function Weather() {
       } else {
         setError('Weather providers are currently unreachable. Other municipal services remain available.')
       }
-      if (retryCount.current < 4) {
-        const delay = Math.min(30_000 * (2 ** retryCount.current++), 5 * 60 * 1000)
-        retryTimer.current = setTimeout(() => loadRef.current?.({ force: true }), delay)
-      }
     } else {
       const currentData = currentResult.value
       const hourly = hourlyResult.status === 'fulfilled' ? hourlyResult.value.hourly || [] : []
@@ -605,30 +591,16 @@ export default function Weather() {
       setError('')
       const missingDetails = hourlyResult.status === 'rejected' || forecastResult.status === 'rejected'
       setPartialNotice(merged.stale ? 'Live updates are delayed. Showing the last available weather information.' : missingDetails ? 'Some forecast details are temporarily delayed.' : '')
-      if (!missingDetails && advisories.status === 'available') retryCount.current = 0
-      else if (retryCount.current < 4) {
-        const delay = Math.min(60_000 * (2 ** retryCount.current++), 5 * 60 * 1000)
-        retryTimer.current = setTimeout(() => loadRef.current?.({ force: true }), delay)
-      }
     }
-    lastWeatherLoad.current = Date.now()
     setLoading(false)
   }
   loadRef.current = load
 
   useEffect(() => {
     loadRef.current?.()
-    const refresh = setInterval(() => loadRef.current?.({ force: true }), 5 * 60 * 1000)
     const clock = setInterval(() => { if (document.visibilityState === 'visible') setNow(new Date()) }, 60 * 1000)
-    const resume = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastWeatherLoad.current >= 5 * 60 * 1000) loadRef.current?.({ force: true })
-    }
-    document.addEventListener('visibilitychange', resume)
     return () => {
       weatherController.current?.abort()
-      clearTimeout(retryTimer.current)
-      document.removeEventListener('visibilitychange', resume)
-      clearInterval(refresh)
       clearInterval(clock)
     }
   }, [])
@@ -672,7 +644,7 @@ export default function Weather() {
   return <main className="weather-page"><section className="section"><div className="container">
     <div className="weather-heading"><div><h2>Weather updates</h2><p className="weather-page-subtitle">Live public weather information for Getafe, Bohol</p></div><div className="weather-heading-actions"><a className="weather-heading-help" href="#weather-about-title" aria-label="Learn about weather data" data-icon-button="ghost"><CircleHelp size={16} aria-hidden="true" /></a></div></div>
     {partialNotice && currentWeather && <div className="weather-status-note" role="status"><span>{partialNotice}</span></div>}
-    {error && !currentWeather && <div className="weather-unavailable" role="status"><div><strong>Live weather temporarily unavailable</strong><p>We will retry automatically. Other municipal services remain available.</p></div></div>}
+    {error && !currentWeather && <div className="weather-unavailable" role="status"><div><strong>Live weather temporarily unavailable</strong><p>Refresh this page to try again. Other municipal services remain available.</p></div></div>}
     {currentWeather ? <>
       <div className={`weather-dashboard ${hasHourlyForecast(currentWeather) ? '' : 'solo'}`}><CurrentWeatherCard weather={currentWeather} now={now} onOpenAlerts={() => setAlertsOpen(true)} />{hasHourlyForecast(currentWeather) && <HourlyForecast hours={hourly} timezone={currentWeather.location.timezone} panelRef={hourlyPanelRef} requestedChart={requestedChart} onChartChange={setRequestedChart} />}</div>
       <div className="weather-insights-grid">
@@ -687,7 +659,7 @@ export default function Weather() {
       {hasValue(current.fetchedAt) && <p className="weather-data-footer">Weather data updated: {localDateTime(current.fetchedAt, currentWeather.location.timezone, { hour: 'numeric', minute: '2-digit' })}{providerName && <> · Source: {providerName}</>}{currentWeather.providers?.type === 'model_forecast' && ' · Model forecast, not a PAGASA warning'}</p>}
     </> : loading ? <div className="weather-skeleton" role="status" aria-label="Loading weather for Getafe"><span /><span /><span /></div> : null}
       {officialData && <section className="weather-alerts" aria-labelledby="weather-alerts-title"><div className="weather-outlook-heading"><div><p className="eyebrow">Official weather information from PAGASA</p><h2 id="weather-alerts-title">Weather advisories</h2></div>{officialData.alerts.length > 0 && <button className="weather-alert-badge" type="button" onClick={() => setAlertsOpen(true)}><AlertTriangle size={14} />{officialData.alerts.length} active {officialData.alerts.length === 1 ? 'alert' : 'alerts'}</button>}</div>{officialData?.advisories?.bulletin?.status === 'available' ? <article className="weather-pagasa-bulletin"><div className="weather-pagasa-bulletin-heading"><h3>Daily weather forecast</h3><span>{officialData.advisories.bulletin.issuedAt || 'Official issuance time not published'}</span></div>{officialData.advisories.bulletin.stale && <p role="status">Showing the last successfully retrieved bulletin; its displayed issuance time is unchanged.</p>}{officialData.advisories.bulletin.synopsis && <div><h4>Weather synopsis</h4><p>{officialData.advisories.bulletin.synopsis}</p></div>}{officialData.advisories.bulletin.forecastConditions?.length > 0 && <details open><summary>Forecast weather conditions and impacts</summary><div className="weather-pagasa-table-wrap"><table><thead><tr><th>Published forecast</th><th>Area / conditions / impacts</th></tr></thead><tbody>{officialData.advisories.bulletin.forecastConditions.map((row, index) => <tr key={index}><th scope="row">{row[0]}</th><td>{row.slice(1).join(' | ')}</td></tr>)}</tbody></table></div></details>}{officialData.advisories.bulletin.windAndCoastal?.length > 0 && <details><summary>Wind and coastal water conditions</summary><div className="weather-pagasa-table-wrap"><table><tbody>{officialData.advisories.bulletin.windAndCoastal.map((row, index) => <tr key={index}>{row.map((cell, i) => i === 0 ? <th scope="row" key={i}>{cell}</th> : <td key={i}>{cell}</td>)}</tr>)}</tbody></table></div></details>}<p>Source: <a href={officialData.advisories.bulletin.officialUrl} target="_blank" rel="noreferrer">DOST-PAGASA daily bulletin</a> | Retrieved {localDateTime(officialData.advisories.bulletin.fetchedAt, 'Asia/Manila', { dateStyle: 'medium', timeStyle: 'short' })}</p></article> : <p className="weather-advisory-empty">PAGASA's daily bulletin could not be verified just now. Check the <a href="https://bagong.pagasa.dost.gov.ph/weather" target="_blank" rel="noreferrer">official PAGASA weather page</a>.</p>}{officialData.alerts.length > 0 ? <div className="weather-alert-summary-list">{officialData.alerts.map((alert, index) => <button type="button" key={alert.headline || index} onClick={() => setAlertsOpen(true)}><b>{alert.headline || alert.type || 'Weather advisory'}</b><span>{alert.severity || alert.source}</span></button>)}</div> : officialData?.advisories?.status === 'available' ? <p className="weather-advisory-empty">The official alert feed is reachable and contains no current CAP alerts. Consult the daily bulletin above for general forecast conditions.</p> : <p className="weather-advisory-empty">Active advisories could not be verified. This does not mean there are none. <a href="https://bagong.pagasa.dost.gov.ph/weather/weather-advisory" target="_blank" rel="noreferrer">Check PAGASA advisories</a>.</p>}</section>}
-    <section className="weather-about" aria-labelledby="weather-about-title"><h2 id="weather-about-title">About Weather Data</h2><p className="weather-about-intro">Current conditions, hourly trends, and the seven-day outlook use public weather forecast models for Getafe, Bohol. Model forecasts are estimates and are not official PAGASA warnings.</p><p className="weather-about-refresh-note"><strong>Refresh schedule:</strong> Current weather refreshes every 5 minutes; hourly forecasts every 15 minutes and daily forecasts every 30 minutes.</p><div className="weather-about-grid"><article className="weather-about-item"><h3>Forecast source</h3><p>Data is fetched from Open-Meteo, with MET Norway as a fallback. <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo data attribution</a>.</p></article><article className="weather-about-item"><h3>Official advisories</h3><p>Only alerts received from PAGASA’s official public feed are presented as official advisories. Visit <a href="https://bagong.pagasa.dost.gov.ph/" target="_blank" rel="noreferrer">PAGASA</a> for current bulletins and warnings.</p></article></div><p className="weather-about-source">Forecast sources: {currentWeather?.providers?.sources?.join(' · ') || currentWeather?.providers?.name || 'Open-Meteo'} · Advisory source: DOST-PAGASA</p></section>
+    <section className="weather-about" aria-labelledby="weather-about-title"><h2 id="weather-about-title">About Weather Data</h2><p className="weather-about-intro">Current conditions, hourly trends, and the seven-day outlook use public weather forecast models for Getafe, Bohol. Model forecasts are estimates and are not official PAGASA warnings.</p><p className="weather-about-refresh-note"><strong>Updates:</strong> Weather information is loaded when you open this page. Refresh the page to check for newer data.</p><div className="weather-about-grid"><article className="weather-about-item"><h3>Forecast source</h3><p>Data is fetched from Open-Meteo, with MET Norway as a fallback. <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo data attribution</a>.</p></article><article className="weather-about-item"><h3>Official advisories</h3><p>Only alerts received from PAGASA’s official public feed are presented as official advisories. Visit <a href="https://bagong.pagasa.dost.gov.ph/" target="_blank" rel="noreferrer">PAGASA</a> for current bulletins and warnings.</p></article></div><p className="weather-about-source">Forecast sources: {currentWeather?.providers?.sources?.join(' · ') || currentWeather?.providers?.name || 'Open-Meteo'} · Advisory source: DOST-PAGASA</p></section>
   </div></section>
   {selectedLocation && <WeatherDetailsModal weather={selectedLocation} onClose={() => setSelectedLocation(null)} />}
   {alertsOpen && officialData && <AlertDetails alerts={officialData.alerts} timezone="Asia/Manila" onClose={() => setAlertsOpen(false)} />}

@@ -29,7 +29,7 @@ function SearchTools({ id, query, setQuery, count }) {
 }
 
 export default function LegalDocumentPage({ contentKey, title, summary, legalKey, defaultSections = [], extraSections = [], showBreadcrumb = true, showCopyLinks = true, showSummary = true, showBackToTop = true, documentStatus = '', staticUntilAdminChange = false }) {
-  const resource = usePublishedContent(contentKey, staticUntilAdminChange ? { refreshOnDataChanged: false, refreshOnLegalContentChanged: true, refreshOnFocus: false, refreshInterval: 0 } : undefined)
+  const resource = usePublishedContent(contentKey)
   const config = usePublicConfig()
   const [query, setQuery] = useState('')
   const [copied, setCopied] = useState('')

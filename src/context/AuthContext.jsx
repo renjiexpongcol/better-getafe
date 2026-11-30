@@ -113,6 +113,9 @@ export function AuthProvider({ children }) {
           body = await routeRequest(AUTH_ENDPOINTS.session, { scope: 'session', signal: controller.signal, credentials: 'include', cache: 'no-store' })
           response = { ok: true, status: 200 }
       } catch (error) {
+          // Focus, visibility, logout, and provider teardown can cancel an
+          // in-flight read. Treat that as a superseded check, not an outage.
+          if (error?.name === 'AbortError') return sessionRef.current.user
           response = error.status ? { ok: false, status: error.status } : null
       }
       if (requestId !== requestRef.current) return null
@@ -168,7 +171,9 @@ export function AuthProvider({ children }) {
   // intentionally aborted when another refresh supersedes them or this
   // provider unmounts, so consume their promise rejections at that boundary.
   const refreshSessionQuietly = useCallback((force = false) => {
-    void validateSession(force).catch(() => {})
+    // Defer invocation so even a synchronous failure is consumed by this
+    // fire-and-forget lifecycle boundary.
+    void Promise.resolve().then(() => validateSession(force)).catch(() => {})
   }, [validateSession])
 
   useEffect(() => {

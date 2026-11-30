@@ -8,22 +8,19 @@ import './HeaderInfoWidget.css'
 const currencies = ['USD', 'EUR', 'JPY']
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
 const rateDate = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-const refreshInterval = 5 * 60 * 1000
+const rateCacheDuration = 5 * 60 * 1000
 const displayInterval = 6000
 
 function useRates() {
   const [data, setData] = useState(null)
   useEffect(() => {
     const controller = new AbortController()
-    const load = () => routeRequest('/api/public/exchange-rates', { ttl: refreshInterval, signal: controller.signal })
+    const load = () => routeRequest('/api/public/exchange-rates', { ttl: rateCacheDuration, signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) setData(value) })
       .catch(() => { if (!controller.signal.aborted) setData(null) })
 
     void load()
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void load()
-    }, refreshInterval)
-    return () => { controller.abort(); window.clearInterval(interval) }
+    return () => { controller.abort() }
   }, [])
   return data
 }

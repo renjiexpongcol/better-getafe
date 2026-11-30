@@ -72,7 +72,7 @@
 .page-shell .public-calendar-toggle[aria-expanded="true"] { background: var(--color-brand-strong); color: var(--color-on-brand); }
 .page-shell .service-directory-toolbar { padding-bottom: 24px; border-bottom: 1px solid var(--color-border); }
 .page-shell .service-directory-search { width: min(100%, 640px); color: var(--color-text-secondary); font-size: .875rem; }
-.page-shell .service-directory-search input { font-size: 1rem; }
+.page-shell .service-directory-search .service-directory-search-bar > input { font-size: 1rem; }
 .page-shell .site-search-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
@@ -110,10 +110,6 @@
   min-height: 44px;
   margin: 0;
   white-space: nowrap;
-}
-html:not([data-focus-modality="pointer"]) .site-search-toolbar .site-search-bar:has(> input:focus-visible) {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 .page-shell .site-search-toolbar .service-directory-clear {
   grid-column: 2;

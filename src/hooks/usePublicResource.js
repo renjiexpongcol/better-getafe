@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { publicApi } from '../services/apiClient'
-import { onDataChanged, onLegalContentChanged } from '../services/dataChanges'
+import { onDataChanged, onContentChanged, onLegalContentChanged } from '../services/dataChanges'
 import { invalidateCachedPrefix } from '../services/requestCache'
 import { invalidateRouteRequestCache } from '../services/routeRequests'
 
 // No business records are synthesized here. Callers choose their empty presentation.
-export function usePublicResource(path, { enabled = true, refreshOnDataChanged = true, refreshOnLegalContentChanged = false, refreshOnFocus = true, refreshInterval = 60000 } = {}) {
+export function usePublicResource(path, { enabled = true, refreshOnDataChanged = false, refreshOnLegalContentChanged = false, refreshOnFocus = false, refreshInterval = 0 } = {}) {
   const [state, setState] = useState({ path, data: null, loading: enabled, error: '' })
   const [revision, setRevision] = useState(0)
   const reload = useCallback(() => setRevision(value => value + 1), [])
@@ -39,14 +39,14 @@ export function usePublishedContent(key, options) {
   const resource = usePublicResource(`/public/content/${encodeURIComponent(key)}`, options)
   return { ...resource, content: resource.data?.item?.content || null }
 }
-export function useDataRevision() {
+export function useDataRevision({ refreshOnDataChanged = false, refreshOnFocus = false, refreshInterval = 0, scope = 'all' } = {}) {
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') { invalidateCachedPrefix('http:GET:'); invalidateRouteRequestCache('/api/'); setRevision(value => value + 1) } }
-    const unsubscribe = onDataChanged(refresh)
-    const timer = setInterval(refresh, 60000)
-    window.addEventListener('focus', refresh)
-    return () => { unsubscribe(); clearInterval(timer); window.removeEventListener('focus', refresh) }
-  }, [])
+    const unsubscribe = refreshOnDataChanged ? (scope === 'content' ? onContentChanged : onDataChanged)(refresh) : undefined
+    const timer = refreshInterval > 0 ? setInterval(refresh, refreshInterval) : null
+    if (refreshOnFocus) window.addEventListener('focus', refresh)
+    return () => { unsubscribe?.(); if (timer) clearInterval(timer); if (refreshOnFocus) window.removeEventListener('focus', refresh) }
+  }, [refreshOnDataChanged, refreshOnFocus, refreshInterval, scope])
   return revision
 }

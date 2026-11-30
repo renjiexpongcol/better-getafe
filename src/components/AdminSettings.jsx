@@ -180,7 +180,6 @@ export default function AdminSettings({ category = 'general', settings, settings
       if (activeTab === 'authentication') window.dispatchEvent(new Event('auth-session-policy-changed'))
       setMessage({ type: 'success', text: 'Your settings have been saved.' })
       onSaved?.('Changes saved')
-      window.dispatchEvent(new Event('configuration-changed'))
     })
   }
 

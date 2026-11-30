@@ -8,9 +8,13 @@ export function getSupabaseClient() {
   const url = (import.meta.env.MY_PREFIX_VITE_SUPABASE_URLSUPABASE_URL || import.meta.env.VITE_SUPABASE_URL)?.trim()
   const key = (import.meta.env.MY_PREFIX_VITE_SUPABASE_URLSUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)?.trim()
   if (!url || !key) {
-    throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.')
+    throw new Error('This feature is temporarily unavailable.')
   }
 
-  cachedClient = createClient(url, key)
+  try {
+    cachedClient = createClient(url, key)
+  } catch {
+    throw new Error('This feature is temporarily unavailable.')
+  }
   return cachedClient
 }

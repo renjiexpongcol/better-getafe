@@ -58,8 +58,7 @@ export default function ImportantAnnouncement() {
       }
     }
     load()
-    const interval = setInterval(load, 60000)
-    return () => { active = false; clearInterval(interval) }
+    return () => { active = false }
   }, [dataRevision])
 
   if (!notice || dismissed.has(notice.id)) return null

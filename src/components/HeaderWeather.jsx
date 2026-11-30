@@ -34,20 +34,8 @@ export function useHeaderWeather() {
   useEffect(() => {
     let active = true
     let controller
-    let retryTimer
-    let lastAttempt = 0
-    let retryCount = 0
-
-    const scheduleRetry = () => {
-      if (!retryTimer) retryTimer = setTimeout(() => {
-        retryTimer = undefined
-        load()
-      }, Math.min(30_000 * (2 ** retryCount++), 5 * 60 * 1000))
-    }
-
     const load = async () => {
-      if (document.visibilityState === 'hidden' || !active) return
-      lastAttempt = Date.now()
+      if (!active) return
       controller?.abort()
       controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), 12000)
@@ -55,27 +43,14 @@ export function useHeaderWeather() {
         const data = await requestWeather('current', { signal: controller.signal })
         const current = data?.current
         if (!Number.isFinite(current?.temperature) || (data.stale && Date.now() / 1000 - data.fetchedAt > 7200)) throw new Error('Weather unavailable')
-        if (active) {
-          clearTimeout(retryTimer)
-          retryTimer = undefined
-          retryCount = 0
-          setWeather({ ...data, stale: Boolean(data.stale || Date.now() / 1000 - data.fetchedAt > 5 * 60) })
-        }
-      } catch {
-        if (active) {
-          // Keep the last good reading visible while a refresh is retried.
-          scheduleRetry()
-        }
-      } finally {
+        if (active) setWeather({ ...data, stale: Boolean(data.stale || Date.now() / 1000 - data.fetchedAt > 5 * 60) })
+      } catch { /* A reload retries the initial weather request. */ } finally {
         clearTimeout(timeout)
         if (active) setLoading(false)
       }
     }
     load()
-    const resume = () => { if (Date.now() - lastAttempt >= 15 * 60 * 1000) load() }
-    document.addEventListener('visibilitychange', resume)
-    const refresh = setInterval(load, 15 * 60 * 1000)
-    return () => { active = false; controller?.abort(); clearInterval(refresh); clearTimeout(retryTimer); document.removeEventListener('visibilitychange', resume) }
+    return () => { active = false; controller?.abort() }
   }, [])
 
   const current = weather?.current

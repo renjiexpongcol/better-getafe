@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Search as SearchIcon, Sparkles } from 'lucide-react'
-import { Button } from '@getafe/ui'
+import { ArrowRight, Sparkles } from 'lucide-react'
+import { SearchInput } from '@getafe/ui'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { publicRoutes } from '../../routes'
 import { publicApi } from '../../services/apiClient'
@@ -277,9 +277,7 @@ export default function Search() {
     <div className="page-header"><div className="container page-header-inner"><div><h1 className="page-title">Search the website</h1><p className="page-subtitle">Find public pages, municipal services, barangays, news, events, and open data.</p></div></div></div>
     <section className="service-directory-content section"><div className="container">
       <form className={`service-directory-toolbar site-search-toolbar${query ? ' has-query' : ''}`} role="search" onSubmit={submitSearch}>
-        <label className="sr-only" htmlFor="site-search-query">Search all public pages and content</label>
-        <span className="service-directory-search-field site-search-bar"><SearchIcon size={18} aria-hidden="true"/><input id="site-search-query" type="search" name="query" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Try barangay, business permit, news, or tourism"/><Button type="submit" variant="primary">Search <ArrowRight size={16} aria-hidden="true"/></Button></span>
-        {query && <Button type="button" variant="outline" size="small" className="service-directory-clear" onClick={() => navigate('/search')}>Clear search</Button>}
+        <SearchInput id="site-search-query" name="query" label="Search all public pages and content" className="site-search-bar" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={draft} onChange={event => setDraft(event.target.value)} onClear={() => navigate('/search')} placeholder="Try barangay, business permit, news, or tourism" submitLabel="Search" />
       </form>
       <hr className="site-search-divider" aria-hidden="true" />
       {!query ? <div className="service-directory-empty"><h2>What are you looking for?</h2><p>Search page names, services, permits, offices, barangay profiles, news, events, and public datasets.</p></div> : <>

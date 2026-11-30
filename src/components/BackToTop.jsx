@@ -1,4 +1,4 @@
-import { focusContentTarget } from '../services/focusManagement'
+import { skipToMainContent as focusMainContent } from '../services/focusManagement'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Accessibility, ArrowUp, Eye, FileText, X, ZoomIn, ZoomOut, Contrast, Lightbulb, Link as LinkIcon, Type, RotateCcw } from 'lucide-react'
@@ -101,12 +101,8 @@ export default function BackToTop() {
   }, [collapsed])
 
   const skipToMainContent = () => {
-    const main = document.querySelector('main')
-    if (!main) { closeAccessibilityMenu(); return }
-    if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1')
     setCollapsed(true)
-    focusContentTarget(main)
-    main.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    focusMainContent()
   }
 
   return <div className={`floating-accessibility-tools${collapsed ? ' is-collapsed' : ''}${visible ? '' : ' is-at-top'}`} role="group" aria-label="Page accessibility tools">

@@ -93,7 +93,6 @@ const loadPageModule = (loader) => async () => {
 export const routeTitles = {
   '/': 'Home',
   '/search': 'Search the Getafe website',
-  '/data/supabase-todos': 'Supabase Todos',
   '/info/about': 'About Us',
   '/accessibility': 'Accessibility Statement',
   '/info/history': 'History, Seal & Hymn',

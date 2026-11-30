@@ -77,7 +77,7 @@ export default function CivicTechCommunity() {
           </form>
         </section>
         <div className="community-steps"><h2>Getting started is simple</h2><div><span><b>1</b><strong>Share an idea</strong><small>Tell us what could work better.</small></span><span><b>2</b><strong>Join the group</strong><small>Connect with the community on Discord.</small></span><span><b>3</b><strong>Make an impact</strong><small>Help discuss and test improvements.</small></span></div></div>
-        <div className="community-final-cta"><div><CheckCircle2 size={25} aria-hidden="true" /><div><h2>Ready to take part?</h2><p>Every suggestion, test, and conversation helps make Getafe’s digital services better.</p></div></div><a className="community-join-button" href="https://discord.gg/URZKjsFNq" target="_blank" rel="noreferrer">Join the community <ExternalLink size={16} aria-hidden="true" /></a></div>
+        <div className="community-final-cta"><div><CheckCircle2 size={25} aria-hidden="true" /><div><h2>Ready to take part?</h2><p>Every suggestion, test, and conversation helps make Getafe’s digital services better.</p></div></div><a className="community-join-button" href="https://discord.gg/WEXJnWx7s9" target="_blank" rel="noreferrer">Join the community <ExternalLink size={16} aria-hidden="true" /></a></div>
       </div>
     </section>
   </main>

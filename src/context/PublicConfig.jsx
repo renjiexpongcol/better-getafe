@@ -16,10 +16,7 @@ export function PublicConfigProvider({ children, enabled = true }) {
   if (!enabled) return undefined
   let active = true
   let latestRequest = 0
-  let lastAttempt = 0
-  let startupFailed = false
   const reload = (force = false) => {
-   lastAttempt = Date.now()
    const requestId = ++latestRequest
    // Bound the entire initial load, including retries and response parsing.
    // A stalled request must reach the recovery screen rather than block routing.
@@ -30,18 +27,16 @@ export function PublicConfigProvider({ children, enabled = true }) {
       setUnavailable(false)
       setValues(current => JSON.stringify(current) === JSON.stringify(body) ? current : body)
     })
-    .catch(() => { if (active && requestId === latestRequest) { startupFailed = true; setUnavailable(true); setValues(current => degradedPublicConfig(current)) } })
+    .catch(() => { if (active && requestId === latestRequest) { setUnavailable(true); setValues(current => degradedPublicConfig(current)) } })
     .finally(() => { if (active && requestId === latestRequest) setReady(true) })
   }
   // Public settings can change in another tab or on another application
-  // instance, so do not let a persisted browser cache mask the latest value.
+  // instance. Read them once when this page session starts; visitors see later
+  // admin changes after a full page reload.
   reload(true)
-  const refresh = () => { if (document.visibilityState === 'visible' && Date.now() - lastAttempt >= (startupFailed ? 30000 : 60000)) reload(true) }
-  const timer = setInterval(refresh, 30000)
-  window.addEventListener('focus', refresh)
-  const changed = () => { reload(true) }
-  window.addEventListener('configuration-changed', changed)
-  return () => { active = false; clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('configuration-changed', changed) }
+  // Configuration remains stable for this page session. A full page reload
+  // picks up changes saved from the admin portal.
+  return () => { active = false }
  }, [enabled])
  useEffect(() => {
   if (values['general.language']) document.documentElement.lang = values['general.language']

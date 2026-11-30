@@ -17,8 +17,7 @@ export default function EmergencyAlert() {
       .catch(() => { if (!cancelled) setNotice(null) })
 
     loadNotice()
-    const interval = setInterval(() => { if (document.visibilityState === 'visible') loadNotice() }, 60000)
-    return () => { cancelled = true; clearInterval(interval) }
+    return () => { cancelled = true }
   }, [dataRevision])
 
   const noticeKey = notice ? String(notice.id ?? notice.slug ?? notice.title ?? '') : ''

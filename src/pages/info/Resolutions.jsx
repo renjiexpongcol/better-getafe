@@ -25,7 +25,9 @@ export default function Resolutions() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const revision = useDataRevision()
+  // Keep the published archive stable while it is open. Refresh only when the
+  // application signals that content was changed; do not poll or refresh on focus.
+  const revision = useDataRevision({ refreshOnFocus: false, refreshInterval: 0, scope: 'content' })
   const settings = usePublicConfig()
   const maintenance = settings['maintenance.enabled'] === true
 
@@ -65,8 +67,7 @@ export default function Resolutions() {
     <div className="container resolutions-layout section">
       <section className="resolutions-main" aria-label="Published resolutions">
         <form className="resolutions-search" onSubmit={event => { event.preventDefault(); update({ search: searchText.trim() }) }}>
-          <SearchInput label="Search resolutions" placeholder="Search by title or keyword" value={searchText} onChange={event => setSearchText(event.target.value)} />
-          <button type="submit" className="ui-button ui-button--primary">Search</button>
+          <SearchInput label="Search resolutions" placeholder="Search by title or keyword" value={searchText} onChange={event => setSearchText(event.target.value)} submitLabel="Search" />
         </form>
         {(archive || search) && <div className="resolutions-filter-summary">
           <span>{archive && /^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/.test(archive) ? monthLabel(archive) : 'All dates'}{search && ` · “${search}”`}</span>

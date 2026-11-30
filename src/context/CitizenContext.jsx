@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useAuth } from './AuthContext'
 import { readCached } from '../services/requestCache'
 import { useLocation } from 'react-router-dom'
-import { onDataChanged } from '../services/dataChanges'
 import { routeRequest } from '../services/routeRequests'
 
 const CitizenContext = createContext(null)
@@ -39,13 +38,6 @@ export function CitizenProvider({ children }) {
       if (controllerRef.current === controller) controllerRef.current = null
     }
   }, [load, pathname])
-  useEffect(() => {
-    const refresh = () => { if (document.visibilityState === 'visible') load(true) }
-    const unsubscribe = onDataChanged(reload)
-    const timer = setInterval(refresh, 60000)
-    window.addEventListener('focus', refresh)
-    return () => { unsubscribe(); clearInterval(timer); window.removeEventListener('focus', refresh) }
-  }, [load])
   return <CitizenContext.Provider value={{ ...state, reload }}>{children}</CitizenContext.Provider>
 }
 export const useCitizen = () => useContext(CitizenContext)

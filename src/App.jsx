@@ -1,4 +1,4 @@
-import { focusContentTarget } from './services/focusManagement'
+import { skipToMainContent } from './services/focusManagement'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams, matchPath } from 'react-router-dom'
 import { RouteActivityProvider, useRouteActivity } from './context/RouteActivity'
@@ -222,7 +222,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
   // Public pages, including their navigation and static service discovery,
   // must remain usable while optional portal settings are being retrieved.
   if (!settings.ready && (isAuthPage || isCitizenDashboard)) return <StartupScreen setup={location.pathname === '/app/setup'} />
-  if (settings.unavailable && (maintenance || isAuthPage || isCitizenDashboard)) return <ErrorPage code="503" title="Unable to connect to the portal" message="The portal could not load its settings. Please try again." primaryAction={{ label: 'Try again', onClick: () => window.dispatchEvent(new Event('configuration-changed')) }} />
+  if (settings.unavailable && (maintenance || isAuthPage || isCitizenDashboard)) return <ErrorPage code="503" title="Unable to connect to the portal" message="The portal could not load its settings. Please try again." primaryAction={{ label: 'Try again', onClick: () => window.location.reload() }} />
 
   return (
       <div className="page-shell" onContextMenu={event => { if (event.target instanceof HTMLImageElement) event.preventDefault(); }}>
@@ -230,7 +230,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
         {!maintenance && <>
         <ScrollToTop />
         <PageTitleManager />
-        {!isAuthPage && !isCitizenDashboard && <a className="public-skip-link" href="#main-content" onClick={event => { const main = document.querySelector('main'); if (!main) return; event.preventDefault(); focusContentTarget(main); main.scrollIntoView({ behavior:'instant', block:'start' }); }}>Skip to main content</a>}
+        {!isAuthPage && !isCitizenDashboard && <a className="public-skip-link" href="#main-content" onClick={event => { if (skipToMainContent()) event.preventDefault() }}>Skip to main content</a>}
         {isPublicPage && <Suspense fallback={null}><Header featuresEnabled={isOnline && !location.pathname.startsWith('/errors') && pageRoutes.some(route => matchPath(route.path, location.pathname))} /></Suspense>}
         <RouteLayout>
         {!isOnline && !browseOffline ? <ErrorPage code="offline" secondaryAction={{ label: 'Continue browsing', onClick: () => setBrowseOffline(true) }} /> : <Routes>

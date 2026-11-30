@@ -22,3 +22,16 @@ export function focusContentTarget(element) {
   element.focus({preventScroll:true})
 }
 
+/** Move keyboard focus and the viewport to the current route's main landmark. */
+export function skipToMainContent(document = globalThis.document) {
+  const main = document?.getElementById('main-content') || document?.querySelector('main')
+  if (!main) return false
+
+  // Pages use several legacy main IDs. Normalize the active landmark so the
+  // skip link's fragment always resolves to the same destination.
+  if (main.id !== 'main-content') main.id = 'main-content'
+  focusContentTarget(main)
+  main.scrollIntoView({ behavior: 'auto', block: 'start' })
+  return true
+}
+

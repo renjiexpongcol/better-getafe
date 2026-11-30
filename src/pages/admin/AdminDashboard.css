@@ -303,6 +303,14 @@
   width: fit-content;
   margin-top: 4px;
 }
+.admin-portal.portal-v2 .cms-content-table [role="table"] > .ui-empty {
+  min-height: 164px;
+  width: 100%;
+  place-content: center;
+  justify-items: center;
+  padding: 24px;
+  text-align: center;
+}
 @container content-list (max-width: 52rem) {
   .admin-portal.portal-v2 .cms-content-table .cms-table-head,
   .admin-portal.portal-v2 .cms-content-table .cms-table-row {

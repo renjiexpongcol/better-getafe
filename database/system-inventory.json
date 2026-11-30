@@ -1180,7 +1180,6 @@
         "src/pages/dashboard/Profile.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAiManagement.jsx",
@@ -1228,6 +1227,7 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
         "src/pages/services/BarangayOfficials.jsx",
@@ -1396,9 +1396,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -1628,9 +1628,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -1832,7 +1832,6 @@
       "frontend": [
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
         "src/main.jsx",
@@ -1900,6 +1899,7 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -4598,9 +4598,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -5357,6 +5357,7 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
         "src/main.jsx",
@@ -5425,7 +5426,6 @@
         "src/pages/info/OfficialProfile.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -5813,6 +5813,7 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
         "src/main.jsx",
@@ -5881,7 +5882,6 @@
         "src/pages/info/OfficialProfile.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -6210,6 +6210,7 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
         "src/main.jsx",
@@ -6278,7 +6279,6 @@
         "src/pages/info/OfficialProfile.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -6472,7 +6472,8 @@
         "computedSQL": false
       },
       "frontend": [
-        "src/pages/admin/Admin.jsx"
+        "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -6583,6 +6584,7 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
         "src/main.jsx",
@@ -6651,7 +6653,6 @@
         "src/pages/info/OfficialProfile.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -6847,6 +6848,7 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
         "src/main.jsx",
@@ -6915,7 +6917,6 @@
         "src/pages/info/OfficialProfile.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -7073,6 +7074,7 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
         "src/main.jsx",
@@ -7141,7 +7143,6 @@
         "src/pages/info/OfficialProfile.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -7296,7 +7297,8 @@
         "computedSQL": false
       },
       "frontend": [
-        "src/pages/admin/Admin.jsx"
+        "src/pages/admin/Admin.jsx",
+        "src/pages/info/ResolutionArticle.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -10034,9 +10036,9 @@
         "src/pages/tourism/Handumon.jsx",
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/search/Search.jsx",
         "src/pages/services/EmergencyHotlines.jsx",
         "src/pages/tourism/Tourism.jsx",
@@ -11771,9 +11773,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -14582,9 +14584,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -14806,9 +14808,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
         "src/pages/services/BarangayOfficials.jsx",
@@ -15024,9 +15026,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
         "src/pages/services/BarangayOfficials.jsx",
@@ -20553,9 +20555,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -21660,9 +21662,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -23969,9 +23971,9 @@
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
         "src/pages/info/OfficialProfile.jsx",
+        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
-        "src/pages/info/ResolutionArticle.jsx",
         "src/pages/services/BarangayDetail.jsx",
         "src/pages/services/BarangayOfficial.jsx",
         "src/pages/services/BarangayOfficialProfile.jsx",
@@ -60244,6 +60246,11 @@
       "endpoint": "/api/discover?offset=${dynamic}"
     },
     {
+      "file": "src/pages/info/ResolutionArticle.jsx",
+      "line": 15,
+      "endpoint": "/api/news/${dynamic}"
+    },
+    {
       "file": "src/pages/news/Article.jsx",
       "line": 68,
       "endpoint": "/api/feedback/article"
@@ -74151,6 +74158,11 @@
           "target": "src/services/dataChanges.js"
         },
         {
+          "local": "onContentChanged",
+          "imported": "onContentChanged",
+          "target": "src/services/dataChanges.js"
+        },
+        {
           "local": "onLegalContentChanged",
           "imported": "onLegalContentChanged",
           "target": "src/services/dataChanges.js"
@@ -77979,9 +77991,71 @@
       "file": "src/pages/info/ResolutionArticle.jsx",
       "imports": [
         {
-          "local": "Article",
-          "imported": "default",
-          "target": "src/pages/news/Article.jsx"
+          "local": "useEffect",
+          "imported": "useEffect",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "useMemo",
+          "imported": "useMemo",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "useState",
+          "imported": "useState",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "Link",
+          "imported": "Link",
+          "target": null,
+          "package": "react-router-dom"
+        },
+        {
+          "local": "useParams",
+          "imported": "useParams",
+          "target": null,
+          "package": "react-router-dom"
+        },
+        {
+          "local": "ArrowLeft",
+          "imported": "ArrowLeft",
+          "target": null,
+          "package": "lucide-react"
+        },
+        {
+          "local": "Printer",
+          "imported": "Printer",
+          "target": null,
+          "package": "lucide-react"
+        },
+        {
+          "local": "ErrorPage",
+          "imported": "ErrorPage",
+          "target": "src/components/RouteStatusPages.jsx"
+        },
+        {
+          "local": "ResourceNotFound",
+          "imported": "ResourceNotFound",
+          "target": "src/components/RouteStatusPages.jsx"
+        },
+        {
+          "local": "publicApi",
+          "imported": "publicApi",
+          "target": "src/services/apiClient.js"
+        },
+        {
+          "local": "resolveResourceResponse",
+          "imported": "resolveResourceResponse",
+          "target": "src/routeConfig.js"
+        },
+        {
+          "local": "useDataRevision",
+          "imported": "useDataRevision",
+          "target": "src/hooks/usePublicResource.js"
         }
       ],
       "configuration": []
@@ -78465,20 +78539,14 @@
           "package": "lucide-react"
         },
         {
-          "local": "SearchIcon",
-          "imported": "Search",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
           "local": "Sparkles",
           "imported": "Sparkles",
           "target": null,
           "package": "lucide-react"
         },
         {
-          "local": "Button",
-          "imported": "Button",
+          "local": "SearchInput",
+          "imported": "SearchInput",
           "target": null,
           "package": "@getafe/ui"
         },
@@ -79933,6 +80001,11 @@
           "local": "isPublicApiRequest",
           "imported": "isPublicApiRequest",
           "target": "src/services/securitySurfaces.js"
+        },
+        {
+          "local": "publishContentChanged",
+          "imported": "publishContentChanged",
+          "target": "src/services/dataChanges.js"
         },
         {
           "local": "publishDataChanged",

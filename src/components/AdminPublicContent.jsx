@@ -40,7 +40,7 @@ function ContentFields({ value, onChange, name = 'Content', kind, path = '' }) {
 }
 export default function AdminPublicContent() {
   const { user } = useAuth()
-  const dataRevision = useDataRevision()
+  const dataRevision = useDataRevision({ refreshOnDataChanged: true })
   const [items, setItems] = useState([]), [record, setRecord] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('')
   const load = useCallback(async () => { setLoading(true); setError(''); try { setItems((await requestJson('/admin/public-content')).items) } catch (issue) { setError(issue.message) } finally { setLoading(false) } }, [])
   useEffect(() => { load() }, [load, dataRevision])

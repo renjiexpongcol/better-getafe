@@ -322,7 +322,9 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       if (!sources[0]?.enabled) return res.status(409).json({ error: 'The PSA PSGC source is disabled. Enable it in source management before synchronizing.' })
       const force = req.body?.force !== false
       const result = await syncGetafePsgc({ force, budgetMs: 35000 })
-      if (result.error && !result.synced) return res.status(503).json(result)
+      // A failed PSA refresh is not a service outage when the complete,
+      // previously verified municipal snapshot is still available.
+      if (result.error && !result.synced && !result.snapshotAvailable) return res.status(503).json(result)
       return res.json(result)
     } catch (error) { console.error('Manual municipal data sync failed:', error.message); return res.status(503).json({ error: 'The official PSGC snapshot could not be synchronized.' }) }
   })
@@ -330,11 +332,11 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
   app.patch('/api/admin/municipal-data/sources/:sourceKey', admin, permission('municipal_data.sources.manage'), async (req, res) => {
     const sourceKey = String(req.params.sourceKey || '')
     const enabled = req.body?.enabled
-    if (sourceKey !== 'psa_psgc' || typeof enabled !== 'boolean') return res.status(422).json({ error: 'Only the verified PSA PSGC adapter can be enabled or disabled here.' })
+    if (!/^[a-z0-9_]{2,80}$/.test(sourceKey) || typeof enabled !== 'boolean') return res.status(422).json({ error: 'Choose a configured data source and provide an enabled state.' })
     try {
       const pool = await getCmsPool()
       const [rows] = await pool.execute('UPDATE geo_data_sources SET enabled=?,updated_at=CURRENT_TIMESTAMP WHERE source_key=? RETURNING source_key,enabled', [enabled,sourceKey])
-      if (!rows.length) return res.status(404).json({ error: 'Data source not found.' })
+      if (!rows.length) return res.status(404).json({ error: 'Configured data source not found.' })
       await pool.execute('INSERT INTO geo_data_audit_logs(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?::jsonb)', [req.admin.id,'source.enabled.update','geo_data_source',sourceKey,JSON.stringify({enabled})])
       return res.json(rows[0])
     } catch (error) { console.error('Municipal source update failed:',error.message); return res.status(503).json({error:'The data source could not be updated.'}) }
