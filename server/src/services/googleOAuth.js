@@ -2,6 +2,24 @@ import crypto from 'node:crypto';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+export function publicRegistrationAllowed(config) {
+  return config.get('authentication.registrationEnabled') === true
+    && config.get('features.publicRegistration') === true;
+}
+
+export function googleAccountAction({ profile, existingAccount, registrationAllowed, captchaRequired }) {
+  if (profile.email_verified !== true || typeof profile.email !== 'string'
+    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email)) return 'verification';
+  if (existingAccount) return 'verify_mailbox';
+  if (!registrationAllowed) return 'registration_closed';
+  if (captchaRequired) return 'email_registration';
+  // Google can verify current ownership of Gmail and hosted Workspace addresses.
+  const hostedDomain = typeof profile.hd === 'string' ? profile.hd.toLowerCase() : '';
+  const emailDomain = profile.email.toLowerCase().split('@').at(-1);
+  return emailDomain === 'gmail.com' || (hostedDomain && hostedDomain === emailDomain)
+    ? 'create' : 'external_email';
+}
+
 export function createPkcePair(verifier = crypto.randomBytes(32).toString('base64url')) {
   return {
     verifier,

@@ -36,6 +36,7 @@ export const routeOverrides = {
   './pages/services/OfficeDetail.jsx': '/services/offices/:slug',
   './pages/services/Barangays.jsx': '/barangays',
   './pages/services/BarangayDetail.jsx': '/barangays/:id',
+  './pages/services/BarangayServices.jsx': '/services/barangay/:id',
   './pages/services/BarangayOfficial.jsx': '/barangays/:id/official',
   './pages/services/BarangayOfficials.jsx': '/barangays/:id/officials',
   './pages/services/BarangayOfficialProfile.jsx': '/barangays/:id/officials/:officialSlug',
@@ -115,5 +116,6 @@ export const LEGACY_REDIRECTS = [
   ['/info/accessibility', '/accessibility'],
   ['/info/officials', '/officials'],
   ['/services/barangays', '/barangays'],
+  ['/services/barangay-services', '/barangays'],
 ]
 

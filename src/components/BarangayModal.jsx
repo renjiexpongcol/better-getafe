@@ -66,7 +66,8 @@ export default function BarangayModal({ barangay, onClose }) {
     ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=15/${lat}/${lng}`
     : null
 
-  const populationYear = research.population2024 != null ? 2024 : research.philAtlas?.population2020 != null ? 2020 : null
+  const populationYear = research.population2024 != null ? 2024
+    : barangay.population == null && research.philAtlas?.population2020 != null ? 2020 : null
   const modalPopulation = research.population2024 ?? barangay.population ?? research.philAtlas?.population2020
   const population = modalPopulation != null && Number.isFinite(Number(modalPopulation))
     ? Number(modalPopulation).toLocaleString('en-PH')
@@ -84,9 +85,8 @@ export default function BarangayModal({ barangay, onClose }) {
   const descriptionIsPlaceholder = /detailed description for barangay .* is not currently available/i.test(barangay.description || '')
   const sourcedDescription = descriptionIsPlaceholder ? '' : barangay.description?.trim()
   const municipalSummary = typeof research.municipalContext === 'string' ? research.municipalContext.trim() : ''
-  const populationValue = research.population2024 ?? barangay.population
-  const populationSummary = populationValue != null && Number.isFinite(Number(populationValue))
-    ? `The Philippine Statistics Authority recorded ${Number(populationValue).toLocaleString('en-PH')} residents in the 2024 Census of Population.`
+  const populationSummary = populationYear === 2024 && population
+    ? `The Philippine Statistics Authority recorded ${population} residents in the 2024 Census of Population.`
     : ''
   const aboutDescription = sourcedDescription || [municipalSummary, populationSummary].filter(Boolean).join(' ')
 

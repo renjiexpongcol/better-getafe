@@ -107,7 +107,7 @@ import { decorateLegacyOfficials, getOfficialDirectory, syncLegacyOfficials, syn
 import { getPostgresRuntime } from './src/repositories/postgresRuntime.js';
 import { renderNewsMedia, hydrateNewsMediaForEditor, sanitizeRichText, sanitizeOfficials, sanitizeBarangays } from './src/services/sanitizeHtml.js';
 import { id as createId, now as dbNow } from './src/services/identifiers.js';
-import { createPkcePair, getGoogleRedirectUri, googleRedirectFromState } from './src/services/googleOAuth.js';
+import { createPkcePair, getGoogleRedirectUri, googleAccountAction, googleRedirectFromState, publicRegistrationAllowed } from './src/services/googleOAuth.js';
 import { verifyRecaptchaToken } from './src/services/recaptchaVerification.js';
 import { isMediaUploadPath, isMediaFolderKey, newMediaFolderKey, isAzureMediaUploadPath } from './src/services/mediaUploadPath.js';
 import { createApiCorsMiddleware, createApiSecurityMiddleware, installApiRegistrationGuard, resolveApiRoutePolicy } from './src/services/apiRoutePolicy.js';
@@ -1190,35 +1190,35 @@ app.get('/api/auth/google/callback', async (req, res) => {
     if (profile.email_verified !== true || typeof profile.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email)) return res.redirect(loginDestination(intended, { google: 'verification' }));
     stage = 'account';
     const cmsUser = await getCmsUserByEmail(profile.email);
-    let user = cmsUser;
+    const existing = cmsUser || await getPortalUserByEmail(profile.email);
     const kind = cmsUser ? 'cms' : 'portal';
-    let onboarding = {};
-    if (cmsUser) {
-      if (intent === 'signup') return res.redirect(loginDestination(intended, { google: 'existing' }));
-      if (!['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(cmsUser.role)) return res.redirect(loginDestination(intended, { google: 'unavailable' }));
-    } else {
-      user = await getPortalUserByEmail(profile.email);
-      if (user && user.role !== 'resident') return res.redirect(loginDestination(intended, { google: 'unavailable' }));
-      if (user && intent === 'signup' && !(await googleOnboarding(user)).googleAccount) {
-        return res.redirect(loginDestination(intended, { google: 'existing' }));
-      }
-      if (!user) user = await createPortalUser(profile.name || profile.email, profile.email, crypto.randomBytes(32).toString('hex'));
-      await rememberGoogleProfile(user, profile);
-      onboarding = await googleOnboarding(user);
+    const action = googleAccountAction({
+      profile,
+      existingAccount: Boolean(existing),
+      registrationAllowed: publicRegistrationAllowed(config),
+      captchaRequired: config.get('security.registrationCaptcha'),
+    });
+    const remember = oauthState.remember === true;
+    if (action === 'verify_mailbox') {
+      const eligible = cmsUser
+        ? ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(existing.role)
+        : existing.role === 'resident';
+      if (!eligible) return res.redirect(loginDestination(intended, { google: 'unavailable' }));
+      if (cmsUser && intent === 'signup') return res.redirect(loginDestination(intended, { google: 'existing' }));
+      const throttle = await actionThrottle('google-login-email', `${kind}:${existing.id}`, 3, 15 * 60 * 1000);
+      if (!throttle.allowed) return res.redirect(loginDestination(intended, { google: 'verification_limited' }));
+      const challengeId = await issueCode(existing.email, 'login', { id: existing.id, kind, updatedAt: sessionUpdatedAt(existing), remember, googleMailbox: existing.email });
+      return res.redirect(`${loginDestination(intended)}#email-verification=${encodeURIComponent(challengeId)}`);
     }
-    stage = 'session';
-    if (user.mfa_enabled === true || user.mfa_enabled === 1) {
-      const challengeId = crypto.randomBytes(32).toString('hex');
-      await putState(stateKey('mfa-login', challengeId), { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember: oauthState.remember === true, attempts: 0, expiresAt: Date.now() + 5 * 60 * 1000 }, 5 * 60 * 1000);
-      // Keep the one-use pre-auth challenge out of query strings, proxy logs,
-      // and Referer headers; the login page consumes and clears the fragment.
-      return res.redirect(`${loginDestination(intended)}#mfa=${encodeURIComponent(challengeId)}`);
+    if (action !== 'create') return res.redirect(loginDestination(intended, { google: action }));
+    const user = await createPortalUser(profile.name || profile.email, profile.email, crypto.randomBytes(32).toString('hex'));
+    await rememberGoogleProfile(user, profile);
+    if (config.get('authentication.mfaEnabled')) {
+      const challengeId = await issueCode(user.email, 'login', { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, googleMailbox: user.email });
+      return res.redirect(`${loginDestination(intended)}#email-verification=${encodeURIComponent(challengeId)}`);
     }
-    await setSessionCookie(res, makeToken(user, kind, oauthState.remember === true), oauthState.remember === true, kind === 'cms');
-    // A successful OAuth callback already has a server-validated account and
-    // session. Send every account type straight to its authorized destination
-    // instead of routing CMS users through the login page and relying on the
-    // client to rediscover the just-created cookie first.
+    const onboarding = await googleOnboarding(user);
+    await setSessionCookie(res, makeToken(user, kind, remember), remember);
     res.redirect(resolvePostAuthDestination({ ...user, ...onboarding }, intended));
   } catch (error) { console.error('Google OAuth callback failed:', stage, error.code || error.name); res.redirect(loginDestination(intended, { google: stage === 'token_exchange' || stage === 'profile' ? 'provider' : 'unavailable' })); }
 });
@@ -1619,6 +1619,13 @@ app.post('/api/auth/verify-code', async (req, res) => {
       ? ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user?.role)
       : user?.role === 'resident';
     if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return res.status(401).json({ error: 'Invalid or expired verification code.' });
+    if (payload.googleMailbox && user.email !== payload.googleMailbox) return res.status(401).json({ error: 'Invalid or expired verification code.' });
+    if (payload.googleMailbox && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
+      const mfaChallengeId = crypto.randomBytes(32).toString('hex');
+      const expiresAt = Date.now() + 5 * 60 * 1000;
+      await putState(stateKey('mfa-login', mfaChallengeId), { id: user.id, kind: payload.kind, updatedAt: sessionUpdatedAt(user), remember: payload.remember, attempts: 0, expiresAt }, 5 * 60 * 1000);
+      return res.json({ mfaRequired: true, mfaChallengeId });
+    }
     await putState(stateKey('verified', user.id), true, 3153600000000);
     if (payload.kind === 'portal') await (await getPortalPool()).execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [user.id]);
     await setSessionCookie(res, makeToken(user, payload.kind, payload.remember), payload.remember, true);
@@ -1715,7 +1722,7 @@ app.post('/api/auth/renew-password', async (req, res) => {
 });
 app.post("/api/portal-auth/register", async (req, res) => {
   try {
-    if (!config.get('authentication.registrationEnabled') || !config.get('features.publicRegistration')) return res.status(403).json({ error: 'Public registration is disabled.' });
+    if (!publicRegistrationAllowed(config)) return res.status(403).json({ error: 'Public registration is disabled.' });
     const ipKey = stateKey('registration-attempts', resolveClient(req).value);
     const allowed = await stateTransaction(ipKey, async current => {
       const value = current || { count: 0, expiresAt: Date.now() + 3600000 };

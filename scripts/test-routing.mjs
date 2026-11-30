@@ -56,6 +56,7 @@ test('public pages and dynamic routes resolve to their registered page', () => {
     ['/news/engineering', '/news/:slug'],
     ['/events', '/events'],
     ['/services', '/services'],
+    ['/services/barangay/jagoliao', '/services/barangay/:id'],
     ['/barangays', '/barangays'],
     ['/barangays/alumar', '/barangays/:id'],
     ['/barangays/alumar/official', '/barangays/:id/official'],

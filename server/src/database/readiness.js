@@ -10,6 +10,7 @@ const optionalCoreMigrations = new Set([
   '060_civictech_discord_delivery.sql',
   '061_municipal_data_hub.sql',
   '062_emergency_hotlines.sql',
+  '065_enable_philatlas_barangay_fallback.sql',
 ]);
 const optionalFeatureTables = new Set([
   'geo_data_sources','geo_entities','geo_entity_relationships','geo_place_geometries',
@@ -22,9 +23,8 @@ const optionalFeatureTables = new Set([
   'emergency_contact_verifications','emergency_banners','emergency_settings','emergency_audit_logs',
 ]);
 export function supportsCoreRuntime(report) {
-  // Municipal Data Hub and Emergency Directory schemas are additive. Keep
-  // existing portal and auth routes available while their reviewed migration
-  // is pending; their own endpoints fail closed until their tables are ready.
+  // These migrations add optional features or update source metadata. Keep
+  // core routes available while the installation is otherwise compatible.
   return report.state === 'outdated' && report.pendingMigrations?.length > 0
     && report.pendingMigrations.every(version => optionalCoreMigrations.has(version))
     && !report.missingObjects?.some(row => {
@@ -56,10 +56,6 @@ export async function inspectRuntimeDatabase(client, expected) {
   const state = changedMigrations.length || unknownMigrations.length ? 'inconsistent_migrations'
     : pendingMigrations.length ? 'outdated' : missingObjects.length ? 'missing_objects'
       : !snapshot.instance ? 'missing_system_records' : missingChecksums.length ? 'unverified_migration_history' : 'healthy';
-  // This already-versioned migration adds optional Discord retry metadata and
-  // requeues a specific historical submission. Leave that data change for an
-  // operator; its absence must not disable otherwise compatible sign-in/core
-  // services. No other pending migration receives this exception.
   const runtimeCompatible = supportsCoreRuntime({ state, pendingMigrations, missingObjects, missingChecksums, identity: snapshot });
   return { state, identity: { database: snapshot.database, role: snapshot.role, instance: snapshot.instance },
     missingObjects, pendingMigrations, changedMigrations, unknownMigrations, missingChecksums,

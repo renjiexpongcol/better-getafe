@@ -82,8 +82,10 @@ export default function BarangayDetail() {
   const sourceCoordinates = research?.philAtlas?.coordinates || barangay.coords
   const map = sourceCoordinates && `https://www.openstreetmap.org/?mlat=${sourceCoordinates.lat}&mlon=${sourceCoordinates.lng}#map=15/${sourceCoordinates.lat}/${sourceCoordinates.lng}`
   const psgcPopulation2024 = research?.psgcData?.populationData?.find(row => Number(row.year) === 2024)?.population
-  const currentPopulation = research?.population2024 ?? barangay.population ?? psgcPopulation2024
-  const reportCurrentValue = reportForm.field === 'Postal code' ? '6334' : String(reportForm.field === 'Population' ? currentPopulation ?? '' : reportForm.field === 'Punong Barangay' ? barangay.captain || '' : '')
+  const population2024 = research.population2024 ?? psgcPopulation2024
+  const currentPopulation = population2024 ?? barangay.population
+  const postalCode = research.philAtlas?.postalCode || ''
+  const reportCurrentValue = reportForm.field === 'Postal code' ? postalCode : String(reportForm.field === 'Population' ? currentPopulation ?? '' : reportForm.field === 'Punong Barangay' ? barangay.captain || '' : '')
   const submitDataReport = async (event) => {
     event.preventDefault()
     if (captchaEnabled && !captchaV3 && !captchaToken) { setReportError('Please complete the verification and try again.'); return }
@@ -184,7 +186,7 @@ export default function BarangayDetail() {
             {research?.classification && <div><dt>PSGC classification</dt><dd>{research.classification}</dd></div>}
             {(research?.psgcData?.psgcCode || research?.psgc) && <div><dt>PSGC code</dt><dd>{research?.psgcData?.psgcCode || research.psgc}</dd></div>}
             {research?.psgcData?.correspondenceCode && <div><dt>PSA correspondence code</dt><dd>{research.psgcData.correspondenceCode}</dd></div>}
-            {typeof currentPopulation === 'number' && <div><dt>Population</dt><dd>{currentPopulation.toLocaleString('en-PH')}</dd><small><a href={research?.psgcData?.sourceUrl || 'https://psa.gov.ph/classification/psgc/barangays/0701226000'} target="_blank" rel="noreferrer">PSA 2024 POPCEN · Getafe</a></small></div>}
+            {typeof currentPopulation === 'number' && <div><dt>{population2024 == null ? 'Population' : 'Population (2024)'}</dt><dd>{currentPopulation.toLocaleString('en-PH')}</dd>{population2024 != null && <small><a href={research?.psgcData?.sourceUrl || 'https://psa.gov.ph/classification/psgc/barangays/0701226000'} target="_blank" rel="noreferrer">PSA 2024 POPCEN · Getafe</a></small>}</div>}
             {typeof research?.philAtlas?.population2020 === 'number' && <div><dt>Population (2020)</dt><dd>{research.philAtlas.population2020.toLocaleString('en-PH')}</dd><small>PhilAtlas · PSA Census</small></div>}
             {typeof research?.philAtlas?.householdPopulation2015 === 'number' && <div><dt>Household population (2015)</dt><dd>{research.philAtlas.householdPopulation2015.toLocaleString('en-PH')}</dd></div>}
             {typeof research?.philAtlas?.households2015 === 'number' && <div><dt>Households (2015)</dt><dd>{research.philAtlas.households2015.toLocaleString('en-PH')}</dd></div>}
@@ -194,7 +196,7 @@ export default function BarangayDetail() {
             <div><dt>Barangay officials</dt><dd><Link to={`/barangays/${barangay.id}/officials`}>View directory <ArrowRight size={14} aria-hidden="true" /></Link></dd></div>
             <div><dt>Barangay Services</dt><dd><Link to={`/services/barangay/${encodeURIComponent(barangay.id)}`}>Browse services <ArrowRight size={14} aria-hidden="true" /></Link></dd></div>
             {(barangay.termStart || barangay.termEnd) && <div><dt>Term</dt><dd>{formatDate(barangay.termStart) || '—'} – {formatDate(barangay.termEnd) || 'Present'}</dd></div>}
-            <div><dt>Postal code</dt><dd>{research?.philAtlas?.postalCode || '6308'}</dd><small><a href={sourceLinks.find(source => /PhilAtlas/i.test(source.label))?.url || 'https://www.philatlas.com/visayas/r07/bohol/getafe.html'} target="_blank" rel="noreferrer">Getafe · PhilAtlas</a></small></div>
+            <div><dt>Postal code</dt><dd>{postalCode || 'Not currently listed'}</dd>{postalCode && <small><a href={sourceLinks.find(source => /PhilAtlas/i.test(source.label))?.url || 'https://www.philatlas.com/visayas/r07/bohol/getafe.html'} target="_blank" rel="noreferrer">Getafe · PhilAtlas</a></small>}</div>
           </dl>
           <section className="barangay-facts-location" aria-labelledby="barangay-location-title">
             <h3 id="barangay-location-title"><MapPin size={16} aria-hidden="true" /> Location</h3>

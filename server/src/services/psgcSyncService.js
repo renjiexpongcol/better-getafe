@@ -239,7 +239,7 @@ export function enrichWithPsgc(item, reference) {
   for (const row of [...(Array.isArray(reference.populationData) ? reference.populationData : []), ...(Array.isArray(existingResearch.populationData) ? existingResearch.populationData : [])]) {
     if (Number.isInteger(Number(row?.year)) && Number.isFinite(Number(row?.population))) populationData.set(Number(row.year), { year: Number(row.year), population: Number(row.population) })
   }
-  const population2024 = existingResearch.population2024 ?? item.population ?? populationData.get(2024)?.population
+  const population2024 = existingResearch.population2024 ?? populationData.get(2024)?.population
   const classification = reference.urbanRural || existingResearch.classification || 'barangay'
   const autoDescription = existingResearch.psgcProfileAuto === true
     ? `Barangay ${reference.name} is officially listed by the Philippine Statistics Authority as a ${classification.toLowerCase()} barangay in Getafe, Bohol (PSGC code ${reference.psgcCode}). ${population2024 != null ? `The 2024 Census of Population recorded ${Number(population2024).toLocaleString('en-PH')} residents. ` : ''}The PSA PSGC record confirms the barangay's official name and administrative classification but does not explain the origin or meaning of its name. That local history needs confirmation from barangay or municipal records.`

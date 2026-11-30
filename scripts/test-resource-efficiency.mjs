@@ -4,9 +4,13 @@ import { inspectRuntimeDatabase, supportsCoreRuntime } from '../server/src/datab
 import { withRequestScope, requestMemo } from '../server/src/services/requestScope.js';
 
 const manifest = { catalog: { tables: [{ name: 'news' }] }, migrations: [{ version: '001.sql', checksum: 'one' }] };
-test('only the optional Discord data migration can remain pending without disabling core services', () => {
+test('reviewed optional migrations can remain pending without disabling core services', () => {
   const report = { state: 'outdated', pendingMigrations: ['060_civictech_discord_delivery.sql'], identity: { instance: 'verified-installation' } };
   assert.equal(supportsCoreRuntime(report), true);
+  const philAtlasPending = { ...report, pendingMigrations: ['065_enable_philatlas_barangay_fallback.sql'] };
+  assert.equal(supportsCoreRuntime(philAtlasPending), true);
+  assert.equal(supportsCoreRuntime({ ...philAtlasPending, missingObjects: [{ kind: 'tables', name: 'users' }] }), false);
+  assert.equal(supportsCoreRuntime({ ...philAtlasPending, state: 'inconsistent_migrations' }), false);
   assert.equal(supportsCoreRuntime({ ...report, pendingMigrations: ['056_restrict_browser_database_access.sql'] }), false);
   assert.equal(supportsCoreRuntime({ ...report, pendingMigrations: ['062_emergency_hotlines.sql'], missingObjects: [{kind:'tables',name:'emergency_agencies'}] }), true);
   assert.equal(supportsCoreRuntime({ ...report, missingObjects: [{ name: 'users' }] }), false);

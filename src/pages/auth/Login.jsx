@@ -105,11 +105,18 @@ export default function Login() {
     if (searchParams.get('google') === 'expired') setInfo('This Google sign-in attempt expired. Select Google again to start a new sign-in.')
     if (searchParams.get('google') === 'provider') setInfo('The portal could not verify your sign-in with Google. Try again in a moment or sign in with your portal password.')
     if (searchParams.get('google') === 'verification') setInfo('Choose a Google account with a verified email address.')
+    if (searchParams.get('google') === 'registration_closed') setInfo('Public registration is currently closed.')
+    if (['external_email', 'email_registration'].includes(searchParams.get('google'))) setInfo('Use the email registration form to create an account.')
+    if (searchParams.get('google') === 'verification_limited') setInfo('Too many verification emails were requested. Wait a few minutes or sign in with your password.')
     if (searchParams.get('google') === 'unavailable') setInfo('The portal could not finish signing you in. Try again or use your portal password.')
     if (searchParams.get('google') === 'cancelled') setInfo('Google sign-in was cancelled. You can try again or sign in with your password.')
     const fragment = new URLSearchParams(window.location.hash.slice(1))
+    const emailChallengeId = fragment.get('email-verification')
     const challengeId = fragment.get('mfa') || searchParams.get('mfa')
-    if (challengeId) {
+    if (/^[a-f0-9]{48}$/.test(emailChallengeId || '')) {
+      setEmailChallenge(emailChallengeId)
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+    } else if (challengeId) {
       setMfaChallenge(challengeId)
       window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
     }
@@ -173,7 +180,15 @@ export default function Login() {
         throw new Error(body.error || 'Verification failed.')
       }
       if (renewal) { clearEmailChallenge(); setRenewal(null); setError('Password updated. Sign in with your new password.'); setForm(previous => ({ ...previous, password: '' })) }
-      else { clearEmailChallenge(); if (!await refreshUser()) throw new Error('The sign-in session could not be established. Please try again.') }
+      else {
+        clearEmailChallenge()
+        if (body.mfaRequired) {
+          setCode('')
+          setMfaChallenge(body.mfaChallengeId)
+          return
+        }
+        if (!await refreshUser()) throw new Error('The sign-in session could not be established. Please try again.')
+      }
     } catch (error) { setError(error.message) } finally { actionInFlight.current = false; setPendingAction(null) }
   }
   const resendVerificationCode = async () => {
