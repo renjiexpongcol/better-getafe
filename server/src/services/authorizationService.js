@@ -6,6 +6,20 @@ import { id, now } from './identifiers.js'
 import { allPermissions as configurationPermissions } from '../config/permissions.js'
 
 export const permissionCatalog = [
+  ...[
+    ['emergency.agencies.read','View emergency directory','Read agency records and verification state.'],
+    ['emergency.agencies.create','Create emergency agencies','Create draft agency records.'],
+    ['emergency.agencies.update','Update emergency agencies','Edit agency directory information.'],
+    ['emergency.agencies.archive','Archive emergency agencies','Withdraw agencies from the public directory.'],
+    ['emergency.contacts.manage','Manage emergency contacts','Add, change, and disable emergency contacts.'],
+    ['emergency.contacts.verify','Verify emergency contacts','Approve, invalidate, or require review of contact information.'],
+    ['emergency.categories.manage','Manage emergency categories','Organize the public safety directory.'],
+    ['emergency.publish','Publish emergency directory changes','Publish agency information to the public site.'],
+    ['emergency.banners.manage','Manage emergency banners','Create and schedule emergency advisories.'],
+    ['emergency.banners.publish_critical','Publish critical emergency banners','Publish critical banners for an active emergency.'],
+    ['emergency.settings.manage','Manage emergency settings','Configure public directory and verification settings.'],
+    ['emergency.audit.read','View emergency audit logs','Review changes to emergency information.'],
+  ].map(([id,label,description])=>[id,'Emergency Management',label,description,true]),
   ...['view','configure','connect','disconnect','test','logs.view','credentials.rotate','jobs.retry'].map(action => [`integrations.${action}`, 'Integrations', `Integrations ${action.replaceAll('.', ' ')}`, 'Municipality-wide connector administration; CMS only.', true]),
   ['integrations.api_keys.view', 'Integrations', 'View external API keys', 'Review API clients without seeing their secrets.', true],
   ['integrations.api_keys.manage', 'Integrations', 'Manage external API keys', 'Create, rotate, disable, and revoke external API credentials.', true],

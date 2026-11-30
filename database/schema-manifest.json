@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "3bd4edbff9c86b018fad31fde8c0fcfe09ab32fe1ba521e897eba429922ffe71",
+  "migrationDigest": "68f318fc718dfee924cfd9ad66fccdde9acdc553da3debd498497ca87617defb",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -253,6 +253,10 @@
     {
       "version": "061_municipal_data_hub.sql",
       "checksum": "59284afd224308f7f67626f9fff0c7306813118d27b144be1b0028cbf67236dd"
+    },
+    {
+      "version": "062_emergency_hotlines.sql",
+      "checksum": "acf4201695258e6afc76dfafea2ee44fd8d412b93b5d6f6d7b6adfee2d9c0777"
     }
   ],
   "catalog": {
@@ -493,6 +497,12 @@
       },
       {
         "schema": "public",
+        "name": "civictech_requests",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
         "name": "contact_messages",
         "rls": true,
         "force_rls": false
@@ -536,6 +546,60 @@
       {
         "schema": "public",
         "name": "destinations",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_agencies",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_agency_categories",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_agency_contacts",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_agency_operating_hours",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_agency_social_links",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_audit_logs",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_banners",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_contact_verifications",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "emergency_settings",
         "rls": true,
         "force_rls": false
       },
@@ -1136,12 +1200,6 @@
       {
         "schema": "public",
         "name": "website_service_journey_daily",
-        "rls": true,
-        "force_rls": false
-      },
-      {
-        "schema": "public",
-        "name": "civictech_requests",
         "rls": true,
         "force_rls": false
       }

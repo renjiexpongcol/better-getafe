@@ -13,6 +13,7 @@ import { requirePermission as requireSettingsPermission } from './src/config/per
 import { checkRequestOrigin } from './src/services/requestOrigin.js';
 import { authDiagnostics } from './src/services/authDiagnostics.js';
 import { registerManagedContentRoutes } from './src/services/managedContentRoutes.js';
+import { registerEmergencyRoutes } from './src/services/emergencyRoutes.js';
 import { registerDepartmentRoutes } from './src/services/departmentRoutes.js';
 import { installEserviceRoutes, drainEserviceOutbox } from './src/services/eserviceRoutes.js';
 import { registerDestinationRoutes } from './src/services/destinationRoutes.js';
@@ -2403,6 +2404,7 @@ app.delete("/api/categories/:id", admin, permission('content.categories.manage')
 registerDestinationRoutes(app, { admin, permission });
 registerDepartmentRoutes(app, { admin, permission });
 registerManagedContentRoutes(app, { admin, permission });
+registerEmergencyRoutes(app, { admin, permission });
 registerSearchRoutes(app, { admin, permission, permissionAny });
 registerWebsiteAnalyticsRoutes(app, { admin, permission });
 registerCivicTechRoutes(app);

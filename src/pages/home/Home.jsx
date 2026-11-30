@@ -2,6 +2,7 @@ import DiscoverGetafe from '../../components/DiscoverGetafe'
 import Hero from '../../components/Hero'
 import MunicipalityUpdatesSection from '../../components/MunicipalityUpdatesSection'
 import EmergencyAlert from '../../components/EmergencyAlert'
+import EmergencyPublicBanner from '../../components/EmergencyPublicBanner'
 import ImportantAnnouncement from '../../components/ImportantAnnouncement'
 import EventsSection from '../../components/EventsSection'
 import CitizenActions from '../../components/CitizenActions'
@@ -28,6 +29,7 @@ export default function Home() {
     <main id="home">
       <ImportantAnnouncement />
       <EmergencyAlert />
+      <EmergencyPublicBanner />
       <Hero />
       <section className="section home-help-links" aria-labelledby="home-help-links-title"><div className="container"><div className="section-head"><p className="eyebrow">Start with what you need</p><h2 id="home-help-links-title">What can we help you with?</h2></div><CitizenActions /></div></section>
       <MunicipalityUpdatesSection />

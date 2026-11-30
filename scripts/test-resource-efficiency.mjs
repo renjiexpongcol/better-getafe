@@ -8,6 +8,7 @@ test('only the optional Discord data migration can remain pending without disabl
   const report = { state: 'outdated', pendingMigrations: ['060_civictech_discord_delivery.sql'], identity: { instance: 'verified-installation' } };
   assert.equal(supportsCoreRuntime(report), true);
   assert.equal(supportsCoreRuntime({ ...report, pendingMigrations: ['056_restrict_browser_database_access.sql'] }), false);
+  assert.equal(supportsCoreRuntime({ ...report, pendingMigrations: ['062_emergency_hotlines.sql'], missingObjects: [{kind:'tables',name:'emergency_agencies'}] }), true);
   assert.equal(supportsCoreRuntime({ ...report, missingObjects: [{ name: 'users' }] }), false);
   assert.equal(supportsCoreRuntime({ ...report, missingObjects: [{ kind: 'columns', table: 'civictech_requests', name: 'discord_notification_status' }] }), true);
   assert.equal(supportsCoreRuntime({ ...report, runtimeRole: { ready: false } }), false);

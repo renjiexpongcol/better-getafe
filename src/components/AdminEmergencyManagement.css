@@ -1,0 +1,46 @@
+.emergency-admin-page { display:grid; gap:18px; }
+.emergency-admin-page .cms-dashboard-heading { align-items:center; }
+.emergency-admin-page .cms-dashboard-heading h1 { margin:2px 0; }
+.emergency-admin-page .cms-dashboard-heading span { color:var(--color-text-secondary); }
+.emergency-admin-tabs { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:12px; border-bottom:1px solid var(--color-border); }
+.emergency-admin-tabs button { min-height:42px; padding:8px 13px; border:1px solid var(--color-border); border-radius:8px; background:var(--color-surface); color:var(--color-text); font:inherit; cursor:pointer; }
+.emergency-admin-tabs button[aria-current=page] { border-color:var(--color-brand-primary); background:var(--color-brand-muted); color:var(--color-brand-primary); font-weight:700; }
+.emergency-admin-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.emergency-admin-stats article { display:grid; gap:5px; padding:18px; }
+.emergency-admin-stats article strong { color:var(--color-brand-primary); font-size:1.75rem; }
+.emergency-admin-stats article span { font-weight:700; }
+.emergency-admin-stats article small { color:var(--color-text-secondary); }
+.emergency-admin-panel { display:grid; gap:16px; padding:22px; }
+.emergency-admin-panel h2 { margin:0; }
+.emergency-admin-panel > p { margin:0; color:var(--color-text-secondary); line-height:1.55; }
+.emergency-admin-panel .citizen-panel-head { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.emergency-admin-agency { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; padding:16px 0; border-top:1px solid var(--color-border); }
+.emergency-admin-agency p { margin:5px 0; color:var(--color-text-secondary); }
+.emergency-admin-agency small { color:var(--color-text-secondary); }
+.emergency-admin-contact-list { display:grid; gap:4px; margin-top:9px; color:var(--color-text-secondary); font-size:.84rem; }
+.emergency-admin-actions { display:flex; align-items:flex-start; flex-wrap:wrap; justify-content:flex-end; gap:7px; max-width:440px; }
+.emergency-admin-actions > button,.emergency-admin-review button,.emergency-admin-review-card button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:8px 11px; border:1px solid var(--color-border); border-radius:7px; background:var(--color-surface); color:var(--color-brand-primary); font:inherit; font-size:.84rem; font-weight:650; cursor:pointer; }
+.emergency-admin-review { display:flex; align-items:center; flex-wrap:wrap; gap:6px; width:100%; padding:8px 0; }
+.emergency-admin-review span { flex:1; min-width:180px; font-size:.84rem; }
+.emergency-admin-review-card { display:flex; justify-content:space-between; gap:16px; padding:14px 0; border-top:1px solid var(--color-border); }
+.emergency-admin-review-card p { margin:5px 0; }
+.emergency-admin-review-card small { color:#805f14; text-transform:capitalize; }
+.emergency-admin-review-card > div:last-child { display:flex; flex-wrap:wrap; align-items:flex-start; gap:7px; }
+.emergency-admin-audit { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 0; border-top:1px solid var(--color-border); }
+.emergency-admin-audit span,.emergency-admin-audit time { color:var(--color-text-secondary); font-size:.85rem; }
+.emergency-settings-form { max-width:860px; }
+.emergency-settings-form label:not(.emergency-admin-toggle) { display:grid; gap:6px; }
+.emergency-settings-form input:not([type=checkbox]),.emergency-settings-form textarea { width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--color-border); border-radius:7px; font:inherit; }
+.emergency-settings-form textarea { min-height:90px; }
+.emergency-admin-toggle { display:flex; align-items:center; gap:9px; min-height:44px; color:var(--color-text); }
+.emergency-admin-toggle input { width:18px; height:18px; accent-color:var(--color-brand-primary); }
+.emergency-admin-backdrop { position:fixed; z-index:1200; inset:0; display:grid; place-items:center; padding:20px; overflow:auto; background:#091b31a6; }
+.emergency-admin-modal { display:grid; gap:14px; width:min(760px,100%); max-height:min(90vh,900px); padding:24px; overflow:auto; }
+.emergency-admin-modal h2 { margin:0; }
+.emergency-admin-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.emergency-admin-form-grid label { display:grid; gap:6px; }
+.emergency-admin-form-grid input,.emergency-admin-form-grid select,.emergency-admin-form-grid textarea { width:100%; min-height:42px; padding:9px 10px; border:1px solid var(--color-border); border-radius:7px; background:#fff; font:inherit; }
+.emergency-admin-form-grid textarea { min-height:90px; }
+.emergency-admin-modal-actions { display:flex; justify-content:flex-end; gap:8px; padding-top:8px; border-top:1px solid var(--color-border); }
+@media(max-width:850px){.emergency-admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.emergency-admin-agency{grid-template-columns:1fr}.emergency-admin-actions{justify-content:flex-start;max-width:none}}
+@media(max-width:600px){.emergency-admin-panel{padding:16px}.emergency-admin-panel .citizen-panel-head,.emergency-admin-review-card{align-items:flex-start;flex-direction:column}.emergency-admin-form-grid{grid-template-columns:1fr}.emergency-admin-audit{align-items:flex-start;flex-direction:column;gap:3px}}

@@ -113,6 +113,7 @@ export const routeTitles = {
   '/services/directory': 'Services & Departments',
   '/barangays': 'Barangays of Getafe',
   '/services/hotlines': 'Emergency Hotlines',
+  '/emergency-hotlines': 'Emergency Hotlines',
   '/services/business-trade': 'Business & Trade',
   '/services/certificates': 'Certificates & IDs',
   '/services/barangay-clearance': 'Barangay Clearance Guide',

@@ -15,6 +15,7 @@ const AdminPrivacyRequests = lazy(() => import('../../components/AdminPrivacyReq
 const AdminErrorLogs = lazy(() => import('../../components/AdminErrorLogs'));
 const AdminIntegrations = lazy(() => import('../../components/AdminIntegrations'));
 const AdminMunicipalData = lazy(() => import('../../components/AdminMunicipalData'));
+const AdminEmergencyManagement = lazy(() => import('../../components/AdminEmergencyManagement'));
 const AdminAiManagement = lazy(() => import('../../components/AdminAiManagement'));
 const AiContentStudio = lazy(() => import('../../components/AiContentStudio'));
 const SearchManagement = lazy(() => import('../../components/SearchManagement'));
@@ -836,7 +837,7 @@ export default function Admin() {
     ["E-Services", [["service-catalog", "Service Catalog"]]],
     ["Search", [["search", "Search Management"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
-    ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"]]],
+    ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"], ["emergency", "Emergency Management"]]],
     ["Access & security", [["groups", "Groups"], ["permissions", "Permissions"], ["policies", "Policies"], ["audit", "Audit log"]]],
     ["Governance", [["privacy", "Privacy Requests"]]],
     ["System", [["ai", "AI Management"], ["settings", "Settings"], ["integrations", "Integrations"], ["errors", "Error Center"]]],
@@ -897,6 +898,7 @@ export default function Admin() {
         {passwordOpen && <PasswordChangeModal onClose={() => setPasswordOpen(false)} returnFocusRef={changePasswordButtonRef} />}
         {['users', 'groups', 'permissions', 'policies', 'audit', 'access'].includes(tab) && <AdminAccessManagement key={tab} currentUser={user} initialTab={tab === 'access' ? 'users' : tab}/>}
         {tab === 'errors' && <AdminErrorLogs canManage={can('system.errors.manage')} />}
+        {tab === 'emergency' && <AdminEmergencyManagement user={user} />}
         {notice && (
           <div
             className={`cms-toast toast-${settings?.values?.["notifications.toastPosition"] || "top-right"}`}

@@ -1,5 +1,5 @@
 import { isPublicApiRequest } from './securitySurfaces.js'
-import { publishDataChanged } from './dataChanges.js'
+import { publishDataChanged, publishLegalContentChanged } from './dataChanges.js'
 
 // Keep direct callers and shared transport on the same cookie/CSRF contract.
 // Obtain a fresh token for each mutation so login, reset and MFA rotations
@@ -21,6 +21,9 @@ export async function securityFetch(input, options = {}) {
   }
   const response = await globalThis.fetch(input, { ...options, headers, credentials })
   if (response.ok && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !publicRequest
-    && !/^\/api\/(?:auth|portal-auth)\/renew\/?$/.test(pathname)) publishDataChanged()
+    && !/^\/api\/(?:auth|portal-auth)\/renew\/?$/.test(pathname)) {
+    publishDataChanged()
+    if (/^\/api\/admin\/public-content\/page-(?:privacy|terms|cookies)\/?$/.test(pathname)) publishLegalContentChanged()
+  }
   return response
 }

@@ -173,6 +173,7 @@ button[aria-label^="Close"]:has(svg):hover:not(:disabled) { background:var(--col
 @media (prefers-reduced-motion: reduce) {
   :where(button:not([data-icon-button="ghost"])) { transition: none; }
 }
+
 /* Keyboard focus remains visible on buttons in pointer and keyboard modes. */
 button:focus-visible {
   outline: 3px solid var(--focus-ring, var(--color-focus, #2f80c9)) !important;
@@ -11831,4 +11832,37 @@ body { background: var(--surface-muted); color: var(--text-primary); }
     from { opacity:.65; }
     to { opacity:1; }
   }
+}
+
+/* Keep carousel changes from resizing the Facebook embed viewport. */
+@media (min-width: 900px) {
+  .municipality-updates-section .home-news-content.has-social-card { display: block; }
+  .municipality-updates-section .home-news-feature-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--home-news-column-gap, 16px);
+    align-items: stretch;
+  }
+  .municipality-updates-section .home-news-feature-row > .home-news-featured-column { grid-column: span 2; min-height: 0; }
+  .municipality-updates-section .home-news-feature-row > .facebook-page-feed {
+    height: 460px;
+    min-height: 460px;
+    max-height: 460px;
+    align-self: start;
+  }
+  .municipality-updates-section .home-news-feature-row .facebook-page-feed-embed {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    aspect-ratio: auto;
+  }
+  .municipality-updates-section .home-news-feature-row .facebook-page-feed-embed iframe { height: 100%; }
+  .municipality-updates-section .home-news-secondary { margin-top: 24px; }
+}
+
+@media (max-width: 899px) {
+  .municipality-updates-section .home-news-feature-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .municipality-updates-section .home-news-feature-row > .facebook-page-feed { height: auto; }
+  .municipality-updates-section .home-news-feature-row .facebook-page-feed-embed { height: 420px; flex: 0 0 420px; aspect-ratio: auto; }
+  .municipality-updates-section .home-news-secondary { margin-top: 24px; }
 }

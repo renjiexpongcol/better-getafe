@@ -9,23 +9,26 @@ const optionalDiscordObjects = new Set([
 const optionalCoreMigrations = new Set([
   '060_civictech_discord_delivery.sql',
   '061_municipal_data_hub.sql',
+  '062_emergency_hotlines.sql',
 ]);
-const municipalDataTables = new Set([
+const optionalFeatureTables = new Set([
   'geo_data_sources','geo_entities','geo_entity_relationships','geo_place_geometries',
   'geo_entity_aliases','geo_entity_history','geo_source_versions','geo_import_jobs',
   'geo_import_errors','geo_source_records','geo_data_observations',
   'geo_verification_records','geo_data_conflicts','geo_community_submissions',
   'geo_submission_reviews','geo_data_revisions','geo_data_audit_logs',
+  'emergency_agency_categories','emergency_agencies','emergency_agency_contacts',
+  'emergency_agency_social_links','emergency_agency_operating_hours',
+  'emergency_contact_verifications','emergency_banners','emergency_settings','emergency_audit_logs',
 ]);
 export function supportsCoreRuntime(report) {
-  // The Municipal Data Hub is an additive feature. Until its reviewed schema
-  // migration is applied, keep the existing portal and auth routes available
-  // when every pending migration and missing table belongs to that feature.
-  // Routes that query these tables still fail closed at their own boundary.
+  // Municipal Data Hub and Emergency Directory schemas are additive. Keep
+  // existing portal and auth routes available while their reviewed migration
+  // is pending; their own endpoints fail closed until their tables are ready.
   return report.state === 'outdated' && report.pendingMigrations?.length > 0
     && report.pendingMigrations.every(version => optionalCoreMigrations.has(version))
     && !report.missingObjects?.some(row => {
-      if (row.kind === 'tables' && municipalDataTables.has(row.name)) return false;
+      if (row.kind === 'tables' && optionalFeatureTables.has(row.name)) return false;
       return row.table !== 'civictech_requests' || !optionalDiscordObjects.has(`${row.kind}:${row.name}`);
     })
     && !report.missingChecksums?.length && !report.schemaDrift?.length

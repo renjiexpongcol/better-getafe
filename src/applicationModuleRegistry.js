@@ -55,6 +55,7 @@ export const MODULE_REGISTRY = {
     officials: { permission: 'directory.manage', title: 'Officials' },
     barangays: { permission: 'directory.manage', title: 'Barangays' },
     'municipal-data': { permission: 'municipal_data.view', title: 'Municipal Data Hub' },
+    emergency: { permission: 'emergency.agencies.read', anyPermissions: ['emergency.agencies.create','emergency.agencies.update','emergency.contacts.manage','emergency.contacts.verify','emergency.categories.manage','emergency.banners.manage','emergency.settings.manage','emergency.audit.read'], title: 'Emergency Management' },
     privacy: { permission: 'privacy.manage', title: 'Privacy requests' },
     access: { permission: 'users.view', title: 'Access management' },
     editor: { permission: 'content.news.manage', title: 'Content editor' },

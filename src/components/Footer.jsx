@@ -11,7 +11,7 @@ import './Footer.css'
 const EXPLORE_LINKS = [
   ['About Us', '/info/about'], ['Municipal Officials', '/officials'], ['History & Hymn', '/info/history'],
   ['Barangays of Getafe', '/barangays'], ['Municipal Services', '/services'], ['Services & Departments', '/services/directory'],
-  ['Emergency Hotlines', '/services/hotlines'], ['News & Updates', '/news'], ['Weather Updates', '/weather'],
+  ['Emergency Hotlines', '/emergency-hotlines'], ['News & Updates', '/news'], ['Weather Updates', '/weather'],
   ['Tourism guides', '/tourism'], ['Discover Getafe', '/discover'], ['Gallery of Events', '/events'],
   ['Accessibility', '/accessibility'], ['Sitemap', '/info/sitemap'], ['Open Data & Statistics', '/data'],
 ].map(([name, url]) => ({ name, url }))

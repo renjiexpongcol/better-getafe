@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUp, Check, Copy, FileText, Printer, Search } from 'lucide-react'
+import { ArrowUp, Check, Copy, Printer, Search } from 'lucide-react'
 import { usePublicConfig } from '../context/PublicConfig'
 import { usePublishedContent } from '../hooks/usePublicResource'
 import { ErrorState, LoadingState } from './ui/Primitives'
@@ -12,11 +12,24 @@ const paragraphs = value => String(value || '').split(/\r?\n\s*\r?\n/).map(text 
 function PublishedText({ value, query = '' }) {
   const needle = query.trim().toLocaleLowerCase()
   const matching = paragraphs(value).filter(paragraph => !needle || paragraph.toLocaleLowerCase().includes(needle))
-  return <div className="legal-document-prose">{matching.length ? matching.map((paragraph, index) => <p key={index}>{paragraph}</p>) : <p>No paragraphs match your search.</p>}</div>
+  const renderLinkedText = text => text.split(/(https:\/\/better-getafe\.raiseaticket\.com\/support\/#\/newticket|support@better-getafe\.raiseaticket\.com)/gi).map((part, index) => {
+    if (/^support@better-getafe\.raiseaticket\.com$/i.test(part)) return <a href={`mailto:${part}`} key={index}>{part}</a>
+    if (/^https:\/\/better-getafe\.raiseaticket\.com\/support\/#\/newticket$/i.test(part)) return <a href={part} target="_blank" rel="noopener noreferrer" key={index}>{part}</a>
+    return part
+  })
+  return <div className="legal-document-prose">{matching.length ? matching.map((paragraph, index) => <p key={index}>{renderLinkedText(paragraph)}</p>) : <p>No paragraphs match your search.</p>}</div>
 }
 
-export default function LegalDocumentPage({ contentKey, title, summary, legalKey, defaultSections = [], extraSections = [], showBreadcrumb = true, showCopyLinks = true, showSummary = true, showBackToTop = true, documentStatus = '' }) {
-  const resource = usePublishedContent(contentKey)
+function SearchTools({ id, query, setQuery, count }) {
+  return <div className="legal-document-tools">
+    <label htmlFor={id}><Search size={17} aria-hidden="true" /><span className="sr-only">Search this document</span></label>
+    <input id={id} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search this document" autoComplete="off" />
+    <span>{query ? `${count} matches` : `${count} sections`}</span>
+  </div>
+}
+
+export default function LegalDocumentPage({ contentKey, title, summary, legalKey, defaultSections = [], extraSections = [], showBreadcrumb = true, showCopyLinks = true, showSummary = true, showBackToTop = true, documentStatus = '', staticUntilAdminChange = false }) {
+  const resource = usePublishedContent(contentKey, staticUntilAdminChange ? { refreshOnDataChanged: false, refreshOnLegalContentChanged: true, refreshOnFocus: false, refreshInterval: 0 } : undefined)
   const config = usePublicConfig()
   const [query, setQuery] = useState('')
   const [copied, setCopied] = useState('')
@@ -37,6 +50,7 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
         text: section.text || section.body || '',
         plain: section.text || section.body || '',
         content: section.content,
+        references: section.references,
       }))
       const used = new Set()
       const merged = defaults.map(section => {
@@ -109,7 +123,6 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
       </nav>}
       <header className="legal-document-header">
         <div className="legal-document-heading">
-          <span className="legal-document-icon" aria-hidden="true"><FileText size={22} /></span>
           <div><h1>{content?.title || title}</h1><p>{content?.subtitle || summary}</p></div>
         </div>
         {(content?.version || content?.effectiveDate || content?.updatedAt) && <dl className="legal-document-meta">
@@ -129,20 +142,16 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
         <p>{summary}</p>
       </section>}
 
-      <div className="legal-document-tools">
-        <label htmlFor="legal-document-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search this document</span></label>
-        <input id="legal-document-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search this document" />
-        <span>{query ? `${visibleSections.length} matching sections` : `${sections.length} sections`}</span>
-      </div>
-
-      {resource.loading ? <LoadingState label={`Loading ${title.toLowerCase()}…`} /> : resource.error && !sections.length ? <ErrorState message={resource.error} onRetry={resource.reload} /> : <div className="legal-document-layout">
+      {resource.loading && !sections.length && !staticUntilAdminChange ? <LoadingState label={`Loading ${title.toLowerCase()}…`} /> : resource.error && !sections.length && !staticUntilAdminChange ? <ErrorState message={resource.error} onRetry={resource.reload} /> : <div className="legal-document-layout">
         <aside className="legal-document-toc" aria-label="Document navigation">
           <h2>On this page</h2>
+          <SearchTools id="legal-document-search" query={query} setQuery={setQuery} count={query ? visibleSections.length : sections.length} />
           {visibleSections.length ? <ol>{visibleSections.map(section => <li key={section.id}><a className={activeId === section.id ? 'is-active' : ''} href={`#${section.id}`}>{section.title}</a></li>)}</ol> : <p>No sections match your search.</p>}
           {showBackToTop && <a className="legal-back-top" href="#top" onClick={event => { event.preventDefault(); window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}><ArrowUp size={15} aria-hidden="true" />Back to top</a>}
         </aside>
         <details className="legal-document-mobile-toc">
           <summary>On this page <span>{visibleSections.length} sections</span></summary>
+          <SearchTools id="legal-document-search-mobile" query={query} setQuery={setQuery} count={query ? visibleSections.length : sections.length} />
           <ol>{visibleSections.map(section => <li key={section.id}><a href={`#${section.id}`}>{section.title}</a></li>)}</ol>
         </details>
         <article className="legal-document-article">
@@ -151,6 +160,7 @@ export default function LegalDocumentPage({ contentKey, title, summary, legalKey
             {section.html && <div className="legal-document-rich-text" dangerouslySetInnerHTML={{ __html: section.html }} />}
             {section.plain && <PublishedText value={section.plain} query={query} />}
             {section.content && <div className="legal-document-prose">{section.content}</div>}
+            {section.references?.length > 0 && <ul className="legal-document-references" aria-label="Official references">{section.references.map(reference => <li key={reference.url}><a href={reference.url} target="_blank" rel="noopener noreferrer">{reference.label}</a></li>)}</ul>}
           </section>) : <p className="legal-document-empty">No published policy text is available yet. Please contact the Municipality for current guidance.</p>}
           {showCopyLinks && <p className="legal-document-copy-status" role="status" aria-live="polite">{copied === 'link-opened' ? 'Section link opened.' : copied ? 'Section link copied.' : ''}</p>}
           {resource.error && <p className="legal-document-stale" role="status">The latest policy text could not be retrieved. The available text may be out of date.</p>}

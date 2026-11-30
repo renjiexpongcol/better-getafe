@@ -41,3 +41,25 @@
 @media(max-width:560px){.legal-document-page{padding:16px 15px 44px}.legal-document-breadcrumb{font-size:.77rem;margin-bottom:18px}.legal-document-header{grid-template-columns:1fr;gap:15px;padding-bottom:20px}.legal-document-heading{gap:11px}.legal-document-icon{width:38px;height:38px}.legal-document-heading h1{font-size:2rem}.legal-document-heading p{font-size:.95rem}.legal-document-actions{grid-column:1;grid-row:auto;justify-content:flex-start}.legal-document-meta{grid-column:1;padding-left:0;gap:12px 18px}.legal-document-summary{margin:18px 0;padding:14px 15px}.legal-document-tools{margin:21px 0 16px}.legal-document-tools>span{font-size:.7rem}.legal-document-section{padding-bottom:21px;margin-bottom:22px}.legal-document-section-heading h2{font-size:1.35rem}.legal-document-rich-text,.legal-document-prose{font-size:.96rem;line-height:1.7}}
 @media print{.legal-document-page{background:#fff;padding:0;color:#111}.legal-document-container{width:100%;max-width:none}.legal-document-breadcrumb,.legal-document-actions,.legal-document-tools,.legal-document-toc,.legal-document-mobile-toc,.legal-document-section-heading button,.legal-document-related,.legal-document-copy-status{display:none!important}.legal-document-header{display:block;padding:0 0 18px}.legal-document-heading h1,.legal-document-section-heading h2{color:#111}.legal-document-meta{padding:10px 0 0}.legal-document-summary{border:1px solid #aaa;background:#fff}.legal-document-layout{display:block}.legal-document-section{break-inside:avoid;border-color:#aaa}.legal-document-rich-text,.legal-document-prose{max-width:none;color:#111;font-size:10.5pt}}
 @media(prefers-reduced-motion:reduce){.legal-document-page *{scroll-behavior:auto!important}}
+.legal-document-toc .legal-document-tools,.legal-document-mobile-toc .legal-document-tools{width:100%;max-width:none;box-sizing:border-box;margin:0 0 12px;padding:0 9px;gap:7px}
+.legal-document-toc .legal-document-tools input,.legal-document-mobile-toc .legal-document-tools input{min-width:0;min-height:40px;font-size:.8rem}
+.legal-document-toc .legal-document-tools>span,.legal-document-mobile-toc .legal-document-tools>span{font-size:.68rem}
+.legal-document-mobile-toc .legal-document-tools{padding-inline:12px}
+.legal-document-references{display:flex;flex-wrap:wrap;gap:8px 20px;margin:10px 0 0;padding-left:20px;color:#48657c;font-size:.88rem;line-height:1.5}
+.legal-document-references a{color:#155f98;text-decoration:underline;text-underline-offset:3px}
+.legal-document-prose a{color:#155f98;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.legal-document-page .legal-document-related{text-align:center}
+.legal-document-page .legal-document-related nav{justify-content:center}
+@media print{
+  @page{margin:18mm}
+  html,body,#root{height:auto!important;min-height:0!important;overflow:visible!important}
+  .legal-document-page{display:block!important;width:auto!important;height:auto!important;min-height:0!important;overflow:visible!important;padding:0!important;background:#fff!important;color:#18324b!important}
+  .legal-document-container,.legal-document-layout,.legal-document-article,.legal-document-section,.legal-document-prose,.legal-document-rich-text{display:block!important;width:auto!important;height:auto!important;max-width:none!important;overflow:visible!important;position:static!important;}
+  .legal-document-page header.legal-document-header{display:block!important;position:static!important;padding:0 0 18px!important;border-bottom:1px solid #cbd6df!important}
+  .legal-document-heading h1,.legal-document-section-heading h2{color:#102f4c!important}
+  .legal-document-section{break-inside:auto!important;page-break-inside:auto!important;padding-bottom:16px!important;margin-bottom:16px!important}
+  .legal-document-section-heading{display:block!important}
+  .legal-document-rich-text,.legal-document-prose{color:#263b4e!important;font-size:11pt!important;line-height:1.55!important}
+  .legal-document-page a{color:#155f98!important}
+  .floating-accessibility-tools,.accessibility-options-panel,.legal-document-breadcrumb,.legal-document-actions,.legal-document-tools,.legal-document-toc,.legal-document-mobile-toc,.legal-document-section-heading button,.legal-document-related,.legal-document-copy-status{display:none!important}
+}

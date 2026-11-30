@@ -23,6 +23,7 @@ export default function Page() {
     summary="How the Municipality handles information when you browse Better Getafe or use its digital services."
     legalKey="legal.privacy"
     defaultSections={fullPrivacySections}
+    staticUntilAdminChange
     documentStatus="Draft for municipal legal and Data Protection Officer review. Operational contact, retention schedule, provider safeguards, and approval details must be confirmed before adoption."
     showBreadcrumb={false}
     showCopyLinks={false}

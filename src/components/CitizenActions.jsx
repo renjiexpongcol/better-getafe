@@ -10,7 +10,7 @@ const fallbackActions = [
   { title: 'Events & meetings', description: 'See upcoming community events.', url: '/events', icon: 'CalendarDays' },
   { title: 'Barangays', description: 'Find information about Getafe barangays.', url: '/barangays', icon: 'Building2' },
   { title: 'Contact the municipality', description: 'Send a question or report a concern.', url: '/contact', icon: 'MessageSquare' },
-  { title: 'Emergency hotlines', description: 'Find important emergency contacts.', url: '/services/hotlines', icon: 'ShieldCheck' },
+  { title: 'Emergency hotlines', description: 'Find important emergency contacts.', url: '/emergency-hotlines', icon: 'ShieldCheck' },
 ]
 
 export default function CitizenActions({ className = '' }) {

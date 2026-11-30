@@ -1,94 +1,32 @@
-import { useState } from 'react'
-import {
-  AlertTriangle, Ambulance, ArrowRight, Check, CloudSun,
-  Droplets, HeartHandshake, Landmark, MapPin, Package,
-  Phone, ShieldAlert, ShieldCheck, Siren, Waves
-} from 'lucide-react'
-import { usePublishedContent } from '../../hooks/usePublicResource'
-import { EmptyState, SearchInput, LoadingState, ErrorState } from '../../components/ui/Primitives'
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, ArrowUpRight, Check, Clock3, Copy, ExternalLink, Mail, MapPin, Phone, Search, ShieldCheck } from 'lucide-react'
+import { routeRequest } from '../../services/routeRequests.js'
+import { ErrorState, LoadingState } from '../../components/ui/Primitives'
 import './EmergencyHotlines.css'
 
-const iconMap = { AlertTriangle, Ambulance, CloudSun, Droplets, HeartHandshake, Landmark, MapPin, Package, Phone, ShieldAlert, ShieldCheck, Siren, Waves }
-
-const phoneHref = number => /^[+0-9() -]+$/.test(number) ? `tel:${number.replace(/[^0-9+]/g, '')}` : undefined
+const linkFor = contact => contact.type === 'phone' ? contact.tel : `mailto:${contact.value}`
+const directionsFor = query => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 
 export default function EmergencyHotlines() {
-  const resource = usePublishedContent('hotlines')
-  const hotlines = resource.content?.items || []
-  const quickDial = resource.content?.quickDial || []
-  const tips = resource.content?.tips || []
-  const emergency = resource.content?.emergency
-  const categories = [{ id: 'All', icon: Landmark }, ...[...new Set(hotlines.map(item => item.category))].map(id => ({ id, icon: iconMap[hotlines.find(item => item.category === id)?.icon] || Phone }))]
-  const [active, setActive] = useState('All')
-  const [query, setQuery] = useState('')
-  const [copied, setCopied] = useState('')
-  const [copyMessage, setCopyMessage] = useState('')
-  const filtered = hotlines.filter(item => (active === 'All' || item.category === active) && `${item.name} ${item.description} ${item.numbers.join(' ')}`.toLowerCase().includes(query.toLowerCase()))
-  const copy = async (number) => { try { await navigator.clipboard.writeText(number); setCopied(number); setCopyMessage(`Copied ${number}`); setTimeout(() => setCopied(''), 1600) } catch { setCopyMessage('Could not copy the number. Select the number to copy it manually.') } }
-
-  if (resource.loading || resource.error || !resource.content) return <main className="hotline-page"><div className="page-header"><div className="container page-header-inner"><div><h1 className="page-title">Emergency hotlines</h1></div></div></div><div className="container section">{resource.loading ? <LoadingState label="Loading hotline information…" /> : resource.error ? <ErrorState message={resource.error} onRetry={resource.reload} /> : <EmptyState title="No published hotline information" description="Hotline contacts will appear when published by the municipality." />}</div></main>
-  return <div className="hotline-page">
-    <main id="top">
-      <section className="page-header hotline-hero">
-        <div className="container page-header-inner hotline-hero-inner">
-          <div>
-            <h1 className="page-title">Emergency hotlines</h1>
-            <p className="page-subtitle">Contact numbers for emergency assistance and public services in the Philippines.</p>
-          </div>
-          {emergency?.tel && <a className="call-911" href={emergency.tel}><span className="pulse"><Phone size={22} aria-hidden="true"/></span><span><small>Immediate emergency assistance</small><strong>Call {emergency.number}</strong></span><ArrowRight size={22} aria-hidden="true"/></a>}
-        </div>
-      </section>
-
-      {quickDial.length > 0 && <section className="quick-section" id="quick">
-        <div className="hotline-container">
-          <h2 className="quick-title">Quick-dial emergency numbers</h2>
-          <div className="quick-grid">
-            {quickDial.map((q) => (
-              <a className="quick-card" href={q.tel} key={q.number}>
-                <span className="quick-number">{q.number}</span>
-                <span className="quick-meta">
-                  <strong>{q.name}</strong>
-                  <small>{q.note}</small>
-                </span>
-                <span className="quick-call"><Phone size={16}/></span>
-              </a>
-            ))}
-          </div>
-        </div>
-      </section>}
-
-      <section id="directory" className="directory-section">
-        <div className="hotline-container">
-          <div className="directory-head"><div><h2>Hotline directory</h2></div><p role="status">{filtered.length} service{filtered.length !== 1 ? 's' : ''} shown</p></div>
-          <SearchInput label="Search hotlines" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search an agency, service, or number" />
-          <div className="filter-row" role="group" aria-label="Hotline categories">{categories.map(({id, icon: Icon}) => <button type="button" key={id} aria-pressed={active === id} onClick={() => setActive(id)} className={active === id ? 'filter active' : 'filter'}><Icon size={16} aria-hidden="true"/>{id}</button>)}</div>
-          <div className="hotline-grid">{filtered.map((item) => { const Icon = iconMap[item.icon] || Phone; return <article className={`hotline-card ${item.urgent ? 'urgent' : ''}`} key={item.name}>
-            <div className="card-top"><span className="category-icon"><Icon size={21}/></span><span className="category-tag">{item.category}</span></div>
-            <h3>{item.name}</h3><p>{item.description}</p>
-            <div className="number-list">{item.numbers.map(number => <div className="number-row" key={number}><a href={phoneHref(number)}>{number}</a><button onClick={() => copy(number)} aria-label={`Copy ${number}`}>{copied === number ? <Check size={16}/> : <span>Copy</span>}</button></div>)}</div>
-          </article>})}</div>
-          {!filtered.length && <EmptyState title="No matching hotline found" description="Try another agency, service, or number." action={<button type="button" className="ui-button ui-button--outline" onClick={() => {setQuery(''); setActive('All')}}>Clear filters</button>}/>}
-          <p className="sr-only" role="status">{copyMessage}</p>
-        </div>
-      </section>
-
-      {tips.length > 0 && <section className="tips-section" id="tips">
-        <div className="hotline-container">
-          <p className="section-label">Be prepared</p>
-          <h2 className="tips-title">Emergency tips</h2>
-          <p className="tips-lead">A few small steps can help you stay safe when it matters most.</p>
-          <div className="tips-grid">
-            {tips.map(({ icon, title, text }) => { const Icon = iconMap[icon] || ShieldCheck; return (
-              <div className="tip-card" key={title}>
-                <span className="tip-icon"><Icon size={22}/></span>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </div>
-            )})}
-          </div>
-        </div>
-      </section>}
-
-    </main>
-  </div>
+  const [data,setData]=useState(null),[categories,setCategories]=useState([]),[banner,setBanner]=useState(null)
+  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[query,setQuery]=useState(''),[category,setCategory]=useState('all'),[copied,setCopied]=useState('')
+  const load=async()=>{setLoading(true);setError('');try{const [directory,cats,alert]=await Promise.all([routeRequest('/api/public/emergency-hotlines',{scope:'public'}),routeRequest('/api/public/emergency-hotlines/categories',{scope:'public'}),routeRequest('/api/public/emergency-banner',{scope:'public'})]);setData(directory);setCategories(cats.items||[]);setBanner(alert.item||null)}catch(e){setError(e.message||'Emergency hotline information is unavailable.');}finally{setLoading(false)}}
+  useEffect(()=>{void load()},[])
+  const items=useMemo(()=>{const needle=query.trim().toLowerCase();return (data?.items||[]).filter(item=>(category==='all'||item.category===category)&&(!needle||`${item.name} ${item.short_name} ${item.organization} ${item.category} ${item.description} ${(item.contacts||[]).map(contact=>contact.value).join(' ')}`.toLowerCase().includes(needle)))},[data,category,query])
+  const emergencyItems=items.filter(item=>item.emergency_service),otherItems=items.filter(item=>!item.emergency_service)
+  const copy=async value=>{try{await navigator.clipboard.writeText(value);setCopied(value);window.setTimeout(()=>setCopied(''),1600)}catch{setCopied('')}}
+  const section=(title,records)=>records.length>0&&<section className="emergency-directory-group" aria-label={title}><h2>{title}</h2><div className="emergency-directory-grid">{records.map(item=><article className="emergency-agency-card" key={item.id}><div className="emergency-agency-heading"><div><span className="emergency-category-label">{item.category}</span><h3>{item.name}</h3>{item.short_name&&<p className="emergency-agency-acronym">{item.short_name}{item.organization?` · ${item.organization}`:''}</p>}</div>{item.emergency_service&&<span className="emergency-active-tag"><ShieldCheck size={15}/>Response agency</span>}</div>{data?.settings?.show_descriptions!==false&&item.description&&<p className="emergency-agency-description">{item.description}</p>}{item.advertised_response_time&&<p className="emergency-response-note">Advertised response time: {item.advertised_response_time} (not guaranteed)</p>}
+      {item.contacts?.filter(contact=>contact.type!=='email'||data?.settings?.show_emails!==false).length>0&&<ul className="emergency-contact-list">{item.contacts.filter(contact=>contact.type!=='email'||data?.settings?.show_emails!==false).map(contact=><li key={contact.id}><div className="emergency-contact-main"><span>{contact.label|| (contact.type==='phone'?'Contact number':'Email')}</span><a className="emergency-contact-value" href={linkFor(contact)}>{contact.value}</a>{contact.availability&&<small><Clock3 size={13}/>{contact.availability}</small>}</div>{contact.type==='phone'&&<div className="emergency-contact-actions"><a className="emergency-call-button" href={contact.tel}><Phone size={17}/>Call</a>{data?.settings?.allow_copy!==false&&<button className="emergency-copy-button" type="button" onClick={()=>copy(contact.value)} aria-label={`Copy ${contact.value}`}>{copied===contact.value?<Check size={17}/>:<Copy size={17}/>}<span>{copied===contact.value?'Copied':'Copy'}</span></button>}</div>}</li>)}</ul>}
+      {data?.settings?.show_social_links!==false&&item.social_links?.length>0&&<div className="emergency-social-links">{item.social_links.map(link=><a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer">{link.label||({facebook:'Facebook',messenger:'Messenger',website:'Official website'}[link.type]||'Official link')}<ExternalLink size={14}/></a>)}</div>}
+      {data?.settings?.show_locations!==false&&(item.address||item.map_query)&&<div className="emergency-location">{item.address&&<span><MapPin size={15}/>{item.address}</span>}{item.map_query&&<a href={directionsFor(item.map_query)} target="_blank" rel="noopener noreferrer">Get directions<ArrowUpRight size={14}/></a>}</div>}
+      {data?.settings?.show_operating_hours!==false&&item.operating_hours&&<p className="emergency-hours"><Clock3 size={15}/>{item.operating_hours}</p>}{data?.settings?.show_last_verified!==false&&item.contacts?.some(contact=>contact.lastVerifiedAt)&&<p className="emergency-verified-date">Contact verified {new Date(Math.max(...item.contacts.map(contact=>new Date(contact.lastVerifiedAt||0).getTime()))).toLocaleDateString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium'})}</p>}</article>)}</div></section>
+  return <main className="emergency-directory-page"><section className="emergency-directory-hero"><div className="emergency-directory-wrap"><p className="emergency-directory-eyebrow">Municipality of Getafe · Bohol</p><h1>{data?.settings?.page_title||'Emergency Hotlines'}</h1><p>{data?.settings?.page_description||'Find emergency contact numbers and official communication channels for emergency responders, public safety agencies, and government offices serving the Municipality of Getafe, Bohol.'}</p></div></section>
+    {banner&&<section className={`emergency-public-banner emergency-public-banner--${banner.severity}`} aria-label={`${banner.severity} emergency notice`}><AlertTriangle size={20}/><div><strong>{banner.title}</strong><p>{banner.message}</p>{banner.agency_name&&<small>{banner.agency_name}{banner.contact_value?` · ${banner.contact_value}`:''}</small>}</div>{banner.action_destination&&banner.action_label&&<a href={banner.action_destination}>{banner.action_label}<ArrowUpRight size={15}/></a>}</section>}
+    <div className="emergency-directory-wrap emergency-directory-content">{data?.settings?.instructions&&<p className="emergency-directory-instructions"><AlertTriangle size={18}/>{data.settings.instructions}</p>}{!data?.settings?.enabled&&!loading?<p role="status" className="emergency-service-unavailable">The emergency directory is temporarily unavailable. Please contact local emergency services directly.</p>:loading?<LoadingState label="Loading verified emergency contacts…"/>:error?<ErrorState message={error} onRetry={load}/>:<>
+      <div className="emergency-directory-tools"><div><h2>Public safety directory</h2><p>Only currently verified contact methods are shown.</p></div>{data?.settings?.allow_search!==false&&<label className="emergency-search"><Search size={18}/><span className="sr-only">Search emergency agencies</span><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search agency, service, or number"/></label>}</div>
+      {data?.settings?.allow_category_filter!==false&&<div className="emergency-category-filters" role="group" aria-label="Filter by agency category"><button type="button" aria-pressed={category==='all'} onClick={()=>setCategory('all')}>All agencies</button>{categories.map(item=><button type="button" key={item.id} aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}>{item.label}</button>)}</div>}
+      {section('Emergency responders',emergencyItems)}{section('Government and community assistance',otherItems)}{!items.length&&<p className="emergency-directory-empty">No matching agencies found. Try another search or category.</p>}
+      <p className="emergency-directory-footnote"><ShieldCheck size={16}/>Contact details are published only after municipal verification. If a number appears unavailable, use another verified channel or seek immediate assistance in person.</p>
+    </>}</div>
+  </main>
 }

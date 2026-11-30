@@ -12,7 +12,7 @@ export const DEFAULT_PUBLIC_MENUS = [
   {
     key: 'services',
     label: 'Services',
-    items: [...PUBLIC_SERVICE_REGISTRY.map(item => ({ name: item.name, url: item.href, description: item.description, icon: item.icon, category: item.categoryId })), ...NATIONAL_ID_ITEMS],
+    items: [...PUBLIC_SERVICE_REGISTRY.map(item => ({ name: item.name, url: item.href, description: item.description, icon: item.icon, category: item.categoryId })), { name: 'Emergency hotlines', url: '/emergency-hotlines', description: 'Call verified emergency contacts and reach public safety agencies.', icon: 'Siren', category: 'emergency' }, ...NATIONAL_ID_ITEMS],
   },
   {
     key: 'discover',
@@ -31,6 +31,10 @@ export const DEFAULT_PUBLIC_MENUS = [
       { name: 'Municipal officials', url: '/officials', description: 'Meet elected officials and local leaders', icon: 'Users' },
       { name: 'Barangays', url: '/barangays', description: 'Explore Getafe’s barangays', icon: 'Map' },
       { name: 'Contact the Municipality', url: '/contact', description: 'Get in touch with the LGU', icon: 'Mail' },
+      { name: 'History, Seal & Hymn', url: '/info/history', description: 'Explore Getafe’s history and symbols', icon: 'BookOpen' },
+      { name: 'Departments & Offices', url: '/departments', description: 'Find municipal offices and responsibilities', icon: 'Building2' },
+      { name: 'Accessibility', url: '/accessibility', description: 'Learn about accessibility support', icon: 'Accessibility' },
+      { name: 'Legal and policies', url: '/legal', description: 'View privacy, terms, and cookie notices', icon: 'FileCheck2' },
     ],
   },
 ]
@@ -41,7 +45,7 @@ const ROUTE_GROUP = new Map([
   ['/tourism', 'discover'],
   ['/events', 'discover'],
   ['/news', 'omit'], // News already has a direct top-level link.
-  ['/services/hotlines', 'services'],
+  ['/services/hotlines', 'services'], ['/emergency-hotlines', 'services'],
 ])
 
 // Managed content can store escaped ampersands even in plain-text labels.

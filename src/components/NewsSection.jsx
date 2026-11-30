@@ -82,13 +82,16 @@ export default function NewsSection({ socialCard = null }) {
           <Link to="/news" className="home-news-all">View all updates <ArrowUpRight size={16} /></Link>
         </div>
         <div className={`home-news-content${socialCard ? ' has-social-card' : ''}`}>
-          <div className="home-news-featured-column">
+          <div className="home-news-feature-row">
+            <div className="home-news-featured-column">
             {loading ? <p className="home-news-state" role="status">Loading the latest updates…</p>
               : error ? <div className="home-news-error" role="status" aria-live="polite"><strong>News is temporarily unavailable</strong><p>We could not load the latest news right now. Please try again in a moment.</p></div>
-              : articles.length ? <>{renderCard(articles[0], true)}{secondaryContent}</>
+              : articles.length ? renderCard(articles[0], true)
               : <div className="home-news-empty"><Newspaper size={22} /><p>No new municipal announcements are published yet.</p><Link to="/news">Visit News &amp; Updates</Link></div>}
+            </div>
+            {socialCard}
           </div>
-          {socialCard}
+          {!loading && !error && secondaryContent}
         </div>
       </div>
     </section>

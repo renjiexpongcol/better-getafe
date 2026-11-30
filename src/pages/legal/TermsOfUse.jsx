@@ -8,6 +8,7 @@ export default function Page() {
     summary="Conditions for browsing municipal information and using Better Getafe's available online services."
     legalKey="legal.terms"
     defaultSections={termsOfUseSections}
+    staticUntilAdminChange
     documentStatus="Draft for municipal legal review. Effective date, version number, and formal approval must be supplied by the Municipality before adoption."
     showBreadcrumb={false}
     showCopyLinks={false}

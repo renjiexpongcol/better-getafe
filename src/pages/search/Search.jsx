@@ -19,6 +19,7 @@ const pageKeywords = {
   '/services/directory': 'permits requirements offices directory',
   '/services/certificates': 'and ids certificates national id civil registry',
   '/services/hotlines': 'emergency police fire ambulance rescue',
+  '/emergency-hotlines': 'emergency hotline police fire ambulance rescue disaster rescue safety medical coast guard maritime social welfare',
   '/barangays': 'village communities captain local officials',
   '/news': 'updates announcements advisories notices',
   '/events': 'activities meetings calendar gallery',
