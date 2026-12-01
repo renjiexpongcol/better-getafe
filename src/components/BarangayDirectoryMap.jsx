@@ -24,11 +24,11 @@ const popupContent = (L, item, sourceLabel) => {
   return content
 }
 
-export default function BarangayDirectoryMap({ records, selectedId, onSelect, showPoints, showBoundaries }) {
+export default function BarangayDirectoryMap({ records, selectedId, onSelect, showPoints, showBoundaries, municipalBoundary, showMunicipalBoundary }) {
   const host = useRef(null)
   const mapRef = useRef(null)
   const leafletRef = useRef(null)
-  const layers = useRef({ markers: null, polygons: null })
+  const layers = useRef({ markers: null, polygons: null, municipality: null })
   const initialBounds = useRef(null)
   const [mapState, setMapState] = useState('loading')
   const [tileError, setTileError] = useState(false)
@@ -51,22 +51,24 @@ export default function BarangayDirectoryMap({ records, selectedId, onSelect, sh
           .on('tileerror', () => setTileError(true)).addTo(map)
         map.on('load', () => setMapState('ready'))
         mapRef.current = map
-        layers.current = { markers: L.featureGroup().addTo(map), polygons: L.featureGroup().addTo(map) }
+        layers.current = { markers: L.featureGroup().addTo(map), polygons: L.featureGroup().addTo(map), municipality: L.featureGroup().addTo(map) }
         setMapState('ready')
       } catch {
         if (!disposed) setMapState('unavailable')
       }
     }
     setup()
-    return () => { disposed = true; map?.remove(); mapRef.current = null; layers.current = { markers: null, polygons: null } }
+    return () => { disposed = true; map?.remove(); mapRef.current = null; layers.current = { markers: null, polygons: null, municipality: null } }
   }, [])
 
   useEffect(() => {
     const map = mapRef.current
     const L = leafletRef.current
     const group = layers.current.markers
-    if (mapState !== 'ready' || !map || !group) return
+    const municipalityGroup = layers.current.municipality
+    if (mapState !== 'ready' || !map || !group || !municipalityGroup) return
     group.clearLayers()
+    municipalityGroup.clearLayers()
     const bounds = []
     records.forEach(item => {
       const point = pointFor(item)
@@ -90,6 +92,14 @@ export default function BarangayDirectoryMap({ records, selectedId, onSelect, sh
         } catch { /* Invalid unpublished geometry is ignored. */ }
       }
     })
+    if (showMunicipalBoundary && municipalBoundary) {
+      try {
+        const layer = L.geoJSON(municipalBoundary, { style: { color: '#c46a21', weight: 3, fillColor: '#e9a04b', fillOpacity: 0.08, dashArray: '7 5' } })
+        layer.bindTooltip('Getafe municipal boundary', { sticky: true })
+        layer.addTo(municipalityGroup)
+        bounds.push(layer.getBounds())
+      } catch { /* Invalid geometry is ignored. */ }
+    }
     if (!initialBounds.current && bounds.length) {
       const all = L.latLngBounds([])
       bounds.forEach(value => value.isValid?.() ? all.extend(value) : all.extend(value))
@@ -104,7 +114,7 @@ export default function BarangayDirectoryMap({ records, selectedId, onSelect, sh
         if (selectedLayer) { map.fitBounds(selectedLayer.getBounds(), { maxZoom: 13 }); selectedLayer.openPopup() }
       }
     }
-  }, [records, selectedId, showPoints, showBoundaries, mapState])
+  }, [records, selectedId, showPoints, showBoundaries, municipalBoundary, showMunicipalBoundary, mapState])
 
   useEffect(() => {
     const handle = event => onSelect(event.detail)

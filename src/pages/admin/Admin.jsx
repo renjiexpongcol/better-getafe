@@ -37,6 +37,52 @@ const ImageLightbox = lazy(() => import('../../components/ImageLightbox'));
 const RichContentEditor = lazy(() => import('../../components/news/RichContentEditor.jsx'));
 const GeoCoordinatePicker = lazy(() => import('../../components/GeoCoordinatePicker.jsx'));
 const normalizeAdminTab = value => value === 'system-settings' ? 'settings' : value;
+const normalizeGeoName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const geoCodeForBarangay = item => String(item?.psgcCode || item?.researchData?.psgcData?.psgcCode || '').trim().padStart(10, '0');
+function validateGeoGeometry(geometry) {
+  if (!geometry || !['Polygon', 'MultiPolygon'].includes(geometry.type) || !Array.isArray(geometry.coordinates)) return false;
+  let positionCount = 0;
+  const positionDepth = geometry.type === 'Polygon' ? 2 : 3;
+  const validPosition = position => Array.isArray(position) && position.length >= 2 && position.length <= 3 && position.every(Number.isFinite) && position[0] >= -180 && position[0] <= 180 && position[1] >= -90 && position[1] <= 90;
+  const visit = (node, depth = 0) => {
+    if (!Array.isArray(node)) return false;
+    if (depth === positionDepth) {
+      if (!validPosition(node)) return false;
+      positionCount += 1;
+      return true;
+    }
+    if (!node.length || depth >= positionDepth) return false;
+    if (depth === positionDepth - 1) {
+      const first = node[0], last = node.at(-1);
+      if (node.length < 4 || !node.every(validPosition) || first[0] !== last[0] || first[1] !== last[1]) return false;
+      return node.every(position => visit(position, depth + 1));
+    }
+    return node.every(child => visit(child, depth + 1));
+  };
+  return visit(geometry.coordinates) && positionCount <= 250000;
+}
+function readBarangayGeoJson(file, records) {
+  if (file.size > 6 * 1024 * 1024) throw new Error('Choose a GeoJSON file smaller than 6 MB.');
+  const data = JSON.parse(file.content);
+  const features = data?.type === 'FeatureCollection' ? data.features : data?.type === 'Feature' ? [data] : null;
+  if (!Array.isArray(features) || !features.length || features.length > 200) throw new Error('Choose a GeoJSON FeatureCollection or Feature with up to 200 barangay boundaries.');
+  const byCode = new Map(records.map(item => [geoCodeForBarangay(item), item]).filter(([code]) => code));
+  const byName = new Map(records.map(item => [normalizeGeoName(item.name), item]));
+  const used = new Set();
+  const parsed = features.map((feature, index) => {
+    const properties = feature?.properties && typeof feature.properties === 'object' ? feature.properties : {};
+    const municipalityCode = String(properties.municity_psgc || properties.municipality_psgc || '').trim();
+    if (municipalityCode && municipalityCode !== '0701226000') throw new Error(`Feature ${index + 1} belongs to PSGC ${municipalityCode}, not Getafe.`);
+    if (!validateGeoGeometry(feature?.geometry)) throw new Error(`Feature ${index + 1} has unsupported or invalid polygon coordinates.`);
+    const code = String(properties.psgc || properties.psgcCode || properties.PSGC || properties.code || '').trim().padStart(10, '0');
+    const name = String(properties.name || properties.barangay || properties.barangay_name || properties.brgy_name || '').trim();
+    const matched = (code && byCode.get(code)) || (name && byName.get(normalizeGeoName(name)));
+    if (matched && used.has(matched.id || matched.slug || matched.name)) throw new Error(`More than one feature matches ${matched.name}.`);
+    if (matched) used.add(matched.id || matched.slug || matched.name);
+    return { feature, matched, name: name || `Feature ${index + 1}`, code };
+  });
+  return { fileName: file.name, features: parsed, matchedCount: parsed.filter(item => item.matched).length, unmatchedCount: parsed.filter(item => !item.matched).length };
+}
 const toIsoDateTime = value => value ? new Date(value).toISOString() : value;
 const accessActivityLabel = value => String(value || 'Activity').toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
 const accessActivityDate = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }); };
@@ -1353,7 +1399,7 @@ export default function Admin() {
           />
         )}
         {tab === 'integrations' && <AdminIntegrations permissions={user.permissions || []} />}
-        {tab === 'municipal-data' && <AdminMunicipalData canManageSources={can('municipal_data.sources.manage')} canSync={can('municipal_data.sync')} />}
+        {tab === 'municipal-data' && <AdminMunicipalData canManageSources={can('municipal_data.sources.manage')} canSync={can('municipal_data.sync')} canPublish={can('municipal_data.publish')} />}
 {tab === "ai" && <AdminAiManagement canManage={can('ai.management.update')} canManageKnowledge={can('ai.knowledge.manage')} canConfigureSecret={can('settings.secrets.edit')} />}
         {tab === "privacy" && <AdminPrivacyRequests onNotice={setNotice} />}
         {confirmDialog?.kind === 'media-references' && (
@@ -1693,6 +1739,9 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
   const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);
   const [researchDataText, setResearchDataText] = useState('')
   const [geoDraft, setGeoDraft] = useState({})
+  const [geoImport, setGeoImport] = useState(null)
+  const [geoImportError, setGeoImportError] = useState('')
+  const [geoImportNotice, setGeoImportNotice] = useState('')
   const [externalImages, setExternalImages] = useState([])
   const saveRef = useRef(false);
   const selectedOriginal = useRef(null);
@@ -1700,6 +1749,31 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
   useEffect(() => {
     if (Array.isArray(value)) setForm(value);
   }, [value]);
+  const loadGeoJsonFile = async file => {
+    if (!file) return;
+    setGeoImportError(''); setGeoImportNotice(''); setGeoImport(null);
+    try {
+      if (file.size > 6 * 1024 * 1024) throw new Error('Choose a GeoJSON file smaller than 6 MB.');
+      const content = await file.text();
+      const result = readBarangayGeoJson({ name: file.name, size: file.size, content }, form);
+      if (!result.matchedCount) throw new Error('No boundaries matched Getafe barangays. Include barangay names or PSGC codes in feature properties.');
+      setGeoImport(result);
+    } catch (failure) { setGeoImportError(failure.message || 'This GeoJSON file could not be read.'); }
+  };
+  const applyGeoJsonImport = () => {
+    if (!geoImport) return;
+    const importedAt = new Date().toISOString();
+    const importedByRecord = new Map(geoImport.features.filter(item => item.matched).map(item => [item.matched.id || item.matched.slug || item.matched.name, item.feature]));
+    setForm(current => current.map(item => {
+      const feature = importedByRecord.get(item.id || item.slug || item.name);
+      if (!feature) return item;
+      const researchData = item.researchData || {};
+      return { ...item, researchData: { ...researchData, geographic: { ...(researchData.geographic || {}), boundaryGeoJson: feature.geometry, source: geoImport.fileName, sourceAttributes: feature.properties || {}, importedAt, status: 'draft', lastVerifiedAt: '' } } };
+    }));
+    setSaved(false);
+    setGeoImportNotice(`Staged ${geoImport.matchedCount} barangay boundaries as drafts. Choose Save barangays to store them.`);
+    setGeoImport(null);
+  };
   const openEditor = (index) => {
     selectedOriginal.current = form[index];
     const researchData = form[index]?.researchData || {}
@@ -1982,7 +2056,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           <label>Latitude<input type="number" step="any" min="-90" max="90" value={geoDraft.coordinates?.lat ?? ''} onChange={event => setGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lat: event.target.value } }))} /></label>
           <label>Longitude<input type="number" step="any" min="-180" max="180" value={geoDraft.coordinates?.lng ?? ''} onChange={event => setGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lng: event.target.value } }))} /></label>
         </div>
-        <Suspense fallback={<p className="cms-muted">Loading coordinate picker…</p>}><GeoCoordinatePicker value={geoDraft.coordinates} onChange={coordinates => setGeoDraft(current => ({ ...current, coordinates }))} /></Suspense>
+        <Suspense fallback={<p className="cms-muted">Loading coordinate picker…</p>}><GeoCoordinatePicker value={geoDraft.coordinates} boundary={geoDraft.boundaryGeoJson} onChange={coordinates => setGeoDraft(current => ({ ...current, coordinates }))} /></Suspense>
         <div className="official-form-row">
           <label>Classification<input value={geoDraft.classification || ''} onChange={event => setGeoDraft(current => ({ ...current, classification: event.target.value }))} placeholder="Mainland or island, when verified" /></label>
           <label>Verification status<select value={geoDraft.status || 'draft'} onChange={event => setGeoDraft(current => ({ ...current, status: event.target.value }))}><option value="draft">Draft</option><option value="verified">Verified</option></select></label>
@@ -1996,7 +2070,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           <label>Contact number<input type="tel" value={geoDraft.contactNumber || ''} onChange={event => setGeoDraft(current => ({ ...current, contactNumber: event.target.value }))} /></label>
         </div>
         <label><input type="checkbox" checked={geoDraft.mapVisible !== false} onChange={event => setGeoDraft(current => ({ ...current, mapVisible: event.target.checked }))} /> Show verified coordinates on the public map</label>
-        <label>Barangay boundary GeoJSON<textarea rows="6" value={typeof geoDraft.boundaryGeoJson === 'string' ? geoDraft.boundaryGeoJson : geoDraft.boundaryGeoJson ? JSON.stringify(geoDraft.boundaryGeoJson, null, 2) : ''} onChange={event => setGeoDraft(current => ({ ...current, boundaryGeoJson: event.target.value }))} placeholder="Paste a verified GeoJSON Feature or Polygon" spellCheck="false" /></label>
+        <label>Barangay boundary GeoJSON<textarea rows="6" value={typeof geoDraft.boundaryGeoJson === 'string' ? geoDraft.boundaryGeoJson : ''} onChange={event => setGeoDraft(current => ({ ...current, boundaryGeoJson: event.target.value }))} placeholder={geoDraft.boundaryGeoJson ? 'Paste replacement GeoJSON to replace the imported boundary' : 'Paste a GeoJSON Feature or Polygon'} spellCheck="false" /><small>{geoDraft.boundaryGeoJson && typeof geoDraft.boundaryGeoJson === 'object' ? `Imported ${geoDraft.boundaryGeoJson.type} boundary · ${geoDraft.source || 'source not set'}. Leave the editor empty to keep it.` : 'A boundary pasted here must be valid GeoJSON.'}</small></label>
+        {geoDraft.sourceAttributes && <details className="barangay-geojson-source-attributes"><summary>View imported source attributes</summary><dl>{Object.entries(geoDraft.sourceAttributes).slice(0, 24).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value ?? '—')}</dd></div>)}</dl></details>}
       </fieldset>
     </div>
   );
@@ -2009,6 +2084,23 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         </div>
         <button disabled={saving || uploading}>{saving ? "Saving…" : "Save barangays"}</button>
       </div>
+      <section className="barangay-geojson-import" aria-labelledby="barangay-geojson-title">
+        <div className="barangay-geojson-import-copy"><h2 id="barangay-geojson-title">Import barangay boundaries</h2><p>Drop a GeoJSON file to match its features to existing barangays by PSGC code or name. Imported boundaries stay as drafts until an administrator verifies them.</p></div>
+        <label className="barangay-geojson-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); loadGeoJsonFile(event.dataTransfer.files?.[0]) }}>
+          <span>Drop a .geojson or .json file here, or choose a file</span>
+          <input type="file" accept=".geojson,.json,application/geo+json,application/json" onChange={event => { loadGeoJsonFile(event.target.files?.[0]); event.target.value = '' }} />
+        </label>
+        {geoImportError && <p className="cms-notice" role="alert">{geoImportError}</p>}
+        {geoImportNotice && <p className="cms-notice" role="status">{geoImportNotice}</p>}
+        {geoImport && <div className="barangay-geojson-preview" role="region" aria-label="GeoJSON import preview">
+          <div><strong>{geoImport.fileName}</strong><span>{geoImport.features.length} polygon features · {geoImport.matchedCount} matched · {geoImport.unmatchedCount} unmatched</span></div>
+          <details><summary>View source properties and matching details</summary>
+            {geoImport.features.filter(feature => feature.matched).slice(0, 1).map(feature => <dl key={feature.code || feature.name}>{Object.entries(feature.feature.properties || {}).slice(0, 12).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value ?? '—')}</dd></div>)}</dl>)}
+            {geoImport.unmatchedCount > 0 && <p>Unmatched features: {geoImport.features.filter(feature => !feature.matched).slice(0, 12).map(feature => feature.name).join(', ')}</p>}
+          </details>
+          <div className="barangay-geojson-preview-actions"><button type="button" onClick={() => { setGeoImport(null); setGeoImportError('') }}>Cancel</button><button type="button" onClick={applyGeoJsonImport}>Stage matched boundaries</button></div>
+        </div>}
+      </section>
       <div className="barangay-directory-tools">
         <label className="barangay-search-label">Search barangays…<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search barangays…" /></label>
         <span className="barangay-count">{form.length} {form.length === 1 ? "barangay" : "barangays"}</span>

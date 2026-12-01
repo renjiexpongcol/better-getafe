@@ -17,13 +17,55 @@ export const publicConfigKeys = Object.freeze([
 
 const text = (value, max = 4000) => typeof value === 'string' ? value.slice(0, max) : ''
 
+function publicGeoBoundary(value) {
+  const cleanGeometry = geometry => {
+    if (!geometry || !['Polygon', 'MultiPolygon'].includes(geometry.type)) return null
+    const positionDepth = geometry.type === 'Polygon' ? 2 : 3
+    let positions = 0
+    const walk = (node, depth = 0) => {
+      if (!Array.isArray(node) || !node.length) return null
+      if (depth === positionDepth) {
+        if (node.length < 2 || node.length > 3 || !node.every(Number.isFinite) || node[0] < -180 || node[0] > 180 || node[1] < -90 || node[1] > 90) return null
+        positions += 1
+        return [...node]
+      }
+      if (depth > positionDepth || (depth === positionDepth - 1 && node.length < 4)) return null
+      const output = node.map(child => walk(child, depth + 1))
+      if (output.some(child => child === null)) return null
+      if (depth === positionDepth - 1) {
+        const first = output[0], last = output.at(-1)
+        if (first[0] !== last[0] || first[1] !== last[1]) return null
+      }
+      return output
+    }
+    const coordinates = walk(geometry.coordinates)
+    if (!coordinates || positions > 250000) return null
+    return { type: geometry.type, coordinates }
+  }
+  const cleanFeature = feature => {
+    const geometry = cleanGeometry(feature?.geometry)
+    if (!geometry) return null
+    return { type: 'Feature', properties: publicResearchData(feature.properties || {}, 1), geometry }
+  }
+  let output
+  if (value?.type === 'Feature') output = cleanFeature(value)
+  else if (value?.type === 'FeatureCollection' && Array.isArray(value.features) && value.features.length <= 100) {
+    const features = value.features.map(cleanFeature)
+    if (features.some(feature => !feature)) return null
+    output = { type: 'FeatureCollection', features }
+  } else output = cleanGeometry(value)
+  if (!output || JSON.stringify(output).length > 2 * 1024 * 1024) return null
+  return output
+}
+
 function publicResearchData(value, depth = 0) {
   if (depth > 5 || value === null || typeof value === 'boolean') return value
   if (typeof value === 'string') return value.slice(0, 2000)
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   if (Array.isArray(value)) return value.slice(0, 100).map(item => publicResearchData(item, depth + 1))
   if (typeof value !== 'object') return null
-  return Object.fromEntries(Object.entries(value).slice(0, 60).filter(([key]) => /^[a-zA-Z0-9_-]{1,80}$/.test(key)).map(([key, item]) => [key, publicResearchData(item, depth + 1)]))
+  const geographic = Object.hasOwn(value, 'boundaryGeoJson') && Object.hasOwn(value, 'status')
+  return Object.fromEntries(Object.entries(value).slice(0, 60).filter(([key]) => /^[a-zA-Z0-9_-]{1,80}$/.test(key) && !(geographic && key === 'boundaryGeoJson' && (value.status !== 'verified' || value.mapVisible === false))).map(([key, item]) => [key, key === 'boundaryGeoJson' ? publicGeoBoundary(item) : publicResearchData(item, depth + 1)]).filter(([, item]) => item !== null))
 }
 
 const publicUrl = value => {

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
-import { Building2, Compass, Map as MapIcon, Maximize2, Search, X } from 'lucide-react'
+import { Building2, Compass, Map as MapIcon, MapPin, Maximize2, Search, X } from 'lucide-react'
 import { LoadingState, ErrorState, EmptyState } from '../../components/ui/Primitives'
 import { useBarangays } from '../../hooks/usePublicResource'
 import { publicApi } from '../../services/apiClient'
@@ -23,8 +23,10 @@ export default function Barangays() {
   const [selected, setSelected] = useState(null)
   const [activeView, setActiveView] = useState('map')
   const [boundaries, setBoundaries] = useState(true)
+  const [municipalBoundaryVisible, setMunicipalBoundaryVisible] = useState(true)
   const [points, setPoints] = useState(true)
   const [officials, setOfficials] = useState([])
+  const [municipalBoundary, setMunicipalBoundary] = useState(null)
   const selectedRow = useRef(null)
   const records = useMemo(() => [...items].sort((a, b) => a.name.localeCompare(b.name)), [items])
   const matches = useMemo(() => {
@@ -49,14 +51,24 @@ export default function Barangays() {
     publicApi('/officials/directory').then(data => { if (active) setOfficials(Array.isArray(data?.items) ? data.items : []) }).catch(() => {})
     return () => { active = false }
   }, [])
+  useEffect(() => {
+    let active = true
+    publicApi('/municipal-data/maps').then(data => {
+      if (!active) return
+      const municipal = (data?.geometries || []).find(item => item.entityType === 'municipality' && item.entityName === 'Getafe')
+      setMunicipalBoundary(municipal?.geometry || null)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
   useEffect(() => { selectedRow.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [selected])
 
   const choose = record => { setSelected(record.id || record.slug); setActiveView('map') }
   const filters = <div className="barangay-map-layers" aria-label="Map layers">
     <span className="barangay-layers-label">Show on map</span>
     {publishedBoundaries.length > 0 && <label><input type="checkbox" checked={boundaries} onChange={event => setBoundaries(event.target.checked)} /><span className="barangay-layer-swatch boundary" aria-hidden="true" /> Barangay boundaries <small>({publishedBoundaries.length})</small></label>}
+    {municipalBoundary && <label><input type="checkbox" checked={municipalBoundaryVisible} onChange={event => setMunicipalBoundaryVisible(event.target.checked)} /><span className="barangay-layer-swatch municipal-boundary" aria-hidden="true" /> Getafe municipal boundary</label>}
     {publishedPoints.length > 0 && <label><input type="checkbox" checked={points} onChange={event => setPoints(event.target.checked)} /><span className="barangay-layer-swatch location" aria-hidden="true" /> Barangay locations <small>({publishedPoints.length})</small></label>}
-    {!publishedBoundaries.length && !publishedPoints.length && <span className="barangay-layer-empty">Map locations will appear when verified data is published.</span>}
+    {!publishedBoundaries.length && !publishedPoints.length && !municipalBoundary && <span className="barangay-layer-empty">Map locations will appear when verified data is published.</span>}
   </div>
 
   return <main id="barangays-page">
@@ -75,7 +87,7 @@ export default function Barangays() {
       <div className="barangay-explorer-grid">
         <section className={`barangay-map-column ${activeView === 'map' ? 'is-active' : ''}`} aria-label="Interactive map">
           <div className="barangay-map-frame">
-            {loading ? <div className="barangay-map-message"><LoadingState label="Loading map locations…" /></div> : error ? <div className="barangay-map-message"><p>Map locations are unavailable right now.</p><button type="button" onClick={reload}>Try again</button></div> : <Suspense fallback={<div className="barangay-map-message">Preparing map…</div>}><MunicipalMap records={matches} selectedId={selected} onSelect={choose} showPoints={points} showBoundaries={boundaries} /></Suspense>}
+            {loading ? <div className="barangay-map-message"><LoadingState label="Loading map locations…" /></div> : error ? <div className="barangay-map-message"><p>Map locations are unavailable right now.</p><button type="button" onClick={reload}>Try again</button></div> : <Suspense fallback={<div className="barangay-map-message">Preparing map…</div>}><MunicipalMap records={matches} selectedId={selected} onSelect={choose} showPoints={points} showBoundaries={boundaries} municipalBoundary={municipalBoundary} showMunicipalBoundary={municipalBoundaryVisible} /></Suspense>}
           </div>
           {filters}
           {selectedRecord && <div className="barangay-map-selection" role="status"><Compass size={16} /><span>Selected: <strong>{selectedRecord.name}</strong></span><Link to={`/barangays/${selectedRecord.slug || selectedRecord.id}`}>View profile</Link><button type="button" aria-label="Clear selected barangay" onClick={() => setSelected(null)}><X size={15} /></button></div>}
@@ -93,14 +105,14 @@ export default function Barangays() {
               const matchedOfficials = searchTerm ? officials.filter(official => official.jurisdiction?.type === 'barangay' && official.jurisdiction?.id === (item.id || item.slug) && norm(`${official.name} ${official.role}`).includes(norm(searchTerm.trim()))) : []
               const postal = item.researchData?.philAtlas?.postalCode || item.zip_code
               return <article className={`barangay-directory-entry ${active ? 'is-selected' : ''}`} key={item.id || item.slug || item.name} role="listitem" ref={active ? selectedRow : null}>
-                <button className="barangay-entry-main" type="button" onClick={() => choose(item)} aria-pressed={active}>
-                  <span className="barangay-entry-name">{item.name}</span>
+                <div className="barangay-entry-main">
+                  <button className="barangay-entry-name" type="button" onClick={() => choose(item)} aria-pressed={active}>{item.name}</button>
                   <span className="barangay-entry-meta">{geo.classification || item.researchData?.classification || 'Barangay'}{postal ? ` · ZIP ${postal}` : ''}</span>
                   {item.captain && <span className="barangay-entry-captain">Punong Barangay: {item.captain}</span>}
                   {matchedOfficials.map(official => <span className="barangay-entry-captain" key={official.publicKey || official.slug}>{official.role}: {official.name}</span>)}
                   {Number.isFinite(item.population) && <span className="barangay-entry-population">Population {item.population.toLocaleString('en-PH')}</span>}
-                </button>
-                <div className="barangay-entry-actions"><Link to={`/barangays/${item.slug || item.id}`}>View profile</Link><button type="button" onClick={() => choose(item)} aria-label={`Locate ${item.name} on map`}>Locate</button></div>
+                </div>
+                <div className="barangay-entry-actions"><Link to={`/barangays/${item.slug || item.id}`}>View profile</Link><button type="button" onClick={() => choose(item)} aria-label={`Locate ${item.name} on map`}><MapPin size={14} aria-hidden="true" />Locate</button></div>
               </article>
             })}
             {!matches.length && <div className="barangay-directory-empty"><EmptyState title="No barangays found" description="Try another name, official, PSGC code, or postal code." /><button type="button" onClick={() => setQuery('')}>Clear search</button></div>}

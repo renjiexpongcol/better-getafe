@@ -329,6 +329,9 @@ export const endpointPolicies = [
   ].map(([method,path,body])=>({method,path,access:'PUBLIC',permissions:[],authorization:'none',body,ownership:'Published municipal observations or moderated public contribution intake',csrf:'not applicable',validation:'Bounded query/input, published-only reads, source provenance, public rate limit'})),
   ...[
     ['GET','/api/admin/municipal-data/overview','municipal_data.view'],
+    ['GET','/api/admin/municipal-data/municipality-boundary','municipal_data.view'],
+    ['POST','/api/admin/municipal-data/municipality-boundary','municipal_data.sources.manage'],
+    ['PATCH','/api/admin/municipal-data/municipality-boundary/:id','municipal_data.sources.manage'],
     ['POST','/api/admin/municipal-data/sync','municipal_data.sync'],
     ['PATCH','/api/admin/municipal-data/sources/:sourceKey','municipal_data.sources.manage'],
     ['GET','/api/admin/municipal-data/contributions','municipal_data.contributions.review'],

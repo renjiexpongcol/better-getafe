@@ -364,6 +364,68 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     } catch (error) { console.error('Municipal data admin overview failed:', error.message); return res.status(503).json({ error: 'Municipal data administration is temporarily unavailable.' }) }
   })
 
+  app.get('/api/admin/municipal-data/municipality-boundary', admin, permission('municipal_data.view'), async (_req, res) => {
+    try {
+      const pool = await getCmsPool()
+      const [rows] = await pool.execute(`SELECT geometry.id,geometry.geometry_type,geometry.geojson,geometry.source_version,geometry.source_url,geometry.license_name,geometry.status,geometry.created_at,geometry.verified_at,geometry.published_at
+        FROM geo_place_geometries geometry JOIN geo_entities entity ON entity.id=geometry.entity_id
+        WHERE entity.entity_type='municipality' AND entity.official_code='0701226000'
+        ORDER BY geometry.created_at DESC LIMIT 20`)
+      return res.json({ items: rows })
+    } catch (error) { console.error('Municipal boundary lookup failed:', error.message); return res.status(503).json({ error: 'Municipal boundary records are unavailable.' }) }
+  })
+
+  app.post('/api/admin/municipal-data/municipality-boundary', admin, permission('municipal_data.sources.manage'), async (req, res) => {
+    const rawGeoJson = req.body?.geojson
+    const geometry = rawGeoJson?.type === 'Feature' ? rawGeoJson.geometry : rawGeoJson
+    const properties = rawGeoJson?.type === 'Feature' ? rawGeoJson.properties || {} : req.body?.properties || {}
+    const serialized = JSON.stringify(geometry) || ''
+    const code = String(properties.PSGC || properties.psgc || properties.psgc_code || properties.code || '').replace(/[^0-9]/g, '')
+    const correspondence = String(properties.correspondence || properties.correspondence_code || '').replace(/[^0-9]/g, '')
+    const name = String(properties.name || properties.NAME_3 || properties.NAME || '').trim().toLowerCase()
+    const validPosition = value => Array.isArray(value) && value.length >= 2 && value.slice(0, 2).every(Number.isFinite) && value[0] >= -180 && value[0] <= 180 && value[1] >= -90 && value[1] <= 90
+    const depth = geometry?.type === 'Polygon' ? 2 : geometry?.type === 'MultiPolygon' ? 3 : 0
+    let positionCount = 0
+    const visit = (value, level) => {
+      if (level === depth) { positionCount++; return validPosition(value) }
+      return Array.isArray(value) && value.length > 0 && value.every(item => visit(item, level + 1))
+    }
+    const rings = geometry?.type === 'Polygon' ? geometry.coordinates : geometry?.type === 'MultiPolygon' ? geometry.coordinates?.flat(1) : []
+    const closedRings = Array.isArray(rings) && rings.length > 0 && rings.every(ring => Array.isArray(ring) && ring.length >= 4 && validPosition(ring[0]) && validPosition(ring[ring.length - 1]) && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1])
+    const valid = depth && serialized.length <= 1_500_000 && visit(geometry.coordinates, 0) && positionCount <= 250_000 && closedRings
+    if (!valid || (code !== '0701226000' && correspondence !== '071226000') || name !== 'getafe') return res.status(422).json({ error: 'Upload a valid Getafe municipality Polygon or MultiPolygon GeoJSON (PSGC 0701226000).' })
+    try {
+      const pool = await getCmsPool()
+      const sourceVersion = String(req.body?.sourceVersion || `admin-import-${Date.now()}`).replace(/[^a-zA-Z0-9._:-]/g, '-').slice(0, 120)
+      const sourceUrl = String(req.body?.sourceUrl || '').trim().slice(0, 500)
+      const [rows] = await pool.execute(`INSERT INTO geo_place_geometries(entity_id,geometry_type,geojson,source_key,source_url,source_version,license_name,status)
+        SELECT id,?,?, 'getafe_municipality',?,?, 'Municipal authorization','pending' FROM geo_entities WHERE entity_type='municipality' AND official_code='0701226000' AND status='active'
+        RETURNING id,geometry_type,source_version,status,created_at`, [geometry.type, JSON.stringify(geometry), sourceUrl, sourceVersion])
+      if (!rows.length) return res.status(503).json({ error: 'The Getafe municipality entity is not available.' })
+      await pool.execute('INSERT INTO geo_data_audit_logs(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?::jsonb)', [req.admin.id,'geometry.import','geo_place_geometry',rows[0].id,JSON.stringify({ entityCode:'0701226000', sourceVersion, sourceUrl, properties })])
+      return res.status(201).json(rows[0])
+    } catch (error) { const duplicate = error?.code === '23505'; return res.status(duplicate ? 409 : 503).json({ error: duplicate ? 'This source version has already been imported.' : 'The municipal boundary could not be saved.' }) }
+  })
+
+  app.patch('/api/admin/municipal-data/municipality-boundary/:id', admin, permission('municipal_data.sources.manage'), async (req, res) => {
+    const status = String(req.body?.status || '')
+    if (!validUuid(req.params.id) || !['verified','published','rejected'].includes(status)) return res.status(422).json({ error: 'Choose a valid boundary review action.' })
+    if (status === 'published' && !await hasAccess(req.admin, 'municipal_data.publish')) return res.status(403).json({ error: 'Publication permission is required to publish municipal boundaries.' })
+    try {
+      const pool = await getCmsPool()
+      const sql = status === 'verified'
+        ? `UPDATE geo_place_geometries geometry SET status='verified',verified_by=?,verified_at=CURRENT_TIMESTAMP FROM geo_entities entity WHERE geometry.id=? AND geometry.entity_id=entity.id AND entity.entity_type='municipality' AND entity.official_code='0701226000' AND geometry.status='pending' RETURNING geometry.id,geometry.status,geometry.verified_at`
+        : status === 'published'
+          ? `UPDATE geo_place_geometries geometry SET status='published',verified_by=COALESCE(verified_by,?),verified_at=COALESCE(verified_at,CURRENT_TIMESTAMP),published_by=?,published_at=CURRENT_TIMESTAMP FROM geo_entities entity WHERE geometry.id=? AND geometry.entity_id=entity.id AND entity.entity_type='municipality' AND entity.official_code='0701226000' AND geometry.status='verified' RETURNING geometry.id,geometry.status,geometry.published_at`
+          : `UPDATE geo_place_geometries geometry SET status='rejected' FROM geo_entities entity WHERE geometry.id=? AND geometry.entity_id=entity.id AND entity.entity_type='municipality' AND entity.official_code='0701226000' AND geometry.status IN ('pending','verified') RETURNING geometry.id,geometry.status`
+      const params = status === 'published' ? [req.admin.id,req.admin.id,req.params.id] : status === 'verified' ? [req.admin.id,req.params.id] : [req.params.id]
+      const [rows] = await pool.execute(sql, params)
+      if (!rows.length) return res.status(409).json({ error: 'Boundary not found or its review state has changed. Refresh and try again.' })
+      await pool.execute('INSERT INTO geo_data_audit_logs(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?::jsonb)', [req.admin.id,`geometry.${status}`,'geo_place_geometry',rows[0].id,JSON.stringify({ status })])
+      return res.json(rows[0])
+    } catch (error) { console.error('Municipal boundary review failed:', error.message); return res.status(503).json({ error: 'The municipal boundary review could not be saved.' }) }
+  })
+
   app.post('/api/admin/municipal-data/sync', admin, permission('municipal_data.sync'), async (req, res) => {
     try {
       const pool = await getCmsPool()
