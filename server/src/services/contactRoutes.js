@@ -120,9 +120,19 @@ export function installContactRoutes(app) {
     const message = `Data correction report\nBarangay: ${barangay}\nField: ${field}\nCurrent value: ${currentValue || '(not shown)'}\nSuggested value: ${correctedValue}\nDetails: ${details || '(none provided)'}\nPage: ${String(body.pageUrl || '').slice(0, 1000)}\nReference: ${reference}`
     try { await createContactMessage({ referenceNumber: reference, name, email, category: 'Website data correction', subject, message }) }
     catch (error) { console.error('Unable to store barangay data correction:', error.safeMessage || error.message); return res.status(503).json({ error: 'We couldn’t store your report right now. Please try again.' }) }
-    const recipient = process.env.CONTACT_NOTIFICATION_EMAIL || config.get('general.supportEmail')
-    if (recipient && config.get('email.enabled') === true) void sendEmail(recipient, `Website data correction · ${reference}`, `Name: ${name}\nEmail: ${email}\n${message}`).catch(error => console.error('Data correction notification failed:', error.message))
-    return res.status(201).json({ message: 'Your report has been received for review.', referenceNumber: reference })
+    const recipient = config.get('general.supportEmail')
+    if (recipient && config.get('email.enabled') === true) await sendEmail(recipient, `Website data correction · ${reference}`, `Name: ${name}\nEmail: ${email}\n${message}`).catch(error => console.error('Data correction notification failed:', error.message))
+    let acknowledgementStatus = 'disabled'
+    if (config.get('email.enabled') === true) {
+      try {
+        await sendContactAcknowledgement({ to: email, recipientName: name, referenceNumber: reference, category: 'Website data correction', subject, submittedAt: submittedAt.toLocaleString(config.get('general.locale') || 'en-PH', { timeZone: config.get('general.timezone') || 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' }) })
+        acknowledgementStatus = 'sent'
+      } catch (error) {
+        acknowledgementStatus = 'failed'
+        console.error(`[email] data correction acknowledgement failed ref=${reference}:`, error.message)
+      }
+    }
+    return res.status(201).json({ message: 'Your report has been received for review.', referenceNumber: reference, acknowledgementStatus })
   })
 
   app.post('/api/contact', async (req, res) => {
@@ -182,9 +192,9 @@ export function installContactRoutes(app) {
       console.info(`[email] contact acknowledgement skipped ref=${reference} reason=smtp_disabled`);
     }
 
-    const recipient = process.env.CONTACT_NOTIFICATION_EMAIL || config.get('general.supportEmail');
+    const recipient = config.get('general.supportEmail');
     if (recipient && emailEnabled) {
-      void sendEmail(recipient, `New contact message · ${reference}`, `Reference: ${reference}\nName: ${name}\nE-mail: ${email}\nCategory: ${category}\nSubject: ${subject}\nMessage:\n${message}\nSubmitted: ${submittedAt.toISOString()}`).catch((error) => console.error('Contact notification failed:', error.message));
+      await sendEmail(recipient, `New contact message · ${reference}`, `Reference: ${reference}\nName: ${name}\nE-mail: ${email}\nCategory: ${category}\nSubject: ${subject}\nMessage:\n${message}\nSubmitted: ${submittedAt.toISOString()}`).catch((error) => console.error('Contact notification failed:', error.message));
     }
     return res.status(201).json({ message: 'Your message has been received.', referenceNumber: reference, acknowledgementStatus });
   });

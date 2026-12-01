@@ -1,0 +1,71 @@
+.barangay-explorer { padding-top: 30px; padding-bottom: 36px; }
+.barangay-explorer-grid { display:grid; grid-template-columns:minmax(0, 1.62fr) minmax(330px, 1fr); gap:24px; align-items:stretch; }
+.barangay-map-column { min-width:0; }
+.barangay-map-frame { height:640px; min-height:460px; overflow:hidden; background:#e8eef1; border:1px solid #d7e0e7; }
+.barangay-map-canvas,.barangay-leaflet-map { position:relative; width:100%; height:100%; }
+.barangay-map-message { display:grid; height:100%; place-content:center; justify-items:center; gap:12px; color:#263d56; }
+.barangay-map-controls { position:absolute; top:14px; left:14px; z-index:500; display:grid; gap:5px; }
+.barangay-map-controls button { width:38px; height:38px; display:grid; place-items:center; padding:0; color:#142f50; background:#fff; border:1px solid #c8d3dd; border-radius:4px; cursor:pointer; }
+.barangay-map-controls button:hover { background:#eef5fb; }
+.barangay-map-controls button:focus-visible,.barangay-directory-panel :focus-visible,.barangay-mobile-tabs button:focus-visible { outline:3px solid #f2a900; outline-offset:2px; }
+.barangay-marker-wrap { background:transparent; border:0; }
+.barangay-marker { width:32px; height:32px; display:grid; place-items:center; border:2px solid white; border-radius:50%; color:#fff; background:#1264a3; box-shadow:0 1px 4px #102b5060; font-size:12px; font-weight:700; }
+.barangay-marker.is-selected { background:#b34e17; box-shadow:0 0 0 4px #fff8,0 1px 5px #102b5060; }
+.barangay-map-tile-notice { position:absolute; left:12px; bottom:12px; z-index:500; max-width:280px; padding:8px 10px; background:#fff; border:1px solid #ccd7e0; color:#364c60; font-size:.8rem; }
+.barangay-map-unavailable { position:absolute; inset:0; z-index:600; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:9px; padding:28px; text-align:center; color:#233b52; background:#eef2f4; }
+.barangay-map-unavailable span { max-width:360px; }
+.barangay-map-layers { display:flex; flex-wrap:wrap; gap:10px 20px; align-items:center; padding:14px 2px 4px; font-size:.9rem; }
+.barangay-layers-label { color:#233b52; font-size:.74rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+.barangay-map-layers label { display:inline-flex; align-items:center; gap:7px; cursor:pointer; }
+.barangay-map-layers input { width:18px; height:18px; accent-color:#125fab; }
+.barangay-map-layers small { color:#596d7e; }
+.barangay-layer-swatch { width:14px; height:14px; display:inline-block; border:2px solid #fff; background:#1264a3; border-radius:50%; box-shadow:0 0 0 1px #1264a3; }
+.barangay-layer-swatch.boundary { border-radius:2px; background:#b8d8e8; box-shadow:0 0 0 1px #17385c; }
+.barangay-layer-empty { color:#687987; font-size:.86rem; }
+.barangay-map-selection { display:flex; align-items:center; gap:8px; padding:10px 12px; margin-top:10px; background:#f2f7fb; color:#243d55; border-left:3px solid #1264a3; font-size:.9rem; }
+.barangay-map-selection a { margin-left:auto; font-weight:600; }
+.barangay-map-selection button { display:grid; place-items:center; border:0; background:none; color:inherit; cursor:pointer; }
+.barangay-directory-panel { min-width:0; height:640px; display:flex; flex-direction:column; border:1px solid #d7e0e7; background:#fff; }
+.barangay-directory-header { flex:none; padding:19px 20px 13px; border-bottom:1px solid #d7e0e7; }
+.barangay-directory-header h2 { margin:0 0 14px; color:#173454; font-size:1.2rem; }
+.barangay-directory-search { height:44px; display:flex; align-items:center; gap:9px; padding:0 11px; border:1px solid #9eb3c5; color:#4c6378; }
+.barangay-directory-search:focus-within { border-color:#1766a2; box-shadow:0 0 0 2px #1766a226; }
+.barangay-directory-search input { min-width:0; flex:1; height:100%; border:0; outline:0; color:#172f49; background:transparent; font:inherit; }
+.barangay-directory-search input::placeholder { color:#748697; }
+.barangay-directory-search button { display:grid; place-items:center; border:0; background:transparent; color:#405a72; cursor:pointer; }
+.barangay-directory-count { margin:9px 0 0; color:#435c73; font-size:.87rem; }
+.barangay-directory-results { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 14px 14px; }
+.barangay-directory-entry { margin-top:12px; border:1px solid #d6e0e8; background:#fff; }
+.barangay-directory-entry.is-selected { border-color:#1264a3; box-shadow:inset 3px 0 #1264a3; background:#f6fafe; }
+.barangay-entry-main { width:100%; display:grid; gap:5px; padding:13px 15px 8px; text-align:left; border:0; background:transparent; color:#1a3148; cursor:pointer; }
+.barangay-entry-name { font-size:1rem; font-weight:700; }
+.barangay-entry-meta,.barangay-entry-captain,.barangay-entry-population { color:#445e75; font-size:.87rem; }
+.barangay-entry-actions { display:flex; justify-content:flex-end; gap:15px; padding:2px 15px 11px; font-size:.84rem; }
+.barangay-entry-actions button { padding:0; border:0; color:#145a96; background:transparent; font:inherit; font-weight:600; cursor:pointer; }
+.barangay-entry-actions a { color:#145a96; font-weight:600; }
+.barangay-directory-state,.barangay-directory-empty { padding:24px 16px; color:#405870; }
+.barangay-directory-empty button { margin-left:14px; }
+.barangay-map-note { display:flex; justify-content:flex-end; align-items:center; gap:6px; margin:14px 0 0; color:#607486; font-size:.8rem; }
+.barangay-mobile-tabs { display:none; }
+.barangay-explorer .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+@media(max-width:960px) {
+ .barangay-explorer-grid { grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr); gap:16px; }
+ .barangay-map-frame,.barangay-directory-panel { height:600px; }
+}
+@media(max-width:700px) {
+ .barangay-explorer { padding-top:18px; }
+ .barangay-mobile-tabs { display:grid; grid-template-columns:1fr 1fr; margin-bottom:12px; border-bottom:1px solid #ccd7e0; }
+ .barangay-mobile-tabs button { min-height:44px; display:flex; justify-content:center; align-items:center; gap:8px; border:0; border-bottom:3px solid transparent; background:#fff; color:#38516a; font:inherit; font-weight:600; }
+ .barangay-mobile-tabs button[aria-selected="true"] { border-bottom-color:#11639e; color:#124f80; }
+ .barangay-mobile-tabs span { min-width:22px; padding:1px 5px; border-radius:10px; background:#edf3f7; font-size:.78rem; }
+ .barangay-explorer-grid { display:block; }
+ .barangay-map-column,.barangay-directory-panel { display:none; }
+ .barangay-map-column.is-active,.barangay-directory-panel.is-active { display:flex; }
+ .barangay-map-column.is-active { display:block; }
+ .barangay-map-frame { height:min(66vh,560px); min-height:360px; }
+ .barangay-directory-panel { height:min(68vh,620px); min-height:420px; }
+ .barangay-directory-header { padding:15px 14px 11px; }
+ .barangay-directory-results { padding-left:10px; padding-right:10px; }
+ .barangay-map-note { justify-content:flex-start; line-height:1.45; }
+}
+@media(prefers-reduced-motion:reduce) { .barangay-explorer * { scroll-behavior:auto !important; } }

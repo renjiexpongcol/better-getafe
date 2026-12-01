@@ -7,7 +7,6 @@
 
 .report-modal-backdrop::backdrop { background: transparent; }
 .report-confirmation { display: grid; justify-items: center; gap: 16px; width: min(100%, 38rem); max-height: calc(100dvh - 40px); overflow: auto; padding: clamp(28px, 6vw, 48px); border: 1px solid #dbe4ed; border-radius: 16px; background: #fff; box-shadow: 0 24px 72px rgb(3 20 42 / 26%); color: #102a4c; text-align: center; }
-.report-confirmation-icon { color: #278653; }
 .report-confirmation h2 { margin: 0; color: #102a4c; font-size: clamp(1.35rem, 4vw, 1.75rem); line-height: 1.25; }
 .report-confirmation h2:focus { outline: none; }
 .report-confirmation p { max-width: 31rem; margin: 0; color: #53657a; line-height: 1.65; }
@@ -15,7 +14,9 @@
 .report-confirmation-reference span { color: #5d6c7e; font-size: .85rem; }
 .report-confirmation-reference strong { color: #102a4c; font-size: 1.05rem; letter-spacing: .025em; }
 .report-confirmation .report-confirmation-note { font-size: .92rem; }
-.report-confirmation .citizen-primary { min-width: 9rem; margin-top: 4px; background: #12345a; }
+.report-confirmation-done { min-width:9rem; min-height:44px; margin-top:4px; padding:10px 20px; border:1px solid #12345a; border-radius:6px; background:#12345a; color:#fff; font:inherit; font-size:.92rem; font-weight:700; cursor:pointer; box-shadow:0 2px 5px rgb(10 33 58 / 18%); }
+.report-confirmation-done:hover { background:#0c2949; }
+.report-confirmation-done:focus-visible { outline:3px solid #e6a923; outline-offset:3px; }
 .report-submit-spinner { display: inline-block; vertical-align: -3px; animation: report-submit-spin .8s linear infinite; }
 @keyframes report-submit-spin { to { transform: rotate(360deg); } }
 

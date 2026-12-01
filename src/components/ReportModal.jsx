@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { CheckCircle2 } from 'lucide-react'
 import ModalDialog from './ModalDialog'
 import './ReportModal.css'
 
@@ -36,12 +35,11 @@ export default function ReportModal({
     >
       {success ? (
         <section className="report-confirmation" aria-live="polite">
-          <CheckCircle2 className="report-confirmation-icon" size={34} aria-hidden="true" />
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>{successTitle}</h2>
           <p>{successMessage}</p>
           {referenceNumber && <div className="report-confirmation-reference"><span>Report reference number</span><strong>{referenceNumber}</strong></div>}
           {successNote && <p className="report-confirmation-note">{successNote}</p>}
-          <button type="button" className="citizen-primary" onClick={onClose}>Done</button>
+          <button type="button" className="report-confirmation-done" onClick={onClose}>Done</button>
         </section>
       ) : children}
     </ModalDialog>

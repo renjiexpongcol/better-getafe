@@ -17,6 +17,7 @@ import { putState, stateKey } from './authState.js'
 import { createInAppNotification, getNotificationPreferences, notificationEventKey, queueOptionalNotification, saveNotificationPreferences } from './notificationService.js'
 import { getResidentPreferences, saveResidentPreferences } from './residentPreferences.js'
 import { enqueueEmail } from './redisInfrastructure.js'
+import { contactAcknowledgementTemplate } from '../email/templates/contactAcknowledgement.js'
 import crypto from 'node:crypto'
 import { optionalSubmissionNotification, persistDocument, submissionId } from './submissionPersistence.js'
 import { normalizeMobile } from '../../../src/data/residentContact.js'
@@ -413,7 +414,17 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
         await enqueueEmail({ to: config.get('general.supportEmail'), subject, text, attachments: queuedAttachments })
       } catch (error) { console.error('Unable to queue report concern email:', error.message) }
     }
-    res.status(201).json({ id: applicationId, reference_number: reference })
+    let acknowledgementStatus = config.get('email.enabled') === true ? 'failed' : 'disabled'
+    if (concern && config.get('email.enabled') === true && req.resident.email) {
+      const portalName = config.get('general.name') || 'Municipality of Getafe'
+      const submittedAt = new Date(created).toLocaleString(config.get('general.locale') || 'en-PH', { timeZone: config.get('general.timezone') || 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' })
+      const acknowledgement = contactAcknowledgementTemplate({ recipientName: req.resident.name, referenceNumber: reference, category: 'Report a Concern', subject: `Report a Concern · ${reference}`, submittedAt, portalName, logoUrl: config.get('general.logo') || undefined })
+      try {
+        await enqueueEmail({ to: req.resident.email, subject: `We received your message – ${portalName}`, text: acknowledgement.text, html: acknowledgement.html })
+        acknowledgementStatus = 'queued'
+      } catch (error) { console.error(`[email] report concern acknowledgement failed ref=${reference}:`, error.message) }
+    }
+    res.status(201).json({ id: applicationId, reference_number: reference, ...(concern ? { acknowledgementStatus } : {}) })
   })
   app.post('/api/citizen/settlements', resident, async (req, res) => {
     const allowed = new Set(String(config.get('contact.settlementTypes') || '').split('\n').map(value => value.trim()).filter(Boolean))

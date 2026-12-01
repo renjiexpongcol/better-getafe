@@ -15,7 +15,7 @@ export default function MunicipalData() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [matches, setMatches] = useState([])
-  const [form, setForm] = useState({ entityId: '', description: '', explanation: '', sourceUrl: '', email: '' })
+  const [form, setForm] = useState({ entityId: '', description: '', explanation: '', sourceUrl: '', name: '', email: '' })
   const [sending, setSending] = useState(false)
   const [submission, setSubmission] = useState(null)
   const [formError, setFormError] = useState('')
@@ -47,8 +47,8 @@ export default function MunicipalData() {
     if (form.explanation.trim().length < 10) { setFormError('Add at least 10 characters explaining the correction.'); return }
     setSending(true)
     try {
-      const result = await requestJson('/api/public/municipal-data/contributions', { method: 'POST', body: JSON.stringify({ category: 'barangay_information', entityId: form.entityId || null, proposedData: { description: form.description.trim() }, explanation: form.explanation.trim(), sourceUrls: form.sourceUrl.trim() ? [form.sourceUrl.trim()] : [], email: form.email.trim() }) })
-      setSubmission(result); setForm({ entityId: '', description: '', explanation: '', sourceUrl: '', email: '' })
+      const result = await requestJson('/api/public/municipal-data/contributions', { method: 'POST', body: JSON.stringify({ category: 'barangay_information', entityId: form.entityId || null, proposedData: { description: form.description.trim() }, explanation: form.explanation.trim(), sourceUrls: form.sourceUrl.trim() ? [form.sourceUrl.trim()] : [], name: form.name.trim(), email: form.email.trim() }) })
+      setSubmission(result); setForm({ entityId: '', description: '', explanation: '', sourceUrl: '', name: '', email: '' })
     } catch (failure) { setFormError(failure.message || 'Your contribution could not be submitted.') }
     finally { setSending(false) }
   }
@@ -69,11 +69,12 @@ export default function MunicipalData() {
     </section>
     <section className="container data-section municipal-data-sources"><div className="section-heading"><div><p className="data-eyebrow">DATA PROVENANCE</p><h2>Sources and attribution</h2></div></div><div className="municipal-data-source-grid">{data.sources.map(source => <article key={source.source_key}><h3>{source.name}</h3><p>{source.reuse_policy || source.license_name || 'Source attribution details'}</p><span>{source.reference_only ? 'Reference links only' : source.enabled ? source.source_key === 'philatlas_reference' ? 'Enabled as PSGC fallback' : 'Configured source' : 'Not enabled for ingestion'}</span>{source.source_url && <a href={source.source_url} target="_blank" rel="noreferrer">Visit source <ExternalLink size={13}/></a>}</article>)}</div><p className="municipal-data-attribution">When enabled and PSA PSGC is unavailable, barangay fallback data is attributed to PhilAtlas under the Municipality’s granted permission. Map data, where shown, is © OpenStreetMap contributors under ODbL 1.0.</p></section>
     <section className="container data-section municipal-contribution-section" id="contribute"><div className="section-heading"><div><p className="data-eyebrow">COMMUNITY REVIEW</p><h2><Users size={22}/>Suggest a correction</h2><p>Help improve municipal information. Submissions are reviewed before anything appears publicly.</p></div></div>
-      {submission ? <div className="municipal-contribution-success" role="status"><ShieldCheck size={22}/><div><strong>Contribution received</strong><p>Your reference number is <b>{submission.reference_number}</b>. The municipal team will review it before publication.</p></div><button type="button" onClick={() => setSubmission(null)}>Submit another</button></div> : <form className="municipal-contribution-form" onSubmit={submit}>
+      {submission ? <div className="municipal-contribution-success" role="status"><ShieldCheck size={22}/><div><strong>Contribution received</strong><p>Your reference number is <b>{submission.reference_number}</b>. The municipal team will review it before publication.{submission.acknowledgementStatus === 'sent' ? ' We sent an acknowledgement to your email address.' : submission.acknowledgementStatus === 'failed' ? ' We could not send the acknowledgement email.' : ''}</p></div><button type="button" onClick={() => setSubmission(null)}>Submit another</button></div> : <form className="municipal-contribution-form" onSubmit={submit}>
         <label>Related barangay<select value={form.entityId} onChange={event => setForm(current => ({ ...current, entityId: event.target.value }))}><option value="">Select a barangay (optional)</option>{data.barangays.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
         <label>Suggested information<textarea required minLength={10} maxLength={3000} value={form.description} onChange={event => setForm(current => ({ ...current, description: event.target.value }))} placeholder="Describe the correction or information to add"/></label>
         <label>Why should this be updated?<textarea required minLength={10} maxLength={5000} value={form.explanation} onChange={event => setForm(current => ({ ...current, explanation: event.target.value }))} placeholder="Explain how you know this information is accurate"/></label>
-        <div className="municipal-contribution-two"><label>Supporting source URL (optional)<input type="url" value={form.sourceUrl} onChange={event => setForm(current => ({ ...current, sourceUrl: event.target.value }))} placeholder="https://"/></label><label>Email for follow-up (optional)<input type="email" autoComplete="email" value={form.email} onChange={event => setForm(current => ({ ...current, email: event.target.value }))}/></label></div>
+        <div className="municipal-contribution-two"><label>Your name {form.email && <span>(required for email follow-up)</span>}<input type="text" autoComplete="name" maxLength={120} required={Boolean(form.email.trim())} value={form.name} onChange={event => setForm(current => ({ ...current, name: event.target.value }))}/></label><label>Email for follow-up (optional)<input type="email" autoComplete="email" value={form.email} onChange={event => setForm(current => ({ ...current, email: event.target.value }))}/></label></div>
+        <label>Supporting source URL (optional)<input type="url" value={form.sourceUrl} onChange={event => setForm(current => ({ ...current, sourceUrl: event.target.value }))} placeholder="https://"/></label>
         {formError && <p role="alert" className="municipal-data-error">{formError}</p>}<button className="data-primary-link" type="submit" disabled={sending}><Send size={16}/>{sending ? 'Submitting…' : 'Submit for review'}</button><p className="municipal-data-privacy">Do not include sensitive personal information. Community submissions are not published automatically.</p>
       </form>}
     </section>

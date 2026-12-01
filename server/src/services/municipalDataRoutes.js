@@ -7,6 +7,8 @@ import { syncGetafePsgc, getPsgcSyncState, getLocalGetafePsgc } from './psgcSync
 import { geographicSourceAdapters } from './geographicDataSources.js'
 import { hasAccess } from './authorizationService.js'
 import { getEffectiveGetafeBarangays, philAtlasFallbackStatus } from './philAtlasFallback.js'
+import { config } from '../config/index.js'
+import { sendContactAcknowledgement, sendEmail } from './email.js'
 
 const validUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''))
 const positiveInt = (value, fallback, maximum) => Math.max(1, Math.min(maximum, Number.parseInt(value, 10) || fallback))
@@ -317,7 +319,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     const longitude = req.body?.longitude == null || req.body.longitude === '' ? null : Number(req.body.longitude)
     const contactEmail = String(req.body?.email || '').trim().toLowerCase().slice(0, 254)
     const name = String(req.body?.name || '').trim().slice(0, 120)
-    if (!submissionCategories.has(category) || entityId && !validUuid(entityId) || !proposedData || typeof proposedData !== 'object' || Array.isArray(proposedData) || JSON.stringify(proposedData).length > 12000 || explanation.length < 10 || sourceUrls.some(value => !value) || req.body?.evidenceUrl && !evidenceUrl || (latitude == null) !== (longitude == null) || latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) || longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) || contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) return res.status(422).json({ error: 'Check the contribution category, affected record, details, sources, and optional location.' })
+    if (!submissionCategories.has(category) || entityId && !validUuid(entityId) || !proposedData || typeof proposedData !== 'object' || Array.isArray(proposedData) || JSON.stringify(proposedData).length > 12000 || explanation.length < 10 || sourceUrls.some(value => !value) || req.body?.evidenceUrl && !evidenceUrl || (latitude == null) !== (longitude == null) || latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) || longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) || contactEmail && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail) || !name)) return res.status(422).json({ error: 'Check the contribution category, affected record, details, sources, and optional location. Add your name when requesting an email follow-up.' })
     const forbiddenKeys = ['official_code','psgc_code','correspondence_code','population','population2024','source','status','role']
     if (Object.keys(proposedData).some(key => forbiddenKeys.includes(key.toLowerCase()))) return res.status(422).json({ error: 'Official codes, municipal statistics, and publication status cannot be changed through a public contribution.' })
     try {
@@ -330,7 +332,20 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       const ref = `GEO-${new Date().getFullYear()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
       const [created] = await pool.execute(`INSERT INTO geo_community_submissions(reference_number,category,entity_id,proposed_data,explanation,source_urls,evidence_url,latitude,longitude,contributor_name,contributor_email)
         VALUES(?,?,?,?::jsonb,? ,?::jsonb,?,?,?,?,?) RETURNING reference_number,status,created_at`, [ref, category, entityId, JSON.stringify(proposedData), explanation, JSON.stringify(sourceUrls), evidenceUrl, latitude, longitude, name, contactEmail])
-      return res.status(201).json({ ...created[0], message: 'Your contribution has been received for municipal review.' })
+      let acknowledgementStatus = contactEmail ? 'disabled' : 'not_requested'
+      let notificationStatus = 'disabled'
+      if (config.get('email.enabled') === true) {
+        const recipient = config.get('general.supportEmail')
+        const submittedAt = new Date(created[0].created_at || Date.now())
+        const subject = `Community data contribution · ${ref}`
+        const adminText = `A community data contribution was submitted for municipal review.\n\nReference: ${ref}\nName: ${name || '(not provided)'}\nEmail: ${contactEmail || '(not provided)'}\nCategory: ${category}\nRecord: ${entityId || '(not specified)'}\n\nExplanation:\n${explanation}\n\nSuggested data:\n${JSON.stringify(proposedData, null, 2)}\n\nSources:\n${sourceUrls.join('\n') || '(none provided)'}`
+        const deliveries = []
+        if (contactEmail) deliveries.push(sendContactAcknowledgement({ to: contactEmail, recipientName: name, referenceNumber: ref, category: 'Municipal data contribution', subject, submittedAt: submittedAt.toLocaleString(config.get('general.locale') || 'en-PH', { timeZone: config.get('general.timezone') || 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' }) }).then(() => { acknowledgementStatus = 'sent' }).catch(error => { acknowledgementStatus = 'failed'; console.error(`[email] municipal data acknowledgement failed ref=${ref}:`, error.message) }))
+        if (recipient) deliveries.push(sendEmail(recipient, subject, adminText).then(() => { notificationStatus = 'sent' }).catch(error => { notificationStatus = 'failed'; console.error(`[email] municipal data admin notification failed ref=${ref}:`, error.message) }))
+        else console.warn(`[email] municipal data admin notification skipped ref=${ref} reason=support_email_not_configured`)
+        await Promise.all(deliveries)
+      }
+      return res.status(201).json({ ...created[0], message: 'Your contribution has been received for municipal review.', acknowledgementStatus, notificationStatus })
     } catch (error) { console.error('Municipal data contribution could not be saved:', error.message); return res.status(503).json({ error: 'Your contribution could not be saved right now. Please try again later.' }) }
   })
 

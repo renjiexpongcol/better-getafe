@@ -35,6 +35,7 @@ import { routeRequest } from '../../services/routeRequests';
 import { hasPermission } from '@getafe/auth-client';
 const ImageLightbox = lazy(() => import('../../components/ImageLightbox'));
 const RichContentEditor = lazy(() => import('../../components/news/RichContentEditor.jsx'));
+const GeoCoordinatePicker = lazy(() => import('../../components/GeoCoordinatePicker.jsx'));
 const normalizeAdminTab = value => value === 'system-settings' ? 'settings' : value;
 const toIsoDateTime = value => value ? new Date(value).toISOString() : value;
 const accessActivityLabel = value => String(value || 'Activity').toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
@@ -1691,6 +1692,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);
   const [researchDataText, setResearchDataText] = useState('')
+  const [geoDraft, setGeoDraft] = useState({})
   const [externalImages, setExternalImages] = useState([])
   const saveRef = useRef(false);
   const selectedOriginal = useRef(null);
@@ -1702,6 +1704,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     selectedOriginal.current = form[index];
     const researchData = form[index]?.researchData || {}
     setResearchDataText(JSON.stringify(researchData, null, 2));
+    setGeoDraft({ ...(researchData.geographic || {}), coordinates: { ...(researchData.geographic?.coordinates || researchData.philAtlas?.coordinates || {}) } })
     setExternalImages(Array.isArray(researchData.images) ? researchData.images : [])
     setError("");
     setSelectedIndex(index);
@@ -1725,6 +1728,27 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
       try {
         const parsed = researchDataText.trim() ? JSON.parse(researchDataText) : {};
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+        const coordinates = geoDraft.coordinates || {}
+        const hasCoordinates = coordinates.lat !== '' && coordinates.lat != null && coordinates.lng !== '' && coordinates.lng != null
+        if (hasCoordinates && (!Number.isFinite(Number(coordinates.lat)) || Number(coordinates.lat) < -90 || Number(coordinates.lat) > 90 || !Number.isFinite(Number(coordinates.lng)) || Number(coordinates.lng) < -180 || Number(coordinates.lng) > 180)) {
+          setError('Enter valid latitude and longitude values.');
+          return;
+        }
+        if (geoDraft.status === 'verified' && (!hasCoordinates || !String(geoDraft.source || '').trim() || !String(geoDraft.lastVerifiedAt || '').trim())) {
+          setError('Verified map data needs coordinates, a data source, and a last verification date.');
+          return;
+        }
+        let boundaryGeoJson = geoDraft.boundaryGeoJson || null
+        if (typeof boundaryGeoJson === 'string' && boundaryGeoJson.trim()) {
+          try { boundaryGeoJson = JSON.parse(boundaryGeoJson) } catch { setError('Boundary data must be valid GeoJSON.'); return }
+          if (!['Feature', 'FeatureCollection', 'Polygon', 'MultiPolygon'].includes(boundaryGeoJson.type)) { setError('Use a GeoJSON Feature, FeatureCollection, Polygon, or MultiPolygon.'); return }
+        }
+        parsed.geographic = {
+          ...geoDraft,
+          coordinates: hasCoordinates ? { lat: Number(coordinates.lat), lng: Number(coordinates.lng) } : null,
+          boundaryGeoJson,
+          status: geoDraft.status || 'draft',
+        }
         const images = externalImages.filter(image => String(image.url || '').trim())
         if (images.some(image => !String(image.alt || '').trim() || !String(image.sourceLabel || '').trim() || !String(image.sourceUrl || '').trim())) {
           setError('Each photo needs alt text, a source name, and a source page URL.');
@@ -1951,6 +1975,29 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           />
         </label>
       </div>
+      <fieldset className="barangay-map-admin-fields">
+        <legend>Map &amp; Geographic Information</legend>
+        <p className="cms-muted">Coordinates are shown publicly only when the location is verified. Use the published source coordinates until a barangay hall location has been confirmed.</p>
+        <div className="official-form-row">
+          <label>Latitude<input type="number" step="any" min="-90" max="90" value={geoDraft.coordinates?.lat ?? ''} onChange={event => setGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lat: event.target.value } }))} /></label>
+          <label>Longitude<input type="number" step="any" min="-180" max="180" value={geoDraft.coordinates?.lng ?? ''} onChange={event => setGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lng: event.target.value } }))} /></label>
+        </div>
+        <Suspense fallback={<p className="cms-muted">Loading coordinate picker…</p>}><GeoCoordinatePicker value={geoDraft.coordinates} onChange={coordinates => setGeoDraft(current => ({ ...current, coordinates }))} /></Suspense>
+        <div className="official-form-row">
+          <label>Classification<input value={geoDraft.classification || ''} onChange={event => setGeoDraft(current => ({ ...current, classification: event.target.value }))} placeholder="Mainland or island, when verified" /></label>
+          <label>Verification status<select value={geoDraft.status || 'draft'} onChange={event => setGeoDraft(current => ({ ...current, status: event.target.value }))}><option value="draft">Draft</option><option value="verified">Verified</option></select></label>
+        </div>
+        <div className="official-form-row">
+          <label>Geographic data source<input value={geoDraft.source || ''} onChange={event => setGeoDraft(current => ({ ...current, source: event.target.value }))} placeholder="Source organization or dataset" /></label>
+          <label>Last verification date<input type="date" value={geoDraft.lastVerifiedAt || ''} onChange={event => setGeoDraft(current => ({ ...current, lastVerifiedAt: event.target.value }))} /></label>
+        </div>
+        <div className="official-form-row">
+          <label>Barangay hall address<input value={geoDraft.address || ''} onChange={event => setGeoDraft(current => ({ ...current, address: event.target.value }))} /></label>
+          <label>Contact number<input type="tel" value={geoDraft.contactNumber || ''} onChange={event => setGeoDraft(current => ({ ...current, contactNumber: event.target.value }))} /></label>
+        </div>
+        <label><input type="checkbox" checked={geoDraft.mapVisible !== false} onChange={event => setGeoDraft(current => ({ ...current, mapVisible: event.target.checked }))} /> Show verified coordinates on the public map</label>
+        <label>Barangay boundary GeoJSON<textarea rows="6" value={typeof geoDraft.boundaryGeoJson === 'string' ? geoDraft.boundaryGeoJson : geoDraft.boundaryGeoJson ? JSON.stringify(geoDraft.boundaryGeoJson, null, 2) : ''} onChange={event => setGeoDraft(current => ({ ...current, boundaryGeoJson: event.target.value }))} placeholder="Paste a verified GeoJSON Feature or Polygon" spellCheck="false" /></label>
+      </fieldset>
     </div>
   );
   return (

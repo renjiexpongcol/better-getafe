@@ -1,4 +1,10 @@
 /* Reuse the citizen portal design while retaining the existing admin tools. */
+.barangay-map-admin-fields { display:grid; gap:14px; margin:20px 0; padding:16px; border:1px solid #cad5de; }
+.barangay-map-admin-fields legend { padding:0 7px; color:#183b5e; font-weight:700; }
+.barangay-map-admin-fields > label { display:grid; gap:6px; }
+.barangay-map-admin-fields > label:has(input[type="checkbox"]) { display:flex; align-items:center; }
+.barangay-map-admin-fields textarea { width:100%; }
+.geo-coordinate-picker-map { height:260px; border:1px solid #cad5de; background:#e8eef1; }
 .cms.admin-portal { display:flex; min-height:100vh; }
 .admin-portal .cms-main.citizen-content { overflow-x:visible; }
 .admin-portal .citizen-sidebar { flex-shrink:0; }
