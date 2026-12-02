@@ -24,7 +24,7 @@ const AdminAccessManagement = lazy(() => import('../../components/AdminAccessMan
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import "../../citizen.css";
 import "./AdminDashboard.css";
-import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen } from "lucide-react";
+import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
 import { ModuleAccessDeniedPage, ModuleNotFoundPage } from "../../components/RouteStatusPages";
 import StableAvatar from "../../components/StableAvatar";
@@ -1732,7 +1732,6 @@ function ArticleTable({
 }
 function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTranslate = false }) {
   const [form, setForm] = useState(value || []);
-  const [search, setSearch] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -1928,6 +1927,9 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     } finally { saveRef.current = false; setSaving(false); }
   };
   const fields = selectedIndex === null ? null : form[selectedIndex];
+  const sortedBarangays = form
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => String(left.item.name || '').localeCompare(String(right.item.name || ''), 'en', { sensitivity: 'base' }));
   const editFields = fields && (
     <div className="barangay-modal-fields">
       {(canGenerate || canTranslate) && <AiContentStudio contentType={`Barangay ${fields.name || 'profile'}`} canGenerate={canGenerate} canTranslate={canTranslate} contentRef={barangayContentRef} form={{ title: fields.name || '', slug: '', excerpt: fields.description || '', content: fields.more_information || '' }} setForm={updateForm => { const before = { title: fields.name || '', slug: '', excerpt: fields.description || '', content: fields.more_information || '' }; const next = typeof updateForm === 'function' ? updateForm(before) : updateForm; update(selectedIndex, 'name', next.title); update(selectedIndex, 'description', next.excerpt); update(selectedIndex, 'more_information', next.content); if (next.ai_generation_id) update(selectedIndex, 'ai_generation_id', next.ai_generation_id) }} />}
@@ -2076,12 +2078,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     </div>
   );
   return (
-    <form className="cms-editor officials-editor" onSubmit={save}>
-      <div className="cms-title">
-        <div>
-          <h1>Barangays of Getafe</h1>
-          <p>Select a barangay to edit its information.</p>
-        </div>
+    <form className="cms-editor officials-editor barangays-editor" onSubmit={save}>
+      <div className="barangays-editor-toolbar">
         <button disabled={saving || uploading}>{saving ? "Saving…" : "Save barangays"}</button>
       </div>
       <section className="barangay-geojson-import" aria-labelledby="barangay-geojson-title">
@@ -2101,12 +2099,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           <div className="barangay-geojson-preview-actions"><button type="button" onClick={() => { setGeoImport(null); setGeoImportError('') }}>Cancel</button><button type="button" onClick={applyGeoJsonImport}>Stage matched boundaries</button></div>
         </div>}
       </section>
-      <div className="barangay-directory-tools">
-        <label className="barangay-search-label">Search barangays…<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search barangays…" /></label>
-        <span className="barangay-count">{form.length} {form.length === 1 ? "barangay" : "barangays"}</span>
-      </div>
-      {form.filter(item => item.name?.toLowerCase().includes(search.trim().toLowerCase())).length ? <div className="barangay-selector">
-        {form.map((item, index) => ({ item, index })).filter(({item}) => item.name?.toLowerCase().includes(search.trim().toLowerCase())).map(({item,index}) => (
+      {sortedBarangays.length ? <div className="barangay-selector" role="group" aria-label="Select a barangay to edit">
+        {sortedBarangays.map(({ item, index }) => (
           <button
             type="button"
             key={item.id || index}
@@ -2117,10 +2111,10 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
               <span className="barangay-selector-name">{item.name}</span>
               <small className="barangay-selector-captain">{item.captain || "No captain assigned"}</small>
             </span>
-            <b>›</b>
+            <ChevronRight className="barangay-selector-chevron" size={18} aria-hidden="true" />
           </button>
         ))}
-      </div> : <p className="barangay-empty-state" role="status">No barangays match “{search}”.</p>}
+      </div> : <p className="barangay-empty-state" role="status">No barangays are available to edit.</p>}
       {error && <p className="cms-notice" role="alert">{error}</p>}{saved && <p role="status">Changes saved.</p>}
       {selectedIndex !== null && (
         <ModalDialog portal={false} backdropClass="app-modal-backdrop" labelledBy="barangay-editor-title" busy={uploading || saving} onClose={cancelEditor}>
