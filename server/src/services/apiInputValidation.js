@@ -13,6 +13,7 @@ const bodyFields = {
   '/api/admin/ai/knowledge/sync': ['action', 'sourceKeys', 'documentIds'],
   '/api/admin/ai/knowledge/documents': ['sourceKey', 'title', 'sourceUrl', 'content', 'visibility', 'publicationStatus', 'approved'],
   '/api/admin/ai/knowledge/documents/:id': ['sourceKey', 'title', 'sourceUrl', 'content', 'visibility', 'publicationStatus', 'approved'],
+  '/api/admin/municipal-data/municipality-boundary/:id': ['status'],
   '/api/account/mfa/disable': ['password', 'code'],
   '/api/account/mfa/activate': ['enrollmentId', 'code'],
   '/api/account/mfa/setup': ['password'],
@@ -99,6 +100,7 @@ export function validateApiInput(req, policy) {
     if (value && (value.length > (name === 'X-Filename' ? 1000 : 200) || /[\0\r\n]/.test(value))) return 'Invalid request header.';
     if (name === 'X-Filename' && value) { try { decodeURIComponent(value); } catch { return 'Invalid filename.'; } }
   }
+  if (policy.body === 'raw') return String(req.get('Content-Type') || '').split(';')[0].trim().toLowerCase() === 'application/geo+json' ? null : 'Invalid request content type.';
   if (!mutations.has(req.method) || Buffer.isBuffer(req.body)) return null;
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || !validStructure(req.body)) return 'Invalid request body.';
   const fields = bodyFields[policy.path];

@@ -330,7 +330,7 @@ export const endpointPolicies = [
   ...[
     ['GET','/api/admin/municipal-data/overview','municipal_data.view'],
     ['GET','/api/admin/municipal-data/municipality-boundary','municipal_data.view'],
-    ['POST','/api/admin/municipal-data/municipality-boundary','municipal_data.sources.manage'],
+    ['POST','/api/admin/municipal-data/municipality-boundary','municipal_data.sources.manage','raw'],
     ['PATCH','/api/admin/municipal-data/municipality-boundary/:id','municipal_data.sources.manage'],
     ['POST','/api/admin/municipal-data/sync','municipal_data.sync'],
     ['PATCH','/api/admin/municipal-data/sources/:sourceKey','municipal_data.sources.manage'],
@@ -338,7 +338,7 @@ export const endpointPolicies = [
     ['PATCH','/api/admin/municipal-data/contributions/:id','municipal_data.contributions.review'],
     ['GET','/api/admin/municipal-data/conflicts','municipal_data.conflicts.manage'],
     ['PATCH','/api/admin/municipal-data/conflicts/:id','municipal_data.conflicts.manage'],
-  ].map(([method,path,permission])=>({method,path,access:'CMS',permissions:[permission],authorization:'rbac',body:method==='GET'?'none':'json',ownership:'Authorized municipal data reviewers; changes are audited',csrf:method==='GET'?'not applicable':'cookie token + origin',validation:'Permission-scoped review workflow and server-side state transition'}))
+  ].map(([method,path,permission,body])=>({method,path,access:'CMS',permissions:[permission],authorization:'rbac',body:body || (method==='GET'?'none':'json'),ownership:'Authorized municipal data reviewers; changes are audited',csrf:method==='GET'?'not applicable':'cookie token + origin',validation:'Permission-scoped review workflow and server-side state transition'}))
   ,...[
     ['GET','/api/public/emergency-hotlines'],['GET','/api/public/emergency-hotlines/categories'],['GET','/api/public/emergency-hotlines/featured'],['GET','/api/public/emergency-hotlines/agencies/:slug'],['GET','/api/public/emergency-banner']
   ].map(([method,path])=>({method,path,access:'PUBLIC',permissions:[],authorization:'none',body:'none',ownership:'Published, verified emergency directory information only',csrf:'not applicable',validation:'Published agency and verified public contact field filter; bounded cache'}))

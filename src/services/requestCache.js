@@ -2,7 +2,7 @@
 import { normalizePublicError } from './publicError.js'
 import { apiFetch, ApiRequestError } from './apiTransport.js'
 import { isPublicApiRequest } from './securitySurfaces.js'
-import { clearRouteRequests, invalidateAllRouteRequests } from './routeRequests.js'
+import { clearRouteRequests } from './routeRequests.js'
 import { onDataChanged } from './dataChanges.js'
 export { ApiRequestError } from './apiTransport.js'
 
@@ -11,15 +11,19 @@ const pending = new Map()
 const retryCooldowns = new Map()
 const storagePrefix = 'getafe-public-cache:v2:'
 onDataChanged(() => {
-  for (const key of new Set([...entries.keys(), ...pending.keys()])) invalidateCached(key, { persist: true })
-  try { for (const key of Object.keys(sessionStorage)) if (key.startsWith(storagePrefix)) sessionStorage.removeItem(key) } catch { /* Optional browser storage. */ }
-  invalidateAllRouteRequests()
+  clearPrivateCache()
 })
 // The previous cache namespace allowed authenticated GET responses. Remove it
 // without hydrating its values into the public application.
 try {
   for (const key of Object.keys(sessionStorage)) {
     if (key.startsWith('getafe-public-cache:') && !key.startsWith(storagePrefix)) sessionStorage.removeItem(key)
+  }
+  // A deliberate browser reload is the site-wide public-data refresh action.
+  // Clear persisted snapshots so the new page load reads the latest records.
+  const navigation = window.performance?.getEntriesByType?.('navigation')?.[0]
+  if (navigation?.type === 'reload') {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(storagePrefix)) sessionStorage.removeItem(key)
   }
 } catch { /* Storage may be unavailable. */ }
 

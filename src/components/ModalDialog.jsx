@@ -9,12 +9,12 @@ const dialogStack = []
 
 // Native modal dialogs provide background isolation and a focus trap, including
 // when a confirmation dialog is opened above another modal.
-export default function ModalDialog({ children, onClose, busy = false, labelledBy, describedBy, label, returnFocusRef, size, portal = true, themeClass = '', backdropClass = 'portal-action-backdrop' }) {
+export default function ModalDialog({ children, onClose, busy = false, dismissible = true, labelledBy, describedBy, label, returnFocusRef, size, portal = true, themeClass = '', backdropClass = 'portal-action-backdrop' }) {
   const dialogRef = useRef(null)
   const closeHostRef = useRef(null)
   const [closeHost, setCloseHost] = useState(null)
-  const current = useRef({ onClose, busy })
-  current.current = { onClose, busy }
+  const current = useRef({ onClose, busy, dismissible })
+  current.current = { onClose, busy, dismissible }
   useEffect(() => {
     const dialog = dialogRef.current
     const trigger = returnFocusRef?.current || document.activeElement
@@ -76,7 +76,7 @@ export default function ModalDialog({ children, onClose, busy = false, labelledB
       })
     }
   }, [])
-  const close = () => { if (!current.current.busy) current.current.onClose() }
+  const close = () => { if (current.current.dismissible && !current.current.busy) current.current.onClose?.() }
   const containFocus = event => {
     if (event.key !== 'Tab' || dialogStack.at(-1) !== dialogRef.current) return
     const controls = [...dialogRef.current.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')]
@@ -92,7 +92,7 @@ export default function ModalDialog({ children, onClose, busy = false, labelledB
     onCancel={event => { event.preventDefault(); close() }}
     onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
     {children}
-    {closeHost && createPortal(<button type="button" className="modal-dialog-close" aria-label="Close dialog" disabled={busy} onClick={close} data-icon-button="ghost"><X size={19} aria-hidden="true" /></button>, closeHost)}
+    {dismissible && closeHost && createPortal(<button type="button" className="modal-dialog-close" aria-label="Close dialog" disabled={busy} onClick={close} data-icon-button="ghost"><X size={19} aria-hidden="true" /></button>, closeHost)}
   </dialog></div>
   return portal ? createPortal(content, document.body) : content
 }

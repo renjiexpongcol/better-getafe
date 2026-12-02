@@ -39,11 +39,24 @@ export default function BarangayDetail() {
     const localRecord = null
     setBarangay(localRecord)
     setLoadState(localRecord ? 'ready' : 'loading')
-    publicApi('/barangays')
-      .then((items) => {
+    Promise.all([
+      publicApi('/barangays'),
+      publicApi('/officials').catch(() => ({})),
+    ])
+      .then(([items, officials]) => {
         const record = items.find((item) => item.id === id || item.slug === id)
         if (!active) return
-        setBarangay(record || localRecord)
+        const normalizedName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('en').trim()
+        const punongBarangays = Array.isArray(officials?.punongBarangays) ? officials.punongBarangays : officials?.punongBarangays ? [officials.punongBarangays] : []
+        const captain = punongBarangays.find(person => normalizedName(person?.role) === normalizedName(record?.name))
+        setBarangay(record ? {
+          ...record,
+          captain: captain?.name || record.captain,
+          captainBio: captain?.biography || record.captainBio,
+          captainPhoto: captain?.photo || record.captainPhoto,
+          termStart: captain?.termStart || record.termStart,
+          termEnd: captain?.termEnd || record.termEnd,
+        } : localRecord)
         setLoadState(record || localRecord ? 'ready' : 'not-found')
       })
       .catch(() => { if (active) setLoadState(localRecord ? 'ready' : 'error') })

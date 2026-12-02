@@ -1,4 +1,3 @@
-import { useDataRevision } from '../hooks/usePublicResource'
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from '../services/apiTransport'
 import { Button, EmptyState, ErrorState, Field, LoadingState, PageHeader } from './ui/Primitives'
@@ -40,10 +39,9 @@ function ContentFields({ value, onChange, name = 'Content', kind, path = '' }) {
 }
 export default function AdminPublicContent() {
   const { user } = useAuth()
-  const dataRevision = useDataRevision({ refreshOnDataChanged: true })
   const [items, setItems] = useState([]), [record, setRecord] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('')
   const load = useCallback(async () => { setLoading(true); setError(''); try { setItems((await requestJson('/admin/public-content')).items) } catch (issue) { setError(issue.message) } finally { setLoading(false) } }, [])
-  useEffect(() => { load() }, [load, dataRevision])
+  useEffect(() => { load() }, [load])
   const open = async key => { setError(''); try { setRecord((await requestJson(`/admin/public-content/${encodeURIComponent(key)}`)).item) } catch (issue) { setError(issue.message) } }
   const save = async event => { event.preventDefault(); setBusy(true); setError(''); try { const { key, updated_at, ...data } = record; const result = await requestJson(`/admin/public-content/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(data) }); setRecord(result.item); setMessage('Content saved. Published changes are available to visitors.'); await load() } catch (issue) { setError(issue.message) } finally { setBusy(false) } }
   return <section className="citizen-panel managed-content"><PageHeader title="Public content" description="Maintain published pages, hotline contacts, navigation, and public information." actions={<Button onClick={() => { setRecord({ key: '', title: '', kind: 'page', published: false, version: 0, content: structuredClone(templates.page) }); setMessage('') }}>New content</Button>} />

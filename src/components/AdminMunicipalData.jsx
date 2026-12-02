@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Database, RefreshCw, MapPinned, ShieldCheck, AlertTriangle, CheckCircle2 } from 'lucide-react'
-import { requestJson } from '../services/apiTransport.js'
+import { apiFetch, requestJson } from '../services/apiTransport.js'
 import './AdminMunicipalData.css'
 
 const stamp = value => value ? new Date(value).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }) : 'Not recorded'
@@ -80,19 +80,23 @@ export default function AdminMunicipalData({ canManageSources = false, canSync =
     if (!file) return
     try {
       if (file.size > 6 * 1024 * 1024) throw new Error('Choose a GeoJSON file smaller than 6 MB.')
-      const parsed = JSON.parse(await file.text())
+      const raw = await file.text()
+      const parsed = JSON.parse(raw)
       const features = parsed.type === 'FeatureCollection' ? parsed.features : parsed.type === 'Feature' ? [parsed] : [{ type: 'Feature', geometry: parsed, properties: {} }]
       if (!Array.isArray(features) || features.length !== 1) throw new Error('The municipal boundary file must contain exactly one Getafe polygon feature.')
       const feature = features[0]
       const properties = feature.properties || {}
       if (!['Getafe'].includes(String(properties.name || properties.NAME_3 || properties.NAME || '').trim()) || !['0701226000', '071226000'].includes(String(properties.psgc || properties.PSGC || properties.psgc_code || properties.code || properties.correspondence || '').replace(/\D/g, ''))) throw new Error('This GeoJSON must identify Getafe by name and municipality PSGC 0701226000 (or correspondence code 071226000).')
       if (!['Polygon','MultiPolygon'].includes(feature.geometry?.type) || !Array.isArray(feature.geometry.coordinates)) throw new Error('The Getafe feature must contain a Polygon or MultiPolygon geometry.')
-      setBoundaryFile({ fileName: file.name, geometry: feature.geometry, properties })
+      setBoundaryFile({ fileName: file.name, raw, geometry: feature.geometry, properties })
     } catch (failure) { setError(failure.message || 'The GeoJSON could not be read.') }
   }
 
   const importBoundary = () => boundaryFile && run(async () => {
-    await requestJson('/api/admin/municipal-data/municipality-boundary', { method: 'POST', body: JSON.stringify({ geojson: { type: 'Feature', geometry: boundaryFile.geometry, properties: boundaryFile.properties }, sourceVersion: `${boundaryFile.fileName}-${Date.now()}` }) })
+    const query = new URLSearchParams({ sourceVersion: `${boundaryFile.fileName}-${Date.now()}` })
+    const response = await apiFetch(`/api/admin/municipal-data/municipality-boundary?${query}`, { method: 'POST', headers: { 'Content-Type': 'application/geo+json' }, body: boundaryFile.raw })
+    const result = await response.json().catch(() => null)
+    if (!response.ok) throw new Error(result?.error || 'The municipal boundary could not be imported.')
     setBoundaryFile(null)
     setMessage('Getafe municipal boundary saved for review. Verify it before publishing.')
   })

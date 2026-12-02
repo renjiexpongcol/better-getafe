@@ -1,4 +1,5 @@
 ﻿import crypto from 'node:crypto'
+import express from 'express'
 import { getCmsPool } from './database.js'
 import { actionThrottle } from './authSecurity.js'
 import { resolveClient } from './trafficProtection.js'
@@ -9,6 +10,7 @@ import { hasAccess } from './authorizationService.js'
 import { getEffectiveGetafeBarangays, philAtlasFallbackStatus } from './philAtlasFallback.js'
 import { config } from '../config/index.js'
 import { sendContactAcknowledgement, sendEmail } from './email.js'
+import { uploadObject, deleteObject } from './storage.js'
 
 const validUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''))
 const positiveInt = (value, fallback, maximum) => Math.max(1, Math.min(maximum, Number.parseInt(value, 10) || fallback))
@@ -375,10 +377,16 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     } catch (error) { console.error('Municipal boundary lookup failed:', error.message); return res.status(503).json({ error: 'Municipal boundary records are unavailable.' }) }
   })
 
-  app.post('/api/admin/municipal-data/municipality-boundary', admin, permission('municipal_data.sources.manage'), async (req, res) => {
-    const rawGeoJson = req.body?.geojson
-    const geometry = rawGeoJson?.type === 'Feature' ? rawGeoJson.geometry : rawGeoJson
-    const properties = rawGeoJson?.type === 'Feature' ? rawGeoJson.properties || {} : req.body?.properties || {}
+  app.post('/api/admin/municipal-data/municipality-boundary', admin, permission('municipal_data.sources.manage'), express.raw({ type: 'application/geo+json', limit: '6mb' }), async (req, res) => {
+    const fileContents = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : ''
+    if (!fileContents || Buffer.byteLength(fileContents, 'utf8') > 6 * 1024 * 1024) return res.status(422).json({ error: 'Choose a non-empty GeoJSON file smaller than 6 MB.' })
+    let parsedFile
+    try { parsedFile = JSON.parse(fileContents) } catch { return res.status(422).json({ error: 'The uploaded GeoJSON file is not valid JSON.' }) }
+    const features = parsedFile?.type === 'FeatureCollection' ? parsedFile.features : parsedFile?.type === 'Feature' ? [parsedFile] : []
+    if (!Array.isArray(features) || features.length !== 1) return res.status(422).json({ error: 'The municipal boundary file must contain exactly one Getafe polygon feature.' })
+    const rawGeoJson = features[0]
+    const geometry = rawGeoJson?.geometry
+    const properties = rawGeoJson?.properties || {}
     const serialized = JSON.stringify(geometry) || ''
     const code = String(properties.PSGC || properties.psgc || properties.psgc_code || properties.code || '').replace(/[^0-9]/g, '')
     const correspondence = String(properties.correspondence || properties.correspondence_code || '').replace(/[^0-9]/g, '')
@@ -395,15 +403,27 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     const valid = depth && serialized.length <= 1_500_000 && visit(geometry.coordinates, 0) && positionCount <= 250_000 && closedRings
     if (!valid || (code !== '0701226000' && correspondence !== '071226000') || name !== 'getafe') return res.status(422).json({ error: 'Upload a valid Getafe municipality Polygon or MultiPolygon GeoJSON (PSGC 0701226000).' })
     try {
-      const pool = await getCmsPool()
-      const sourceVersion = String(req.body?.sourceVersion || `admin-import-${Date.now()}`).replace(/[^a-zA-Z0-9._:-]/g, '-').slice(0, 120)
-      const sourceUrl = String(req.body?.sourceUrl || '').trim().slice(0, 500)
-      const [rows] = await pool.execute(`INSERT INTO geo_place_geometries(entity_id,geometry_type,geojson,source_key,source_url,source_version,license_name,status)
-        SELECT id,?,?, 'getafe_municipality',?,?, 'Municipal authorization','pending' FROM geo_entities WHERE entity_type='municipality' AND official_code='0701226000' AND status='active'
-        RETURNING id,geometry_type,source_version,status,created_at`, [geometry.type, JSON.stringify(geometry), sourceUrl, sourceVersion])
-      if (!rows.length) return res.status(503).json({ error: 'The Getafe municipality entity is not available.' })
-      await pool.execute('INSERT INTO geo_data_audit_logs(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?::jsonb)', [req.admin.id,'geometry.import','geo_place_geometry',rows[0].id,JSON.stringify({ entityCode:'0701226000', sourceVersion, sourceUrl, properties })])
-      return res.status(201).json(rows[0])
+      const sourceVersion = String(req.query.sourceVersion || `admin-import-${Date.now()}`).replace(/[^a-zA-Z0-9._:-]/g, '-').slice(0, 120)
+      const suppliedSourceUrl = String(req.query.sourceUrl || '').trim().slice(0, 500)
+      const sourceUrl = suppliedSourceUrl ? safeHttpsUrl(suppliedSourceUrl) : ''
+      if (suppliedSourceUrl && !sourceUrl) return res.status(422).json({ error: 'Source links must use a valid HTTPS URL.' })
+      const archiveKey = `municipal-data/boundaries/getafe/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.geojson`
+      await uploadObject(archiveKey, Buffer.from(fileContents, 'utf8'), 'application/geo+json')
+      let connection
+      try {
+        const pool = await getCmsPool()
+        connection = await pool.getConnection()
+        await connection.beginTransaction()
+        const storedFeature = { type: 'Feature', geometry, properties: { ...properties, sourceArchiveKey: archiveKey } }
+        const [rows] = await connection.execute(`INSERT INTO geo_place_geometries(entity_id,geometry_type,geojson,source_key,source_url,source_version,license_name,status)
+          SELECT id,?,?, 'getafe_municipality',?,?, 'Municipal authorization','pending' FROM geo_entities WHERE entity_type='municipality' AND official_code='0701226000' AND status='active'
+          RETURNING id,geometry_type,source_version,status,created_at`, [geometry.type, JSON.stringify(storedFeature), sourceUrl, sourceVersion])
+        if (!rows.length) { await connection.rollback(); await deleteObject(archiveKey).catch(() => {}); return res.status(503).json({ error: 'The Getafe municipality entity is not available.' }) }
+        await connection.execute('INSERT INTO geo_data_audit_logs(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?::jsonb)', [req.admin.id,'geometry.import','geo_place_geometry',rows[0].id,JSON.stringify({ entityCode:'0701226000', sourceVersion, sourceUrl, archiveKey, properties })])
+        await connection.commit()
+        return res.status(201).json(rows[0])
+      } catch (error) { await connection?.rollback().catch(() => {}); await deleteObject(archiveKey).catch(() => {}); throw error }
+      finally { connection?.release() }
     } catch (error) { const duplicate = error?.code === '23505'; return res.status(duplicate ? 409 : 503).json({ error: duplicate ? 'This source version has already been imported.' : 'The municipal boundary could not be saved.' }) }
   })
 

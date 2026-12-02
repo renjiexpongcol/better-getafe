@@ -71,6 +71,9 @@ export function routeRequest(path, options = {}) {
   // Mark expected cancellations as handled at this boundary while preserving
   // rejection for callers that await the request. Non-abort failures still
   // surface as unhandled if a caller forgets its error path.
-  requestPromise.catch(error => { if (error?.name !== 'AbortError') throw error })
+  // This observer exists only to consume a rejection when every subscriber
+  // has abandoned the shared request. The original promise still rejects for
+  // active callers, who remain responsible for handling their own errors.
+  void requestPromise.catch(() => {})
   return requestPromise
 }

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SearchInput, LoadingState, ErrorState, EmptyState } from '../../components/ui/Primitives'
 import { publicApi } from '../../services/apiClient'
-import { useDataRevision } from '../../hooks/usePublicResource'
 import { usePublicConfig } from '../../context/PublicConfig'
 import './Resolutions.css'
 
@@ -25,9 +24,6 @@ export default function Resolutions() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  // Keep the published archive stable while it is open. Refresh only when the
-  // application signals that content was changed; do not poll or refresh on focus.
-  const revision = useDataRevision({ refreshOnFocus: false, refreshInterval: 0, scope: 'content' })
   const settings = usePublicConfig()
   const maintenance = settings['maintenance.enabled'] === true
 
@@ -46,12 +42,12 @@ export default function Resolutions() {
     const query = new URLSearchParams({ public: 'true', type: 'resolution', limit: '20', page: String(page) })
     if (archive) query.set('published_month', archive)
     if (search) query.set('search', search)
-    publicApi('/news?' + query, { force: retry > 0 || revision > 0, persist: false })
+    publicApi('/news?' + query, { force: retry > 0, persist: false })
       .then(result => { if (active) setData(result) })
       .catch(() => { if (active) { setData(emptyPage); setError('We could not load the resolutions. Please try again.') } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [archive, search, page, retry, revision, maintenance])
+  }, [archive, search, page, retry, maintenance])
 
   const groups = new Map()
   for (const item of data.items) {

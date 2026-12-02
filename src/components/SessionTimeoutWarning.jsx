@@ -10,7 +10,6 @@ export function SessionTimeoutWarning({ lastActivityRef, user, initialized, idle
   const busy = Boolean(pendingAction) || renewalPending
   const [error, setError] = useState('')
   const [dismissedDeadline, setDismissedDeadline] = useState(null)
-  const [dismissedIdleDeadline, setDismissedIdleDeadline] = useState(null)
   const [tabVisible, setTabVisible] = useState(() => typeof document === 'undefined' || document.visibilityState === 'visible')
   const [ownsWarning, setOwnsWarning] = useState(false)
   const checkedExpiryRef = useRef('')
@@ -20,7 +19,7 @@ export function SessionTimeoutWarning({ lastActivityRef, user, initialized, idle
   const absoluteDeadlineValid = Number.isFinite(absoluteDeadline) && absoluteDeadline > 0
   const currentDeadlinesRef = useRef({ idle: null, absolute: null })
   currentDeadlinesRef.current = { idle: idleDeadlineValid ? deadline : null, absolute: absoluteDeadlineValid ? absoluteDeadline : null }
-  const open = idleTimeoutEnabled && dismissedIdleDeadline !== deadline && (!absoluteDeadlineValid || deadline < absoluteDeadline) && sessionWarningVisible({ initialized, hasSession: Boolean(user), expiresAt: deadline, warningMinutes, now, lastActivityAt: lastActivityRef.current })
+  const open = idleTimeoutEnabled && (!absoluteDeadlineValid || deadline < absoluteDeadline) && sessionWarningVisible({ initialized, hasSession: Boolean(user), expiresAt: deadline, warningMinutes, now, lastActivityAt: lastActivityRef.current })
   const showMaximumNotice = sessionMaximumWarningVisible({ initialized, hasSession: Boolean(user), expiresAt: absoluteDeadline, warningMinutes, now, lastActivityAt: lastActivityRef.current })
   const maximumNoticeOpen = showMaximumNotice && !open && dismissedDeadline !== absoluteDeadline
   const warningDeadline = open ? deadline : absoluteDeadline
@@ -116,7 +115,7 @@ export function SessionTimeoutWarning({ lastActivityRef, user, initialized, idle
       </div>
       <button type="button" aria-label="Dismiss session reminder" onClick={() => setDismissedDeadline(absoluteDeadline)}>×</button>
     </aside>}
-    {open && ownsWarning && <ModalDialog labelledBy="session-warning-title" describedBy="session-warning-description" busy={busy} onClose={() => setDismissedIdleDeadline(deadline)} size="small" themeClass="cms" backdropClass="session-timeout-backdrop">
+    {open && ownsWarning && <ModalDialog labelledBy="session-warning-title" describedBy="session-warning-description" busy={busy} dismissible={false} size="small" themeClass="cms" backdropClass="session-timeout-backdrop">
       <section className="portal-action-modal session-timeout-dialog">
         <h2 id="session-warning-title">Session will expire soon</h2>
         <p id="session-warning-description">You've been inactive for a while.<br />For your security, you'll be logged out in:</p>
@@ -128,7 +127,7 @@ export function SessionTimeoutWarning({ lastActivityRef, user, initialized, idle
           <button type="button" className="session-timeout-secondary" disabled={busy} onClick={signOut}>{pendingAction === 'logout' ? 'Logging out…' : 'Log out'}</button>
           <button type="button" className="session-timeout-primary" autoFocus disabled={busy} onClick={staySignedIn}>{pendingAction === 'renew' && <LoaderCircle size={16} aria-hidden="true" />}{pendingAction === 'renew' ? 'Keeping you signed in…' : 'Keep working'}</button>
         </div>
-        <p className="session-timeout-footnote">Closing this reminder does not extend your session.</p>
+        <p className="session-timeout-footnote">Choose an option above. Your session will still expire when the timer reaches zero.</p>
       </section>
     </ModalDialog>}
   </>

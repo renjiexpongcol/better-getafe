@@ -4,7 +4,6 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { ErrorPage, ResourceNotFound } from '../../components/RouteStatusPages'
 import { publicApi } from '../../services/apiClient'
 import { resolveResourceResponse } from '../../routeConfig'
-import { useDataRevision } from '../../hooks/usePublicResource'
 import './Resolutions.css'
 
 const attachmentIdPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
@@ -29,7 +28,6 @@ function securePdfUrl(content, slug) {
 
 export default function ResolutionArticle() {
   const { slug = '' } = useParams()
-  const dataRevision = useDataRevision({ refreshOnFocus: false, refreshInterval: 0, scope: 'content' })
   const [article, setArticle] = useState(null)
   const [loading, setLoading] = useState(true)
   const [errorCode, setErrorCode] = useState('')
@@ -41,7 +39,7 @@ export default function ResolutionArticle() {
     setArticle(null)
     setErrorCode('')
     setNotFound(false)
-    publicApi(`/news/${encodeURIComponent(slug)}?public=true`, { force: dataRevision > 0, persist: false })
+    publicApi(`/news/${encodeURIComponent(slug)}?public=true`, { persist: false })
       .then(item => {
         if (!active) return
         if (!item || item.content_type !== 'resolution') setNotFound(true)
@@ -54,7 +52,7 @@ export default function ResolutionArticle() {
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [slug, dataRevision])
+  }, [slug])
 
   const pdfUrl = useMemo(() => securePdfUrl(article?.content, slug), [article?.content, slug])
 
