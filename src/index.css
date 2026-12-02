@@ -8425,6 +8425,24 @@ img:not([role="button"]) { pointer-events: none; }
 .community-page{position:relative}.community-content>.container>.community-back{position:absolute;top:22px;left:20px;z-index:2}
 .community-content>.container>.community-back{padding:9px 13px;border:1px solid #cfe0ef;border-radius:var(--radius-control);background:var(--color-surface);color:#14558d;font-size:13px;font-weight:600;box-shadow:0 3px 10px rgba(9,45,78,.12)}.community-content>.container>.community-back:hover{background:#eaf5ff;border-color:#9fc7e8}
 .community-join-button:before{content:"";width:20px;height:20px;background:url('/assets/icons/icon%20pack/discord.png') center/contain no-repeat;flex:0 0 20px}
+.civic-help{display:grid;grid-template-columns:minmax(0,.98fr) minmax(0,1fr);align-items:center;gap:clamp(32px,5vw,68px);padding:28px 0 54px}
+.civic-help-copy{max-width:570px}
+.civic-help-eyebrow{margin:0 0 15px;color:#1555c8;font-size:.72rem;font-weight:750;letter-spacing:.16em;text-transform:uppercase}
+.civic-help-copy h2{max-width:500px;margin:0 0 17px;color:#122942;font-size:clamp(2.35rem,4.3vw,2.9rem);line-height:1.08;letter-spacing:-.045em}
+.civic-help-copy>p:not(.civic-help-eyebrow){max-width:560px;margin:0;color:#233e5a;font-size:1.08rem;line-height:1.62}
+.civic-help-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.civic-help-primary,.civic-help-secondary{display:inline-flex;min-height:44px;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border:1px solid #1555d9;border-radius:0;font-size:.9rem;font-weight:650;line-height:1.25;text-decoration:none}
+.civic-help-primary{background:#1555d9;color:#fff}
+.civic-help-primary:hover{background:#1045b3;border-color:#1045b3}
+.civic-help-secondary{background:transparent;color:#124fc4}
+.civic-help-secondary:hover{background:#eaf1ff}
+.civic-help-primary:focus-visible,.civic-help-secondary:focus-visible{outline:3px solid #75a9ff;outline-offset:3px}
+.civic-help-areas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:0;border-top:1px solid #d3dfec;border-left:1px solid #d3dfec;list-style:none}
+.civic-help-areas li{min-width:0;min-height:112px;padding:19px 20px;border-right:1px solid #d3dfec;border-bottom:1px solid #d3dfec;background:rgba(255,255,255,.72)}
+.civic-help-areas h3{margin:0 0 8px;color:#142b43;font-size:1.02rem;font-weight:650;line-height:1.3}
+.civic-help-areas p{margin:0;color:#304c69;font-size:.92rem;line-height:1.5}
+@media(max-width:850px){.civic-help{grid-template-columns:1fr;gap:30px;padding-top:16px}.civic-help-copy{max-width:680px}}
+@media(max-width:520px){.civic-help{gap:24px;padding-bottom:36px}.civic-help-copy h2{font-size:2.2rem}.civic-help-actions{align-items:stretch;flex-direction:column}.civic-help-primary,.civic-help-secondary{width:100%}.civic-help-areas li{min-height:0;padding:15px 13px}.civic-help-areas h3{font-size:.95rem}.civic-help-areas p{font-size:.86rem}}
 .home-news-section{background:#f4f7fb}
 .news-page .page-header{background:linear-gradient(100deg,rgba(15,58,101,.94) 0%,rgba(20,91,145,.82) 42%,rgba(232,243,255,.5) 100%),url('/assets/pages/bg/news&updates.png') center/cover no-repeat}.news-page .page-header .page-title{color:#fff}.news-page .page-header .page-subtitle{color:#e5f2ff}
 #services-page .page-header{background:linear-gradient(100deg,rgba(15,58,101,.94) 0%,rgba(20,91,145,.82) 42%,rgba(232,243,255,.5) 100%),url('/assets/pages/bg/services-departments.png') center/cover no-repeat}#services-page .page-header .page-title{color:#fff}#services-page .page-header .page-subtitle{color:#e5f2ff}

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "c19e37373c041eb60d90e8f3cea5216781d48e3bcae8043c623d11cbdcec078e",
+  "migrationDigest": "0a54fbf0a548c5f5001d6753ba13a0007482c63d450e13bd2898a8aa45a221e3",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -269,6 +269,10 @@
     {
       "version": "065_enable_philatlas_barangay_fallback.sql",
       "checksum": "a1eba0309dbf89a8e64f2172524e7a18e8a4a0ccfefe434180f105f40b34d5f7"
+    },
+    {
+      "version": "066_barangay_geographic_analysis.sql",
+      "checksum": "b5c673d8caa8bd716b6c62a4c26e331b06632735ab836022ef4e16f827e43223"
     }
   ],
   "catalog": {

@@ -16,6 +16,7 @@ const MODULE_LABELS = {
   moderation_assistance: 'AI Moderation Assistance',
   administrative_assistant: 'AI Administrative Assistant',
   workflow_automation: 'AI Workflow Automation',
+  barangay_geographic_analysis: 'Barangay Geographic Data Analysis',
 }
 const KNOWLEDGE_WORKER_LABELS = { starting: 'Starting', waiting: 'Waiting for dependencies', running: 'Processing', ready: 'Ready', disabled: 'Disabled', degraded: 'Degraded', stopped: 'Stopped' }
 

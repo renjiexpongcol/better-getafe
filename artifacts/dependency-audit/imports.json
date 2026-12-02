@@ -1,7 +1,7 @@
 {
-  "files": 593,
+  "files": 600,
   "workspaces": 14,
-  "productionModules": 181,
+  "productionModules": 183,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -62,7 +62,6 @@
       "requested": [
         "useEffect",
         "useMemo",
-        "useRef",
         "useState"
       ],
       "star": false
@@ -153,8 +152,21 @@
         "KeyRound",
         "Plus",
         "RotateCw",
-        "ShieldCheck",
-        "X"
+        "ShieldCheck"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AdminApiKeys.jsx",
+      "owner": "package.json",
+      "package": "@getafe/ui",
+      "declaration": "dependencies",
+      "specifier": "@getafe/ui",
+      "dynamic": false,
+      "line": 7,
+      "requested": [
+        "Button",
+        "FormActions"
       ],
       "star": false
     },
@@ -375,7 +387,7 @@
       "declaration": "dependencies",
       "specifier": "react",
       "dynamic": false,
-      "line": 2,
+      "line": 1,
       "requested": [
         "useCallback",
         "useEffect",
@@ -393,7 +405,6 @@
       "line": 2,
       "requested": [
         "useEffect",
-        "useRef",
         "useState"
       ],
       "star": false
@@ -578,17 +589,56 @@
       "star": false
     },
     {
-      "file": "src/components/BarangayModal.jsx",
+      "file": "src/components/BarangayDirectoryMap.jsx",
       "owner": "package.json",
       "package": "react",
       "declaration": "dependencies",
       "specifier": "react",
       "dynamic": false,
-      "line": 2,
+      "line": 1,
       "requested": [
         "useEffect",
-        "useRef"
+        "useRef",
+        "useState"
       ],
+      "star": false
+    },
+    {
+      "file": "src/components/BarangayDirectoryMap.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Maximize",
+        "Minus",
+        "Plus",
+        "RotateCcw"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/BarangayDirectoryMap.jsx",
+      "owner": "package.json",
+      "package": "leaflet",
+      "declaration": "dependencies",
+      "specifier": "leaflet",
+      "dynamic": true,
+      "line": 45,
+      "requested": [],
+      "star": false
+    },
+    {
+      "file": "src/components/BarangayDirectoryMap.jsx",
+      "owner": "package.json",
+      "package": "leaflet",
+      "declaration": "dependencies",
+      "specifier": "leaflet/dist/leaflet.css",
+      "dynamic": true,
+      "line": 47,
+      "requested": [],
       "star": false
     },
     {
@@ -598,13 +648,12 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 3,
+      "line": 2,
       "requested": [
         "MapPin",
         "Users",
         "UserRound",
-        "ExternalLink",
-        "X"
+        "ExternalLink"
       ],
       "star": false
     },
@@ -615,7 +664,7 @@
       "declaration": "dependencies",
       "specifier": "react-router-dom",
       "dynamic": false,
-      "line": 4,
+      "line": 3,
       "requested": [
         "Link"
       ],
@@ -812,6 +861,34 @@
       "requested": [
         "useEffect",
         "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/ConfirmationDialog.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/ConfirmationDialog.jsx",
+      "owner": "package.json",
+      "package": "@getafe/ui",
+      "declaration": "dependencies",
+      "specifier": "@getafe/ui",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Button",
+        "FormActions"
       ],
       "star": false
     },
@@ -1222,6 +1299,43 @@
       "star": false
     },
     {
+      "file": "src/components/GeoCoordinatePicker.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useRef",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/GeoCoordinatePicker.jsx",
+      "owner": "package.json",
+      "package": "leaflet",
+      "declaration": "dependencies",
+      "specifier": "leaflet",
+      "dynamic": true,
+      "line": 15,
+      "requested": [],
+      "star": false
+    },
+    {
+      "file": "src/components/GeoCoordinatePicker.jsx",
+      "owner": "package.json",
+      "package": "leaflet",
+      "declaration": "dependencies",
+      "specifier": "leaflet/dist/leaflet.css",
+      "dynamic": true,
+      "line": 17,
+      "requested": [],
+      "star": false
+    },
+    {
       "file": "src/components/Header.jsx",
       "owner": "package.json",
       "package": "react",
@@ -1445,22 +1559,7 @@
       "dynamic": false,
       "line": 1,
       "requested": [
-        "useEffect",
-        "useId",
-        "useRef"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/ImageLightbox.jsx",
-      "owner": "package.json",
-      "package": "react-dom",
-      "declaration": "dependencies",
-      "specifier": "react-dom",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "createPortal"
+        "useId"
       ],
       "star": false
     },
@@ -1471,11 +1570,10 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 3,
+      "line": 2,
       "requested": [
         "ChevronLeft",
-        "ChevronRight",
-        "X"
+        "ChevronRight"
       ],
       "star": false
     },
@@ -1489,22 +1587,8 @@
       "line": 2,
       "requested": [
         "useEffect",
-        "useLayoutEffect",
         "useRef",
         "useState"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/ImportantAnnouncement.jsx",
-      "owner": "package.json",
-      "package": "react-dom",
-      "declaration": "dependencies",
-      "specifier": "react-dom",
-      "dynamic": false,
-      "line": 3,
-      "requested": [
-        "createPortal"
       ],
       "star": false
     },
@@ -1515,11 +1599,10 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 4,
+      "line": 3,
       "requested": [
         "ArrowRight",
-        "CalendarDays",
-        "X"
+        "CalendarDays"
       ],
       "star": false
     },
@@ -1686,6 +1769,20 @@
       "line": 3,
       "requested": [
         "X"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/ModalDialog.jsx",
+      "owner": "package.json",
+      "package": "@getafe/ui",
+      "declaration": "dependencies",
+      "specifier": "@getafe/ui",
+      "dynamic": false,
+      "line": 4,
+      "requested": [
+        "Button",
+        "FormActions"
       ],
       "star": false
     },
@@ -2032,24 +2129,11 @@
     {
       "file": "src/components/PasswordChangeModal.jsx",
       "owner": "package.json",
-      "package": "react-dom",
-      "declaration": "dependencies",
-      "specifier": "react-dom",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "createPortal"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/PasswordChangeModal.jsx",
-      "owner": "package.json",
       "package": "react",
       "declaration": "dependencies",
       "specifier": "react",
       "dynamic": false,
-      "line": 3,
+      "line": 2,
       "requested": [
         "useEffect",
         "useRef",
@@ -2064,12 +2148,11 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 4,
+      "line": 3,
       "requested": [
         "Check",
         "Eye",
-        "EyeOff",
-        "X"
+        "EyeOff"
       ],
       "star": false
     },
@@ -2192,19 +2275,6 @@
       "requested": [
         "useEffect",
         "useRef"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/ReportModal.jsx",
-      "owner": "package.json",
-      "package": "lucide-react",
-      "declaration": "dependencies",
-      "specifier": "lucide-react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "CheckCircle2"
       ],
       "star": false
     },
@@ -2650,6 +2720,20 @@
       "star": false
     },
     {
+      "file": "src/components/StaffDepartmentAccess.jsx",
+      "owner": "package.json",
+      "package": "@getafe/ui",
+      "declaration": "dependencies",
+      "specifier": "@getafe/ui",
+      "dynamic": false,
+      "line": 6,
+      "requested": [
+        "Button",
+        "FormActions"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/StaffEservices.jsx",
       "owner": "package.json",
       "package": "react",
@@ -2810,6 +2894,21 @@
       "line": 4,
       "requested": [],
       "star": true
+    },
+    {
+      "file": "src/components/useConfirmationDialog.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useRef",
+        "useState"
+      ],
+      "star": false
     },
     {
       "file": "src/components/WebsiteAnalytics.jsx",
@@ -3099,7 +3198,7 @@
       "declaration": "dependencies",
       "specifier": "react",
       "dynamic": false,
-      "line": 10,
+      "line": 11,
       "requested": [
         "lazy",
         "Suspense",
@@ -3116,7 +3215,7 @@
       "declaration": "dependencies",
       "specifier": "react-router-dom",
       "dynamic": false,
-      "line": 11,
+      "line": 12,
       "requested": [
         "Navigate",
         "NavLink",
@@ -3132,7 +3231,7 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 27,
+      "line": 28,
       "requested": [
         "LayoutDashboard",
         "Newspaper",
@@ -3146,6 +3245,7 @@
         "Menu",
         "X",
         "ChevronDown",
+        "ChevronRight",
         "UserRound",
         "ArrowRight",
         "Plus",
@@ -3183,10 +3283,110 @@
       "declaration": "dependencies",
       "specifier": "@getafe/auth-client",
       "dynamic": false,
-      "line": 35,
+      "line": 36,
       "requested": [
         "hasPermission"
       ],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "@turf/area",
+      "declaration": "dependencies",
+      "specifier": "@turf/area",
+      "dynamic": false,
+      "line": 37,
+      "requested": [
+        "area"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "@turf/boolean-contains",
+      "declaration": "dependencies",
+      "specifier": "@turf/boolean-contains",
+      "dynamic": false,
+      "line": 38,
+      "requested": [
+        "booleanContains"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "@turf/boolean-overlap",
+      "declaration": "dependencies",
+      "specifier": "@turf/boolean-overlap",
+      "dynamic": false,
+      "line": 39,
+      "requested": [
+        "booleanOverlap"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "@turf/boolean-valid",
+      "declaration": "dependencies",
+      "specifier": "@turf/boolean-valid",
+      "dynamic": false,
+      "line": 40,
+      "requested": [
+        "booleanValid"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "@turf/boolean-within",
+      "declaration": "dependencies",
+      "specifier": "@turf/boolean-within",
+      "dynamic": false,
+      "line": 41,
+      "requested": [
+        "booleanWithin"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "@turf/kinks",
+      "declaration": "dependencies",
+      "specifier": "@turf/kinks",
+      "dynamic": false,
+      "line": 42,
+      "requested": [
+        "kinks"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "@tmcw/togeojson",
+      "declaration": "dependencies",
+      "specifier": "@tmcw/togeojson",
+      "dynamic": true,
+      "line": 114,
+      "requested": [],
+      "star": false
+    },
+    {
+      "file": "src/pages/admin/Admin.jsx",
+      "owner": "package.json",
+      "package": "shpjs",
+      "declaration": "dependencies",
+      "specifier": "shpjs",
+      "dynamic": true,
+      "line": 119,
+      "requested": [],
       "star": false
     },
     {
@@ -3743,7 +3943,7 @@
       "declaration": "dependencies",
       "specifier": "react",
       "dynamic": false,
-      "line": 2,
+      "line": 1,
       "requested": [
         "useEffect",
         "useRef",
@@ -3758,7 +3958,7 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 3,
+      "line": 2,
       "requested": [
         "ArrowLeft",
         "Info",
@@ -3775,10 +3975,10 @@
       "declaration": "dependencies",
       "specifier": "react-router-dom",
       "dynamic": false,
-      "line": 4,
+      "line": 3,
       "requested": [
         "Link",
-        "useNavigate"
+        "useSearchParams"
       ],
       "star": false
     },
@@ -3826,7 +4026,6 @@
         "Eye",
         "EyeOff",
         "Loader2",
-        "KeyRound",
         "User",
         "ArrowLeft",
         "Info"
@@ -4186,20 +4385,6 @@
         "ShieldCheck",
         "Users",
         "Send"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/pages/data/SupabaseTodos.jsx",
-      "owner": "package.json",
-      "package": "react",
-      "declaration": "dependencies",
-      "specifier": "react",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "useEffect",
-        "useState"
       ],
       "star": false
     },
@@ -4673,7 +4858,6 @@
         "ArrowRight",
         "BookOpen",
         "Cookie",
-        "FileText",
         "ShieldCheck"
       ],
       "star": false
@@ -4966,7 +5150,6 @@
       "dynamic": false,
       "line": 3,
       "requested": [
-        "ArrowLeft",
         "ArrowRight",
         "UserRound"
       ],
@@ -4993,9 +5176,13 @@
       "declaration": "dependencies",
       "specifier": "react",
       "dynamic": false,
-      "line": 2,
+      "line": 1,
       "requested": [
+        "lazy",
+        "Suspense",
         "useEffect",
+        "useMemo",
+        "useRef",
         "useState"
       ],
       "star": false
@@ -5007,9 +5194,10 @@
       "declaration": "dependencies",
       "specifier": "react-router-dom",
       "dynamic": false,
-      "line": 3,
+      "line": 2,
       "requested": [
-        "useSearchParams"
+        "useSearchParams",
+        "Link"
       ],
       "star": false
     },
@@ -5020,9 +5208,15 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 4,
+      "line": 3,
       "requested": [
-        "MapPin"
+        "Building2",
+        "Compass",
+        "Map",
+        "MapPin",
+        "Maximize2",
+        "Search",
+        "X"
       ],
       "star": false
     },
@@ -5037,19 +5231,6 @@
       "requested": [
         "Link",
         "useParams"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/pages/services/BarangayServices.jsx",
-      "owner": "package.json",
-      "package": "lucide-react",
-      "declaration": "dependencies",
-      "specifier": "lucide-react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "ArrowLeft"
       ],
       "star": false
     },
@@ -5092,8 +5273,7 @@
       "requested": [
         "ArrowRight",
         "Building2",
-        "FileCheck2",
-        "Search"
+        "FileCheck2"
       ],
       "star": false
     },
@@ -5371,7 +5551,7 @@
       "declaration": "devDependencies",
       "specifier": "vite",
       "dynamic": true,
-      "line": 3153,
+      "line": 3310,
       "requested": [],
       "star": false
     },
@@ -5623,6 +5803,19 @@
       "star": false
     },
     {
+      "file": "server/src/services/municipalDataRoutes.js",
+      "owner": "package.json",
+      "package": "express",
+      "declaration": "dependencies",
+      "specifier": "express",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "default"
+      ],
+      "star": false
+    },
+    {
       "file": "server/src/services/openAiClient.js",
       "owner": "package.json",
       "package": "openai",
@@ -5682,6 +5875,19 @@
       "line": 1,
       "requested": [
         "default"
+      ],
+      "star": false
+    },
+    {
+      "file": "server/src/services/publicWeather.js",
+      "owner": "package.json",
+      "package": "@vercel/functions",
+      "declaration": "dependencies",
+      "specifier": "@vercel/functions",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "getCache"
       ],
       "star": false
     },
@@ -6251,7 +6457,9 @@
       "line": 3,
       "requested": [
         "AlertCircle",
+        "ArrowRight",
         "FolderOpen",
+        "LoaderCircle",
         "Search",
         "X"
       ],
@@ -6390,6 +6598,28 @@
       }
     },
     {
+      "name": "quickselect",
+      "versions": {
+        "1.1.1": [
+          "node_modules/geojson-polygon-self-intersections/node_modules/quickselect"
+        ],
+        "2.0.0": [
+          "node_modules/quickselect"
+        ]
+      }
+    },
+    {
+      "name": "rbush",
+      "versions": {
+        "2.0.2": [
+          "node_modules/geojson-polygon-self-intersections/node_modules/rbush"
+        ],
+        "3.0.1": [
+          "node_modules/rbush"
+        ]
+      }
+    },
+    {
       "name": "hookified",
       "versions": {
         "1.15.1": [
@@ -6441,6 +6671,17 @@
         ],
         "4.1.0": [
           "node_modules/qrcode/node_modules/p-locate"
+        ]
+      }
+    },
+    {
+      "name": "robust-predicates",
+      "versions": {
+        "3.0.3": [
+          "node_modules/point-in-polygon-hao/node_modules/robust-predicates"
+        ],
+        "2.0.4": [
+          "node_modules/robust-predicates"
         ]
       }
     }

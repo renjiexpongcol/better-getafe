@@ -1,5 +1,5 @@
 import { requirePermission } from '../config/permissions.js';
-import { aiOverview, generateCmsContent, isAiOperationEnabled, testOpenAiConnection, updateAiModule, updateAiSettings } from './aiManagement.js';
+import { aiOverview, analyzeBarangayGeoMetadata, generateCmsContent, isAiOperationEnabled, testOpenAiConnection, updateAiModule, updateAiSettings } from './aiManagement.js';
 import { recordAssistantFeedback, residentAssistantPublicConfig, streamResidentAnswer } from './aiResidentAssistant.js';
 import { deleteManualKnowledgeDocument, knowledgeDashboard, queueKnowledgeDocuments, queueKnowledgeSourceRebuild, saveManualKnowledgeDocument, updateKnowledgeSourcePolicy } from './aiKnowledgeBase.js';
 import { assistSiteSearch } from './aiSmartSearch.js';
@@ -116,6 +116,14 @@ export function installAiRoutes(app, admin) {
     } catch (error) {
       res.status(error.status || 422).json({ error: error.message });
     }
+  });
+
+  app.post('/api/admin/ai/geography/analyze', allowed('ai.content.generate'), async (req, res) => {
+    try {
+      const body = req.body || {};
+      if (!Array.isArray(body.features) || body.features.length > 100) return res.status(400).json({ error: 'Provide up to 100 validated geographic feature summaries.' });
+      res.json(await withOptionalWork(() => analyzeBarangayGeoMetadata(body, { ...req.admin, ip: req.ip })));
+    } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Geographic metadata analysis is unavailable.' }); }
   });
 
   app.post('/api/admin/ai/test-connection', allowed('ai.management.view'), allowed('ai.provider.configure'), async (req, res) => {

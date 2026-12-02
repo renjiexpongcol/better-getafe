@@ -1,8 +1,16 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, ExternalLink, Lightbulb, MessageSquare, Send, Users, Wrench } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ExternalLink, Send, Users } from 'lucide-react'
 
 const categories = ['Feature Request', 'Improvement', 'Bug Report', 'User Experience', 'Accessibility', 'Data Correction', 'Digital Services', 'Open Data', 'Integration', 'Community Initiative', 'General Suggestion']
+const contributionAreas = [
+  { title: 'Writers and content creators', description: 'Explain local news, budgets, and services in plain language.' },
+  { title: 'Marketing and outreach', description: "Help residents find the portal and share what's on it." },
+  { title: 'Translators', description: 'Bring useful pages to readers in Filipino and other languages.' },
+  { title: 'Developers', description: 'Build features and fix bugs in the open on GitHub.' },
+  { title: 'Designers', description: 'Make pages clearer and easier to use on any device.' },
+  { title: 'Researchers', description: 'Check public records, official contacts, and local information.' },
+]
 
 export default function CivicTechCommunity() {
   const [submitting, setSubmitting] = useState(false)
@@ -43,16 +51,20 @@ export default function CivicTechCommunity() {
     <section className="community-content section">
       <div className="container">
         <Link className="community-back" to="/"><ArrowLeft size={15} aria-hidden="true" /> Back to home</Link>
-        <div className="community-intro">
-          <p className="eyebrow">A practical community for Getafe</p>
-          <h2>Your ideas can improve someone’s next interaction with the municipality.</h2>
-          <p>Residents, volunteers, municipal teams, and local builders can help make public information and digital services clearer, easier to use, and more accessible.</p>
-        </div>
-        <div className="community-grid">
-          <article><Lightbulb size={25} aria-hidden="true" /><h3>Share what matters</h3><p>Tell us where information is difficult to find or a service could work better.</p></article>
-          <article><MessageSquare size={25} aria-hidden="true" /><h3>Collaborate openly</h3><p>Discuss ideas, test improvements, and exchange feedback with a helpful local community.</p></article>
-          <article><Wrench size={25} aria-hidden="true" /><h3>Contribute your skills</h3><p>Help with research, writing, design, accessibility, testing, or development.</p></article>
-        </div>
+        <section className="civic-help" aria-labelledby="civic-help-heading">
+          <div className="civic-help-copy">
+            <p className="civic-help-eyebrow">Volunteers welcome</p>
+            <h2 id="civic-help-heading">Help build a better Getafe</h2>
+            <p>Better Getafe is community-run and part of the BetterGov.ph movement. There’s room for every skill, and you don’t need to have worked in government.</p>
+            <div className="civic-help-actions">
+              <a className="civic-help-primary" href="https://bettergov.ph" target="_blank" rel="noreferrer">Volunteer with BetterGov.ph <ExternalLink size={15} aria-hidden="true" /></a>
+              <a className="civic-help-secondary" href="https://discord.gg/WEXJnWx7s9" target="_blank" rel="noreferrer">Join the BetterGov.ph Discord <ExternalLink size={15} aria-hidden="true" /></a>
+            </div>
+          </div>
+          <ul className="civic-help-areas" aria-label="Ways to contribute">
+            {contributionAreas.map(area => <li key={area.title}><h3>{area.title}</h3><p>{area.description}</p></li>)}
+          </ul>
+        </section>
         <section className="civictech-submit" id="share-an-idea" aria-labelledby="civictech-submit-heading">
           <div className="civictech-submit-heading"><p className="eyebrow">Community feedback</p><h2 id="civictech-submit-heading">Share an idea</h2><p>Submissions are reviewed before they appear publicly. Please don’t include personal information, passwords, or confidential complaints.</p></div>
           <form className="civictech-submit-form" onSubmit={submitIdea}>

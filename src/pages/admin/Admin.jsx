@@ -34,6 +34,12 @@ import { adminLocation, ADMIN_MODULE_PATHS, getAdminActiveModule, ROUTES } from 
 import { normalizePublicError } from "../../services/publicError";
 import { routeRequest } from '../../services/routeRequests';
 import { hasPermission } from '@getafe/auth-client';
+import { area as geojsonArea } from '@turf/area';
+import { booleanContains } from '@turf/boolean-contains';
+import { booleanOverlap } from '@turf/boolean-overlap';
+import { booleanValid } from '@turf/boolean-valid';
+import { booleanWithin } from '@turf/boolean-within';
+import { kinks } from '@turf/kinks';
 const ImageLightbox = lazy(() => import('../../components/ImageLightbox'));
 const BarangayDirectoryMap = lazy(() => import('../../components/BarangayDirectoryMap.jsx'));
 const RichContentEditor = lazy(() => import('../../components/news/RichContentEditor.jsx'));
@@ -61,15 +67,78 @@ function validateGeoGeometry(geometry) {
     }
     return node.every(child => visit(child, depth + 1));
   };
-  return visit(geometry.coordinates) && positionCount <= 250000;
+  if (!visit(geometry.coordinates) || positionCount > 2000) return false;
+  try { return booleanValid(geometry) && kinks({ type: 'Feature', properties: {}, geometry }).features.length === 0; }
+  catch { return false; }
 }
-function readBarangayGeoJson(file, records) {
-  if (file.size > 6 * 1024 * 1024) throw new Error('Choose a GeoJSON file smaller than 6 MB.');
-  const data = JSON.parse(file.content);
+function inspectShapefileZip(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  const min = Math.max(0, bytes.length - 65557);
+  let end = -1;
+  for (let offset = bytes.length - 22; offset >= min; offset--) if (view.getUint32(offset, true) === 0x06054b50) { end = offset; break; }
+  if (end < 0) throw new Error('The ZIP archive is damaged or uses an unsupported ZIP format.');
+  if (view.getUint16(end + 4, true) || view.getUint16(end + 6, true)) throw new Error('Multi-disk ZIP archives are not supported.');
+  const entries = view.getUint16(end + 10, true), centralSize = view.getUint32(end + 12, true), centralOffset = view.getUint32(end + 16, true);
+  if (!entries || entries > 100 || centralOffset + centralSize > end || entries === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) throw new Error('The ZIP archive has too many files or uses unsupported ZIP64 features.');
+  const decoder = new TextDecoder();
+  const fileNames = [];
+  let cursor = centralOffset, totalExpanded = 0;
+  for (let index = 0; index < entries; index++) {
+    if (cursor + 46 > bytes.length || view.getUint32(cursor, true) !== 0x02014b50) throw new Error('The ZIP archive file index is invalid.');
+    const flags = view.getUint16(cursor + 8, true), compression = view.getUint16(cursor + 10, true), compressed = view.getUint32(cursor + 20, true);
+    const expanded = view.getUint32(cursor + 24, true), nameLength = view.getUint16(cursor + 28, true), extraLength = view.getUint16(cursor + 30, true), commentLength = view.getUint16(cursor + 32, true);
+    const next = cursor + 46 + nameLength + extraLength + commentLength;
+    if (flags & 1 || ![0, 8].includes(compression) || next > centralOffset + centralSize || expanded === 0xffffffff || expanded > 48 * 1024 * 1024 || expanded > Math.max(1024 * 1024, compressed * 250)) throw new Error('Encrypted, oversized, or unsupported compressed ZIP entries are not accepted.');
+    const path = decoder.decode(bytes.slice(cursor + 46, cursor + 46 + nameLength)).replace(/\\/g, '/');
+    if (path.startsWith('/') || path.split('/').includes('..')) throw new Error('The ZIP archive contains an unsafe file path.');
+    if (!path.endsWith('/')) { fileNames.push(path); totalExpanded += expanded; }
+    cursor = next;
+  }
+  if (totalExpanded > 64 * 1024 * 1024) throw new Error('The extracted Shapefile archive must be 64 MB or smaller.');
+  const shapes = fileNames.filter(name => /\.shp$/i.test(name));
+  if (!shapes.length) throw new Error('The ZIP archive does not contain a Shapefile (.shp).');
+  for (const shape of shapes) {
+    const base = shape.replace(/\.shp$/i, '').toLowerCase();
+    if (!fileNames.some(name => name.replace(/\.(?:prj)$/i, '').toLowerCase() === base && /\.prj$/i.test(name))) throw new Error(`Add a matching .prj projection file for ${shape} so coordinates can be normalized safely.`);
+  }
+}
+async function readBarangayGeoJson(file, records) {
+  if (file.size > (file.name.toLowerCase().endsWith('.zip') ? 20 : 6) * 1024 * 1024) throw new Error('Choose a geographic file smaller than the upload limit (20 MB for ZIP, 6 MB otherwise).');
+  const extension = file.name.split('.').pop().toLowerCase();
+  let data;
+  let sourceCrs = 'WGS 84 (EPSG:4326)';
+  if (extension === 'kml') {
+    const xml = new DOMParser().parseFromString(file.content, 'application/xml');
+    if (xml.querySelector('parsererror') || !xml.documentElement?.localName?.toLowerCase().includes('kml')) throw new Error('This KML file is not valid XML/KML.');
+    const { kml: convertKml } = await import('@tmcw/togeojson');
+    data = convertKml(xml);
+  } else if (extension === 'zip') {
+    if (!(file.buffer instanceof ArrayBuffer)) throw new Error('Could not read the Shapefile ZIP archive.');
+    inspectShapefileZip(file.buffer);
+    const parseShapefile = (await import('shpjs')).default;
+    const converted = await parseShapefile(file.buffer);
+    const collections = Array.isArray(converted) ? converted : [converted];
+    data = { type: 'FeatureCollection', features: collections.flatMap(collection => collection?.features || []) };
+    sourceCrs = 'Shapefile projection normalized to WGS 84 (EPSG:4326)';
+  } else if (extension === 'json' || extension === 'geojson') data = JSON.parse(file.content);
+  else throw new Error('Choose GeoJSON (.geojson or .json), KML (.kml), or a zipped Shapefile (.zip).');
   const crsName = String(data?.crs?.properties?.name || '');
-  if (crsName && !/(?:EPSG[:/ ]?4326|CRS84)/i.test(crsName)) throw new Error('Use GeoJSON coordinates in WGS84 (EPSG:4326 / CRS84).');
-  const features = data?.type === 'FeatureCollection' ? data.features : data?.type === 'Feature' ? [data] : null;
-  if (!Array.isArray(features) || !features.length || features.length > 200) throw new Error('Choose a GeoJSON FeatureCollection or Feature with up to 200 barangay boundaries.');
+  if (crsName && !/(?:EPSG[^0-9]*4326|CRS84)/i.test(crsName)) throw new Error('Use GeoJSON coordinates in WGS84 (EPSG:4326 / CRS84).');
+  let features = data?.type === 'FeatureCollection' ? data.features : data?.type === 'Feature' ? [data] : null;
+  if (!Array.isArray(features) || !features.length || features.length > 200) throw new Error('Choose a geographic file with up to 200 features.');
+  features = features.flatMap(feature => {
+    if (feature?.geometry?.type !== 'GeometryCollection') return [feature];
+    const members = feature.geometry.geometries || [];
+    const polygons = members.filter(geometry => geometry?.type === 'Polygon' || geometry?.type === 'MultiPolygon');
+    if (!polygons.length) return [feature];
+    const coordinates = polygons.flatMap(geometry => geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates);
+    return [{ ...feature, properties: { ...(feature.properties || {}), ...(members.length > polygons.length ? { __importWarning: 'Non-polygon components in this placemark were excluded from boundary geometry.' } : {}) }, geometry: coordinates.length === 1 ? { type: 'Polygon', coordinates: coordinates[0] } : { type: 'MultiPolygon', coordinates } }];
+  });
+  if (features.length > 200) throw new Error('The converted geographic file contains more than 200 polygon features.');
+  const countPositions = value => Array.isArray(value) && typeof value[0] === 'number' ? 1 : Array.isArray(value) ? value.reduce((sum, child) => sum + countPositions(child), 0) : 0;
+  const importVertexCount = features.reduce((sum, item) => sum + countPositions(item?.geometry?.coordinates), 0);
+  if (importVertexCount > 80000) throw new Error('This import contains too many coordinates to validate safely. Split the boundary dataset into smaller files.');
   const groupBy = (keyFor) => {
     const grouped = new Map();
     for (const record of records) { const key = keyFor(record); if (key) grouped.set(key, [...(grouped.get(key) || []), record]); }
@@ -84,7 +153,7 @@ function readBarangayGeoJson(file, records) {
     const municipalityCode = String(properties.municity_psgc || properties.municipality_psgc || '').trim();
     const name = String(properties.name || properties.barangay || properties.barangay_name || properties.brgy_name || '').trim();
     const code = String(properties.psgc || properties.psgcCode || properties.PSGC || properties.code || '').trim().padStart(10, '0');
-    if (!validateGeoGeometry(feature?.geometry)) return { feature, matched: null, name: name || `Feature ${index + 1}`, code, invalid: true, issue: 'Invalid or unsupported polygon geometry.' };
+    if (!validateGeoGeometry(feature?.geometry)) return { feature, matched: null, name: name || `Feature ${index + 1}`, code, invalid: true, issue: 'Invalid polygon, out-of-range coordinates, or a self-intersecting boundary.' };
     if (municipalityCode && municipalityCode !== '0701226000' && municipalityCode !== '071226000') return { feature, matched: null, name: name || `Feature ${index + 1}`, code, invalid: true, issue: `This feature belongs to municipality PSGC ${municipalityCode}.` };
     const geometryKey = JSON.stringify(feature.geometry);
     if (seenGeometry.has(geometryKey)) return { feature, matched: null, name: name || `Feature ${index + 1}`, code, duplicate: true, duplicateGeometry: true, issue: 'This geometry duplicates another feature in the import.' };
@@ -98,9 +167,59 @@ function readBarangayGeoJson(file, records) {
     if (matchedKey && !duplicate) used.add(matchedKey);
     return { feature, matched: duplicate ? null : matched, candidates: candidates.length > 1 ? candidates : [], name: name || `Feature ${index + 1}`, code, ambiguous: candidates.length > 1, duplicate, issue: duplicate ? 'A boundary already matched this barangay. Choose a different barangay or leave this feature unmatched.' : '' };
   });
+  for (const entry of parsed) if (!entry.invalid && !entry.duplicateGeometry) {
+    try { entry.areaSqm = Math.round(geojsonArea(entry.feature.geometry)); }
+    catch { entry.areaSqm = null; }
+  }
   const matchedCount = parsed.filter(item => item.matched).length;
   const unmatchedCount = parsed.filter(item => !item.invalid && !item.matched).length;
-  return { fileName: file.name, features: parsed, matchedCount, unmatchedCount, invalidCount: parsed.filter(item => item.invalid).length, duplicateCount: parsed.filter(item => item.duplicate).length };
+  const validFeatures = parsed.filter(item => !item.invalid && !item.duplicateGeometry);
+  const polygonGeometry = input => {
+    try {
+      const value = typeof input === 'string' ? JSON.parse(input) : input;
+      if (value?.type === 'Feature') return value.geometry;
+      if (value?.type === 'FeatureCollection') {
+        const polygons = (value.features || []).map(feature => feature?.geometry).filter(geometry => ['Polygon','MultiPolygon'].includes(geometry?.type));
+        if (!polygons.length) return null;
+        const coordinates = polygons.flatMap(geometry => geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates);
+        return coordinates.length === 1 ? { type: 'Polygon', coordinates: coordinates[0] } : { type: 'MultiPolygon', coordinates };
+      }
+      return value;
+    } catch { return null; }
+  };
+  const bounds = geometry => { let west=180,south=90,east=-180,north=-90; const walk=node=>{if(Array.isArray(node)&&typeof node[0]==='number'){west=Math.min(west,node[0]);south=Math.min(south,node[1]);east=Math.max(east,node[0]);north=Math.max(north,node[1]);}else if(Array.isArray(node))node.forEach(walk)};walk(geometry.coordinates);return [west,south,east,north] };
+  const boxesOverlap = (a,b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const intersectsArea = (a,b) => booleanOverlap(a,b) || booleanContains(a,b) || booleanWithin(a,b);
+  let spatialChecks = 0;
+  const overlapWarnings = [];
+  for (let i = 0; i < validFeatures.length; i++) {
+    const entry = validFeatures[i];
+    entry.overlaps = [];
+    const proposed = entry.feature.geometry;
+    for (let j = i + 1; j < validFeatures.length; j++) {
+      const other = validFeatures[j];
+      if (!boxesOverlap(bounds(proposed), bounds(other.feature.geometry))) continue;
+      if (++spatialChecks > 10000) break;
+      try { if (intersectsArea(proposed, other.feature.geometry)) { entry.overlaps.push(other.name); other.overlaps = [...(other.overlaps || []), entry.name]; } } catch { entry.overlapCheckFailed = true; }
+    }
+    for (const record of records) {
+      if (entry.matched && String(entry.matched.id) === String(record.id)) continue;
+      const published = polygonGeometry(record.researchData?.geographic?.boundaryGeoJson);
+      if (!published || record.researchData?.geographic?.status !== 'verified') continue;
+      if (!boxesOverlap(bounds(proposed), bounds(published))) continue;
+      if (++spatialChecks > 10000) break;
+      try { if (intersectsArea(proposed, published)) entry.overlaps.push(record.name); } catch { entry.overlapCheckFailed = true; }
+    }
+    if (entry.overlaps.length) overlapWarnings.push({ featureIndex: parsed.indexOf(entry), featureName: entry.name, overlaps: [...new Set(entry.overlaps)] });
+  }
+  const spatialCheckLimited = spatialChecks > 10000;
+  return { fileName: file.name, sourceCrs, features: parsed, matchedCount, unmatchedCount, invalidCount: parsed.filter(item => item.invalid).length, duplicateCount: parsed.filter(item => item.duplicate).length, overlapWarnings, spatialCheckLimited };
+}
+async function readBoundaryFile(file) {
+  const payload = { name: file.name, size: file.size };
+  if (file.name.toLowerCase().endsWith('.zip')) payload.buffer = await file.arrayBuffer();
+  else payload.content = await file.text();
+  return payload;
 }
 const toIsoDateTime = value => value ? new Date(value).toISOString() : value;
 const accessActivityLabel = value => String(value || 'Activity').toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
@@ -1707,7 +1826,16 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false), [openingEditor, setOpeningEditor] = useState(false);
-  const [researchDataText, setResearchDataText] = useState('')
+  const [researchDataDraft, setResearchDataDraft] = useState({})
+  const [populationRows, setPopulationRows] = useState([])
+  const [activeEditorSection, setActiveEditorSection] = useState('general')
+  const [geoFileStatus, setGeoFileStatus] = useState('')
+  const [mediaLibraryOpen, setMediaLibraryOpen] = useState(false)
+  const [mediaLibraryTarget, setMediaLibraryTarget] = useState('cover')
+  const [editorGeoFeatures, setEditorGeoFeatures] = useState([])
+  const [editorGeoFeatureIndex, setEditorGeoFeatureIndex] = useState(0)
+  const [geoAiAnalysis, setGeoAiAnalysis] = useState(null)
+  const [geoAiLoading, setGeoAiLoading] = useState(false)
   const [geoDraft, setGeoDraft] = useState({})
   const [editorDirty, setEditorDirty] = useState(false)
   const [geoImport, setGeoImport] = useState(null)
@@ -1723,17 +1851,24 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
   useEffect(() => {
     if (Array.isArray(value)) setForm(value);
   }, [value]);
+  const runGeoAiAnalysis = (filename, features) => {
+    setGeoAiAnalysis(null);
+    if (!canGenerate) return;
+    setGeoAiLoading(true);
+    api('/api/admin/ai/geography/analyze', token, { method: 'POST', body: JSON.stringify({ filename, features: features.filter(item => !item.invalid && !item.duplicateGeometry).map(item => ({ properties: item.feature.properties || {}, geometryType: item.feature.geometry?.type })) }) })
+      .then(setGeoAiAnalysis).catch(() => setGeoAiAnalysis({ summary: 'AI analysis is unavailable; deterministic validation and manual matching remain available.', recommendations: [], warnings: [] })).finally(() => setGeoAiLoading(false));
+  };
   const loadGeoJsonFile = async file => {
     if (!file) return;
     setGeoImportError(''); setGeoImportNotice(''); setGeoImport(null);
     try {
       if (file.size > 6 * 1024 * 1024) throw new Error('Choose a GeoJSON file smaller than 6 MB.');
-      const content = await file.text();
-      const result = readBarangayGeoJson({ name: file.name, size: file.size, content }, form);
-      if (result.invalidCount === result.features.length) throw new Error('Every feature has an invalid geometry or belongs to another municipality.');
+      const result = await readBarangayGeoJson(await readBoundaryFile(file), form);
+      if (result.invalidCount === result.features.length) throw new Error(result.features.find(item => item.issue)?.issue || 'No valid Polygon or MultiPolygon features were found.');
       setGeoImport(result);
+      runGeoAiAnalysis(file.name, result.features);
       setShowExistingBoundaryPreview(false);
-    } catch (failure) { setGeoImportError(failure.message || 'This GeoJSON file could not be read.'); }
+    } catch (failure) { setGeoImportError(failure.message || 'This geographic file could not be read.'); }
   };
   const persistBarangay = async (record, patch) => {
     if (saveRef.current || uploading) return null;
@@ -1807,7 +1942,10 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     selectedOriginal.current = record;
     setEditorDirty(false);
     const researchData = record?.researchData || {}
-    setResearchDataText(JSON.stringify(researchData, null, 2));
+    setResearchDataDraft(researchData);
+    setPopulationRows(Array.isArray(researchData.philAtlas?.populationHistory) ? researchData.philAtlas.populationHistory : []);
+    setActiveEditorSection('general');
+    setGeoFileStatus('');
     setGeoDraft({ ...(researchData.geographic || {}), boundaryGeoJson: researchData.geographic?.draftBoundaryGeoJson || researchData.geographic?.boundaryGeoJson || null, source: researchData.geographic?.draftBoundarySource || researchData.geographic?.source || '', sourceAttributes: researchData.geographic?.draftBoundarySourceAttributes || researchData.geographic?.sourceAttributes || {}, coordinates: { ...(researchData.geographic?.coordinates || researchData.philAtlas?.coordinates || {}) } })
     setExternalImages(Array.isArray(researchData.images) ? researchData.images : [])
     setSelectedIndex(latestIndex);
@@ -1833,7 +1971,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     if (event && !event.currentTarget.form?.reportValidity()) return;
     if (selectedIndex !== null) {
       try {
-        const parsed = researchDataText.trim() ? JSON.parse(researchDataText) : {};
+        const parsed = structuredClone(researchDataDraft || {});
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
         const coordinates = geoDraft.coordinates || {}
         const hasCoordinates = coordinates.lat !== '' && coordinates.lat != null && coordinates.lng !== '' && coordinates.lng != null
@@ -1875,6 +2013,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         }
         if (!geographic.boundaryGeoJson) delete geographic.boundaryGeoJson;
         parsed.geographic = geographic;
+        parsed.philAtlas = { ...(parsed.philAtlas || {}), populationHistory: populationRows };
         const images = externalImages.filter(image => String(image.url || '').trim())
         if (images.some(image => !String(image.alt || '').trim() || !String(image.sourceLabel || '').trim() || !String(image.sourceUrl || '').trim())) {
           setError('Each photo needs alt text, a source name, and a source page URL.');
@@ -1889,8 +2028,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         if (!Object.keys(patch).length) { selectedOriginal.current = null; setSelectedIndex(null); return; }
         const result = await persistBarangay(selectedOriginal.current, patch);
         if (!result) return;
-      } catch {
-        setError('Sourced profile data must be valid JSON with an object at the top level.');
+      } catch (failure) {
+        setError(failure.message || 'Barangay details could not be saved.');
         return;
       }
     }
@@ -1975,7 +2114,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     .sort((left, right) => String(left.item.name || '').localeCompare(String(right.item.name || ''), 'en', { sensitivity: 'base' }));
   const editFields = fields && (
     <div className="barangay-modal-fields">
-      {(canGenerate || canTranslate) && <AiContentStudio contentType={`Barangay ${fields.name || 'profile'}`} canGenerate={canGenerate} canTranslate={canTranslate} contentRef={barangayContentRef} form={{ title: fields.name || '', slug: '', excerpt: fields.description || '', content: fields.more_information || '' }} setForm={updateForm => { const before = { title: fields.name || '', slug: '', excerpt: fields.description || '', content: fields.more_information || '' }; const next = typeof updateForm === 'function' ? updateForm(before) : updateForm; update(selectedIndex, 'name', next.title); update(selectedIndex, 'description', next.excerpt); update(selectedIndex, 'more_information', next.content); if (next.ai_generation_id) update(selectedIndex, 'ai_generation_id', next.ai_generation_id) }} />}
+      {activeEditorSection === 'general' && (canGenerate || canTranslate) && <AiContentStudio contentType={`Barangay ${fields.name || 'profile'}`} canGenerate={canGenerate} canTranslate={canTranslate} contentRef={barangayContentRef} form={{ title: fields.name || '', slug: '', excerpt: fields.description || '', content: fields.more_information || '' }} setForm={updateForm => { const before = { title: fields.name || '', slug: '', excerpt: fields.description || '', content: fields.more_information || '' }; const next = typeof updateForm === 'function' ? updateForm(before) : updateForm; update(selectedIndex, 'name', next.title); update(selectedIndex, 'description', next.excerpt); update(selectedIndex, 'more_information', next.content); if (next.ai_generation_id) update(selectedIndex, 'ai_generation_id', next.ai_generation_id) }} />}
+      {activeEditorSection === 'general' && <>
       <div className="official-form-row">
         <label>
           Barangay name
@@ -1985,16 +2125,10 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
             onChange={(e) => update(selectedIndex, "name", e.target.value)}
           />
         </label>
-        <label>
-          Punong Barangay
-          <input
-            required
-            value={fields.captain || ""}
-            onChange={(e) => update(selectedIndex, "captain", e.target.value)}
-          />
-        </label>
+        <label>PSGC code<input value={fields.psgcCode || researchDataDraft.psgcData?.psgcCode || ''} readOnly /></label>
       </div>
-      <div className="official-form-row">
+      </>}
+      {activeEditorSection === 'officials' && <><label>Punong Barangay<input required value={fields.captain || ''} onChange={e => update(selectedIndex, 'captain', e.target.value)} /></label><div className="official-form-row">
         <label>
           Term start
           <input
@@ -2011,8 +2145,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
             onChange={(e) => update(selectedIndex, "termEnd", e.target.value)}
           />
         </label>
-      </div>
-      <div className="official-form-row">
+      </div><div className="official-form-row"><label>Office contact number<input type="tel" value={geoDraft.contactNumber || ''} onChange={e => updateGeoDraft(current => ({ ...current, contactNumber: e.target.value }))} /></label><label>Contact email<input type="email" value={geoDraft.contactEmail || ''} onChange={e => updateGeoDraft(current => ({ ...current, contactEmail: e.target.value }))} /></label></div><label>Office address<input value={geoDraft.address || ''} onChange={e => updateGeoDraft(current => ({ ...current, address: e.target.value }))} /></label><label>Official social media page<input type="url" value={geoDraft.socialMediaUrl || ''} onChange={e => updateGeoDraft(current => ({ ...current, socialMediaUrl: e.target.value }))} /></label></>}
+      {activeEditorSection === 'demographics' && <div className="official-form-row">
         <label>
           Population
           <input
@@ -2029,42 +2163,22 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           />
           <small>2020 Census of Population and Housing</small>
         </label>
-        <label>
-          Description
-          <textarea
-            value={fields.description || ""}
-            onChange={(e) =>
-              update(selectedIndex, "description", e.target.value)
-            }
-            placeholder={`About Barangay ${fields.name || ""}`}
-          />
-        </label>
-      </div>
-      <label className="barangay-details-field">
+      </div>}
+      {activeEditorSection === 'demographics' && <>
+        <p className="cms-muted">Population history rows retain their original source metadata. Any calculated rates below are estimates and do not replace official published values.</p>
+        <div className="barangay-population-table-wrap"><table className="barangay-population-table"><thead><tr><th>Census year</th><th>Population</th><th>Annual growth rate</th><th>Data source</th><th>Source reference</th><th>Actions</th></tr></thead><tbody>{populationRows.map((row,index)=>{const previous=populationRows.filter(item=>Number(item.year)<Number(row.year)).sort((a,b)=>Number(b.year)-Number(a.year))[0];const estimate=previous&&Number(previous.population)>0&&Number(row.population)>0&&Number(row.year)>Number(previous.year)?(Math.pow(Number(row.population)/Number(previous.population),1/(Number(row.year)-Number(previous.year)))-1)*100:null;const change=(key,value)=>{setEditorDirty(true);setPopulationRows(current=>current.map((item,i)=>i===index?{...item,[key]:value}:item))};return <tr key={`census-${index}`}><td><input aria-label="Census year" type="number" value={row.year??''} onChange={e=>change('year',e.target.value===''?'':Number(e.target.value))}/></td><td><input aria-label="Population" type="number" min="0" value={row.population??''} onChange={e=>change('population',e.target.value===''?'':Number(e.target.value))}/></td><td><input aria-label="Official annual growth rate" type="number" step="0.01" value={row.annualGrowthRate??''} onChange={e=>change('annualGrowthRate',e.target.value===''?null:Number(e.target.value))}/>{estimate!==null&&<small>Estimate: {estimate.toFixed(2)}%</small>}</td><td><input aria-label="Data source" value={row.source||''} onChange={e=>change('source',e.target.value)}/></td><td><input aria-label="Source reference" value={row.sourceUrl||''} onChange={e=>change('sourceUrl',e.target.value)}/></td><td><button type="button" onClick={()=>{setEditorDirty(true);setPopulationRows(current=>current.filter((_,i)=>i!==index))}}>Remove</button></td></tr>})}</tbody></table></div>
+        <button type="button" onClick={()=>{setEditorDirty(true);setPopulationRows(current=>[...current,{year:'',population:'',annualGrowthRate:null,source:'',sourceUrl:''}])}}>Add census record</button>
+      </>}
+      {activeEditorSection === 'general' && <label className="barangay-details-field">Short description<textarea value={fields.description || ''} onChange={e => update(selectedIndex, 'description', e.target.value)} placeholder={`About Barangay ${fields.name || ''}`} /></label>}
+      {activeEditorSection === 'general' && <label className="barangay-details-field">
         More information
-        <textarea
-          ref={barangayContentRef}
-          rows="10"
-          value={fields.more_information || ""}
-          onChange={(e) => update(selectedIndex, "more_information", e.target.value)}
-          placeholder="Add headings, history, demographics, location, and other public information. HTML is supported."
-        />
+        <RichContentEditor editorRef={barangayContentRef} value={fields.more_information || ''} onChange={value => update(selectedIndex, 'more_information', value)} onBrowseLibrary={() => { setMediaLibraryTarget('overview'); setMediaLibraryOpen(true) }} />
         <small>
           This content appears on the barangay's dedicated public profile page.
         </small>
-      </label>
-      <label className="barangay-details-field">
-        Sourced profile data (JSON)
-        <textarea
-          rows="12"
-          value={researchDataText}
-          onChange={(e) => { setEditorDirty(true); setResearchDataText(e.target.value); }}
-          spellCheck="false"
-          placeholder={'{\n  "population2024": 0,\n  "classification": "Rural",\n  "psgc": "",\n  "coordinateSource": "PSA",\n  "sources": [{ "label": "PSA population release", "url": "https://psa.gov.ph/..." }],\n  "images": [{ "url": "https://example.org/barangay-photo.jpg", "alt": "Description of the photo", "caption": "Photo caption", "sourceLabel": "Photo source", "sourceUrl": "https://example.org/source-page" }],\n  "philAtlas": { "coordinates": { "lat": 0, "lng": 0 }, "elevationMeters": 0, "populationHistory": [], "ageGroups2015": [], "adjacentBarangays": [] }\n}'}
-        />
-        <small>Stored with this barangay record and returned through the public barangay API. Add externally hosted image links with alt text and photo credits in the images array.</small>
-      </label>
-      <div className="official-form-row">
+      </label>}
+      {activeEditorSection === 'demographics' && <details className="barangay-advanced-source"><summary>Advanced source data (read-only)</summary><pre>{JSON.stringify(researchDataDraft, null, 2)}</pre></details>}
+      {activeEditorSection === 'map' && <details className="barangay-advanced-source"><summary>Advanced coordinates</summary><div className="official-form-row">
         <label>
           Latitude
           <input
@@ -2093,10 +2207,14 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
             }
           />
         </label>
-      </div>
-      <fieldset className="barangay-map-admin-fields">
+      </div></details>}
+      {activeEditorSection === 'map' && <fieldset className="barangay-map-admin-fields">
         <legend>Map &amp; Geographic Information</legend>
         <p className="cms-muted">Coordinates are shown publicly only when the location is verified. Use the published source coordinates until a barangay hall location has been confirmed.</p>
+        <label className="barangay-geojson-dropzone" onDragOver={event=>event.preventDefault()} onDrop={async event=>{event.preventDefault();const file=event.dataTransfer.files?.[0];if(!file)return;try{setGeoFileStatus('Validating geographic data…');const result=await readBarangayGeoJson(await readBoundaryFile(file),form);const valid=result.features.filter(item=>!item.invalid&&!item.duplicateGeometry);if(!valid.length)throw new Error(result.features.find(item=>item.issue)?.issue||'No valid Polygon or MultiPolygon features were found.');setEditorGeoFeatures(valid);runGeoAiAnalysis(file.name,valid);setEditorGeoFeatureIndex(Math.max(0,valid.findIndex(item=>normalizeGeoName(item.name)===normalizeGeoName(fields.name))));setGeoFileStatus(`Ready for review · ${valid.length} valid feature(s) in ${file.name}`)}catch(failure){setGeoImportError(failure.message||'Could not process geographic file.');setGeoFileStatus('')}}}><span>Drop a .geojson, .json, .kml, or zipped Shapefile file, or choose a file</span><input type="file" accept=".geojson,.json,.kml,.zip,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/zip" onChange={async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{setGeoFileStatus('Validating geographic data…');setGeoImportError('');const result=await readBarangayGeoJson(await readBoundaryFile(file),form);const valid=result.features.filter(item=>!item.invalid&&!item.duplicateGeometry);if(!valid.length)throw new Error('No valid Polygon or MultiPolygon features were found.');setEditorGeoFeatures(valid);runGeoAiAnalysis(file.name,valid);setEditorGeoFeatureIndex(Math.max(0,valid.findIndex(item=>normalizeGeoName(item.name)===normalizeGeoName(fields.name))));setGeoFileStatus(`Ready for review · ${valid.length} valid feature(s) in ${file.name}`)}catch(failure){setGeoImportError(failure.message||'Could not process geographic file.');setGeoFileStatus('')}}}/></label>
+        {geoFileStatus&&<p role="status">{geoFileStatus}</p>}{(geoAiLoading||geoAiAnalysis)&&<aside className="barangay-geo-ai-summary" aria-live="polite"><strong>AI geographic suggestions · advisory only</strong>{geoAiLoading?<p>Analyzing source metadata…</p>:<><p>{geoAiAnalysis?.summary}</p>{geoAiAnalysis?.recommendations?.map((recommendation,index)=><p key={`editor-ai-${index}`}>{recommendation.possibleName||`Feature ${index+1}`}{recommendation.possiblePsgcCode&&` · possible code ${recommendation.possiblePsgcCode}`}{recommendation.warning&&` · ${recommendation.warning}`}</p>)}<small>Verify all suggestions against official records. AI cannot alter the boundary geometry.</small></>}</aside>}{geoImportError&&<p role="alert" className="cms-notice">{geoImportError}</p>}
+        {editorGeoFeatures.length>0&&<><label>Feature to review<select value={editorGeoFeatureIndex} onChange={event=>setEditorGeoFeatureIndex(Number(event.target.value))}>{editorGeoFeatures.map((feature,index)=><option key={`${feature.name}-${index}`} value={index}>{feature.name||`Feature ${index+1}`}</option>)}</select></label><p className="cms-muted">Detected geometry: {editorGeoFeatures[editorGeoFeatureIndex]?.feature.geometry.type} · approximate area {((editorGeoFeatures[editorGeoFeatureIndex]?.areaSqm||0)/1000000).toFixed(2)} km². The selected shape remains a draft until separately published.{editorGeoFeatures[editorGeoFeatureIndex]?.overlaps?.length>0&&` Potential overlap with ${editorGeoFeatures[editorGeoFeatureIndex].overlaps.join(', ')}.`}</p><button type="button" onClick={()=>{const entry=editorGeoFeatures[editorGeoFeatureIndex];if(!entry||!validateGeoGeometry(entry.feature.geometry))return;updateGeoDraft(current=>({...current,boundaryGeoJson:entry.feature.geometry,source:current.source||'Imported geographic file',sourceAttributes:entry.feature.properties||{}}));setGeoFileStatus(`Selected ${entry.name||'feature'} as a draft. Save changes to persist it.`)}}>Use selected feature as boundary draft</button></>}
+        <div className="barangay-geojson-map-preview" aria-label="Current and proposed barangay boundary preview"><Suspense fallback={<p>Loading boundary map…</p>}><BarangayDirectoryMap records={form.map((item,index)=>index===selectedIndex&&!showExistingBoundaryPreview&&geoDraft.boundaryGeoJson?{...item,researchData:{...(item.researchData||{}),geographic:{...(item.researchData?.geographic||{}),boundaryGeoJson:geoDraft.boundaryGeoJson,status:'verified',mapVisible:true}}}:item)} selectedId={String(fields.id)} onSelect={()=>{}} showPoints={false} showBoundaries municipalBoundary={null} showMunicipalBoundary={false}/></Suspense></div><div className="barangay-geojson-preview-tabs" role="group" aria-label="Boundary preview layer"><button type="button" aria-pressed={!showExistingBoundaryPreview} onClick={()=>setShowExistingBoundaryPreview(false)}>Proposed</button><button type="button" aria-pressed={showExistingBoundaryPreview} onClick={()=>setShowExistingBoundaryPreview(true)}>Published</button></div>
         <div className="official-form-row">
           <label>Latitude<input type="number" step="any" min="-90" max="90" value={geoDraft.coordinates?.lat ?? ''} onChange={event => updateGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lat: event.target.value } }))} /></label>
           <label>Longitude<input type="number" step="any" min="-180" max="180" value={geoDraft.coordinates?.lng ?? ''} onChange={event => updateGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lng: event.target.value } }))} /></label>
@@ -2115,32 +2233,34 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           <label>Contact number<input type="tel" value={geoDraft.contactNumber || ''} onChange={event => updateGeoDraft(current => ({ ...current, contactNumber: event.target.value }))} /></label>
         </div>
         <label><input type="checkbox" checked={geoDraft.mapVisible !== false} onChange={event => updateGeoDraft(current => ({ ...current, mapVisible: event.target.checked }))} /> Show verified coordinates on the public map</label>
-        <label>Barangay boundary GeoJSON<textarea rows="6" value={typeof geoDraft.boundaryGeoJson === 'string' ? geoDraft.boundaryGeoJson : ''} onChange={event => updateGeoDraft(current => ({ ...current, boundaryGeoJson: event.target.value }))} placeholder={geoDraft.boundaryGeoJson ? 'Paste replacement GeoJSON to replace the imported boundary' : 'Paste a GeoJSON Feature or Polygon'} spellCheck="false" /><small>{geoDraft.boundaryGeoJson && typeof geoDraft.boundaryGeoJson === 'object' ? `Imported ${geoDraft.boundaryGeoJson.type} boundary · ${geoDraft.source || 'source not set'}. Leave the editor empty to keep it.` : 'A boundary pasted here must be valid GeoJSON.'}</small>{geoDraft.draftBoundaryGeoJson && <button type="button" onClick={() => updateGeoDraft(current => ({ ...current, boundaryGeoJson: null }))}>Discard boundary draft</button>}</label>
+
         {geoDraft.sourceAttributes && <details className="barangay-geojson-source-attributes"><summary>View imported source attributes</summary><dl>{Object.entries(geoDraft.sourceAttributes).slice(0, 24).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value ?? '—')}</dd></div>)}</dl></details>}
         {Array.isArray(geoDraft.boundaryHistory) && geoDraft.boundaryHistory.length > 0 && <details className="barangay-boundary-history"><summary>Previous published boundaries ({geoDraft.boundaryHistory.length})</summary><ul>{geoDraft.boundaryHistory.slice().reverse().map((version, index) => <li key={`${version.publishedAt || version.archivedAt}-${index}`}><span>{version.source || 'Unknown source'} · {version.publishedAt ? new Date(version.publishedAt).toLocaleDateString() : 'date unavailable'}</span><button type="button" disabled={saving || uploading} onClick={() => updateGeoDraft(current => ({ ...current, boundaryGeoJson: version.geometry, source: version.source || '', status: current.status === 'verified' ? 'draft' : current.status }))}>Restore as draft</button></li>)}</ul></details>}
         {geoDraft.draftBoundaryGeoJson && <div className="barangay-boundary-actions"><p>Publish or discard a saved boundary draft independently of profile changes.</p><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('publish')}>Publish boundary</button><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('discard')}>Discard boundary draft</button>{editorDirty && <small>Save or cancel your profile edits before managing the saved boundary draft.</small>}</div>}
-      </fieldset>
+      </fieldset>}
     </div>
   );
   return (
     <form className="cms-editor officials-editor barangays-editor" onSubmit={event => event.preventDefault()}>
       <section className="barangay-geojson-import" aria-labelledby="barangay-geojson-title">
-        <div className="barangay-geojson-import-copy"><h2 id="barangay-geojson-title">Import barangay boundaries</h2><p>Drop a GeoJSON file, match features to barangays by PSGC code or name, review the map, and save drafts. Public boundaries remain active until an administrator explicitly publishes a replacement.</p></div>
+        <div className="barangay-geojson-import-copy"><h2 id="barangay-geojson-title">Import barangay boundaries</h2><p>Drop GeoJSON, KML, or zipped Shapefile data, match features to barangays by PSGC code or name, review geometry checks and the map, and save drafts. Public boundaries remain active until an administrator explicitly publishes a replacement.</p></div>
         <label className="barangay-geojson-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); loadGeoJsonFile(event.dataTransfer.files?.[0]) }}>
-          <span>Drop a .geojson or .json file here, or choose a file</span>
-          <input type="file" accept=".geojson,.json,application/geo+json,application/json" onChange={event => { loadGeoJsonFile(event.target.files?.[0]); event.target.value = '' }} />
+          <span>Drop a .geojson, .json, .kml, or zipped Shapefile file here, or choose a file</span>
+          <input type="file" accept=".geojson,.json,.kml,.zip,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/zip" onChange={event => { loadGeoJsonFile(event.target.files?.[0]); event.target.value = '' }} />
         </label>
         {geoImportError && <p className="cms-notice" role="alert">{geoImportError}</p>}
         {geoImportNotice && <p className="cms-notice" role="status">{geoImportNotice}</p>}
         {form.some(item => item.researchData?.geographic?.draftBoundaryGeoJson) && <section className="barangay-boundary-review" aria-labelledby="barangay-boundary-review-title"><h3 id="barangay-boundary-review-title">Boundary drafts for review</h3><ul>{form.map((item, index) => item.researchData?.geographic?.draftBoundaryGeoJson && <li key={item.id}><span><strong>{item.name}</strong><small>{item.researchData.geographic.boundaryGeoJson && item.researchData.geographic.status === 'verified' ? 'Proposed replacement; published boundary remains active' : 'Not yet published'}</small></span><button type="button" onClick={event => openEditor(index, event)} disabled={openingEditor || saving}>Review boundary</button></li>)}</ul></section>}
         {geoImport && <div className="barangay-geojson-preview" role="region" aria-label="GeoJSON import review">
-          <div><strong>{geoImport.fileName}</strong><span>{geoImport.features.length} features · {geoImport.matchedCount} matched · {geoImport.unmatchedCount} unmatched · {geoImport.invalidCount} invalid · {geoImport.duplicateCount} duplicates · {geoImport.features.filter(entry => entry.matched && entry.matched.researchData?.geographic?.boundaryGeoJson && entry.matched.researchData.geographic.status === 'verified').length} existing boundaries to replace</span></div>
+          <div><strong>{geoImport.fileName}</strong><span>{geoImport.features.length} features · {geoImport.sourceCrs} · {geoImport.matchedCount} matched · {geoImport.unmatchedCount} unmatched · {geoImport.invalidCount} invalid/self-intersecting · {geoImport.duplicateCount} duplicates · {geoImport.features.filter(entry => entry.matched && entry.matched.researchData?.geographic?.boundaryGeoJson && entry.matched.researchData.geographic.status === 'verified').length} existing boundaries to replace</span></div>
           <p>Only matched valid features will be saved as drafts. Unpublished drafts do not change the public map.</p>
+          {geoImport.overlapWarnings?.length>0&&<div className="barangay-geo-overlap-warning" role="status"><strong>Potential boundary overlaps detected</strong><ul>{geoImport.overlapWarnings.map((item,index)=><li key={`overlap-${index}`}>{item.featureName} overlaps {item.overlaps.join(', ')}</li>)}</ul><small>Spatial overlap checks flag possible issues for manual review and do not block draft import or publish.</small></div>}{geoImport.spatialCheckLimited&&<p className="cms-notice" role="status">The overlap scan reached its safety limit. Some feature pairs may not have been checked.</p>}
+          {(geoAiLoading || geoAiAnalysis) && <aside className="barangay-geo-ai-summary" aria-live="polite"><strong>AI metadata suggestions · advisory only</strong>{geoAiLoading ? <p>Analyzing source attributes…</p> : <><p>{geoAiAnalysis?.summary}</p>{geoAiAnalysis?.warnings?.map((warning,index)=><small key={`geo-ai-warning-${index}`}>{warning}</small>)}{geoAiAnalysis?.recommendations?.length>0&&<ul>{geoAiAnalysis.recommendations.map((item,index)=><li key={`geo-ai-${index}`}>Feature {item.featureIndex+1}: {item.possibleName||'Uncertain name suggestion'}{item.possiblePsgcCode&&` · suggested code ${item.possiblePsgcCode}`} {item.warning&&`· ${item.warning}`}</li>)}</ul>}<small>AI suggestions are not verified data and never change geometry, codes, matching, or publication automatically.</small></>}</aside>}
           <div className="barangay-geojson-feature-list">{geoImport.features.map((entry, featureIndex) => {
             const taken = new Set(geoImport.features.filter((item, index) => index !== featureIndex && item.matched).map(item => String(item.matched.id)));
             const matches = entry.candidates?.length ? entry.candidates : form.filter(item => !taken.has(String(item.id)));
             return <div className="barangay-geojson-feature" key={`${entry.code}-${featureIndex}`}>
-              <div><strong>{entry.name}</strong><small>{entry.invalid || entry.duplicate ? entry.issue : entry.matched ? `Matched to ${entry.matched.name}` : entry.ambiguous ? 'Ambiguous match — choose a barangay' : entry.issue || 'No automatic match — choose a barangay'}</small></div>
+              <div><strong>{entry.name}</strong><small>{entry.invalid || entry.duplicate ? entry.issue : entry.matched ? `Matched to ${entry.matched.name}` : entry.ambiguous ? 'Ambiguous match — choose a barangay' : entry.issue || 'No automatic match — choose a barangay'}{entry.overlaps?.length>0&&` · potential overlap with ${entry.overlaps.join(', ')}`}{Number.isFinite(entry.areaSqm)&&` · approximate area ${(entry.areaSqm/1000000).toFixed(2)} km²`}</small></div>
               {!entry.invalid && !entry.duplicateGeometry && <label>Barangay match<select value={entry.matched?.id || ''} onChange={event => matchImportedFeature(featureIndex, event.target.value)}><option value="">Leave unmatched</option>{matches.map(item => <option key={item.id} value={item.id} disabled={taken.has(String(item.id))}>{item.name}</option>)}</select></label>}
             </div>;
           })}</div>
@@ -2182,6 +2302,12 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
                 <h2 id="barangay-editor-title">{fields.name}</h2>
               </div>
             </div>
+            <div className="barangay-editor-content">
+            <nav className="barangay-editor-nav" aria-label="Barangay editor sections">
+              {[['general','General information'],['officials','Officials & contacts'],['media','Media'],['demographics','Demographics'],['map','Map & boundaries']].map(([key,label])=><button type="button" key={key} className={activeEditorSection===key?'is-active':''} aria-current={activeEditorSection===key?'page':undefined} onClick={()=>setActiveEditorSection(key)}>{label}</button>)}
+            </nav>
+            <div className="barangay-editor-scroll">
+            {activeEditorSection === 'media' && <>
             <div className="barangay-image-field">
               Barangay Cover Image
               <small>
@@ -2197,7 +2323,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
                 />
               ) : null}
               <div className="barangay-image-actions">
-                <label className="button-like">{fields.cover_image ? "Replace" : "Upload / Select Image"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadHeroImage} disabled={uploading} /></label>
+                <label className="button-like">{fields.cover_image ? "Replace" : "Upload / Select Image"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadHeroImage} disabled={uploading} /></label><button type="button" onClick={()=>{setMediaLibraryTarget('cover');setMediaLibraryOpen(true)}}>Media Library</button>
                 {fields.cover_image && <button type="button" onClick={() => { update(selectedIndex, "cover_image", ""); update(selectedIndex, "cover_image_path", ""); update(selectedIndex, "cover_image_preview", ""); update(selectedIndex, "cover_image_alt", ""); }}>Remove</button>}
               </div>
               <label>
@@ -2207,12 +2333,15 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
             </div>
             <section className="barangay-external-gallery-editor" aria-label="External barangay photo gallery">
               <div><strong>Overview photo slides</strong><small>Add externally hosted photos. Each photo and its credit are saved with this barangay record.</small></div>
-              {(externalImages || []).map((image, imageIndex) => <fieldset key={`external-image-${imageIndex}`}><legend>Photo {imageIndex + 1}</legend><label>Image URL<input type="url" value={image.url || ''} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, url: event.target.value } : item))} placeholder="https://example.org/photo.jpg" /></label><label>Alt text<input value={image.alt || ''} maxLength={255} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, alt: event.target.value } : item))} placeholder="Describe the photo" /></label><label>Photo credit<input value={image.sourceLabel || ''} maxLength={160} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceLabel: event.target.value } : item))} placeholder="Photographer or website" /></label><label>Credit/source page URL<input type="url" value={image.sourceUrl || ''} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceUrl: event.target.value } : item))} placeholder="https://example.org/photo-page" /></label><label>Caption (optional)<input value={image.caption || ''} maxLength={500} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, caption: event.target.value } : item))} placeholder="Short photo caption" /></label><button type="button" onClick={() => updateExternalImages(current => current.filter((_, index) => index !== imageIndex))}>Remove photo</button></fieldset>)}
-              <button type="button" onClick={() => updateExternalImages(current => [...current, { url: '', alt: '', caption: '', sourceLabel: '', sourceUrl: '' }])}>Add photo slide</button>
+              {(externalImages || []).map((image, imageIndex) => <fieldset key={`external-image-${imageIndex}`}><legend>Photo {imageIndex + 1}</legend><label>Image URL<input type="url" value={image.url || ''} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, url: event.target.value } : item))} placeholder="https://example.org/photo.jpg" /></label><label>Alt text<input value={image.alt || ''} maxLength={255} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, alt: event.target.value } : item))} placeholder="Describe the photo" /></label><label>Photo credit<input value={image.sourceLabel || ''} maxLength={160} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceLabel: event.target.value } : item))} placeholder="Photographer or website" /></label><label>Credit/source page URL<input type="url" value={image.sourceUrl || ''} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceUrl: event.target.value } : item))} placeholder="https://example.org/photo-page" /></label><label>Caption (optional)<input value={image.caption || ''} maxLength={500} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, caption: event.target.value } : item))} placeholder="Short photo caption" /></label>{image.url&&<img className="barangay-image-preview" src={image.url} alt={image.alt||`Photo ${imageIndex+1} preview`} loading="lazy"/>}<div className="barangay-media-row-actions"><button type="button" aria-label={`Move photo ${imageIndex+1} up`} disabled={!imageIndex} onClick={()=>updateExternalImages(current=>{const next=[...current];[next[imageIndex-1],next[imageIndex]]=[next[imageIndex],next[imageIndex-1]];return next})}>Move up</button><button type="button" aria-label={`Move photo ${imageIndex+1} down`} disabled={imageIndex===externalImages.length-1} onClick={()=>updateExternalImages(current=>{const next=[...current];[next[imageIndex+1],next[imageIndex]]=[next[imageIndex],next[imageIndex+1]];return next})}>Move down</button><button type="button" onClick={() => updateExternalImages(current => current.filter((_, index) => index !== imageIndex))}>Remove photo</button></div></fieldset>)}
+              <button type="button" onClick={() => updateExternalImages(current => [...current, { url: '', alt: '', caption: '', sourceLabel: '', sourceUrl: '' }])}>Add photo slide</button><button type="button" onClick={()=>{setMediaLibraryTarget('gallery');setMediaLibraryOpen(true)}}>Choose from Media Library</button>
             </section>
+            </>}
             {editFields}
             {error && <p className="cms-notice" role="alert">{error}</p>}
             <p className="cms-muted">Changes are saved directly to this barangay record.</p>
+            </div>
+            {mediaLibraryOpen && <MediaFolderPicker title={mediaLibraryTarget==='cover'?'Choose barangay cover image':mediaLibraryTarget==='gallery'?'Choose overview photo':'Insert overview image'} multiple={mediaLibraryTarget==='gallery'} onClose={() => setMediaLibraryOpen(false)} onSelect={items => { if (!items?.length) return; if(mediaLibraryTarget==='overview') barangayContentRef.current?.chain?.().focus().insertContent({type:'image',attrs:{src:items[0].preview_url||items[0].url||'',alt:items[0].original_filename||'', 'data-news-media':items[0].id}}).run(); else if(mediaLibraryTarget==='gallery') updateExternalImages(current=>[...current,...items.map(item=>({url:item.preview_url||item.url||'',alt:item.original_filename||'',caption:'',sourceLabel:'Better Getafe Media Library',sourceUrl:item.url||item.preview_url||''}))]); else {const item=items[0];update(selectedIndex, 'cover_image', item.storage_path || item.url || ''); update(selectedIndex, 'cover_image_path', item.storage_path || ''); update(selectedIndex, 'cover_image_preview', item.preview_url || item.url || '');} setMediaLibraryOpen(false); }} />}
             <div className="app-modal-actions">
               <button type="button" disabled={saving || uploading} onClick={cancelEditor}>
                 Cancel
@@ -2221,7 +2350,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
             {saving ? 'Saving changes…' : 'Save changes'}
           </button>
             </div>
-          </div>
+            </div>
+            </div>
           {boundaryAction && <ConfirmationDialog title={boundaryAction === 'publish' ? 'Publish boundary?' : 'Discard boundary draft?'} description={boundaryAction === 'publish' ? 'The reviewed draft will replace the public barangay boundary. The current published shape will be saved in the version history.' : 'This removes the draft. Any currently published boundary remains active.'} confirmLabel={boundaryAction === 'publish' ? 'Publish boundary' : 'Discard draft'} tone={boundaryAction === 'publish' ? 'primary' : 'danger'} busy={saving} onClose={() => setBoundaryAction('')} onConfirm={performBoundaryAction} />}
         </ModalDialog>
       )}

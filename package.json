@@ -109,6 +109,13 @@
     "@tiptap/pm": "^3.35.1",
     "@tiptap/react": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
+    "@tmcw/togeojson": "7.1.4",
+    "@turf/area": "7.5.1",
+    "@turf/boolean-contains": "7.5.1",
+    "@turf/boolean-overlap": "7.5.1",
+    "@turf/boolean-valid": "7.5.1",
+    "@turf/boolean-within": "7.5.1",
+    "@turf/kinks": "7.5.1",
     "@vercel/functions": "3.12.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
@@ -126,7 +133,8 @@
     "react-icons": "^5.7.0",
     "react-router-dom": "^7.18.7",
     "redis": "^6.4.0",
-    "sanitize-html": "^2.18.2"
+    "sanitize-html": "^2.18.2",
+    "shpjs": "6.2.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

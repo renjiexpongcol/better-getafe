@@ -11,6 +11,7 @@ const optionalCoreMigrations = new Set([
   '061_municipal_data_hub.sql',
   '062_emergency_hotlines.sql',
   '065_enable_philatlas_barangay_fallback.sql',
+  '066_barangay_geographic_analysis.sql',
 ]);
 const optionalFeatureTables = new Set([
   'geo_data_sources','geo_entities','geo_entity_relationships','geo_place_geometries',
