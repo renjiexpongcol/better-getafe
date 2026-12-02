@@ -118,7 +118,10 @@ export function installAiRoutes(app, admin) {
     }
   });
 
-  app.post('/api/admin/ai/geography/analyze', allowed('ai.content.generate'), async (req, res) => {
+  // The central API policy already checks ai.content.generate against the
+  // effective CMS permissions. Avoid a second legacy permission lookup here;
+  // it can disagree with the permissions used to show the analysis action.
+  app.post('/api/admin/ai/geography/analyze', async (req, res) => {
     try {
       const body = req.body || {};
       if (!Array.isArray(body.features) || body.features.length > 100) return res.status(400).json({ error: 'Provide up to 100 validated geographic feature summaries.' });

@@ -170,6 +170,10 @@ export function AuthProvider({ children }) {
       if (error?.name === 'AbortError') return sessionRef.current.user
       throw error
     })
+    // This check is also consumed by callers, but the observer keeps a
+    // superseded lifecycle read from surfacing as an unhandled rejection if a
+    // caller abandons it while navigation or auth state changes are in flight.
+    void promise.catch(error => { if (error?.name !== 'AbortError') throw error })
     sessionRef.current.promise = promise
     return promise
   }, [applySessionPolicy, clearClientAuthState])

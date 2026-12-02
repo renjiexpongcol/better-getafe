@@ -4,6 +4,8 @@ const bodyFields = {
   '/api/ai/search/assist': ['query'],
   '/api/ai/assistant/feedback': ['requestId', 'rating'],
   '/api/admin/ai/content/generate': ['action', 'tone', 'facts', 'selectedText', 'title', 'excerpt', 'targetLanguage', 'contentType'],
+  '/api/admin/ai/geography/analyze': ['filename', 'features'],
+  '/api/admin/barangays/boundary-drafts': ['boundaries', 'versions'],
   '/api/admin/settings/media-migration': ['action', 'confirmed'],
   '/api/admin/settings/database-migration': ['action', 'confirmed', 'password', 'pooler', 'certificate'],
   '/api/search/complete': ['submissionId', 'topicId', 'source', 'zeroResults', 'searchMode'],
@@ -71,13 +73,13 @@ const bodyFields = {
   '/api/payment-orders/:id/checkout': [],
 };
 
-function validStructure(value, depth = 0, key = '') {
+function validStructure(value, depth = 0, key = '', inCoordinates = false) {
   if (depth > 12 || ['__proto__', 'constructor', 'prototype'].includes(key)) return false;
   if (value === null || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value === 'string') return value.length <= (key === 'data' ? 7 * 1024 * 1024 : key === 'content' ? 50000 : 20000);
-  if (Array.isArray(value)) return value.length <= 500 && value.every(item => validStructure(item, depth + 1));
-  return value && typeof value === 'object' && Object.keys(value).length <= 200 && Object.entries(value).every(([name, item]) => name.length <= 160 && validStructure(item, depth + 1, name));
+  if (Array.isArray(value)) return value.length <= (inCoordinates ? 250_000 : 500) && value.every(item => validStructure(item, depth + 1, '', inCoordinates));
+  return value && typeof value === 'object' && Object.keys(value).length <= 200 && Object.entries(value).every(([name, item]) => name.length <= 160 && validStructure(item, depth + 1, name, inCoordinates || name === 'coordinates'));
 }
 
 export function validateApiInput(req, policy) {
