@@ -102,7 +102,7 @@ import { getCmsUsers, getCmsUserById, getCmsUserByEmail, saveCmsAvatar } from ".
 import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUserMfa, consumePortalRecoveryCode } from "./src/repositories/portalUserRepository.js";
 import { generateTotpSecret, verifyTotp, encryptMfaSecret, decryptMfaSecret, generateRecoveryCodes, hashRecoveryCode, recoveryCodeMatches } from './src/services/mfa.js';
 import { getOfficials, saveOfficials } from "./src/repositories/officialsRepository.js";
-import { getAdminBarangays, getBarangays, patchBarangay, saveBarangayBoundaryDrafts, saveBarangays } from "./src/repositories/barangaysRepository.js";
+import { getAdminBarangays, getBarangays, patchBarangay, publishBarangayBoundaryDrafts, saveBarangayBoundaryDrafts, saveBarangays } from "./src/repositories/barangaysRepository.js";
 import { decorateLegacyOfficials, getOfficialDirectory, syncLegacyOfficials, syncBarangayTerms, findElectionMatches, connectElectionRecord, disconnectElectionRecord, rejectElectionRecord, refreshElectionRecord, officialsDataQuality, getOfficeholder, createHistoricalOfficeAssignment } from './src/repositories/governmentOfficialsRepository.js';
 import { getPostgresRuntime } from './src/repositories/postgresRuntime.js';
 import { renderNewsMedia, hydrateNewsMediaForEditor, sanitizeRichText, sanitizeOfficials, sanitizeBarangays } from './src/services/sanitizeHtml.js';
@@ -2591,6 +2591,32 @@ app.post('/api/admin/barangays/boundary-drafts', admin, permission('directory.ma
     try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARIES_SAVED_AS_DRAFT', 'barangays', null, { count: boundaries.length, ids: boundaries.map(item => item.id) }); } catch (error) { console.error('Barangay boundary draft audit failed:', error.message); }
     res.set('Cache-Control', 'no-store, max-age=0').json(records);
   } catch (error) { console.error('Barangay boundary drafts save failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary drafts could not be saved.' }); }
+});
+
+app.post('/api/admin/barangays/boundaries/publish', admin, permission('directory.manage'), async (req, res) => {
+  try {
+    const { items } = req.body || {};
+    if (!Array.isArray(items) || !items.length || items.length > 200) return res.status(422).json({ error: 'Select between 1 and 200 barangay boundary drafts to publish.' });
+    if (new Set(items.map(item => String(item?.id || ''))).size !== items.length) return res.status(422).json({ error: 'A barangay appears more than once in this review.' });
+    if (items.some(item => !item || typeof item.id !== 'string' || item.id.length > 128 || !/^[a-f0-9]{64}$/i.test(String(item.version || '')))) return res.status(422).json({ error: 'A selected barangay or review version is invalid. Reload the draft list and try again.' });
+
+    const currentRecords = await getAdminBarangays();
+    for (const item of items) {
+      const current = currentRecords.find(record => String(record.id) === item.id);
+      const geographic = current?.researchData?.geographic;
+      if (!current || current._version !== item.version) return res.status(409).json({ error: `${current?.name || 'A selected barangay'} changed since this review was opened. Reload and review the latest draft.` });
+      if (!geographic?.draftBoundaryGeoJson || !validBarangayBoundary(geographic.draftBoundaryGeoJson) || !String(geographic.draftBoundarySource || '').trim()) return res.status(422).json({ error: `${current.name} does not have a valid boundary draft and source ready to publish.` });
+    }
+
+    const updated = await publishBarangayBoundaryDrafts(items);
+    await cacheService.invalidate('barangays-public-v3');
+    for (const item of items) {
+      try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_PUBLISHED', item.id, null, { status: 'verified', bulk: true }); }
+      catch (error) { console.error('Bulk barangay boundary publish audit failed:', error.message); }
+    }
+    const decorated = await Promise.all(updated.map(async record => ({ ...(await decorateAdminBarangay(record)), slug: record.slug || record.id })));
+    res.set('Cache-Control', 'no-store, max-age=0').json(decorated);
+  } catch (error) { console.error('Bulk barangay boundary publish failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'The selected boundaries could not be published.' }); }
 });
 
 app.post('/api/admin/barangays/:id/boundary/publish', admin, permission('directory.manage'), async (req, res) => {

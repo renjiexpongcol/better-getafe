@@ -143,3 +143,58 @@ export async function saveBarangayBoundaryDrafts(boundaries, expectedVersions = 
     throw error;
   } finally { connection.release(); }
 }
+
+export async function publishBarangayBoundaryDrafts(selections, poolFactory = getCmsPool) {
+  const pool = await poolFactory();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const records = await readLockedRecords(connection);
+    const byId = new Map(records.map((record, index) => [String(record.id), index]));
+    const publishedAt = new Date().toISOString();
+    for (const selection of selections) {
+      const id = String(selection.id);
+      const index = byId.get(id);
+      if (index === undefined) throw Object.assign(new Error('A selected barangay no longer exists. Reload the draft list and try again.'), { status: 409 });
+      const current = records[index];
+      if (!selection.version || versionOf(current) !== selection.version) throw Object.assign(new Error(`${current.name} changed since it was selected. Reload the draft list and review it again.`), { status: 409 });
+      const researchData = current.researchData && typeof current.researchData === 'object' ? current.researchData : {};
+      const geographic = researchData.geographic && typeof researchData.geographic === 'object' ? researchData.geographic : {};
+      if (!geographic.draftBoundaryGeoJson || !String(geographic.draftBoundarySource || '').trim()) throw Object.assign(new Error(`${current.name} no longer has a publishable boundary draft.`), { status: 409 });
+      let nextGeographic = {
+        ...geographic,
+        boundaryGeoJson: geographic.draftBoundaryGeoJson,
+        source: geographic.draftBoundarySource,
+        sourceAttributes: geographic.draftBoundarySourceAttributes || geographic.sourceAttributes || {},
+        status: 'verified',
+        mapVisible: true,
+        lastVerifiedAt: publishedAt.slice(0, 10),
+        publishedAt,
+      };
+      delete nextGeographic.draftBoundaryGeoJson;
+      delete nextGeographic.draftBoundarySource;
+      delete nextGeographic.draftBoundarySourceAttributes;
+      delete nextGeographic.draftBoundaryImportedAt;
+      const oldBoundary = geographic.boundaryGeoJson;
+      if (oldBoundary && JSON.stringify(oldBoundary) !== JSON.stringify(nextGeographic.boundaryGeoJson)) {
+        const history = Array.isArray(nextGeographic.boundaryHistory) ? nextGeographic.boundaryHistory : [];
+        nextGeographic = {
+          ...nextGeographic,
+          boundaryHistory: [...history, {
+            geometry: oldBoundary,
+            source: geographic.source || '',
+            publishedAt: geographic.publishedAt || null,
+            archivedAt: publishedAt,
+          }].slice(-10),
+        };
+      }
+      records[index] = { ...current, researchData: { ...researchData, geographic: nextGeographic } };
+    }
+    await writeRecords(connection, records);
+    await connection.commit();
+    return records.map(record => ({ ...record, _version: versionOf(record) }));
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}

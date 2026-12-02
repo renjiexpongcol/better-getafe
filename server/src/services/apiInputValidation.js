@@ -6,6 +6,7 @@ const bodyFields = {
   '/api/admin/ai/content/generate': ['action', 'tone', 'facts', 'selectedText', 'title', 'excerpt', 'targetLanguage', 'contentType'],
   '/api/admin/ai/geography/analyze': ['filename', 'features'],
   '/api/admin/barangays/boundary-drafts': ['boundaries', 'versions'],
+  '/api/admin/barangays/boundaries/publish': ['items'],
   '/api/admin/settings/media-migration': ['action', 'confirmed'],
   '/api/admin/settings/database-migration': ['action', 'confirmed', 'password', 'pooler', 'certificate'],
   '/api/search/complete': ['submissionId', 'topicId', 'source', 'zeroResults', 'searchMode'],

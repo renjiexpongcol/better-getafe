@@ -1843,6 +1843,8 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
   const [geoImportError, setGeoImportError] = useState('')
   const [geoImportNotice, setGeoImportNotice] = useState('')
   const [boundaryAction, setBoundaryAction] = useState('')
+  const [selectedBoundaryIds, setSelectedBoundaryIds] = useState([])
+  const [bulkPublishOpen, setBulkPublishOpen] = useState(false)
   const [externalImages, setExternalImages] = useState([])
   const saveRef = useRef(false);
   const selectedOriginal = useRef(null);
@@ -1926,6 +1928,21 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
       setForm(nextRecords);
       onSaved(nextRecords, action === 'publish' ? 'Barangay boundary published successfully.' : 'Barangay boundary draft discarded.');
       selectedOriginal.current = null; setSelectedIndex(null); setEditorDirty(false); setBoundaryAction('');
+    } finally { saveRef.current = false; setSaving(false); }
+  };
+  const publishSelectedBoundaries = async () => {
+    const items = form.filter(item => selectedBoundaryIds.includes(String(item.id)) && item.researchData?.geographic?.draftBoundaryGeoJson).map(item => ({ id: String(item.id), version: item._version }));
+    if (!items.length || saveRef.current) return;
+    saveRef.current = true; setSaving(true); setError('');
+    try {
+      const records = await api('/api/admin/barangays/boundaries/publish', token, { method: 'POST', body: JSON.stringify({ items }) });
+      setForm(records);
+      onSaved(records, `Published ${items.length} barangay ${items.length === 1 ? 'boundary' : 'boundaries'}.`);
+      setSelectedBoundaryIds([]);
+      setBulkPublishOpen(false);
+    } catch (failure) {
+      setError(failure.message || 'The selected boundary drafts could not be published. Reload the draft list and try again.');
+      setBulkPublishOpen(false);
     } finally { saveRef.current = false; setSaving(false); }
   };
   const openEditor = async (index, event) => {
@@ -2025,9 +2042,24 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         for (const key of ['name','captain','captainDetails','termStart','termEnd','population','description','more_information','coords','cover_image','cover_image_alt','researchData','ai_generation_id']) {
           if (JSON.stringify(next[key] ?? null) !== JSON.stringify(selectedOriginal.current?.[key] ?? null)) patch[key] = next[key];
         }
-        if (!Object.keys(patch).length) { selectedOriginal.current = null; setSelectedIndex(null); return; }
+        if (!Object.keys(patch).length) {
+          if (current.researchData?.geographic?.draftBoundaryGeoJson) {
+            setEditorDirty(false);
+            setGeoDraft(currentDraft => ({ ...currentDraft, status: current.researchData?.geographic?.status || 'draft' }));
+            setGeoFileStatus('This only previews the current published boundary. Use Publish boundary below to make the saved draft public.');
+            return;
+          }
+          selectedOriginal.current = null; setSelectedIndex(null); return;
+        }
         const result = await persistBarangay(selectedOriginal.current, patch);
         if (!result) return;
+        if (result.researchData?.geographic?.draftBoundaryGeoJson) {
+          selectedOriginal.current = result;
+          setEditorDirty(false);
+          setGeoDraft(currentDraft => ({ ...currentDraft, status: result.researchData?.geographic?.status || 'draft' }));
+          setGeoFileStatus('Profile changes saved. The boundary is still a draft; use Publish boundary below when ready to make it public.');
+          return;
+        }
       } catch (failure) {
         setError(failure.message || 'Barangay details could not be saved.');
         return;
@@ -2109,6 +2141,9 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     }
   };
   const fields = selectedIndex === null ? null : form[selectedIndex];
+  const boundaryDraftRows = form.flatMap((item, index) => item.researchData?.geographic?.draftBoundaryGeoJson ? [{ item, index }] : []);
+  const selectedBoundaryDraftIds = selectedBoundaryIds.filter(id => boundaryDraftRows.some(row => String(row.item.id) === id));
+  const allBoundaryDraftsSelected = boundaryDraftRows.length > 0 && selectedBoundaryDraftIds.length === boundaryDraftRows.length;
   const sortedBarangays = form
     .map((item, index) => ({ item, index }))
     .sort((left, right) => String(left.item.name || '').localeCompare(String(right.item.name || ''), 'en', { sensitivity: 'base' }));
@@ -2214,7 +2249,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         <label className="barangay-geojson-dropzone" onDragOver={event=>event.preventDefault()} onDrop={async event=>{event.preventDefault();const file=event.dataTransfer.files?.[0];if(!file)return;try{setGeoFileStatus('Validating geographic data…');const result=await readBarangayGeoJson(await readBoundaryFile(file),form);const valid=result.features.filter(item=>!item.invalid&&!item.duplicateGeometry);if(!valid.length)throw new Error(result.features.find(item=>item.issue)?.issue||'No valid Polygon or MultiPolygon features were found.');setEditorGeoFeatures(valid);runGeoAiAnalysis(file.name,valid);setEditorGeoFeatureIndex(Math.max(0,valid.findIndex(item=>normalizeGeoName(item.name)===normalizeGeoName(fields.name))));setGeoFileStatus(`Ready for review · ${valid.length} valid feature(s) in ${file.name}`)}catch(failure){setGeoImportError(failure.message||'Could not process geographic file.');setGeoFileStatus('')}}}><span>Drop a .geojson, .json, .kml, or zipped Shapefile file, or choose a file</span><input type="file" accept=".geojson,.json,.kml,.zip,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/zip" onChange={async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{setGeoFileStatus('Validating geographic data…');setGeoImportError('');const result=await readBarangayGeoJson(await readBoundaryFile(file),form);const valid=result.features.filter(item=>!item.invalid&&!item.duplicateGeometry);if(!valid.length)throw new Error('No valid Polygon or MultiPolygon features were found.');setEditorGeoFeatures(valid);runGeoAiAnalysis(file.name,valid);setEditorGeoFeatureIndex(Math.max(0,valid.findIndex(item=>normalizeGeoName(item.name)===normalizeGeoName(fields.name))));setGeoFileStatus(`Ready for review · ${valid.length} valid feature(s) in ${file.name}`)}catch(failure){setGeoImportError(failure.message||'Could not process geographic file.');setGeoFileStatus('')}}}/></label>
         {geoFileStatus&&<p role="status">{geoFileStatus}</p>}{(geoAiLoading||geoAiAnalysis)&&<aside className="barangay-geo-ai-summary" aria-live="polite"><strong>AI geographic suggestions · advisory only</strong>{geoAiLoading?<p>Analyzing source metadata…</p>:<><p>{geoAiAnalysis?.summary}</p>{geoAiAnalysis?.recommendations?.map((recommendation,index)=><p key={`editor-ai-${index}`}>{recommendation.possibleName||`Feature ${index+1}`}{recommendation.possiblePsgcCode&&` · possible code ${recommendation.possiblePsgcCode}`}{recommendation.warning&&` · ${recommendation.warning}`}</p>)}<small>Verify all suggestions against official records. AI cannot alter the boundary geometry.</small></>}</aside>}{geoImportError&&<p role="alert" className="cms-notice">{geoImportError}</p>}
         {editorGeoFeatures.length>0&&<><label>Feature to review<select value={editorGeoFeatureIndex} onChange={event=>setEditorGeoFeatureIndex(Number(event.target.value))}>{editorGeoFeatures.map((feature,index)=><option key={`${feature.name}-${index}`} value={index}>{feature.name||`Feature ${index+1}`}</option>)}</select></label><p className="cms-muted">Detected geometry: {editorGeoFeatures[editorGeoFeatureIndex]?.feature.geometry.type} · approximate area {((editorGeoFeatures[editorGeoFeatureIndex]?.areaSqm||0)/1000000).toFixed(2)} km². The selected shape remains a draft until separately published.{editorGeoFeatures[editorGeoFeatureIndex]?.overlaps?.length>0&&` Potential overlap with ${editorGeoFeatures[editorGeoFeatureIndex].overlaps.join(', ')}.`}</p><button type="button" onClick={()=>{const entry=editorGeoFeatures[editorGeoFeatureIndex];if(!entry||!validateGeoGeometry(entry.feature.geometry))return;updateGeoDraft(current=>({...current,boundaryGeoJson:entry.feature.geometry,source:current.source||'Imported geographic file',sourceAttributes:entry.feature.properties||{}}));setGeoFileStatus(`Selected ${entry.name||'feature'} as a draft. Save changes to persist it.`)}}>Use selected feature as boundary draft</button></>}
-        <div className="barangay-geojson-map-preview" aria-label="Current and proposed barangay boundary preview"><Suspense fallback={<p>Loading boundary map…</p>}><BarangayDirectoryMap records={form.map((item,index)=>index===selectedIndex&&!showExistingBoundaryPreview&&geoDraft.boundaryGeoJson?{...item,researchData:{...(item.researchData||{}),geographic:{...(item.researchData?.geographic||{}),boundaryGeoJson:geoDraft.boundaryGeoJson,status:'verified',mapVisible:true}}}:item)} selectedId={String(fields.id)} onSelect={()=>{}} showPoints={false} showBoundaries municipalBoundary={null} showMunicipalBoundary={false}/></Suspense></div><div className="barangay-geojson-preview-tabs" role="group" aria-label="Boundary preview layer"><button type="button" aria-pressed={!showExistingBoundaryPreview} onClick={()=>setShowExistingBoundaryPreview(false)}>Proposed</button><button type="button" aria-pressed={showExistingBoundaryPreview} onClick={()=>setShowExistingBoundaryPreview(true)}>Published</button></div>
+        <div className="barangay-geojson-map-preview" aria-label="Current and proposed barangay boundary preview"><Suspense fallback={<p>Loading boundary map…</p>}><BarangayDirectoryMap records={form.map((item,index)=>index===selectedIndex&&!showExistingBoundaryPreview&&geoDraft.boundaryGeoJson?{...item,researchData:{...(item.researchData||{}),geographic:{...(item.researchData?.geographic||{}),boundaryGeoJson:geoDraft.boundaryGeoJson,status:'verified',mapVisible:true}}}:item)} selectedId={String(fields.id)} onSelect={()=>{}} showPoints={false} showBoundaries municipalBoundary={null} showMunicipalBoundary={false}/></Suspense></div><div className="barangay-geojson-preview-tabs" role="group" aria-label="Choose which boundary to preview"><button type="button" aria-pressed={!showExistingBoundaryPreview} onClick={() => setShowExistingBoundaryPreview(false)}>Draft preview</button><button type="button" aria-pressed={showExistingBoundaryPreview} onClick={() => setShowExistingBoundaryPreview(true)}>Current published</button></div>
         <div className="official-form-row">
           <label>Latitude<input type="number" step="any" min="-90" max="90" value={geoDraft.coordinates?.lat ?? ''} onChange={event => updateGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lat: event.target.value } }))} /></label>
           <label>Longitude<input type="number" step="any" min="-180" max="180" value={geoDraft.coordinates?.lng ?? ''} onChange={event => updateGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lng: event.target.value } }))} /></label>
@@ -2222,7 +2257,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         <Suspense fallback={<p className="cms-muted">Loading coordinate picker…</p>}><GeoCoordinatePicker value={geoDraft.coordinates} boundary={geoDraft.boundaryGeoJson} onChange={coordinates => updateGeoDraft(current => ({ ...current, coordinates }))} /></Suspense>
         <div className="official-form-row">
           <label>Classification<input value={geoDraft.classification || ''} onChange={event => updateGeoDraft(current => ({ ...current, classification: event.target.value }))} placeholder="Mainland or island, when verified" /></label>
-          <label>Verification status<select value={geoDraft.status || 'draft'} onChange={event => updateGeoDraft(current => ({ ...current, status: event.target.value }))}><option value="draft">Draft</option><option value="verified">Verified</option></select></label>
+          <label>Verification status<select value={geoDraft.status || 'draft'} onChange={event => updateGeoDraft(current => ({ ...current, status: event.target.value }))}><option value="draft">Draft</option><option value="verified">Verified</option></select><small>Verifying map details does not publish a saved boundary draft. Use Publish boundary below when you are ready.</small></label>
         </div>
         <div className="official-form-row">
           <label>Geographic data source<input value={geoDraft.source || ''} onChange={event => updateGeoDraft(current => ({ ...current, source: event.target.value }))} placeholder="Source organization or dataset" /></label>
@@ -2236,7 +2271,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
 
         {geoDraft.sourceAttributes && <details className="barangay-geojson-source-attributes"><summary>View imported source attributes</summary><dl>{Object.entries(geoDraft.sourceAttributes).slice(0, 24).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value ?? '—')}</dd></div>)}</dl></details>}
         {Array.isArray(geoDraft.boundaryHistory) && geoDraft.boundaryHistory.length > 0 && <details className="barangay-boundary-history"><summary>Previous published boundaries ({geoDraft.boundaryHistory.length})</summary><ul>{geoDraft.boundaryHistory.slice().reverse().map((version, index) => <li key={`${version.publishedAt || version.archivedAt}-${index}`}><span>{version.source || 'Unknown source'} · {version.publishedAt ? new Date(version.publishedAt).toLocaleDateString() : 'date unavailable'}</span><button type="button" disabled={saving || uploading} onClick={() => updateGeoDraft(current => ({ ...current, boundaryGeoJson: version.geometry, source: version.source || '', status: current.status === 'verified' ? 'draft' : current.status }))}>Restore as draft</button></li>)}</ul></details>}
-        {geoDraft.draftBoundaryGeoJson && <div className="barangay-boundary-actions"><p>Publish or discard a saved boundary draft independently of profile changes.</p><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('publish')}>Publish boundary</button><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('discard')}>Discard boundary draft</button>{editorDirty && <small>Save or cancel your profile edits before managing the saved boundary draft.</small>}</div>}
+        {geoDraft.draftBoundaryGeoJson && <div className="barangay-boundary-actions"><p>The preview tabs only change the map view. Save profile edits first, then publish the saved draft here to make it public.</p><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('publish')}>Publish boundary</button><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('discard')}>Discard boundary draft</button>{editorDirty && <small>Save or cancel your profile edits before managing the saved boundary draft.</small>}</div>}
       </fieldset>}
     </div>
   );
@@ -2250,7 +2285,23 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         </label>
         {geoImportError && <p className="cms-notice" role="alert">{geoImportError}</p>}
         {geoImportNotice && <p className="cms-notice" role="status">{geoImportNotice}</p>}
-        {form.some(item => item.researchData?.geographic?.draftBoundaryGeoJson) && <section className="barangay-boundary-review" aria-labelledby="barangay-boundary-review-title"><h3 id="barangay-boundary-review-title">Boundary drafts for review</h3><ul>{form.map((item, index) => item.researchData?.geographic?.draftBoundaryGeoJson && <li key={item.id}><span><strong>{item.name}</strong><small>{item.researchData.geographic.boundaryGeoJson && item.researchData.geographic.status === 'verified' ? 'Proposed replacement; published boundary remains active' : 'Not yet published'}</small></span><button type="button" onClick={event => openEditor(index, event)} disabled={openingEditor || saving}>Review boundary</button></li>)}</ul></section>}
+        {boundaryDraftRows.length > 0 && <section className="barangay-boundary-review" aria-labelledby="barangay-boundary-review-title">
+          <div className="barangay-boundary-review-head">
+            <div><h3 id="barangay-boundary-review-title">Boundary drafts for review</h3><p>Review a boundary individually or publish a selected batch together.</p></div>
+            <div className="barangay-boundary-review-tools">
+              <label className="barangay-boundary-select-all"><input type="checkbox" checked={allBoundaryDraftsSelected} onChange={() => setSelectedBoundaryIds(allBoundaryDraftsSelected ? [] : boundaryDraftRows.map(row => String(row.item.id)))} /> Select all ({boundaryDraftRows.length})</label>
+              <button type="button" disabled={!selectedBoundaryDraftIds.length || saving || uploading} onClick={() => setBulkPublishOpen(true)}>Publish selected ({selectedBoundaryDraftIds.length})</button>
+            </div>
+          </div>
+          <ul>{boundaryDraftRows.map(({ item, index }) => {
+            const geographic = item.researchData.geographic;
+            const selected = selectedBoundaryDraftIds.includes(String(item.id));
+            return <li key={item.id}>
+              <label className="barangay-boundary-review-item"><input type="checkbox" checked={selected} onChange={() => setSelectedBoundaryIds(current => selected ? current.filter(id => id !== String(item.id)) : [...new Set([...current, String(item.id)])])} /><span><strong>{item.name}</strong><small>{geographic.boundaryGeoJson && geographic.status === 'verified' ? 'Proposed replacement · current boundary remains public' : 'Not yet published'}{geographic.draftBoundarySource ? ` · ${geographic.draftBoundarySource}` : ''}</small></span></label>
+              <button type="button" onClick={event => openEditor(index, event)} disabled={openingEditor || saving}>Review boundary</button>
+            </li>;
+          })}</ul>
+        </section>}
         {geoImport && <div className="barangay-geojson-preview" role="region" aria-label="GeoJSON import review">
           <div><strong>{geoImport.fileName}</strong><span>{geoImport.features.length} features · {geoImport.sourceCrs} · {geoImport.matchedCount} matched · {geoImport.unmatchedCount} unmatched · {geoImport.invalidCount} invalid/self-intersecting · {geoImport.duplicateCount} duplicates · {geoImport.features.filter(entry => entry.matched && entry.matched.researchData?.geographic?.boundaryGeoJson && entry.matched.researchData.geographic.status === 'verified').length} existing boundaries to replace</span></div>
           <p>Only matched valid features will be saved as drafts. Unpublished drafts do not change the public map.</p>
@@ -2355,6 +2406,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           {boundaryAction && <ConfirmationDialog title={boundaryAction === 'publish' ? 'Publish boundary?' : 'Discard boundary draft?'} description={boundaryAction === 'publish' ? 'The reviewed draft will replace the public barangay boundary. The current published shape will be saved in the version history.' : 'This removes the draft. Any currently published boundary remains active.'} confirmLabel={boundaryAction === 'publish' ? 'Publish boundary' : 'Discard draft'} tone={boundaryAction === 'publish' ? 'primary' : 'danger'} busy={saving} onClose={() => setBoundaryAction('')} onConfirm={performBoundaryAction} />}
         </ModalDialog>
       )}
+      {bulkPublishOpen && <ConfirmationDialog title={`Publish ${selectedBoundaryDraftIds.length} boundary ${selectedBoundaryDraftIds.length === 1 ? 'draft' : 'drafts'}?`} description="All selected barangay boundaries will be published together. If a draft changed or is invalid, none of the selected boundaries will be published." confirmLabel={`Publish ${selectedBoundaryDraftIds.length} selected`} tone="primary" busy={saving} onClose={() => setBulkPublishOpen(false)} onConfirm={publishSelectedBoundaries} />}
     </form>
   );
 }
