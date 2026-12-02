@@ -10,6 +10,7 @@ const AccountSettingsContent = lazy(() => import('../pages/app/Settings').then(m
 const AccountSettingsFooter = lazy(() => import('../pages/app/Settings').then(module => ({ default: module.AccountSettingsFooter })))
 import { ROUTES } from '../routeRegistry'
 import ProfileModal from './ProfileModal'
+import ConfirmationDialog from './ConfirmationDialog'
 const ProfileForm = lazy(() => import('../pages/dashboard/Profile').then(module => ({ default: module.ProfileForm })))
 import PasswordChangeModal from './PasswordChangeModal'
 import { useResidentPreferences } from '../context/ResidentPreferencesContext'
@@ -37,6 +38,8 @@ function Shell({ children }) {
   const { user, logout } = useAuth(), { data, loading, error, reload } = useCitizen(), { t, dirty, cancelEditing } = useResidentPreferences(), navigate = useNavigate(), location = useLocation()
   const [drawer, setDrawer] = useState(false), [popover, setPopover] = useState(''), [notice, setNotice] = useState(''), [mobileSearchOpen, setMobileSearchOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [accountView, setAccountView] = useState('profile'), [accountCategory, setAccountCategory] = useState(DEFAULT_SETTINGS_CATEGORY), [accountReturnView, setAccountReturnView] = useState('profile')
   const actionsRef = useRef(null), sidebarRef = useRef(null), menuRef = useRef(null), profileTriggerRef = useRef(null), profileFormRef = useRef(null), changePasswordRef = useRef(null), settingsCloseGuardRef = useRef(null), securitySettingsScrollTopRef = useRef(0)
+  const [settingsDiscardOpen, setSettingsDiscardOpen] = useState(false)
+  const pendingSettingsActionRef = useRef(null)
   const name = data?.profile?.full_name || user.name || 'Citizen', initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
   const avatarUrl = data?.profile?.avatar_url || ''
   const notifications = data?.notifications || [], unread = notifications.filter(item => !item.read_at).length
@@ -56,8 +59,18 @@ function Shell({ children }) {
     })
   }, [accountReturnView])
   const closeAccount = useCallback(() => { cancelEditing(); setAccountOpen(false); setAccountView('profile') }, [cancelEditing])
-  const confirmSettingsDiscard = useCallback(() => !dirty || window.confirm('Discard your unsaved settings changes?'), [dirty])
-  const requestSettingsClose = useCallback(() => { if (confirmSettingsDiscard()) closeAccount() }, [closeAccount, confirmSettingsDiscard])
+  const requestSettingsAction = useCallback(action => {
+    if (!dirty) { action?.(); return }
+    pendingSettingsActionRef.current = action
+    setSettingsDiscardOpen(true)
+  }, [dirty])
+  const requestSettingsClose = useCallback(() => requestSettingsAction(closeAccount), [closeAccount, requestSettingsAction])
+  const confirmSettingsDiscard = () => {
+    const action = pendingSettingsActionRef.current
+    pendingSettingsActionRef.current = null
+    setSettingsDiscardOpen(false)
+    action?.()
+  }
   settingsCloseGuardRef.current = { requestClose: requestSettingsClose }
   const closeModal = useCallback(() => {
     if (accountView === 'password') closePassword()
@@ -155,8 +168,9 @@ function Shell({ children }) {
       </div>
       {accountView === 'password' && <PasswordChangeModal embedded endpoint="/api/auth/change-password" requestMethod="POST" passwordField="password" onClose={closePassword} returnFocusRef={changePasswordRef}/>}
       {accountView === 'settings' && (
-        <AccountSettingsContent activeCategory={accountCategory} onCategoryChange={setAccountCategory} onEditProfile={() => { if (!confirmSettingsDiscard()) return; cancelEditing(); setAccountView('profile') }} onChangePassword={() => openPassword('settings')} changePasswordRef={changePasswordRef}/>
+        <AccountSettingsContent activeCategory={accountCategory} onCategoryChange={setAccountCategory} onEditProfile={() => requestSettingsAction(() => { cancelEditing(); setAccountView('profile') })} onChangePassword={() => requestSettingsAction(() => { cancelEditing(); openPassword('settings') })} changePasswordRef={changePasswordRef}/>
       )}
     </ProfileModal></Suspense>}
+    <ConfirmationDialog open={settingsDiscardOpen} title="Discard unsaved settings?" description="Your account settings have changes that have not been saved." confirmLabel="Discard changes" onClose={() => { pendingSettingsActionRef.current = null; setSettingsDiscardOpen(false) }} onConfirm={confirmSettingsDiscard}/>
   </div>
 }

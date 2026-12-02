@@ -58,7 +58,7 @@ import { effectiveAccessFor, hasAccess, requireAccess, audit } from './src/servi
 import { loginThrottle, passwordResetEmailThrottle, issueCode, resendCode, verifyCode, actionThrottle, verificationCodeDigest } from './src/services/authSecurity.js';
 import { enrichWithPsgc, getLocalGetafePsgc, normalizeName as normalizePsgcName, syncGetafePsgc } from './src/services/psgcSyncService.js';
 import { stateKey, stateTransaction, putState, consumeState, readState } from './src/services/authState.js';
-import { replacePassword } from './src/services/passwords.js';
+import { passwordResetProof, replacePassword } from './src/services/passwords.js';
 import { integrationRequest } from './src/services/integrations.js';
 import { registerIntegrationHubRoutes } from './src/integrationHub/routes.js';
 import { installExternalApiRoutes } from './src/services/externalApiRoutes.js';
@@ -102,7 +102,7 @@ import { getCmsUsers, getCmsUserById, getCmsUserByEmail, saveCmsAvatar } from ".
 import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUserMfa, consumePortalRecoveryCode } from "./src/repositories/portalUserRepository.js";
 import { generateTotpSecret, verifyTotp, encryptMfaSecret, decryptMfaSecret, generateRecoveryCodes, hashRecoveryCode, recoveryCodeMatches } from './src/services/mfa.js';
 import { getOfficials, saveOfficials } from "./src/repositories/officialsRepository.js";
-import { getBarangays, saveBarangays } from "./src/repositories/barangaysRepository.js";
+import { getAdminBarangays, getBarangays, patchBarangay, saveBarangayBoundaryDrafts, saveBarangays } from "./src/repositories/barangaysRepository.js";
 import { decorateLegacyOfficials, getOfficialDirectory, syncLegacyOfficials, syncBarangayTerms, findElectionMatches, connectElectionRecord, disconnectElectionRecord, rejectElectionRecord, refreshElectionRecord, officialsDataQuality, getOfficeholder, createHistoricalOfficeAssignment } from './src/repositories/governmentOfficialsRepository.js';
 import { getPostgresRuntime } from './src/repositories/postgresRuntime.js';
 import { renderNewsMedia, hydrateNewsMediaForEditor, sanitizeRichText, sanitizeOfficials, sanitizeBarangays } from './src/services/sanitizeHtml.js';
@@ -1017,18 +1017,18 @@ const loginUser = async (req, res) => {
     await loginThrottle({ ip: requestIdentity, account: accountIdentity, combination: combinationIdentity }, false);
     await loginThrottle(domainIdentities[selected.kind], false);
     const { user, kind, passwordCheck } = selected;
-    if (passwordCheck.needsRehash) {
-      try { await replacePassword(user.id, kind, password, { touchUpdatedAt: false }); }
-      catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
-    }
     const age = config.get('authentication.passwordExpiryDays');
     const passwordChanged = await stateTransaction(stateKey('passwordAge', user.id), async value => ({ value, expires: 32503680000000, result: value }));
     if (age && Date.now() - (passwordChanged || Date.parse(user.created_at || '1970-01-01')) > age * 86400000) {
       loginDecision('login', 'password_reset_required', { kind, account_id: accountIdentity.slice(0, 12) });
       const token = crypto.randomBytes(32).toString('hex');
-      await putState(stateKey('passwordReset', token), { id: user.id, kind }, 600000);
+      await putState(stateKey('passwordReset', token), { id: user.id, kind, proof: passwordResetProof(user, kind, secret) }, 600000);
       setPasswordResetCookie(res, token);
       return res.json({ passwordExpired: true });
+    }
+    if (passwordCheck.needsRehash) {
+      try { await replacePassword(user.id, kind, password, { touchUpdatedAt: false, expectedAccount: user }); }
+      catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
     }
     if (user.mfa_enabled === true || user.mfa_enabled === 1) {
       loginDecision('login', 'mfa_challenge', { kind, account_id: accountIdentity.slice(0, 12) });
@@ -1063,16 +1063,17 @@ app.post("/api/auth/login", loginUser);
 
 app.post('/api/auth/mfa/verify', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
+  const restart = error => res.status(401).json({ error, code: 'mfa_restart_required' });
   try {
     const challengeId = String(req.body.challengeId || '');
     const code = String(req.body.code || '');
-    if (!/^[a-f0-9]{64}$/i.test(challengeId)) return res.status(401).json({ error: 'This MFA challenge has expired. Sign in again.' });
+    if (!/^[a-f0-9]{64}$/i.test(challengeId)) return restart('This MFA challenge has expired. Sign in again.');
     const key = stateKey('mfa-login', challengeId);
     const challenge = await readState(key);
-    if (!challenge) return res.status(401).json({ error: 'This MFA challenge has expired. Sign in again.' });
+    if (!challenge) return restart('This MFA challenge has expired. Sign in again.');
     const kind = challenge.kind === 'cms' ? 'cms' : 'portal';
     const user = kind === 'cms' ? await getCmsUserById(challenge.id) : await getPortalUserById(challenge.id);
-    if (!user || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return res.status(401).json({ error: 'MFA is unavailable for this account.' });
+    if (!user || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return restart('MFA is unavailable for this account.');
     const secretValue = decryptMfaSecret(user.mfa_secret_encrypted);
     let completedChallenge = null;
     let recoveryValid = false;
@@ -1086,7 +1087,10 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
         return { value: current.attempts >= 5 ? null : current, expires: current.expiresAt || Date.now() + 5 * 60 * 1000, result: { challenge: null, attempts: current.attempts } };
       });
       completedChallenge = result.challenge;
-      if (!completedChallenge) return res.status(401).json({ error: result.attempts >= 5 ? 'Too many attempts. Sign in again.' : 'Invalid authenticator or recovery code.' });
+      if (!completedChallenge) {
+        if (result.attempts >= 5) return restart('This MFA challenge has expired. Sign in again.');
+        return res.status(401).json({ error: 'Invalid authenticator or recovery code.' });
+      }
     } else {
       recoveryValid = await (kind === 'cms' ? consumeCmsRecoveryCode : consumePortalRecoveryCode)(user.id, code, recoveryCodeMatches);
       if (recoveryValid) {
@@ -1100,9 +1104,10 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
         current.attempts = (current.attempts || 0) + 1;
         return { value: current.attempts >= 5 ? null : current, expires: current.expiresAt || Date.now() + 5 * 60 * 1000, result: current.attempts };
       });
-      return res.status(401).json({ error: attempts >= 5 ? 'Too many attempts. Sign in again.' : 'Invalid authenticator or recovery code.' });
+      if (attempts >= 5) return restart('Too many attempts. Sign in again.');
+      return res.status(401).json({ error: 'Invalid authenticator or recovery code.' });
     }
-    if (!completedChallenge) return res.status(401).json({ error: 'This MFA challenge has expired. Sign in again.' });
+    if (!completedChallenge) return restart('This MFA challenge has expired. Sign in again.');
     const sessionUser = recoveryValid ? await (kind === 'cms' ? getCmsUserById : getPortalUserById)(user.id) : user;
     if (!sessionUser) return res.status(503).json({ error: 'MFA verification is temporarily unavailable.' });
     await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember), completedChallenge.remember);
@@ -1124,8 +1129,10 @@ const googleCredentialsFor = () => ({
 
 app.get('/api/auth/google', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  const intended = safeReturnPath(req.query.returnUrl);
+  const unavailable = () => res.redirect(loginDestination(intended, { google: 'unavailable' }));
   const { clientId, clientSecret, redirectUri } = googleCredentialsFor();
-  if (!clientId || !clientSecret) return res.status(503).json({ error: 'Google sign-in is not configured.' });
+  if (!clientId || !clientSecret) return unavailable();
   const intent = req.query.intent === 'signup' ? 'signup' : 'signin';
   const state = crypto.randomBytes(24).toString('hex');
   const pkce = createPkcePair();
@@ -1138,7 +1145,7 @@ app.get('/api/auth/google', async (req, res) => {
       host: req.get('host'),
       production: process.env.NODE_ENV === 'production',
     });
-    await putState(stateKey('google-oauth-state', state), { intent, codeVerifier: pkce.verifier, redirectUri: redirect, clientId, returnUrl: safeReturnPath(req.query.returnUrl), remember }, 10 * 60 * 1000);
+    await putState(stateKey('google-oauth-state', state), { intent, codeVerifier: pkce.verifier, redirectUri: redirect, clientId, returnUrl: intended, remember }, 10 * 60 * 1000);
     setGoogleOAuthStateCookie(res, `${state}.${intent}`, req.secure);
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account', code_challenge: pkce.challenge, code_challenge_method: 'S256' });
@@ -1146,23 +1153,24 @@ app.get('/api/auth/google', async (req, res) => {
   } catch (error) {
     clearGoogleOAuthStateCookie(res, req.secure);
     console.error('Google OAuth configuration invalid:', error.message);
-    res.status(503).json({ error: 'Google sign-in is temporarily unavailable because its callback is not configured securely.' });
+    unavailable();
   }
 });
 app.get('/api/auth/google/callback', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  clearGoogleOAuthStateCookie(res, req.secure);
   let intended = null;
   let stage = 'state';
   try {
     const cookies = readCookies(req.headers.cookie);
     const [savedState, cookieIntent = 'signin'] = String(cookies.google_oauth_state || '').split('.');
-    if (!req.query.state || !/^[a-f0-9]{48}$/.test(String(req.query.state)) || savedState !== req.query.state) return res.status(400).send('Invalid Google sign-in state.');
+    const expired = () => res.redirect(loginDestination(intended, { google: 'expired' }));
+    if (typeof req.query.state !== 'string' || !/^[a-f0-9]{48}$/.test(req.query.state) || savedState !== req.query.state) return expired();
+    clearGoogleOAuthStateCookie(res, req.secure);
     const oauthState = await consumeState(stateKey('google-oauth-state', String(req.query.state)));
-    if (!oauthState || oauthState.intent !== cookieIntent) return res.status(400).send('Invalid Google sign-in state.');
+    if (!oauthState || oauthState.intent !== cookieIntent) return expired();
     intended = safeReturnPath(oauthState.returnUrl);
     if (req.query.error) return res.redirect(loginDestination(intended, { google: req.query.error === 'access_denied' ? 'cancelled' : 'unavailable' }));
-    if (!req.query.code) return res.status(400).send('Invalid Google sign-in state.');
+    if (typeof req.query.code !== 'string' || !req.query.code) return expired();
     const intent = oauthState.intent;
     const { clientId, clientSecret, redirectUri } = googleCredentialsFor();
     if (!clientId || !clientSecret || (oauthState.clientId && oauthState.clientId !== clientId)) {
@@ -1176,7 +1184,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
       host: req.get('host'),
       production: process.env.NODE_ENV === 'production',
     });
-    if (typeof oauthState.codeVerifier !== 'string' || oauthState.codeVerifier.length < 43) return res.status(400).send('Invalid Google sign-in state.');
+    if (typeof oauthState.codeVerifier !== 'string' || oauthState.codeVerifier.length < 43) return expired();
     stage = 'token_exchange';
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: req.query.code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirect, grant_type: 'authorization_code', code_verifier: oauthState.codeVerifier }), signal: AbortSignal.timeout(10_000) });
     const token = await tokenResponse.json();
@@ -1608,18 +1616,21 @@ app.delete('/api/auth/sessions', async (req, res) => {
 app.post('/api/portal-auth/login', loginUser);
 app.post('/api/auth/verify-code', async (req, res) => {
   try {
-    const challengeId = String(req.body.challengeId || '');
+    const { challengeId, code } = req.body || {};
+    const ended = () => res.status(401).json({ error: 'This verification request has expired. Sign in again.', code: 'email_challenge_ended' });
+    if (typeof challengeId !== 'string' || !/^[a-f0-9]{48}$/.test(challengeId)) return ended();
     const challenge = await readState(stateKey('challenge', challengeId));
-    if (!challenge || (challenge.expiresAt && challenge.expiresAt <= Date.now())) return res.status(401).json({ error: 'This code has expired. Request a new code.' });
-    const payload = await verifyCode(challengeId, String(req.body.code || ''), 'login');
+    if (challenge?.purpose !== 'login') return ended();
+    if (challenge.expiresAt && challenge.expiresAt <= Date.now()) return res.status(401).json({ error: 'This code has expired. Request a new code.', code: 'email_code_expired' });
+    const payload = await verifyCode(challengeId, typeof code === 'string' ? code : '', 'login');
     if (!payload) return res.status(401).json({ error: 'The verification code is incorrect.' });
-    if (!['cms', 'portal'].includes(payload.kind)) return res.status(401).json({ error: 'Invalid or expired verification code.' });
+    if (!['cms', 'portal'].includes(payload.kind)) return ended();
     const user = payload.kind === 'cms' ? await getCmsUserById(payload.id) : await getPortalUserById(payload.id);
     const eligible = payload.kind === 'cms'
       ? ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user?.role)
       : user?.role === 'resident';
-    if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return res.status(401).json({ error: 'Invalid or expired verification code.' });
-    if (payload.googleMailbox && user.email !== payload.googleMailbox) return res.status(401).json({ error: 'Invalid or expired verification code.' });
+    if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return ended();
+    if (payload.googleMailbox && user.email !== payload.googleMailbox) return ended();
     if (payload.googleMailbox && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
       const mfaChallengeId = crypto.randomBytes(32).toString('hex');
       const expiresAt = Date.now() + 5 * 60 * 1000;
@@ -1635,10 +1646,11 @@ app.post('/api/auth/verify-code', async (req, res) => {
 app.post('/api/auth/resend-code', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   try {
-    const challengeId = String(req.body.challengeId || '');
+    const { challengeId } = req.body || {};
+    const sameChallengeError = { error: 'This verification request has expired. Sign in again.' };
+    if (typeof challengeId !== 'string' || !/^[a-f0-9]{48}$/.test(challengeId)) return res.status(401).json(sameChallengeError);
     const challenge = await readState(stateKey('challenge', challengeId));
     const payload = challenge?.purpose === 'login' ? challenge.payload : null;
-    const sameChallengeError = { error: 'This verification request has expired. Sign in again.' };
     if (!challenge || !payload || !['cms', 'portal'].includes(payload.kind) || !payload.id) return res.status(401).json(sameChallengeError);
     const user = payload.kind === 'cms' ? await getCmsUserById(payload.id) : await getPortalUserById(payload.id);
     const eligible = payload.kind === 'cms'
@@ -1676,9 +1688,10 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     }
     const cmsUser = await getCmsUserByEmail(email);
     const user = cmsUser || await getPortalUserByEmail(email);
-    if (user) {
+    const kind = cmsUser ? 'cms' : 'portal';
+    if (user && user.role !== 'disabled') {
       try {
-        const challengeId = await issueCode(user.email, 'password-reset', { id: user.id, kind: cmsUser ? 'cms' : 'portal' });
+        const challengeId = await issueCode(user.email, 'password-reset', { id: user.id, kind, proof: passwordResetProof(user, kind, secret) });
         return res.json({ challengeId, retryAfter: throttle.retryAfter });
       } catch (error) {
         // Keep the public response indistinguishable if delivery fails for an
@@ -1714,8 +1727,11 @@ app.post('/api/auth/renew-password', async (req, res) => {
     if (!passwordIsStrong(password) || password.length < config.get('authentication.passwordMinLength')) return res.status(422).json({ error: 'Choose a stronger password with uppercase and lowercase letters, a number, and a special character.' });
     const payload = await consumeState(stateKey('passwordReset', readCookies(req.headers.cookie).getafe_password_reset || ''));
     setPasswordResetCookie(res, '', 0);
-    if (!payload) return res.status(401).json({ error: 'Password renewal expired. Sign in again.' });
-    await replacePassword(payload.id, payload.kind, password);
+    const expired = () => res.status(401).json({ error: 'Password renewal expired. Sign in again.' });
+    if (!payload?.proof || !['cms', 'portal'].includes(payload.kind)) return expired();
+    const account = await (payload.kind === 'cms' ? getCmsUserById : getPortalUserById)(payload.id);
+    if (!account || account.role === 'disabled' || passwordResetProof(account, payload.kind, secret) !== payload.proof) return expired();
+    if (!await replacePassword(payload.id, payload.kind, password, { expectedAccount: account })) return expired();
     await putState(stateKey('passwordAge', payload.id), Date.now(), 3153600000000);
     res.json({ ok: true });
   } catch { res.status(503).json({ error: 'Password renewal failed. Sign in and try again.' }); }
@@ -2480,6 +2496,138 @@ app.put('/api/barangays', admin, permission('directory.manage'), async (req, res
     res.json(decorated);
   }
   catch (error) { console.error('Barangays update failed:', error.message); res.status(500).json({ error: 'Barangays could not be updated.' }); }
+});
+
+app.get('/api/admin/barangays', admin, permission('directory.manage'), async (_req, res) => {
+  try {
+    const records = await getAdminBarangays();
+    const decorated = await Promise.all(records.map(decorateAdminBarangay));
+    res.set('Cache-Control', 'no-store, max-age=0').json(decorated);
+  }
+  catch (error) { console.error('Admin barangays lookup failed:', error.message); res.status(503).json({ error: 'Barangay records are temporarily unavailable.' }); }
+});
+
+async function decorateAdminBarangay(item) {
+  const coverPath = item.cover_image || '';
+  let coverImage = coverPath;
+  if (/^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(coverPath)) {
+    try { coverImage = await createDownloadUrl(coverPath); }
+    catch (error) { console.error('Barangay image preview URL could not be created:', error.message); }
+  }
+  return { ...item, cover_image_path: coverPath, cover_image: coverImage };
+}
+
+app.patch('/api/barangays/:id', admin, permission('directory.manage'), async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const { patch, version } = req.body || {};
+    if (!id || id.length > 128 || !patch || typeof patch !== 'object' || Array.isArray(patch) || typeof version !== 'string' || !/^[a-f0-9]{64}$/i.test(version)) return res.status(422).json({ error: 'A barangay update and current record version are required.' });
+    const allowed = new Set(['name','captain','captainDetails','termStart','termEnd','population','description','more_information','coords','cover_image','cover_image_alt','researchData','ai_generation_id']);
+    const keys = Object.keys(patch);
+    if (!keys.length || keys.some(key => !allowed.has(key))) return res.status(422).json({ error: 'The barangay update contains unsupported fields.' });
+    if (Object.hasOwn(patch, 'name') && (typeof patch.name !== 'string' || !patch.name.trim() || patch.name.trim().length > 120)) return res.status(422).json({ error: 'Enter a barangay name of 1 to 120 characters.' });
+    if (Object.hasOwn(patch, 'captain') && (typeof patch.captain !== 'string' || patch.captain.trim().length > 160)) return res.status(422).json({ error: 'Enter a Punong Barangay name of up to 160 characters.' });
+    if (Object.hasOwn(patch, 'population') && patch.population !== '' && (!Number.isSafeInteger(Number(patch.population)) || Number(patch.population) < 0)) return res.status(422).json({ error: 'Population must be a non-negative whole number.' });
+    const validDateOnly = value => { if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const date = new Date(`${value}T00:00:00Z`); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value; };
+    for (const field of ['termStart','termEnd']) if (Object.hasOwn(patch, field) && patch[field] && !validDateOnly(patch[field])) return res.status(422).json({ error: 'Barangay term dates must use valid calendar dates.' });
+    if (Object.hasOwn(patch, 'coords') && patch.coords !== null && (!patch.coords || typeof patch.coords !== 'object' || Array.isArray(patch.coords) || !Number.isFinite(Number(patch.coords.lat)) || Number(patch.coords.lat) < -90 || Number(patch.coords.lat) > 90 || !Number.isFinite(Number(patch.coords.lng)) || Number(patch.coords.lng) < -180 || Number(patch.coords.lng) > 180)) return res.status(422).json({ error: 'Barangay coordinates must use valid WGS84 latitude and longitude.' });
+    const safePatch = sanitizeBarangays([{ ...patch }])[0];
+    if (Object.hasOwn(patch, 'name')) safePatch.name = patch.name.trim();
+    if (Object.hasOwn(patch, 'captain')) safePatch.captain = patch.captain.trim();
+    for (const key of ['more_information','captainDetails','cover_image','cover_image_alt']) if (!Object.hasOwn(patch, key)) delete safePatch[key];
+    for (const [key, limit] of [['description', 5000],['more_information', 50000],['captainDetails', 10000],['cover_image_alt', 255]]) if (Object.hasOwn(patch, key) && (typeof patch[key] !== 'string' || patch[key].length > limit)) return res.status(422).json({ error: `The ${key.replaceAll('_',' ')} field is invalid or too long.` });
+    if (Object.hasOwn(patch, 'researchData') && (!patch.researchData || typeof patch.researchData !== 'object' || Array.isArray(patch.researchData) || JSON.stringify(patch.researchData).length > 1_000_000)) return res.status(422).json({ error: 'Sourced profile data must be an object smaller than 1 MB.' });
+    const geographic = patch.researchData?.geographic;
+    if (geographic?.status === 'verified' && geographic.boundaryGeoJson && !validBarangayBoundary(geographic.boundaryGeoJson)) return res.status(422).json({ error: 'Publish a valid Polygon or MultiPolygon boundary in WGS84 coordinates.' });
+    if (geographic?.coordinates && (!Number.isFinite(Number(geographic.coordinates.lat)) || Number(geographic.coordinates.lat) < -90 || Number(geographic.coordinates.lat) > 90 || !Number.isFinite(Number(geographic.coordinates.lng)) || Number(geographic.coordinates.lng) < -180 || Number(geographic.coordinates.lng) > 180)) return res.status(422).json({ error: 'Boundary coordinates must be valid WGS84 latitude and longitude.' });
+    const updated = await patchBarangay(id, safePatch, version);
+    if (typeof patch.ai_generation_id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patch.ai_generation_id)) try {
+      const aiPool = await getCmsPool();
+      const [linked] = await aiPool.execute(`UPDATE ai_content_generations SET published_article_id=?,publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id`, [`barangay:${updated.id}`, patch.ai_generation_id, req.admin.id]);
+      if (linked.length) await aiPool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.content.published',NULL,?::jsonb,?)`, [crypto.randomUUID(), req.admin.id, JSON.stringify({ source: 'barangay_profile', barangayId: String(updated.id), generationId: patch.ai_generation_id }), req.ip || '']);
+    } catch (error) { console.error('Barangay AI publication link failed:', error.message); }
+    try { await syncBarangayTerms([updated], req.admin.id); } catch (error) { console.error('Barangay official term sync failed:', error.message); }
+    try { await auditDirectoryAction(req, 'BARANGAY_UPDATED', id, null, { fields: keys }); } catch (error) { console.error('Barangay update audit failed:', error.message); }
+    await cacheService.invalidate('barangays-public-v3');
+    await cacheService.invalidate('officials-public');
+    await cacheService.invalidate('officials-directory-public');
+    const decorated = { ...(await decorateAdminBarangay(updated)), slug: updated.slug || updated.id, more_information: updated.more_information || '', latitude: updated.coords?.lat ?? null, longitude: updated.coords?.lng ?? null, punong_barangay: updated.captain || '' };
+    res.set('Cache-Control', 'no-store, max-age=0').json(decorated);
+  } catch (error) { console.error('Barangay update failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Barangay changes could not be saved.' }); }
+});
+
+function validBarangayBoundary(value) {
+  if (!value || typeof value !== 'object') return false;
+  if (value.type === 'Feature') return validBarangayBoundary(value.geometry);
+  if (value.type === 'FeatureCollection') return Array.isArray(value.features) && value.features.length > 0 && value.features.length <= 100 && value.features.every(feature => feature?.type === 'Feature' && validBarangayBoundary(feature.geometry));
+  if (!['Polygon','MultiPolygon'].includes(value.type) || !Array.isArray(value.coordinates)) return false;
+  const polygons = value.type === 'Polygon' ? [value.coordinates] : value.coordinates;
+  let positions = 0;
+  for (const polygon of polygons) {
+    if (!Array.isArray(polygon) || !polygon.length) return false;
+    for (const ring of polygon) {
+      if (!Array.isArray(ring) || ring.length < 4) return false;
+      for (const position of ring) {
+        if (!Array.isArray(position) || position.length < 2 || position.length > 3 || !position.every(Number.isFinite) || position[0] < -180 || position[0] > 180 || position[1] < -90 || position[1] > 90) return false;
+        positions += 1;
+      }
+      const first = ring[0], last = ring.at(-1);
+      if (first[0] !== last[0] || first[1] !== last[1]) return false;
+    }
+  }
+  return positions <= 250_000;
+}
+
+app.post('/api/admin/barangays/boundary-drafts', admin, permission('directory.manage'), async (req, res) => {
+  try {
+    const { boundaries, versions } = req.body || {};
+    if (!Array.isArray(boundaries) || !boundaries.length || boundaries.length > 200 || !versions || typeof versions !== 'object' || Array.isArray(versions)) return res.status(422).json({ error: 'Choose matched barangay boundaries to save as drafts.' });
+    if (new Set(boundaries.map(item => String(item?.id || ''))).size !== boundaries.length) return res.status(422).json({ error: 'A barangay appears more than once in this boundary import.' });
+    for (const boundary of boundaries) {
+      if (!boundary || typeof boundary.id !== 'string' || boundary.id.length > 128 || typeof boundary.source !== 'string' || boundary.source.length > 255 || !Number.isFinite(Date.parse(boundary.importedAt)) || !validBarangayBoundary(boundary.geometry) || JSON.stringify(boundary.geometry).length > 20_000_000 || !/^[a-f0-9]{64}$/i.test(String(versions[boundary.id] || ''))) return res.status(422).json({ error: 'A boundary, geometry, or version is invalid.' });
+    }
+    const records = await saveBarangayBoundaryDrafts(boundaries, versions);
+    await cacheService.invalidate('barangays-public-v3');
+    try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARIES_SAVED_AS_DRAFT', 'barangays', null, { count: boundaries.length, ids: boundaries.map(item => item.id) }); } catch (error) { console.error('Barangay boundary draft audit failed:', error.message); }
+    res.set('Cache-Control', 'no-store, max-age=0').json(records);
+  } catch (error) { console.error('Barangay boundary drafts save failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary drafts could not be saved.' }); }
+});
+
+app.post('/api/admin/barangays/:id/boundary/publish', admin, permission('directory.manage'), async (req, res) => {
+  try {
+    const records = await getAdminBarangays();
+    const current = records.find(item => String(item.id) === String(req.params.id));
+    const geographic = current?.researchData?.geographic;
+    if (!current) return res.status(404).json({ error: 'Barangay not found.' });
+    if (req.body?.version !== current._version) return res.status(409).json({ error: 'This boundary changed since you reviewed it. Reload the barangay and review the latest draft.' });
+    if (!geographic?.draftBoundaryGeoJson || !validBarangayBoundary(geographic.draftBoundaryGeoJson)) return res.status(422).json({ error: 'Review and save a valid boundary draft before publishing.' });
+    if (!String(geographic.draftBoundarySource || '').trim()) return res.status(422).json({ error: 'Add the boundary source before publishing this draft.' });
+    const publishedAt = new Date().toISOString();
+    const nextGeographic = { ...geographic, boundaryGeoJson: geographic.draftBoundaryGeoJson, source: geographic.draftBoundarySource || geographic.source || '', sourceAttributes: geographic.draftBoundarySourceAttributes || geographic.sourceAttributes || {}, status: 'verified', mapVisible: true, lastVerifiedAt: publishedAt.slice(0, 10), publishedAt };
+    delete nextGeographic.draftBoundaryGeoJson; delete nextGeographic.draftBoundarySource; delete nextGeographic.draftBoundarySourceAttributes; delete nextGeographic.draftBoundaryImportedAt;
+    const updated = await patchBarangay(current.id, { researchData: { ...current.researchData, geographic: nextGeographic } }, current._version);
+    try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_PUBLISHED', current.id, { status: geographic.status, source: geographic.source || '' }, { status: 'verified', source: nextGeographic.source }); } catch (error) { console.error('Barangay boundary publish audit failed:', error.message); }
+    await cacheService.invalidate('barangays-public-v3');
+    res.set('Cache-Control', 'no-store, max-age=0').json({ ...(await decorateAdminBarangay(updated)), slug: updated.slug || updated.id });
+  } catch (error) { console.error('Barangay boundary publish failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary could not be published.' }); }
+});
+
+app.post('/api/admin/barangays/:id/boundary-draft/discard', admin, permission('directory.manage'), async (req, res) => {
+  try {
+    const records = await getAdminBarangays();
+    const current = records.find(item => String(item.id) === String(req.params.id));
+    const geographic = current?.researchData?.geographic;
+    if (!current) return res.status(404).json({ error: 'Barangay not found.' });
+    if (req.body?.version !== current._version) return res.status(409).json({ error: 'This boundary changed since you reviewed it. Reload the barangay and review the latest draft.' });
+    if (!geographic?.draftBoundaryGeoJson) return res.status(409).json({ error: 'This barangay has no boundary draft to discard.' });
+    const nextGeographic = { ...geographic };
+    delete nextGeographic.draftBoundaryGeoJson; delete nextGeographic.draftBoundarySource; delete nextGeographic.draftBoundarySourceAttributes; delete nextGeographic.draftBoundaryImportedAt;
+    nextGeographic.status = geographic.boundaryGeoJson ? 'verified' : 'draft';
+    const updated = await patchBarangay(current.id, { researchData: { ...current.researchData, geographic: nextGeographic } }, current._version);
+    try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_DRAFT_DISCARDED', current.id, { status: geographic.status }, { status: nextGeographic.status }); } catch (error) { console.error('Barangay boundary discard audit failed:', error.message); }
+    await cacheService.invalidate('barangays-public-v3');
+    res.set('Cache-Control', 'no-store, max-age=0').json({ ...(await decorateAdminBarangay(updated)), slug: updated.slug || updated.id });
+  } catch (error) { console.error('Barangay boundary draft discard failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary draft could not be discarded.' }); }
 });
 
 app.post("/api/categories", admin, permission('content.categories.manage'), async (req, res) => {

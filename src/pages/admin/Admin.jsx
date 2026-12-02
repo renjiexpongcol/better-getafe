@@ -1,6 +1,7 @@
 import MediaFolderPicker, { MediaFolderBrowser } from '../../components/MediaFolderBrowser'
 import { uploadMediaFile } from '../../services/mediaUpload'
 import ModalDialog from '../../components/ModalDialog'
+import ConfirmationDialog from '../../components/ConfirmationDialog'
 import { PageHeader, Button, Field, ErrorState, Alert, EmptyState } from '../../components/ui/Primitives'
 import { requestJson, apiFetch } from '../../services/apiTransport.js';
 const AdminPublicContent = lazy(() => import('../../components/AdminPublicContent'));
@@ -34,6 +35,7 @@ import { normalizePublicError } from "../../services/publicError";
 import { routeRequest } from '../../services/routeRequests';
 import { hasPermission } from '@getafe/auth-client';
 const ImageLightbox = lazy(() => import('../../components/ImageLightbox'));
+const BarangayDirectoryMap = lazy(() => import('../../components/BarangayDirectoryMap.jsx'));
 const RichContentEditor = lazy(() => import('../../components/news/RichContentEditor.jsx'));
 const GeoCoordinatePicker = lazy(() => import('../../components/GeoCoordinatePicker.jsx'));
 const normalizeAdminTab = value => value === 'system-settings' ? 'settings' : value;
@@ -64,24 +66,41 @@ function validateGeoGeometry(geometry) {
 function readBarangayGeoJson(file, records) {
   if (file.size > 6 * 1024 * 1024) throw new Error('Choose a GeoJSON file smaller than 6 MB.');
   const data = JSON.parse(file.content);
+  const crsName = String(data?.crs?.properties?.name || '');
+  if (crsName && !/(?:EPSG[:/ ]?4326|CRS84)/i.test(crsName)) throw new Error('Use GeoJSON coordinates in WGS84 (EPSG:4326 / CRS84).');
   const features = data?.type === 'FeatureCollection' ? data.features : data?.type === 'Feature' ? [data] : null;
   if (!Array.isArray(features) || !features.length || features.length > 200) throw new Error('Choose a GeoJSON FeatureCollection or Feature with up to 200 barangay boundaries.');
-  const byCode = new Map(records.map(item => [geoCodeForBarangay(item), item]).filter(([code]) => code));
-  const byName = new Map(records.map(item => [normalizeGeoName(item.name), item]));
+  const groupBy = (keyFor) => {
+    const grouped = new Map();
+    for (const record of records) { const key = keyFor(record); if (key) grouped.set(key, [...(grouped.get(key) || []), record]); }
+    return grouped;
+  };
+  const byCode = groupBy(geoCodeForBarangay);
+  const byName = groupBy(item => normalizeGeoName(item.name));
   const used = new Set();
+  const seenGeometry = new Set();
   const parsed = features.map((feature, index) => {
     const properties = feature?.properties && typeof feature.properties === 'object' ? feature.properties : {};
     const municipalityCode = String(properties.municity_psgc || properties.municipality_psgc || '').trim();
-    if (municipalityCode && municipalityCode !== '0701226000') throw new Error(`Feature ${index + 1} belongs to PSGC ${municipalityCode}, not Getafe.`);
-    if (!validateGeoGeometry(feature?.geometry)) throw new Error(`Feature ${index + 1} has unsupported or invalid polygon coordinates.`);
-    const code = String(properties.psgc || properties.psgcCode || properties.PSGC || properties.code || '').trim().padStart(10, '0');
     const name = String(properties.name || properties.barangay || properties.barangay_name || properties.brgy_name || '').trim();
-    const matched = (code && byCode.get(code)) || (name && byName.get(normalizeGeoName(name)));
-    if (matched && used.has(matched.id || matched.slug || matched.name)) throw new Error(`More than one feature matches ${matched.name}.`);
-    if (matched) used.add(matched.id || matched.slug || matched.name);
-    return { feature, matched, name: name || `Feature ${index + 1}`, code };
+    const code = String(properties.psgc || properties.psgcCode || properties.PSGC || properties.code || '').trim().padStart(10, '0');
+    if (!validateGeoGeometry(feature?.geometry)) return { feature, matched: null, name: name || `Feature ${index + 1}`, code, invalid: true, issue: 'Invalid or unsupported polygon geometry.' };
+    if (municipalityCode && municipalityCode !== '0701226000' && municipalityCode !== '071226000') return { feature, matched: null, name: name || `Feature ${index + 1}`, code, invalid: true, issue: `This feature belongs to municipality PSGC ${municipalityCode}.` };
+    const geometryKey = JSON.stringify(feature.geometry);
+    if (seenGeometry.has(geometryKey)) return { feature, matched: null, name: name || `Feature ${index + 1}`, code, duplicate: true, duplicateGeometry: true, issue: 'This geometry duplicates another feature in the import.' };
+    seenGeometry.add(geometryKey);
+    const codeCandidates = code ? byCode.get(code) || [] : [];
+    const nameCandidates = name ? byName.get(normalizeGeoName(name)) || [] : [];
+    const candidates = codeCandidates.length ? codeCandidates : nameCandidates;
+    const matched = candidates.length === 1 ? candidates[0] : null;
+    const matchedKey = matched && String(matched.id || matched.slug || matched.name);
+    const duplicate = Boolean(matchedKey && used.has(matchedKey));
+    if (matchedKey && !duplicate) used.add(matchedKey);
+    return { feature, matched: duplicate ? null : matched, candidates: candidates.length > 1 ? candidates : [], name: name || `Feature ${index + 1}`, code, ambiguous: candidates.length > 1, duplicate, issue: duplicate ? 'A boundary already matched this barangay. Choose a different barangay or leave this feature unmatched.' : '' };
   });
-  return { fileName: file.name, features: parsed, matchedCount: parsed.filter(item => item.matched).length, unmatchedCount: parsed.filter(item => !item.matched).length };
+  const matchedCount = parsed.filter(item => item.matched).length;
+  const unmatchedCount = parsed.filter(item => !item.invalid && !item.matched).length;
+  return { fileName: file.name, features: parsed, matchedCount, unmatchedCount, invalidCount: parsed.filter(item => item.invalid).length, duplicateCount: parsed.filter(item => item.duplicate).length };
 }
 const toIsoDateTime = value => value ? new Date(value).toISOString() : value;
 const accessActivityLabel = value => String(value || 'Activity').toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
@@ -215,10 +234,8 @@ export default function Admin() {
   const mediaTriggerRef = useRef(null);
   const navigationRef = useRef(null), mainRef = useRef(null), navigationTriggerRef = useRef(null);
   const accountButtonRef = useRef(null);
-  const accountDialogRef = useRef(null);
   const avatarInputRef = useRef(null);
   const changePasswordButtonRef = useRef(null);
-  const passwordOpenRef = useRef(false);
   const mediaDeleteTriggerRef = useRef(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -226,7 +243,6 @@ export default function Admin() {
   const [avatarBroken, setAvatarBroken] = useState(false);
   const [avatarError, setAvatarError] = useState('');
   const avatarInitials = (user.name || 'Admin').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
-  passwordOpenRef.current = passwordOpen;
   useEffect(() => { setAvatarBroken(false); }, [user.avatar_url]);
   const uploadAvatar = async event => {
     const file = event.target.files?.[0];
@@ -255,23 +271,6 @@ export default function Admin() {
       setAvatarBusy(false);
     }
   };
-  useEffect(() => {
-    if (!accountOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    accountDialogRef.current?.querySelector('button')?.focus();
-    const onKey = event => {
-      if (passwordOpenRef.current) return;
-      if (event.key === 'Escape') { event.preventDefault(); setAccountOpen(false); }
-      if (event.key !== 'Tab') return;
-      const controls = [...accountDialogRef.current.querySelectorAll('button, a, input')].filter(item => !item.disabled && item.offsetParent !== null);
-      const first = controls[0], last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', onKey); accountButtonRef.current?.focus(); };
-  }, [accountOpen]);
   useEffect(() => {
     const dismiss = event => { if (!accountMenuRef.current?.contains(event.target)) setProfileMenuOpen(false); };
     document.addEventListener('pointerdown', dismiss);
@@ -302,7 +301,6 @@ export default function Admin() {
     [settings, setSettings] = useState(null),
     [settingsLoading, setSettingsLoading] = useState(false),
     [confirmDialog, setConfirmDialog] = useState(null),
-    [confirmBusy, setConfirmBusy] = useState(false),
      [selectedArticles, setSelectedArticles] = useState([]),
      [selectedMedia, setSelectedMedia] = useState([]),
      [mediaDetails, setMediaDetails] = useState(null),
@@ -401,7 +399,7 @@ export default function Admin() {
       { path: `/api/admin/news?${newsParams}`, tabs: ['dashboard','news','editor'] },
       { path: '/api/categories', tabs: ['dashboard','editor','categories'], startupSensitive: true },
       { path: '/api/officials', tabs: ['officials','barangays'] },
-      { path: '/api/barangays', tabs: ['barangays','officials'] },
+      { path: tab === 'barangays' ? '/api/admin/barangays' : '/api/barangays', tabs: ['barangays','officials'] },
     ].map((task,index)=>({...task,index})).filter(task=>task.tabs.includes(tab));
     if (tasks.some(task => task.index === 1)) setCategoryLoad({ loading: true, error: '' })
     const results = await Promise.allSettled(tasks.map(task => api(task.path, token, { signal, startupSensitive: task.startupSensitive })));
@@ -957,7 +955,7 @@ export default function Admin() {
           </div>
         </header>
         <div className="cms-main citizen-content" id="admin-content">
-        {accountOpen && <div className="profile-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAccountOpen(false); }}><section ref={accountDialogRef} className="profile-modal-card admin-account-modal" role="dialog" aria-modal="true" aria-labelledby="admin-account-title" aria-describedby="admin-account-description"><section className="citizen-panel portal-form">
+        {accountOpen && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
           <header className="admin-account-header">
             <div className="profile-photo"><StableAvatar src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} alt={`${user.name || 'Administrator'} profile`} onFailure={() => setAvatarBroken(true)} /></div>
             <div className="admin-account-header-copy">
@@ -988,7 +986,7 @@ export default function Admin() {
               <button ref={changePasswordButtonRef} type="button" className="citizen-secondary" onClick={() => setPasswordOpen(true)}>Change password</button>
             </div>
           </section>
-        </section></section></div>}
+        </section></section></ModalDialog>}
         {passwordOpen && <PasswordChangeModal onClose={() => setPasswordOpen(false)} returnFocusRef={changePasswordButtonRef} />}
         {['users', 'groups', 'permissions', 'policies', 'audit', 'access'].includes(tab) && <AdminAccessManagement key={tab} currentUser={user} initialTab={tab === 'access' ? 'users' : tab}/>}
         {tab === 'errors' && <AdminErrorLogs canManage={can('system.errors.manage')} />}
@@ -1383,9 +1381,9 @@ export default function Admin() {
             value={barangayRecords}
             canGenerate={can('ai.content.generate')}
             canTranslate={can('ai.content.translate')}
-            onSaved={(value) => {
+            onSaved={(value, message) => {
               setBarangayRecords(value);
-              setNotice("Barangays updated.");
+              setNotice(message || "Barangay information updated successfully.");
             }}
           />
         )}
@@ -1405,7 +1403,7 @@ export default function Admin() {
         {confirmDialog?.kind === 'media-references' && (
           <MediaReferencesDialog
             dialog={confirmDialog}
-            onClose={() => { setConfirmBusy(false); setConfirmDialog(null); }}
+            onClose={() => setConfirmDialog(null)}
             onOpenReference={(reference) => {
               setConfirmDialog(null);
               if (reference.content_type === 'news') {
@@ -1426,43 +1424,16 @@ export default function Admin() {
           />
         )}
         {confirmDialog && confirmDialog.kind !== 'media-references' && (
-          <ModalDialog backdropClass="app-modal-backdrop" themeClass="cms admin-portal" labelledBy="delete-dialog-title" describedBy="delete-dialog-description" busy={confirmBusy} onClose={() => setConfirmDialog(null)}>
-            <div className="app-modal">
-              <h2 id="delete-dialog-title">{confirmDialog.title}</h2>
-              <p id="delete-dialog-description">{confirmDialog.message}</p>
-              {confirmDialog.references?.length > 0 && (
-                <ul className="media-reference-list">
-                  {confirmDialog.references.map((reference) => <li key={reference}>{reference}</li>)}
-                </ul>
-              )}
-              <div className="app-modal-actions">
-                <button type="button" disabled={confirmBusy} onClick={() => { setConfirmBusy(false); setConfirmDialog(null); }}>
-                  Cancel
-                </button>
-                <button
-                  className="modal-delete"
-                  type="button"
-                  disabled={confirmBusy}
-                  onClick={async () => {
-                    if (confirmBusy) return;
-                    const action = confirmDialog.action;
-                    setConfirmBusy(true);
-                    try {
-                      const result = await action();
-                      if (!result?.keepOpen) setConfirmDialog(null);
-                    } catch (e) {
-                      setConfirmDialog(null);
-                      setNotice(e.message);
-                    } finally {
-                      setConfirmBusy(false);
-                    }
-                  }}
-                >
-                  {confirmBusy ? "Deleting…" : (confirmDialog.confirmLabel || "Delete")}
-                </button>
-              </div>
-            </div>
-          </ModalDialog>
+          <ConfirmationDialog
+            title={confirmDialog.title}
+            description={confirmDialog.message}
+            details={confirmDialog.references}
+            confirmLabel={confirmDialog.confirmLabel || 'Delete'}
+            themeClass="cms admin-portal"
+            backdropClass="app-modal-backdrop"
+            onClose={() => setConfirmDialog(null)}
+            onConfirm={() => confirmDialog.action()}
+          />
         )}
         </div>
       </section>
@@ -1735,15 +1706,19 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
   const [selectedIndex, setSelectedIndex] = useState(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false), [openingEditor, setOpeningEditor] = useState(false);
   const [researchDataText, setResearchDataText] = useState('')
   const [geoDraft, setGeoDraft] = useState({})
+  const [editorDirty, setEditorDirty] = useState(false)
   const [geoImport, setGeoImport] = useState(null)
+  const [showExistingBoundaryPreview, setShowExistingBoundaryPreview] = useState(false)
   const [geoImportError, setGeoImportError] = useState('')
   const [geoImportNotice, setGeoImportNotice] = useState('')
+  const [boundaryAction, setBoundaryAction] = useState('')
   const [externalImages, setExternalImages] = useState([])
   const saveRef = useRef(false);
   const selectedOriginal = useRef(null);
+  const selectedTriggerRef = useRef(null);
   const barangayContentRef = useRef(null);
   useEffect(() => {
     if (Array.isArray(value)) setForm(value);
@@ -1755,32 +1730,89 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
       if (file.size > 6 * 1024 * 1024) throw new Error('Choose a GeoJSON file smaller than 6 MB.');
       const content = await file.text();
       const result = readBarangayGeoJson({ name: file.name, size: file.size, content }, form);
-      if (!result.matchedCount) throw new Error('No boundaries matched Getafe barangays. Include barangay names or PSGC codes in feature properties.');
+      if (result.invalidCount === result.features.length) throw new Error('Every feature has an invalid geometry or belongs to another municipality.');
       setGeoImport(result);
+      setShowExistingBoundaryPreview(false);
     } catch (failure) { setGeoImportError(failure.message || 'This GeoJSON file could not be read.'); }
   };
-  const applyGeoJsonImport = () => {
+  const persistBarangay = async (record, patch) => {
+    if (saveRef.current || uploading) return null;
+    saveRef.current = true; setSaving(true); setError('');
+    try {
+      const result = await api(`/api/barangays/${encodeURIComponent(record.id)}`, token, { method: 'PATCH', body: JSON.stringify({ patch, version: record._version }) });
+      const nextRecords = form.map(item => String(item.id) === String(result.id) ? result : item);
+      setForm(nextRecords);
+      onSaved(nextRecords);
+      return result;
+    } catch (failure) {
+      setError(failure.message || 'Barangay changes could not be saved.');
+      return null;
+    } finally {
+      saveRef.current = false;
+      setSaving(false);
+    }
+  };
+  const applyGeoJsonImport = async () => {
     if (!geoImport) return;
     const importedAt = new Date().toISOString();
-    const importedByRecord = new Map(geoImport.features.filter(item => item.matched).map(item => [item.matched.id || item.matched.slug || item.matched.name, item.feature]));
-    setForm(current => current.map(item => {
-      const feature = importedByRecord.get(item.id || item.slug || item.name);
-      if (!feature) return item;
-      const researchData = item.researchData || {};
-      return { ...item, researchData: { ...researchData, geographic: { ...(researchData.geographic || {}), boundaryGeoJson: feature.geometry, source: geoImport.fileName, sourceAttributes: feature.properties || {}, importedAt, status: 'draft', lastVerifiedAt: '' } } };
-    }));
-    setSaved(false);
-    setGeoImportNotice(`Staged ${geoImport.matchedCount} barangay boundaries as drafts. Choose Save barangays to store them.`);
+    const boundaries = geoImport.features.filter(item => item.matched).map(item => ({ id: String(item.matched.id), geometry: item.feature.geometry, source: geoImport.fileName, sourceAttributes: item.feature.properties || {}, importedAt }));
+    if (!boundaries.length) return;
+    if (saveRef.current) return;
+    saveRef.current = true; setSaving(true); setGeoImportError('');
+    try {
+      const versions = Object.fromEntries(boundaries.map(boundary => [boundary.id, form.find(item => String(item.id) === boundary.id)?._version]));
+      const result = await api('/api/admin/barangays/boundary-drafts', token, { method: 'POST', body: JSON.stringify({ boundaries, versions }) });
+      setForm(result); onSaved(result, 'Barangay boundary drafts saved for review.');
+      setGeoImportNotice(`Saved ${boundaries.length} barangay boundaries as drafts. Published boundaries remain active until an administrator publishes a replacement.`);
+    } catch (failure) { setGeoImportError(failure.message || 'Boundary drafts could not be saved. Your import is still available to retry.'); return; }
+    finally { saveRef.current = false; setSaving(false); }
     setGeoImport(null);
   };
-  const openEditor = (index) => {
-    selectedOriginal.current = form[index];
-    const researchData = form[index]?.researchData || {}
+  const matchImportedFeature = (featureIndex, barangayId) => {
+    setGeoImport(current => {
+      if (!current) return current;
+      const features = current.features.map((entry, index) => {
+        if (index !== featureIndex) return entry;
+        const matched = form.find(item => String(item.id) === String(barangayId)) || null;
+        return { ...entry, matched, ambiguous: false, duplicate: false, issue: '' };
+      });
+      return { ...current, features, matchedCount: features.filter(entry => entry.matched).length, unmatchedCount: features.filter(entry => !entry.invalid && !entry.matched).length };
+    });
+  };
+  const performBoundaryAction = async () => {
+    const record = selectedOriginal.current;
+    if (!record || !boundaryAction || saveRef.current) return;
+    saveRef.current = true; setSaving(true); setError('');
+    try {
+      const action = boundaryAction;
+      const endpoint = action === 'publish' ? 'boundary/publish' : 'boundary-draft/discard';
+      const result = await api(`/api/admin/barangays/${encodeURIComponent(record.id)}/${endpoint}`, token, { method: 'POST', body: JSON.stringify({ version: record._version }) });
+      const nextRecords = form.map(item => String(item.id) === String(result.id) ? result : item);
+      setForm(nextRecords);
+      onSaved(nextRecords, action === 'publish' ? 'Barangay boundary published successfully.' : 'Barangay boundary draft discarded.');
+      selectedOriginal.current = null; setSelectedIndex(null); setEditorDirty(false); setBoundaryAction('');
+    } finally { saveRef.current = false; setSaving(false); }
+  };
+  const openEditor = async (index, event) => {
+    if (openingEditor || saving) return;
+    selectedTriggerRef.current = event?.currentTarget || null;
+    setOpeningEditor(true); setError('');
+    try {
+    const latest = await api('/api/admin/barangays', token, { force: true });
+    setForm(latest);
+    const recordId = form[index]?.id;
+    const latestIndex = latest.findIndex(item => String(item.id) === String(recordId));
+    if (latestIndex < 0) throw new Error('This barangay is no longer available. Refresh the directory and try again.');
+    const record = latest[latestIndex];
+    selectedOriginal.current = record;
+    setEditorDirty(false);
+    const researchData = record?.researchData || {}
     setResearchDataText(JSON.stringify(researchData, null, 2));
-    setGeoDraft({ ...(researchData.geographic || {}), coordinates: { ...(researchData.geographic?.coordinates || researchData.philAtlas?.coordinates || {}) } })
+    setGeoDraft({ ...(researchData.geographic || {}), boundaryGeoJson: researchData.geographic?.draftBoundaryGeoJson || researchData.geographic?.boundaryGeoJson || null, source: researchData.geographic?.draftBoundarySource || researchData.geographic?.source || '', sourceAttributes: researchData.geographic?.draftBoundarySourceAttributes || researchData.geographic?.sourceAttributes || {}, coordinates: { ...(researchData.geographic?.coordinates || researchData.philAtlas?.coordinates || {}) } })
     setExternalImages(Array.isArray(researchData.images) ? researchData.images : [])
-    setError("");
-    setSelectedIndex(index);
+    setSelectedIndex(latestIndex);
+    } catch (failure) { setError(failure.message || 'The latest barangay information could not be loaded.'); }
+    finally { setOpeningEditor(false); }
   };
   const cancelEditor = () => {
     const original = selectedOriginal.current;
@@ -1792,11 +1824,13 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
       );
     }
     selectedOriginal.current = null;
+    setEditorDirty(false);
     setSelectedIndex(null);
     setError("");
+    requestAnimationFrame(() => selectedTriggerRef.current?.focus());
   };
-  const saveEditorChanges = (event) => {
-    if (!event.currentTarget.form?.reportValidity()) return;
+  const saveEditorChanges = async event => {
+    if (event && !event.currentTarget.form?.reportValidity()) return;
     if (selectedIndex !== null) {
       try {
         const parsed = researchDataText.trim() ? JSON.parse(researchDataText) : {};
@@ -1816,19 +1850,45 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           try { boundaryGeoJson = JSON.parse(boundaryGeoJson) } catch { setError('Boundary data must be valid GeoJSON.'); return }
           if (!['Feature', 'FeatureCollection', 'Polygon', 'MultiPolygon'].includes(boundaryGeoJson.type)) { setError('Use a GeoJSON Feature, FeatureCollection, Polygon, or MultiPolygon.'); return }
         }
-        parsed.geographic = {
-          ...geoDraft,
-          coordinates: hasCoordinates ? { lat: Number(coordinates.lat), lng: Number(coordinates.lng) } : null,
-          boundaryGeoJson,
-          status: geoDraft.status || 'draft',
+        const current = form[selectedIndex];
+        const previousGeographic = current.researchData?.geographic || {};
+        const previousEditorGeometry = previousGeographic.draftBoundaryGeoJson || previousGeographic.boundaryGeoJson || null;
+        const boundaryChanged = JSON.stringify(boundaryGeoJson) !== JSON.stringify(previousEditorGeometry);
+        const geographic = { ...previousGeographic, ...geoDraft, coordinates: hasCoordinates ? { lat: Number(coordinates.lat), lng: Number(coordinates.lng) } : null };
+        const hasPublishedBoundary = Boolean(previousGeographic.boundaryGeoJson && previousGeographic.status === 'verified');
+        if (previousGeographic.draftBoundaryGeoJson && boundaryChanged && !boundaryGeoJson) {
+          delete geographic.draftBoundaryGeoJson; delete geographic.draftBoundarySource; delete geographic.draftBoundarySourceAttributes; delete geographic.draftBoundaryImportedAt;
+        } else if (boundaryChanged && boundaryGeoJson) {
+          geographic.draftBoundaryGeoJson = boundaryGeoJson;
+          geographic.draftBoundarySource = String(geoDraft.source || '').trim();
+          geographic.draftBoundarySourceAttributes = geoDraft.sourceAttributes || previousGeographic.draftBoundarySourceAttributes || {};
+        } else if (previousGeographic.draftBoundaryGeoJson) {
+          geographic.draftBoundaryGeoJson = previousGeographic.draftBoundaryGeoJson;
+          geographic.draftBoundarySource = String(geoDraft.source || previousGeographic.draftBoundarySource || '').trim();
+          geographic.draftBoundarySourceAttributes = geoDraft.sourceAttributes || previousGeographic.draftBoundarySourceAttributes || {};
         }
+        geographic.boundaryGeoJson = previousGeographic.boundaryGeoJson;
+        geographic.status = hasPublishedBoundary ? 'verified' : (previousGeographic.draftBoundaryGeoJson || (boundaryChanged && boundaryGeoJson) ? 'draft' : (geoDraft.status || previousGeographic.status || 'draft'));
+        if (geoDraft.status === 'verified' && !hasPublishedBoundary && !previousGeographic.draftBoundaryGeoJson && !boundaryChanged) {
+          geographic.status = 'verified';
+          geographic.lastVerifiedAt = geoDraft.lastVerifiedAt || new Date().toISOString().slice(0, 10);
+        }
+        if (!geographic.boundaryGeoJson) delete geographic.boundaryGeoJson;
+        parsed.geographic = geographic;
         const images = externalImages.filter(image => String(image.url || '').trim())
         if (images.some(image => !String(image.alt || '').trim() || !String(image.sourceLabel || '').trim() || !String(image.sourceUrl || '').trim())) {
           setError('Each photo needs alt text, a source name, and a source page URL.');
           return;
         }
         parsed.images = images
-        setForm(current => current.map((item, index) => index === selectedIndex ? { ...item, researchData: parsed } : item));
+        const next = { ...current, researchData: parsed, cover_image: current.cover_image_path || current.cover_image || '' };
+        const patch = {};
+        for (const key of ['name','captain','captainDetails','termStart','termEnd','population','description','more_information','coords','cover_image','cover_image_alt','researchData','ai_generation_id']) {
+          if (JSON.stringify(next[key] ?? null) !== JSON.stringify(selectedOriginal.current?.[key] ?? null)) patch[key] = next[key];
+        }
+        if (!Object.keys(patch).length) { selectedOriginal.current = null; setSelectedIndex(null); return; }
+        const result = await persistBarangay(selectedOriginal.current, patch);
+        if (!result) return;
       } catch {
         setError('Sourced profile data must be valid JSON with an object at the top level.');
         return;
@@ -1838,12 +1898,16 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
     setSelectedIndex(null);
     setError("");
   };
-  const update = (index, field, next) =>
+  const update = (index, field, next) => {
+    setEditorDirty(true);
     setForm((current) =>
       current.map((item, i) =>
         i === index ? { ...item, [field]: next } : item,
       ),
     );
+  };
+  const updateGeoDraft = updater => { setEditorDirty(true); setGeoDraft(updater); };
+  const updateExternalImages = updater => { setEditorDirty(true); setExternalImages(updater); };
   const uploadHeroImage = async (event) => {
     const file = event.target.files?.[0];
     if (!file || selectedIndex === null) return;
@@ -1904,27 +1968,6 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
       setUploading(false);
       event.target.value = "";
     }
-  };
-  const save = async (event) => {
-    event.preventDefault();
-    if (saveRef.current || uploading) return;
-    const ownerForm = event.currentTarget.form || event.currentTarget;
-    if (!ownerForm.reportValidity()) return;
-    saveRef.current = true; setSaving(true); setSaved(false);
-    try {
-      const payload = form.map((item) => ({
-        ...item,
-        cover_image: item.cover_image ? (item.cover_image_path || item.cover_image) : "",
-      }));
-      const result = await api("/api/barangays", token, {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-      onSaved(result);
-      setError(""); setSaved(true);
-    } catch (e) {
-      setError(e.message);
-    } finally { saveRef.current = false; setSaving(false); }
   };
   const fields = selectedIndex === null ? null : form[selectedIndex];
   const sortedBarangays = form
@@ -2015,7 +2058,7 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         <textarea
           rows="12"
           value={researchDataText}
-          onChange={(e) => setResearchDataText(e.target.value)}
+          onChange={(e) => { setEditorDirty(true); setResearchDataText(e.target.value); }}
           spellCheck="false"
           placeholder={'{\n  "population2024": 0,\n  "classification": "Rural",\n  "psgc": "",\n  "coordinateSource": "PSA",\n  "sources": [{ "label": "PSA population release", "url": "https://psa.gov.ph/..." }],\n  "images": [{ "url": "https://example.org/barangay-photo.jpg", "alt": "Description of the photo", "caption": "Photo caption", "sourceLabel": "Photo source", "sourceUrl": "https://example.org/source-page" }],\n  "philAtlas": { "coordinates": { "lat": 0, "lng": 0 }, "elevationMeters": 0, "populationHistory": [], "ageGroups2015": [], "adjacentBarangays": [] }\n}'}
         />
@@ -2055,83 +2098,89 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         <legend>Map &amp; Geographic Information</legend>
         <p className="cms-muted">Coordinates are shown publicly only when the location is verified. Use the published source coordinates until a barangay hall location has been confirmed.</p>
         <div className="official-form-row">
-          <label>Latitude<input type="number" step="any" min="-90" max="90" value={geoDraft.coordinates?.lat ?? ''} onChange={event => setGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lat: event.target.value } }))} /></label>
-          <label>Longitude<input type="number" step="any" min="-180" max="180" value={geoDraft.coordinates?.lng ?? ''} onChange={event => setGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lng: event.target.value } }))} /></label>
+          <label>Latitude<input type="number" step="any" min="-90" max="90" value={geoDraft.coordinates?.lat ?? ''} onChange={event => updateGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lat: event.target.value } }))} /></label>
+          <label>Longitude<input type="number" step="any" min="-180" max="180" value={geoDraft.coordinates?.lng ?? ''} onChange={event => updateGeoDraft(current => ({ ...current, coordinates: { ...current.coordinates, lng: event.target.value } }))} /></label>
         </div>
-        <Suspense fallback={<p className="cms-muted">Loading coordinate picker…</p>}><GeoCoordinatePicker value={geoDraft.coordinates} boundary={geoDraft.boundaryGeoJson} onChange={coordinates => setGeoDraft(current => ({ ...current, coordinates }))} /></Suspense>
+        <Suspense fallback={<p className="cms-muted">Loading coordinate picker…</p>}><GeoCoordinatePicker value={geoDraft.coordinates} boundary={geoDraft.boundaryGeoJson} onChange={coordinates => updateGeoDraft(current => ({ ...current, coordinates }))} /></Suspense>
         <div className="official-form-row">
-          <label>Classification<input value={geoDraft.classification || ''} onChange={event => setGeoDraft(current => ({ ...current, classification: event.target.value }))} placeholder="Mainland or island, when verified" /></label>
-          <label>Verification status<select value={geoDraft.status || 'draft'} onChange={event => setGeoDraft(current => ({ ...current, status: event.target.value }))}><option value="draft">Draft</option><option value="verified">Verified</option></select></label>
-        </div>
-        <div className="official-form-row">
-          <label>Geographic data source<input value={geoDraft.source || ''} onChange={event => setGeoDraft(current => ({ ...current, source: event.target.value }))} placeholder="Source organization or dataset" /></label>
-          <label>Last verification date<input type="date" value={geoDraft.lastVerifiedAt || ''} onChange={event => setGeoDraft(current => ({ ...current, lastVerifiedAt: event.target.value }))} /></label>
+          <label>Classification<input value={geoDraft.classification || ''} onChange={event => updateGeoDraft(current => ({ ...current, classification: event.target.value }))} placeholder="Mainland or island, when verified" /></label>
+          <label>Verification status<select value={geoDraft.status || 'draft'} onChange={event => updateGeoDraft(current => ({ ...current, status: event.target.value }))}><option value="draft">Draft</option><option value="verified">Verified</option></select></label>
         </div>
         <div className="official-form-row">
-          <label>Barangay hall address<input value={geoDraft.address || ''} onChange={event => setGeoDraft(current => ({ ...current, address: event.target.value }))} /></label>
-          <label>Contact number<input type="tel" value={geoDraft.contactNumber || ''} onChange={event => setGeoDraft(current => ({ ...current, contactNumber: event.target.value }))} /></label>
+          <label>Geographic data source<input value={geoDraft.source || ''} onChange={event => updateGeoDraft(current => ({ ...current, source: event.target.value }))} placeholder="Source organization or dataset" /></label>
+          <label>Last verification date<input type="date" value={geoDraft.lastVerifiedAt || ''} onChange={event => updateGeoDraft(current => ({ ...current, lastVerifiedAt: event.target.value }))} /></label>
         </div>
-        <label><input type="checkbox" checked={geoDraft.mapVisible !== false} onChange={event => setGeoDraft(current => ({ ...current, mapVisible: event.target.checked }))} /> Show verified coordinates on the public map</label>
-        <label>Barangay boundary GeoJSON<textarea rows="6" value={typeof geoDraft.boundaryGeoJson === 'string' ? geoDraft.boundaryGeoJson : ''} onChange={event => setGeoDraft(current => ({ ...current, boundaryGeoJson: event.target.value }))} placeholder={geoDraft.boundaryGeoJson ? 'Paste replacement GeoJSON to replace the imported boundary' : 'Paste a GeoJSON Feature or Polygon'} spellCheck="false" /><small>{geoDraft.boundaryGeoJson && typeof geoDraft.boundaryGeoJson === 'object' ? `Imported ${geoDraft.boundaryGeoJson.type} boundary · ${geoDraft.source || 'source not set'}. Leave the editor empty to keep it.` : 'A boundary pasted here must be valid GeoJSON.'}</small></label>
+        <div className="official-form-row">
+          <label>Barangay hall address<input value={geoDraft.address || ''} onChange={event => updateGeoDraft(current => ({ ...current, address: event.target.value }))} /></label>
+          <label>Contact number<input type="tel" value={geoDraft.contactNumber || ''} onChange={event => updateGeoDraft(current => ({ ...current, contactNumber: event.target.value }))} /></label>
+        </div>
+        <label><input type="checkbox" checked={geoDraft.mapVisible !== false} onChange={event => updateGeoDraft(current => ({ ...current, mapVisible: event.target.checked }))} /> Show verified coordinates on the public map</label>
+        <label>Barangay boundary GeoJSON<textarea rows="6" value={typeof geoDraft.boundaryGeoJson === 'string' ? geoDraft.boundaryGeoJson : ''} onChange={event => updateGeoDraft(current => ({ ...current, boundaryGeoJson: event.target.value }))} placeholder={geoDraft.boundaryGeoJson ? 'Paste replacement GeoJSON to replace the imported boundary' : 'Paste a GeoJSON Feature or Polygon'} spellCheck="false" /><small>{geoDraft.boundaryGeoJson && typeof geoDraft.boundaryGeoJson === 'object' ? `Imported ${geoDraft.boundaryGeoJson.type} boundary · ${geoDraft.source || 'source not set'}. Leave the editor empty to keep it.` : 'A boundary pasted here must be valid GeoJSON.'}</small>{geoDraft.draftBoundaryGeoJson && <button type="button" onClick={() => updateGeoDraft(current => ({ ...current, boundaryGeoJson: null }))}>Discard boundary draft</button>}</label>
         {geoDraft.sourceAttributes && <details className="barangay-geojson-source-attributes"><summary>View imported source attributes</summary><dl>{Object.entries(geoDraft.sourceAttributes).slice(0, 24).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value ?? '—')}</dd></div>)}</dl></details>}
+        {Array.isArray(geoDraft.boundaryHistory) && geoDraft.boundaryHistory.length > 0 && <details className="barangay-boundary-history"><summary>Previous published boundaries ({geoDraft.boundaryHistory.length})</summary><ul>{geoDraft.boundaryHistory.slice().reverse().map((version, index) => <li key={`${version.publishedAt || version.archivedAt}-${index}`}><span>{version.source || 'Unknown source'} · {version.publishedAt ? new Date(version.publishedAt).toLocaleDateString() : 'date unavailable'}</span><button type="button" disabled={saving || uploading} onClick={() => updateGeoDraft(current => ({ ...current, boundaryGeoJson: version.geometry, source: version.source || '', status: current.status === 'verified' ? 'draft' : current.status }))}>Restore as draft</button></li>)}</ul></details>}
+        {geoDraft.draftBoundaryGeoJson && <div className="barangay-boundary-actions"><p>Publish or discard a saved boundary draft independently of profile changes.</p><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('publish')}>Publish boundary</button><button type="button" disabled={editorDirty || saving || uploading} onClick={() => setBoundaryAction('discard')}>Discard boundary draft</button>{editorDirty && <small>Save or cancel your profile edits before managing the saved boundary draft.</small>}</div>}
       </fieldset>
     </div>
   );
   return (
-    <form className="cms-editor officials-editor barangays-editor" onSubmit={save}>
-      <div className="barangays-editor-toolbar">
-        <button disabled={saving || uploading}>{saving ? "Saving…" : "Save barangays"}</button>
-      </div>
+    <form className="cms-editor officials-editor barangays-editor" onSubmit={event => event.preventDefault()}>
       <section className="barangay-geojson-import" aria-labelledby="barangay-geojson-title">
-        <div className="barangay-geojson-import-copy"><h2 id="barangay-geojson-title">Import barangay boundaries</h2><p>Drop a GeoJSON file to match its features to existing barangays by PSGC code or name. Imported boundaries stay as drafts until an administrator verifies them.</p></div>
+        <div className="barangay-geojson-import-copy"><h2 id="barangay-geojson-title">Import barangay boundaries</h2><p>Drop a GeoJSON file, match features to barangays by PSGC code or name, review the map, and save drafts. Public boundaries remain active until an administrator explicitly publishes a replacement.</p></div>
         <label className="barangay-geojson-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); loadGeoJsonFile(event.dataTransfer.files?.[0]) }}>
           <span>Drop a .geojson or .json file here, or choose a file</span>
           <input type="file" accept=".geojson,.json,application/geo+json,application/json" onChange={event => { loadGeoJsonFile(event.target.files?.[0]); event.target.value = '' }} />
         </label>
         {geoImportError && <p className="cms-notice" role="alert">{geoImportError}</p>}
         {geoImportNotice && <p className="cms-notice" role="status">{geoImportNotice}</p>}
-        {geoImport && <div className="barangay-geojson-preview" role="region" aria-label="GeoJSON import preview">
-          <div><strong>{geoImport.fileName}</strong><span>{geoImport.features.length} polygon features · {geoImport.matchedCount} matched · {geoImport.unmatchedCount} unmatched</span></div>
-          <details><summary>View source properties and matching details</summary>
+        {form.some(item => item.researchData?.geographic?.draftBoundaryGeoJson) && <section className="barangay-boundary-review" aria-labelledby="barangay-boundary-review-title"><h3 id="barangay-boundary-review-title">Boundary drafts for review</h3><ul>{form.map((item, index) => item.researchData?.geographic?.draftBoundaryGeoJson && <li key={item.id}><span><strong>{item.name}</strong><small>{item.researchData.geographic.boundaryGeoJson && item.researchData.geographic.status === 'verified' ? 'Proposed replacement; published boundary remains active' : 'Not yet published'}</small></span><button type="button" onClick={event => openEditor(index, event)} disabled={openingEditor || saving}>Review boundary</button></li>)}</ul></section>}
+        {geoImport && <div className="barangay-geojson-preview" role="region" aria-label="GeoJSON import review">
+          <div><strong>{geoImport.fileName}</strong><span>{geoImport.features.length} features · {geoImport.matchedCount} matched · {geoImport.unmatchedCount} unmatched · {geoImport.invalidCount} invalid · {geoImport.duplicateCount} duplicates · {geoImport.features.filter(entry => entry.matched && entry.matched.researchData?.geographic?.boundaryGeoJson && entry.matched.researchData.geographic.status === 'verified').length} existing boundaries to replace</span></div>
+          <p>Only matched valid features will be saved as drafts. Unpublished drafts do not change the public map.</p>
+          <div className="barangay-geojson-feature-list">{geoImport.features.map((entry, featureIndex) => {
+            const taken = new Set(geoImport.features.filter((item, index) => index !== featureIndex && item.matched).map(item => String(item.matched.id)));
+            const matches = entry.candidates?.length ? entry.candidates : form.filter(item => !taken.has(String(item.id)));
+            return <div className="barangay-geojson-feature" key={`${entry.code}-${featureIndex}`}>
+              <div><strong>{entry.name}</strong><small>{entry.invalid || entry.duplicate ? entry.issue : entry.matched ? `Matched to ${entry.matched.name}` : entry.ambiguous ? 'Ambiguous match — choose a barangay' : entry.issue || 'No automatic match — choose a barangay'}</small></div>
+              {!entry.invalid && !entry.duplicateGeometry && <label>Barangay match<select value={entry.matched?.id || ''} onChange={event => matchImportedFeature(featureIndex, event.target.value)}><option value="">Leave unmatched</option>{matches.map(item => <option key={item.id} value={item.id} disabled={taken.has(String(item.id))}>{item.name}</option>)}</select></label>}
+            </div>;
+          })}</div>
+          {geoImport.matchedCount > 0 && <><div className="barangay-geojson-preview-tabs" role="group" aria-label="Choose boundary map preview"><button type="button" aria-pressed={!showExistingBoundaryPreview} onClick={() => setShowExistingBoundaryPreview(false)}>Proposed boundaries</button><button type="button" aria-pressed={showExistingBoundaryPreview} onClick={() => setShowExistingBoundaryPreview(true)}>Current published boundaries</button></div><div className="barangay-geojson-map-preview" aria-label={showExistingBoundaryPreview ? 'Map of currently published barangay boundaries' : 'Map preview of proposed barangay boundaries'}><Suspense fallback={<p>Loading boundary preview…</p>}><BarangayDirectoryMap key={showExistingBoundaryPreview ? 'existing' : 'proposed'} records={showExistingBoundaryPreview ? form : form.map(item => {
+            const entry = geoImport.features.find(feature => String(feature.matched?.id) === String(item.id));
+            return entry ? { ...item, researchData: { ...(item.researchData || {}), geographic: { ...(item.researchData?.geographic || {}), boundaryGeoJson: entry.feature.geometry, status: 'verified', mapVisible: true } } } : item;
+          })} selectedId={null} onSelect={() => {}} showPoints={false} showBoundaries municipalBoundary={null} showMunicipalBoundary={false} /></Suspense></div></>}
+          <details><summary>View source properties</summary>
             {geoImport.features.filter(feature => feature.matched).slice(0, 1).map(feature => <dl key={feature.code || feature.name}>{Object.entries(feature.feature.properties || {}).slice(0, 12).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value ?? '—')}</dd></div>)}</dl>)}
-            {geoImport.unmatchedCount > 0 && <p>Unmatched features: {geoImport.features.filter(feature => !feature.matched).slice(0, 12).map(feature => feature.name).join(', ')}</p>}
           </details>
-          <div className="barangay-geojson-preview-actions"><button type="button" onClick={() => { setGeoImport(null); setGeoImportError('') }}>Cancel</button><button type="button" onClick={applyGeoJsonImport}>Stage matched boundaries</button></div>
+          <div className="barangay-geojson-preview-actions"><button type="button" disabled={saving} onClick={() => { setGeoImport(null); setGeoImportError('') }}>Cancel</button><button type="button" disabled={saving || !geoImport.matchedCount} onClick={applyGeoJsonImport}>{saving ? 'Saving changes…' : 'Save boundaries as draft'}</button></div>
         </div>}
       </section>
       {sortedBarangays.length ? <div className="barangay-selector" role="group" aria-label="Select a barangay to edit">
-        {sortedBarangays.map(({ item, index }) => (
+      {sortedBarangays.map(({ item, index }) => (
           <button
             type="button"
             key={item.id || index}
-            onClick={() => openEditor(index)}
+            onClick={event => openEditor(index, event)}
+            disabled={openingEditor || saving}
             aria-label={`Edit ${item.name}${item.captain ? `, Punong Barangay ${item.captain}` : ', no captain assigned'}`}
           >
             <span className="barangay-selector-copy">
               <span className="barangay-selector-name">{item.name}</span>
               <small className="barangay-selector-captain">{item.captain || "No captain assigned"}</small>
+              <small className="barangay-selector-boundary">{item.researchData?.geographic?.draftBoundaryGeoJson ? (item.researchData.geographic.boundaryGeoJson ? 'Unpublished boundary changes' : 'Boundary draft') : item.researchData?.geographic?.boundaryGeoJson && item.researchData.geographic.status === 'verified' ? 'Boundary published' : 'No boundary'}</small>
             </span>
             <ChevronRight className="barangay-selector-chevron" size={18} aria-hidden="true" />
           </button>
         ))}
       </div> : <p className="barangay-empty-state" role="status">No barangays are available to edit.</p>}
-      {error && <p className="cms-notice" role="alert">{error}</p>}{saved && <p role="status">Changes saved.</p>}
+      {error && selectedIndex === null && <p className="cms-notice" role="alert">{error}</p>}{openingEditor && <p role="status">Loading the latest barangay information…</p>}
       {selectedIndex !== null && (
-        <ModalDialog portal={false} backdropClass="app-modal-backdrop" labelledBy="barangay-editor-title" busy={uploading || saving} onClose={cancelEditor}>
+        <ModalDialog portal={false} backdropClass="app-modal-backdrop" labelledBy="barangay-editor-title" returnFocusRef={selectedTriggerRef} busy={uploading || saving} isDirty={editorDirty} onClose={cancelEditor}>
           <div className="app-modal barangay-edit-modal">
             <div className="barangay-modal-heading">
               <div>
                 <p className="news-category">EDIT BARANGAY</p>
                 <h2 id="barangay-editor-title">{fields.name}</h2>
               </div>
-              <button
-                type="button"
-                onClick={cancelEditor}
-                disabled={saving || uploading}
-                aria-label="Close"
-               data-icon-button="ghost">
-                ×
-              </button>
             </div>
             <div className="barangay-image-field">
               Barangay Cover Image
@@ -2158,20 +2207,22 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
             </div>
             <section className="barangay-external-gallery-editor" aria-label="External barangay photo gallery">
               <div><strong>Overview photo slides</strong><small>Add externally hosted photos. Each photo and its credit are saved with this barangay record.</small></div>
-              {(externalImages || []).map((image, imageIndex) => <fieldset key={`external-image-${imageIndex}`}><legend>Photo {imageIndex + 1}</legend><label>Image URL<input type="url" value={image.url || ''} onChange={event => setExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, url: event.target.value } : item))} placeholder="https://example.org/photo.jpg" /></label><label>Alt text<input value={image.alt || ''} maxLength={255} onChange={event => setExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, alt: event.target.value } : item))} placeholder="Describe the photo" /></label><label>Photo credit<input value={image.sourceLabel || ''} maxLength={160} onChange={event => setExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceLabel: event.target.value } : item))} placeholder="Photographer or website" /></label><label>Credit/source page URL<input type="url" value={image.sourceUrl || ''} onChange={event => setExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceUrl: event.target.value } : item))} placeholder="https://example.org/photo-page" /></label><label>Caption (optional)<input value={image.caption || ''} maxLength={500} onChange={event => setExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, caption: event.target.value } : item))} placeholder="Short photo caption" /></label><button type="button" onClick={() => setExternalImages(current => current.filter((_, index) => index !== imageIndex))}>Remove photo</button></fieldset>)}
-              <button type="button" onClick={() => setExternalImages(current => [...current, { url: '', alt: '', caption: '', sourceLabel: '', sourceUrl: '' }])}>Add photo slide</button>
+              {(externalImages || []).map((image, imageIndex) => <fieldset key={`external-image-${imageIndex}`}><legend>Photo {imageIndex + 1}</legend><label>Image URL<input type="url" value={image.url || ''} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, url: event.target.value } : item))} placeholder="https://example.org/photo.jpg" /></label><label>Alt text<input value={image.alt || ''} maxLength={255} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, alt: event.target.value } : item))} placeholder="Describe the photo" /></label><label>Photo credit<input value={image.sourceLabel || ''} maxLength={160} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceLabel: event.target.value } : item))} placeholder="Photographer or website" /></label><label>Credit/source page URL<input type="url" value={image.sourceUrl || ''} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, sourceUrl: event.target.value } : item))} placeholder="https://example.org/photo-page" /></label><label>Caption (optional)<input value={image.caption || ''} maxLength={500} onChange={event => updateExternalImages(current => current.map((item, index) => index === imageIndex ? { ...item, caption: event.target.value } : item))} placeholder="Short photo caption" /></label><button type="button" onClick={() => updateExternalImages(current => current.filter((_, index) => index !== imageIndex))}>Remove photo</button></fieldset>)}
+              <button type="button" onClick={() => updateExternalImages(current => [...current, { url: '', alt: '', caption: '', sourceLabel: '', sourceUrl: '' }])}>Add photo slide</button>
             </section>
             {editFields}
-            <p className="cms-muted">Apply these edits, then choose Save barangays to publish them.</p>
+            {error && <p className="cms-notice" role="alert">{error}</p>}
+            <p className="cms-muted">Changes are saved directly to this barangay record.</p>
             <div className="app-modal-actions">
               <button type="button" disabled={saving || uploading} onClick={cancelEditor}>
                 Cancel
               </button>
-              <button type="button" disabled={uploading} onClick={saveEditorChanges}>
-                Apply changes
-              </button>
+            <button type="button" disabled={!editorDirty || saving || uploading} onClick={saveEditorChanges}>
+            {saving ? 'Saving changes…' : 'Save changes'}
+          </button>
             </div>
           </div>
+          {boundaryAction && <ConfirmationDialog title={boundaryAction === 'publish' ? 'Publish boundary?' : 'Discard boundary draft?'} description={boundaryAction === 'publish' ? 'The reviewed draft will replace the public barangay boundary. The current published shape will be saved in the version history.' : 'This removes the draft. Any currently published boundary remains active.'} confirmLabel={boundaryAction === 'publish' ? 'Publish boundary' : 'Discard draft'} tone={boundaryAction === 'publish' ? 'primary' : 'danger'} busy={saving} onClose={() => setBoundaryAction('')} onConfirm={performBoundaryAction} />}
         </ModalDialog>
       )}
     </form>

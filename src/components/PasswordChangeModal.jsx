@@ -1,9 +1,9 @@
 import { securityFetch as fetch } from '../services/securityFetch.js'
-import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
-import { Check, Eye, EyeOff, X } from "lucide-react";
+import { Check, Eye, EyeOff } from "lucide-react";
 import { usePublicConfig } from "../context/PublicConfig";
 import { getPasswordPolicyChecks } from "../passwordPolicy";
+import ModalDialog from './ModalDialog'
 
 function PasswordField({ id, label, value, onChange, autoComplete, visible, onToggle, error, feedback, describedBy }) {
   return (
@@ -56,39 +56,11 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
   busyRef.current = busy;
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const dialog = () => dialogRef.current?.closest('[role="dialog"]') || dialogRef.current;
-    const firstInput = dialog()?.querySelector("input");
-    firstInput?.focus();
-    const onKeyDown = (event) => {
-      if (event.key === "Escape" && !busyRef.current) {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const controls = [...(dialog()?.querySelectorAll("button, input") || [])]
-        .filter((item) => !item.disabled && item.offsetParent !== null);
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
+    dialogRef.current?.querySelector('input')?.focus({ preventScroll: true });
     return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", onKeyDown);
       window.clearTimeout(closeTimerRef.current);
-      returnFocusRef?.current?.focus();
     };
-  }, [onClose, returnFocusRef]);
+  }, []);
 
   const updateField = (field, value) => {
     setFieldErrors((state) => ({ ...state, [field]: "" }));
@@ -235,34 +207,7 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
   )
 
   if (embedded) return content
-  return createPortal(
-    <div
-      className="profile-modal-backdrop mfa-modal-backdrop password-change-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busyRef.current) onClose();
-      }}
-    >
-      <section
-        className="profile-modal-card mfa-setup-modal password-change-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="password-change-title"
-        aria-describedby="password-change-description"
-        tabIndex="-1"
-      >
-        <button
-          type="button"
-          className="profile-form-close"
-          aria-label="Close change password dialog"
-          onClick={onClose}
-          disabled={busy}
-         data-icon-button="ghost">
-          <X size={19} aria-hidden="true" />
-        </button>
-        {content}
-      </section>
-    </div>,
-    document.body,
-  )
+  return <ModalDialog themeClass="cms" backdropClass="profile-modal-backdrop mfa-modal-backdrop password-change-backdrop" labelledBy="password-change-title" describedBy="password-change-description" busy={busy} onClose={onClose} returnFocusRef={returnFocusRef}>
+    <section className="profile-modal-card mfa-setup-modal password-change-modal">{content}</section>
+  </ModalDialog>
 }

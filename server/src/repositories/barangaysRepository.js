@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { getCmsPool } from '../services/database.js';
 import { syncContentMedia } from './contentMediaRepository.js';
 import { GETAFE_BARANGAY_DIRECTORY } from '../data/getafeBarangayDirectory.js';
@@ -56,4 +57,89 @@ export async function saveBarangays(content) {
       galleryImages: (Array.isArray(content) ? content : []).filter((item) => item?.cover_image).map((item, position) => ({ storage_path: item.cover_image, position, alt: item.cover_image_alt || '' })),
     });
     return content;
+}
+
+const versionOf = record => crypto.createHash('sha256').update(JSON.stringify(record)).digest('hex');
+
+async function readLockedRecords(connection) {
+  await connection.execute('SELECT pg_advisory_xact_lock(hashtext(?))', ['site-page:barangays']);
+  const [rows] = await connection.execute('SELECT content FROM site_pages WHERE slug=? FOR UPDATE', ['barangays']);
+  if (!rows[0]) return completeDirectory([]);
+  const content = typeof rows[0].content === 'string' ? JSON.parse(rows[0].content) : rows[0].content;
+  return completeDirectory(normalizeRecords(content));
+}
+
+async function writeRecords(connection, records) {
+  await connection.execute(
+    'INSERT INTO site_pages (slug,content,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT (slug) DO UPDATE SET content=EXCLUDED.content,updated_at=EXCLUDED.updated_at',
+    ['barangays', JSON.stringify(records)],
+  );
+}
+
+export async function getAdminBarangays(poolFactory = getCmsPool) {
+  const records = await getBarangays(poolFactory);
+  return records.map(record => ({ ...record, _version: versionOf(record) }));
+}
+
+export async function patchBarangay(id, patch, expectedVersion, poolFactory = getCmsPool) {
+  const pool = await poolFactory();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const records = await readLockedRecords(connection);
+    const index = records.findIndex(record => String(record.id) === String(id));
+    if (index < 0) throw Object.assign(new Error('Barangay not found.'), { status: 404 });
+    const current = records[index];
+    if (!expectedVersion || versionOf(current) !== expectedVersion) throw Object.assign(new Error('This barangay changed since you opened it. Reload it and try again.'), { status: 409 });
+    const updated = { ...current, ...patch };
+    const previousGeometry = current.researchData?.geographic;
+    const nextGeometry = updated.researchData?.geographic;
+    if (previousGeometry?.boundaryGeoJson && nextGeometry?.boundaryGeoJson && JSON.stringify(previousGeometry.boundaryGeoJson) !== JSON.stringify(nextGeometry.boundaryGeoJson)) {
+      const history = Array.isArray(nextGeometry.boundaryHistory) ? nextGeometry.boundaryHistory : [];
+      updated.researchData = { ...updated.researchData, geographic: { ...nextGeometry, boundaryHistory: [...history, { geometry: previousGeometry.boundaryGeoJson, source: previousGeometry.source || '', publishedAt: previousGeometry.publishedAt || null, archivedAt: new Date().toISOString() }].slice(-10) } };
+    }
+    records[index] = updated;
+    await writeRecords(connection, records);
+    await connection.commit();
+    if (Object.hasOwn(patch, 'cover_image') || Object.hasOwn(patch, 'cover_image_alt')) {
+      try {
+        await syncContentMedia('site_page', 'barangays', {
+          galleryImages: records.filter(item => item?.cover_image).map((item, position) => ({ storage_path: item.cover_image, position, alt: item.cover_image_alt || '' })),
+        });
+      } catch (error) { console.error('Barangay cover image references could not be synchronized:', error.message); }
+    }
+    return { ...updated, _version: versionOf(updated) };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
+
+export async function saveBarangayBoundaryDrafts(boundaries, expectedVersions = {}, poolFactory = getCmsPool) {
+  const pool = await poolFactory();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const records = await readLockedRecords(connection);
+    const byId = new Map(records.map((record, index) => [String(record.id), index]));
+    for (const boundary of boundaries) {
+      const index = byId.get(String(boundary.id));
+      if (index === undefined) throw Object.assign(new Error('A matched barangay no longer exists. Reload the directory and retry.'), { status: 409 });
+      const current = records[index];
+      const expected = expectedVersions[String(boundary.id)];
+      if (!expected || versionOf(current) !== expected) throw Object.assign(new Error(`${current.name} changed since this import was prepared. Reload and retry.`), { status: 409 });
+      const researchData = current.researchData && typeof current.researchData === 'object' ? current.researchData : {};
+      const geographic = researchData.geographic && typeof researchData.geographic === 'object' ? researchData.geographic : {};
+      records[index] = {
+        ...current,
+        researchData: { ...researchData, geographic: { ...geographic, draftBoundaryGeoJson: boundary.geometry, draftBoundarySource: boundary.source, draftBoundarySourceAttributes: boundary.sourceAttributes || {}, draftBoundaryImportedAt: boundary.importedAt, status: geographic.status === 'verified' && geographic.boundaryGeoJson ? 'verified' : 'draft' } },
+      };
+    }
+    await writeRecords(connection, records);
+    await connection.commit();
+    return records.map(record => ({ ...record, _version: versionOf(record) }));
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
 }

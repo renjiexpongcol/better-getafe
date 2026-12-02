@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { requestJson } from "../services/apiClient";
 import { esApi, Feedback } from "./EserviceUI";
+import ModalDialog from './ModalDialog'
+import ModalFrame from './ModalFrame'
+import { Button, FormActions } from '@getafe/ui'
 
 export function CatalogCombobox({ label, placeholder, value, onChange, search, disabled = false }) {
   const id = useId();
@@ -67,9 +70,9 @@ export default function StaffDepartmentAccess({ departments = [] }) {
   const [memberships, setMemberships] = useState([]), [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [confirmationError, setConfirmationError] = useState("");
   const [confirmation, setConfirmation] = useState(null);
   const [retry, setRetry] = useState(0);
-  const dialog = useRef(null);
   const savingAccess = useRef(false);
   useEffect(() => {
     setMemberships([]); setOffice(null); setLoaded(false); setError(""); setNotice("");
@@ -83,7 +86,6 @@ export default function StaffDepartmentAccess({ departments = [] }) {
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; controller.abort(); };
   }, [staff, retry]);
-  useEffect(() => { if (confirmation) dialog.current?.showModal(); }, [confirmation]);
   const searchOffice = useRef(null);
   // Keep the search function stable across unrelated input renders.
   searchOffice.current = async query => departments.filter(d => d.published !== false && d.name.toLowerCase().includes(query.toLowerCase())).map(d => ({ ...d, disabled: memberships.some(m => m.department_id === d.id) }));
@@ -92,13 +94,13 @@ export default function StaffDepartmentAccess({ departments = [] }) {
     const action = confirmation;
     if (!action || savingAccess.current || action.staff.id !== staff?.id) return;
     savingAccess.current = true;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError(""); setConfirmationError(""); setNotice("");
     try {
       await esApi(`/admin/eservices/department-members${action.remove ? "/revoke" : ""}`, "POST", { user_id: action.staff.id, department_id: action.office.id });
       setMemberships(items => action.remove ? items.filter(m => m.department_id !== action.office.id) : [...items, { department_id: action.office.id, department_name: action.office.name }]);
       setOffice(null); setNotice(action.remove ? "Department access removed." : "Department access granted.");
-      dialog.current?.close(); setConfirmation(null);
-    } catch (e) { setError(e.message); dialog.current?.close(); setConfirmation(null); }
+      setConfirmation(null);
+    } catch (e) { setConfirmationError(e.message); }
     finally { savingAccess.current = false; setBusy(false); }
   };
   return <section className="es-section es-department-access">
@@ -106,7 +108,7 @@ export default function StaffDepartmentAccess({ departments = [] }) {
     <p>Control which municipal offices a staff member can access.</p>
     <Feedback error={error} notice={notice} loading={loading} />
     {staff && error && !loaded && <button className="es-secondary" onClick={() => setRetry(count => count + 1)}>Retry loading access</button>}
-    <form className="es-access-form" onSubmit={e => { e.preventDefault(); if (staff && office && loaded && !busy) setConfirmation({ staff, office }); }}>
+    <form className="es-access-form" onSubmit={e => { e.preventDefault(); if (staff && office && loaded && !busy) { setConfirmationError(""); setConfirmation({ staff, office }); } }}>
       <CatalogCombobox label="Staff member" placeholder="Search name, email, EID, department or position…" value={staff} onChange={setStaff} search={searchStaff} disabled={busy} />
       <CatalogCombobox label="Office" placeholder="Search municipal offices…" value={office} onChange={setOffice} search={stableOfficeSearch} disabled={!staff || !loaded || busy} />
       <button disabled={!staff || !office || !loaded || busy || memberships.some(m => m.department_id === office.id)}>Grant department access</button>
@@ -115,11 +117,18 @@ export default function StaffDepartmentAccess({ departments = [] }) {
       {loaded && !memberships.length && <p>No department access assigned.</p>}
       <ul>{memberships.map(m => <li key={m.department_id}><span>{m.department_name}</span><button className="es-secondary" disabled={busy} onClick={() => setConfirmation({ staff, remove: true, office: { id: m.department_id, name: m.department_name } })}>Remove<span className="es-sr-only"> access to {m.department_name}</span></button></li>)}</ul>
     </div>}
-    <dialog ref={dialog} className="es-access-dialog" onCancel={e => { if (busy) e.preventDefault(); else setConfirmation(null); }}>
-      <h2>{confirmation?.remove ? "Remove department access" : "Grant department access"}</h2>
-      <p>{confirmation?.remove ? "Remove" : "Grant"} <strong>{confirmation?.staff.name}</strong> access to:</p>
-      <p><strong>{confirmation?.office.name}</strong></p>
-      <div className="es-toolbar"><button disabled={busy} onClick={mutate}>{busy ? "Saving…" : "Confirm"}</button><button className="es-secondary" disabled={busy} onClick={() => { dialog.current?.close(); setConfirmation(null); }}>Cancel</button></div>
-    </dialog>
+    {confirmation && <ModalDialog size="small" themeClass="cms" labelledBy="department-access-title" describedBy="department-access-description" busy={busy} onClose={() => setConfirmation(null)}>
+      <ModalFrame className="es-access-confirmation" header={<div>
+        <h2 id="department-access-title">{confirmation.remove ? "Remove department access" : "Grant department access"}</h2>
+        <p id="department-access-description">{confirmation.remove ? "Remove" : "Grant"} <strong>{confirmation.staff.name}</strong> access to <strong>{confirmation.office.name}</strong>.</p>
+      </div>} footer={<FormActions
+        secondary={<Button variant="secondary" disabled={busy} onClick={() => setConfirmation(null)}>Cancel</Button>}
+        {...(confirmation.remove
+          ? { destructive: <Button variant="danger" busy={busy} loadingLabel="Saving…" onClick={mutate}>Remove access</Button> }
+          : { primary: <Button variant="primary" busy={busy} loadingLabel="Saving…" onClick={mutate}>Grant access</Button> })}
+      />}>
+        {confirmationError && <p role="alert" className="es-access-confirmation-error">{confirmationError}</p>}
+      </ModalFrame>
+    </ModalDialog>}
   </section>;
 }

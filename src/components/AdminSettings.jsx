@@ -1,5 +1,5 @@
 import { securityFetch as fetch } from '../services/securityFetch.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, CheckCircle2, Info, LoaderCircle, Mail, RotateCw, Search, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import SettingsPermissions from './SettingsPermissions'
@@ -8,6 +8,8 @@ import DatabaseManagementPanel from './DatabaseManagementPanel.jsx'
 import { categoryDescriptions, categoryLabels, categorySections, sectionIcon, fieldDescription, settingIsVisible, storageFieldIsVisible } from './settingsPresentation'
 import { ModuleAccessDeniedPage, ModuleNotFoundPage } from './RouteStatusPages'
 import { ROUTES } from '../routeRegistry'
+import ConfirmationDialog from './ConfirmationDialog'
+import ModalDialog from './ModalDialog'
 import { normalizePublicError } from '../services/publicError'
 import './AdminSettings.css'
 
@@ -88,6 +90,7 @@ export default function AdminSettings({ category = 'general', settings, settings
   const [status, setStatus] = useState({})
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [pendingSettingsCategory, setPendingSettingsCategory] = useState('')
   const [loading, setLoading] = useState(false)
   const [globalSearch, setGlobalSearch] = useState('')
   const templateOpen = category === 'email' && searchParams.get('config') === 'email-templates'
@@ -330,7 +333,7 @@ export default function AdminSettings({ category = 'general', settings, settings
         <div className="settings-category-picker">
           <label htmlFor="settings-category-select">Settings category</label>
           <select id="settings-category-select" value={globalMatches.includes(activeTab) ? activeTab : ''} onChange={event => {
-            if (!window.navigation && (dirty || busy) && !window.confirm('Discard unsaved settings and leave this page?')) return
+            if (!window.navigation && (dirty || busy)) { setPendingSettingsCategory(event.target.value); return }
             navigate(ROUTES.admin.setting(event.target.value))
           }}>
             {!globalMatches.includes(activeTab) && <option value="" disabled>Choose a category</option>}
@@ -342,44 +345,22 @@ export default function AdminSettings({ category = 'general', settings, settings
       {categoryContent}
     </div>
     {templateOpen && <EmailTemplateModal onClose={() => showTemplate(false)} />}
+    <ConfirmationDialog open={Boolean(pendingSettingsCategory)} busy={busy} title="Discard unsaved settings?" description="Your settings changes will be lost when you switch categories." confirmLabel="Discard changes" onClose={() => setPendingSettingsCategory('')} onConfirm={() => navigate(ROUTES.admin.setting(pendingSettingsCategory))}/>
   </section>
 }
 
 function EmailTemplateModal({ onClose }) {
-  const dialog = useRef(null)
-  useEffect(() => {
-    const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    dialog.current?.querySelector('button')?.focus()
-    const onKeyDown = event => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-      }
-      if (event.key !== 'Tab') return
-      const buttons = dialog.current?.querySelectorAll('button:not(:disabled)')
-      if (!buttons?.length) return
-      const first = buttons[0]
-      const last = buttons[buttons.length - 1]
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => { document.removeEventListener('keydown', onKeyDown); document.body.style.overflow = previousOverflow; previousFocus?.focus?.() }
-  }, [onClose])
-  return <div className="settings-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="settings-modal settings-template-modal" role="dialog" aria-modal="true" aria-labelledby="email-template-title" aria-describedby="email-template-description" ref={dialog}>
-      <header className="settings-modal-header"><span className="settings-section-icon"><Mail size={18} aria-hidden="true" /></span><div><h2 id="email-template-title">Email templates</h2><p id="email-template-description">Preview the automated contact acknowledgement email.</p></div><button type="button" className="settings-modal-close" aria-label="Close email templates" onClick={onClose} data-icon-button="ghost"><X size={19} strokeWidth={1.8} /></button></header>
+  return <ModalDialog themeClass="cms admin-portal" backdropClass="settings-modal-backdrop" labelledBy="email-template-title" describedBy="email-template-description" onClose={onClose}>
+    <section className="settings-modal settings-template-modal">
+      <header className="settings-modal-header"><span className="settings-section-icon"><Mail size={18} aria-hidden="true" /></span><div><h2 id="email-template-title">Email templates</h2><p id="email-template-description">Preview the automated contact acknowledgement email.</p></div></header>
       <div className="settings-template-body">
         <div className="settings-template-toolbar"><div><span className="settings-template-kicker">Available template</span><h3>Contact acknowledgement</h3></div><SettingSourceBadge source="Application template" /></div>
         <div className="settings-template-details"><div><span>Subject</span><strong>We received your message · Municipality of Getafe</strong></div><div><span>Sent when</span><strong>A public contact message is successfully received</strong></div><div><span>Includes</span><strong>Reference number, category, subject, and submission date</strong></div></div>
         <div className="settings-email-preview"><div className="settings-email-preview-bar"><span>Preview</span><small>Example content</small></div><div className="settings-email-preview-header"><small>Municipality of Getafe</small><h3>We received your message</h3></div><div className="settings-email-preview-content"><p>Dear Maria Santos,</p><p>Thank you for contacting the Municipality of Getafe. Your message has been successfully received.</p><div className="settings-email-preview-reference"><span>Submission details</span><p><b>Reference number:</b><br />GET-2026-00124</p><p><b>Category:</b><br />General inquiry</p><p><b>Subject:</b><br />Request for information</p></div><p className="settings-email-preview-muted">Please keep your reference number for future inquiries.</p></div><div className="settings-email-preview-footer">This is an automated acknowledgement from the Municipality of Getafe Official Portal.</div></div>
         <p className="settings-template-note">This template is currently managed by the application. SMTP, sender identity, and reply-to settings can be changed from the Email category.</p>
       </div>
-      <footer className="settings-modal-footer"><button className="settings-button secondary" type="button" onClick={onClose}>Close</button></footer>
-    </div>
-  </div>
+    </section>
+  </ModalDialog>
 }
 
 function SettingSourceBadge({ source }) {

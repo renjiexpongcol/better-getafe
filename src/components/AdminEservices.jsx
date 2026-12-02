@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { esApi, useEservice, Feedback, label, money } from "./EserviceUI";
 import { invalidateCached } from "../services/requestCache";
 import StaffDepartmentAccess from "./StaffDepartmentAccess";
+import useConfirmationDialog from './useConfirmationDialog'
 import AiContentStudio from './AiContentStudio';
 import { APPLICATION_STEPS, REQUEST_STATUSES } from "../data/eserviceWorkflow";
 import { PROFILE_SOURCES } from '../data/serviceApplication';
@@ -49,6 +50,7 @@ export default function AdminEservices() {
     [published, setPublished] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
+  const { confirm, confirmationDialog } = useConfirmationDialog({ busy })
   const serviceContentRef = useRef(null);
   const [category, setCategory] = useState(""),
     [categorySlug, setCategorySlug] = useState("");
@@ -113,7 +115,7 @@ export default function AdminEservices() {
       return;
     }
     setActionError("");
-    if (edit.published !== savedPublished && !window.confirm(edit.published ? `Publish ${edit.name}? These settings will be available to residents.` : `Unpublish ${edit.name}? New applications will no longer be available.`)) return;
+    if (edit.published !== savedPublished && !await confirm({ title: edit.published ? 'Publish this service?' : 'Unpublish this service?', description: edit.published ? `“${edit.name}” will become available to residents.` : `New applications for “${edit.name}” will no longer be available.`, confirmLabel: edit.published ? 'Publish service' : 'Unpublish service', tone: 'primary' })) return;
     setBusy(true);
     setNotice("");
     state.setError("");
@@ -165,8 +167,8 @@ export default function AdminEservices() {
   return (
     <main className="es-workspace es-catalog">
       <header className="esc-heading">
-        <div>{edit && <button type="button" className="esc-back" disabled={busy} onClick={() => {
-          if (!dirty || window.confirm("Discard unsaved changes and return to the catalog?")) { setEdit(null); setNotice(""); setActionError(""); }
+        <div>{edit && <button type="button" className="esc-back" disabled={busy} onClick={async () => {
+          if (!dirty || await confirm({ title: 'Discard service changes?', description: 'Your unsaved changes will be lost when you return to the catalog.', confirmLabel: 'Discard changes' })) { setEdit(null); setNotice(""); setActionError(""); }
         }}>Back to service catalog</button>}
         <h1>{edit ? edit.name || "New service" : "E-services"}</h1></div>
         {!edit && workspace === "Services" && canManage && <button disabled={busy || options.loading || !!options.error} onClick={() => startEditor(structuredClone(blank))}>Create service</button>}
@@ -350,8 +352,8 @@ export default function AdminEservices() {
               <button
                 className="es-secondary"
                 disabled={!canManage || busy}
-                onClick={() => {
-                  if (dirty && !window.confirm("Create a copy using these unsaved changes? The original service will keep its saved configuration.")) return;
+                onClick={async () => {
+                  if (dirty && !await confirm({ title: 'Create a copy from these changes?', description: 'The original service will keep its saved configuration.', confirmLabel: 'Create copy', tone: 'primary' })) return;
                   setBaseline(null);
                   setTab("General");
                   setNotice("");
@@ -946,6 +948,7 @@ export default function AdminEservices() {
           </div>
         </>
       )}
+      {confirmationDialog}
     </main>
   );
 }

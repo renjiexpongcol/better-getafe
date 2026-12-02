@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { destinationRequest } from '../services/destinations'
 import MediaFolderPicker from './MediaFolderBrowser'
+import useConfirmationDialog from './useConfirmationDialog'
 import './DiscoverGetafe.css'
 const blank = { title: '', slug: '', shortDescription: '', fullDescription: '', featuredImage: '', imageAlt: '', location: '', category: '', published: false, featured: false, displayOrder: 0 }
 export default function AdminDestinations({ canManageMedia }) {
@@ -13,6 +14,7 @@ export default function AdminDestinations({ canManageMedia }) {
   const [total, setTotal] = useState(0)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+  const { confirm, confirmationDialog } = useConfirmationDialog({ busy })
   const load = async () => { const data = await destinationRequest(`/api/admin/destinations?offset=${offset}`); setItems(data.items); setTotal(data.total) }
   useEffect(() => {
     const controller = new AbortController()
@@ -30,10 +32,16 @@ export default function AdminDestinations({ canManageMedia }) {
     catch (error) { setNotice(error.message) } finally { setBusy(false) }
   }
   const remove = async item => {
-    if (!window.confirm(`Delete “${item.title}”? This cannot be undone.`)) return
-    setBusy(true)
-    try { await destinationRequest(`/api/admin/destinations/${encodeURIComponent(item.id)}`, { method: 'DELETE' }); await load(); setNotice('Destination deleted.') }
-    catch (error) { setNotice(error.message) } finally { setBusy(false) }
+    await confirm({
+      title: 'Delete destination?',
+      description: `Delete “${item.title}”? This cannot be undone.`,
+      confirmLabel: 'Delete destination',
+      onConfirm: async () => {
+        setBusy(true)
+        try { await destinationRequest(`/api/admin/destinations/${encodeURIComponent(item.id)}`, { method: 'DELETE' }); await load(); setNotice('Destination deleted.') }
+        finally { setBusy(false) }
+      },
+    })
   }
   return <section><div className="cms-title"><h1>Discover Getafe</h1><button onClick={() => { setForm({ ...blank }); setNotice('') }} disabled={busy}>Create destination</button></div><p>Review destination information and choose a verified Media Library photo before publishing. Lower display orders appear first.</p>{notice && <p role="status">{notice}</p>}
     {form ? <form className="cms-editor" onSubmit={save}><h2>{form.id ? 'Edit destination' : 'New destination'}</h2><fieldset disabled={busy} style={{ border: 0, padding: 0 }}>
@@ -55,5 +63,5 @@ export default function AdminDestinations({ canManageMedia }) {
       <label><span><input type="checkbox" checked={form.published} onChange={event => setForm({ ...form, published: event.target.checked })}/> Published</span></label>
       <div className="discover-admin-actions"><button type="submit">Save destination</button><button type="button" onClick={() => setForm(null)}>Cancel</button></div>
     </fieldset></form> : loading ? <p role="status">Loading destinations…</p> : <><div className="discover-admin-list">{items.map(item => <article key={item.id}><div><strong>{item.title}</strong><small>{item.published ? 'Published' : 'Draft'} · Order {item.displayOrder}{item.featured ? ' · Featured' : ''}</small></div><div className="discover-admin-actions"><button disabled={busy} onClick={() => setForm({ ...item })} aria-label={`Edit ${item.title}`}>Edit</button><button disabled={busy} onClick={() => remove(item)} aria-label={`Delete ${item.title}`}>Delete</button></div></article>)}</div>{!items.length && <p>No destinations yet. Create one to get started.</p>}<div className="discover-admin-actions">{offset > 0 && <button onClick={() => setOffset(offset - 100)}>Previous</button>}{offset + items.length < total && <button onClick={() => setOffset(offset + 100)}>Next</button>}</div></>}
-  </section>
+  {confirmationDialog}</section>
 }

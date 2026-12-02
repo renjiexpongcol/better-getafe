@@ -65,7 +65,7 @@ function publicResearchData(value, depth = 0) {
   if (Array.isArray(value)) return value.slice(0, 100).map(item => publicResearchData(item, depth + 1))
   if (typeof value !== 'object') return null
   const geographic = Object.hasOwn(value, 'boundaryGeoJson') && Object.hasOwn(value, 'status')
-  return Object.fromEntries(Object.entries(value).slice(0, 60).filter(([key]) => /^[a-zA-Z0-9_-]{1,80}$/.test(key) && !(geographic && key === 'boundaryGeoJson' && (value.status !== 'verified' || value.mapVisible === false))).map(([key, item]) => [key, key === 'boundaryGeoJson' ? publicGeoBoundary(item) : publicResearchData(item, depth + 1)]).filter(([, item]) => item !== null))
+  return Object.fromEntries(Object.entries(value).slice(0, 60).filter(([key]) => /^[a-zA-Z0-9_-]{1,80}$/.test(key) && !['draftBoundaryGeoJson','draftBoundarySource','draftBoundarySourceAttributes','draftBoundaryImportedAt','boundaryHistory'].includes(key) && !(geographic && key === 'boundaryGeoJson' && (value.status !== 'verified' || value.mapVisible === false))).map(([key, item]) => [key, key === 'boundaryGeoJson' ? publicGeoBoundary(item) : publicResearchData(item, depth + 1)]).filter(([, item]) => item !== null))
 }
 
 const publicUrl = value => {

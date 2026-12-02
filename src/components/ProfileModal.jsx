@@ -40,7 +40,7 @@ export default function ProfileModal({
     else onClose()
   }
 
-  return <ModalDialog backdropClass="profile-modal-backdrop" labelledBy={labelledBy || (showHeader ? 'profile-modal-title' : undefined)} label={title} onClose={requestClose} returnFocusRef={returnFocusRef}>
+  return <ModalDialog guardUnsavedChanges={false} backdropClass="profile-modal-backdrop" labelledBy={labelledBy || (showHeader ? 'profile-modal-title' : undefined)} label={title} onClose={requestClose} returnFocusRef={returnFocusRef}>
       <section
         ref={dialogRef}
         className={`profile-modal-card ${className}`.trim()}

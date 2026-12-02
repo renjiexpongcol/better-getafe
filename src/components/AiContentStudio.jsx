@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, RefreshCw, Sparkles, WandSparkles, X } from 'lucide-react'
 import ModalDialog from './ModalDialog'
+import useConfirmationDialog from './useConfirmationDialog'
 import { apiFetch } from '../services/apiTransport.js'
 import './AiContentStudio.css'
 
@@ -34,6 +35,7 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
   const [selection, setSelection] = useState({ start: 0, end: 0, text: '' })
   const [copied, setCopied] = useState(false)
   const factsRef = useRef(null)
+  const { confirm, confirmationDialog } = useConfirmationDialog({ busy })
 
   const openPanel = () => {
     const node = contentRef?.current
@@ -89,9 +91,9 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
   }
 
   const appendContent = value => setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', content: `${current.content || ''}${current.content ? '\n' : ''}${value}` }))
-  const insertDraft = () => {
+  const insertDraft = async () => {
     const overwrites = ['title', 'slug', 'excerpt', 'content'].filter(key => result[key] && form[key] && String(result[key]) !== String(form[key]))
-    if (overwrites.length && !window.confirm(`Replace the existing ${overwrites.join(', ')} field${overwrites.length === 1 ? '' : 's'} with this generated draft? Your current editor autosave history will remain available.`)) return
+    if (overwrites.length && !await confirm({ title: 'Replace existing draft content?', description: `This will replace ${overwrites.join(', ')} with the generated values. Your editor autosave history remains available.`, confirmLabel: 'Replace content', tone: 'primary' })) return
     setForm(current => ({
       ...current,
       content_origin: 'ai_assisted',
@@ -102,16 +104,16 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
       ai_generation_id: result.generationId || current.ai_generation_id || '',
     }))
   }
-  const insertOutput = () => {
+  const insertOutput = async () => {
     if (action === 'faq' && onFaqSuggestions) { onFaqSuggestions(result.faq || []); return }
-    if (action === 'titles') { if (form.title && !window.confirm('Replace the existing title with this suggestion?')) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', title: result.output || result.title || current.title })) }
-    if (action === 'excerpt') { if (form.excerpt && !window.confirm('Replace the existing excerpt with this suggestion?')) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', excerpt: result.output || result.excerpt || current.excerpt })) }
-    if (action === 'slug') { if (form.slug && !window.confirm('Replace the existing URL slug with this suggestion?')) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', slug: result.slug || result.output || current.slug })) }
+    if (action === 'titles') { if (form.title && !await confirm({ title: 'Replace the current title?', description: 'The generated title will replace the existing value.', confirmLabel: 'Replace title', tone: 'primary' })) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', title: result.output || result.title || current.title })) }
+    if (action === 'excerpt') { if (form.excerpt && !await confirm({ title: 'Replace the current excerpt?', description: 'The generated excerpt will replace the existing value.', confirmLabel: 'Replace excerpt', tone: 'primary' })) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', excerpt: result.output || result.excerpt || current.excerpt })) }
+    if (action === 'slug') { if (form.slug && !await confirm({ title: 'Replace the current URL slug?', description: 'The generated slug will replace the existing value.', confirmLabel: 'Replace slug', tone: 'primary' })) return; return setForm(current => ({ ...current, content_origin: 'ai_assisted', ai_generation_id: result.generationId || current.ai_generation_id || '', slug: result.slug || result.output || current.slug })) }
     appendContent(result.output || result.content || result.summary || '')
   }
-  const replaceSelected = () => {
+  const replaceSelected = async () => {
     if (!selection.text) return
-    if (!window.confirm('Replace the selected text with the AI result?')) return
+    if (!await confirm({ title: 'Replace selected text?', description: 'The AI result will replace the selected text in your draft.', confirmLabel: 'Replace text', tone: 'primary' })) return
     const value = result.output || result.content || ''
     const editor = contentRef?.current
     if (editor?.commands?.insertContentAt && editor.state?.selection) {
@@ -165,6 +167,7 @@ export default function AiContentStudio({ form, setForm, contentRef, canGenerate
           </div>
         </div>
       </ModalDialog>}
+      {confirmationDialog}
     </>
   )
 }

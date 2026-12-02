@@ -112,6 +112,12 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
           headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' },
           body: JSON.stringify({ challengeId, code }),
         })
+        if (response.status === 401) {
+          if (body.code === 'mfa_restart_required') return {
+            ok: false, error: 'This verification attempt has ended. Return to sign in to try again.', restartRequired: true,
+          }
+          return { ok: false, error: 'Check your authenticator or recovery code and try again.' }
+        }
         if (!response.ok) return publicAuthError(response, body, 'MFA verification failed.')
         const current = await refreshAfterMutation()
         if (!current) return { ok: false, error: 'The sign-in session could not be established. Please try again.' }

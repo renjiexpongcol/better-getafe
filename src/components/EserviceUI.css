@@ -266,8 +266,6 @@
 .es-combobox-list small { display: block; margin-top: 4px; }
 .es-access-existing ul { list-style: none; padding: 0; }
 .es-access-existing li { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #dce3e9; padding: 8px 0; }
-.es-access-dialog { max-width: 480px; width: calc(100% - 32px); border: 1px solid #b9c8d3; border-radius: var(--radius-control); padding: 24px; }
-.es-access-dialog::backdrop { background: #172b3a80; }
 .es-catalog-status { display: inline-block; padding: 3px 8px; border-radius: 4px; background: #eef1f4; color: var(--color-text-secondary); font-size: .8125rem; }
 .es-catalog-status.is-published { background: #e2f3e9; color: #195b3a; }
 .es-pagination { justify-content: flex-end; }

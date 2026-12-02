@@ -111,10 +111,13 @@ try {
     globalThis.document.dispatchEvent(new Event('visibilitychange'))
   })
   await page.getByRole('heading', { name: 'Session will expire soon' }).waitFor()
-  // Dismissal and background clicks must never renew the session.
+  // The security reminder requires an explicit choice and cannot be dismissed.
   const beforeDismiss = renews
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click()
-  assert.equal(await page.locator('.session-timeout-dialog').count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Close dialog', exact: true }).count(), 0)
+  await page.keyboard.press('Escape')
+  await page.locator('dialog.session-timeout-backdrop').click({ position: { x: 4, y: 4 } })
+  await page.getByRole('heading', { name: 'Session will expire soon' }).waitFor()
+  assert.equal(await page.locator('.session-timeout-dialog').count(), 1)
   assert.equal(renews, beforeDismiss)
   // Refresh retains server expiry, with a two-minute grace against an immediate warning.
   await page.reload()
@@ -163,5 +166,5 @@ try {
   await page.clock.fastForward(60000)
   await page.getByTestId('session-state').filter({ hasText: 'Signed out' }).waitFor()
   assert.deepEqual(errors, [])
-  console.log('PASS: settings toggle, saved duration, initial sign-in, inactivity countdown, dimmed backdrop, dismissal without renewal, failed renewal/retry, keep working, mobile layout, log out, disabled inactivity, inactivity expiry and absolute expiry.')
+  console.log('PASS: settings toggle, saved duration, initial sign-in, inactivity countdown, locked security warning, failed renewal/retry, keep working, mobile layout, log out, disabled inactivity, inactivity expiry and absolute expiry.')
 } finally { await browser?.close(); await server.close(); await fs.unlink(fixtureId) }

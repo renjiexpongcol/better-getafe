@@ -12,6 +12,7 @@ import StableAvatar from '../../components/StableAvatar'
 import ResidentBusinesses from '../../components/ResidentBusinesses'
 import MobileVerification from '../../components/MobileVerification'
 import { normalizeMobile } from '../../data/residentContact'
+import ConfirmationDialog from '../../components/ConfirmationDialog'
 
 // Kept as a route component for old bookmarks and legacy links. Resident
 // profile is now owned by CitizenLayout and opens as a modal on the current
@@ -118,6 +119,7 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
   }
 
   return (
+    <>
     <section className="citizen-panel portal-form profile-form-panel">
       <form onSubmit={submit}>
         <div className="profile-photo-row">
@@ -152,7 +154,8 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
       {dirty && <p className="portal-muted">Save your changes before verifying your mobile number.</p>}
       <MobileVerification mobile={form.mobile} verified={Boolean(data.profile?.mobile_verified_at) && normalizeMobile(form.mobile) === normalizeMobile(data.profile?.mobile)} disabled={busy || avatarBusy || dirty} onVerified={reload}/>
       <ResidentBusinesses onDirtyChange={setBusinessDirty} onBusyChange={setBusinessBusy} />
-      {confirmDiscard && <div className="profile-discard-confirmation" role="alertdialog" aria-labelledby="discard-profile-title" aria-describedby="discard-profile-description"><div><h3 id="discard-profile-title">Discard unsaved changes?</h3><p id="discard-profile-description">Your edits will be lost if you close your account profile now.</p></div><div><button type="button" className="citizen-secondary" onClick={() => { pendingActionRef.current = null; setConfirmDiscard(false) }}>Keep editing</button><button type="button" className="citizen-primary" onClick={() => { const action = pendingActionRef.current || onClose; pendingActionRef.current = null; setConfirmDiscard(false); action?.() }}>Discard changes</button></div></div>}
     </section>
+    <ConfirmationDialog open={confirmDiscard} title="Discard unsaved changes?" description="Your edits will be lost if you close your account profile now." confirmLabel="Discard changes" tone="danger" onClose={() => { pendingActionRef.current = null; setConfirmDiscard(false) }} onConfirm={() => { const action = pendingActionRef.current || onClose; pendingActionRef.current = null; setConfirmDiscard(false); action?.() }} />
+    </>
   )
 })

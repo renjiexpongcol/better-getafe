@@ -1,11 +1,11 @@
 import { focusContentTarget } from '../../services/focusManagement'
-import { securityFetch as fetch } from '../../services/securityFetch.js'
+import { apiFetch } from '../../services/apiTransport.js'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import {
   Mail, Lock, Eye, EyeOff,
   Loader2,
-  KeyRound, User, ArrowLeft, Info,
+  User, ArrowLeft, Info,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { usePublicConfig } from '../../context/PublicConfig'
@@ -15,6 +15,10 @@ import { validatePasswordLogin } from '../../services/loginValidation'
 import AuthBranding from '../../components/AuthBranding'
 
 const loginChallengeStorageKey = 'getafe:login:email-challenge'
+const postChallenge = (endpoint, body) => apiFetch(endpoint, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  signal: AbortSignal.timeout(15_000),
+})
 const secondsUntil = timestamp => Math.max(0, Math.ceil((Number(timestamp || 0) - Date.now()) / 1000))
 const formatCooldown = seconds => {
   const value = Math.max(0, Math.ceil(Number(seconds) || 0))
@@ -40,16 +44,19 @@ export default function Login() {
   const [searchParams] = useSearchParams()
   const [mode, setMode] = useState('signin') // 'signin' | 'register'
   const [showPassword, setShowPassword] = useState(false)
-  const [egovNotice, setEgovNotice] = useState(false)
   const [pendingAction, setPendingAction] = useState(null)
   const loading = pendingAction !== null
   const [cooldown, setCooldown] = useState(0)
+  const [cooldownUntil, setCooldownUntil] = useState(0)
   const [error, setError] = useState('')
-  const [forgot, setForgot] = useState(false)
+  const [invalidField, setInvalidField] = useState('')
+  const [statusMessage, setStatusMessage] = useState('')
   const settings = usePublicConfig()
+  const registrationAllowed = settings['authentication.registrationEnabled'] === true && settings['features.publicRegistration'] === true
   const storedChallenge = readStoredLoginChallenge()
   const [challenge, setChallenge] = useState(storedChallenge?.challengeId || null)
   const [mfaChallenge, setMfaChallenge] = useState(null)
+  const [mfaRestartRequired, setMfaRestartRequired] = useState(false)
   const [code, setCode] = useState('')
   const [resendUntil, setResendUntil] = useState(storedChallenge?.nextResendAt || 0)
   const [resendCooldown, setResendCooldown] = useState(() => secondsUntil(storedChallenge?.nextResendAt))
@@ -62,6 +69,7 @@ export default function Login() {
   const actionInFlight = useRef(false)
   const redirectStarted = useRef(false)
   const codeRef = useRef(null)
+  const formHeadingRef = useRef(null)
   useEffect(() => {
     const title = mfaChallenge ? 'Two-factor authentication' : renewal ? 'Update your password' : challenge ? 'Check your email' : mode === 'register' ? 'Create your account' : 'Sign in'
     document.title = `${settings['general.name'] || 'Getafe'} | ${title}`
@@ -72,6 +80,8 @@ export default function Login() {
   }, [mfaChallenge, challenge, renewal, mode, settings['general.name']])
   const returnUrl = safeReturnPath(searchParams.get('returnUrl'))
   const hasReturnUrl = searchParams.has('returnUrl')
+  const recoveryReturnUrl = hasReturnUrl ? returnUrl : getPendingReturnUrl()
+  const recoveryPath = '/auth/forgot-password' + (recoveryReturnUrl ? '?' + new URLSearchParams({ returnUrl: recoveryReturnUrl }) : '')
   useEffect(() => {
     if (hasReturnUrl) {
       if (returnUrl) setPendingReturnUrl(returnUrl)
@@ -112,12 +122,8 @@ export default function Login() {
     if (searchParams.get('google') === 'cancelled') setInfo('Google sign-in was cancelled. You can try again or sign in with your password.')
     const fragment = new URLSearchParams(window.location.hash.slice(1))
     const emailChallengeId = fragment.get('email-verification')
-    const challengeId = fragment.get('mfa') || searchParams.get('mfa')
     if (/^[a-f0-9]{48}$/.test(emailChallengeId || '')) {
       setEmailChallenge(emailChallengeId)
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
-    } else if (challengeId) {
-      setMfaChallenge(challengeId)
       window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
     }
   }, [searchParams])
@@ -133,18 +139,30 @@ export default function Login() {
     return () => window.clearInterval(timer)
   }, [resendUntil])
   useEffect(() => {
-    if (!cooldown) return undefined
-    const timer = setInterval(() => setCooldown(value => Math.max(0, value - 1)), 1000)
+    if (!cooldownUntil) return undefined
+    const update = () => {
+      const remaining = secondsUntil(cooldownUntil)
+      setCooldown(remaining)
+      if (!remaining) setCooldownUntil(0)
+    }
+    update()
+    const timer = setInterval(update, 1000)
     return () => clearInterval(timer)
-  }, [cooldown])
+  }, [cooldownUntil])
   const applyRateLimit = result => {
     if (!result?.retryAfter && result?.error !== 'rate_limited') return false
     const seconds = Math.max(1, Math.ceil(Number(result.retryAfter) || 60))
     setCooldown(seconds)
-    setError(`Too many attempts. Please try again in ${formatCooldown(seconds)}.`)
+    setCooldownUntil(Date.now() + seconds * 1000)
+    setError('Too many attempts.')
     return true
   }
   const handleResult = res => {
+    if (res.verificationRequired || res.mfaRequired || res.passwordExpired || res.ok) {
+      setShowPassword(false)
+      setForm(previous => ({ ...previous, password: '', confirm: '' }))
+      setCode('')
+    }
     if (res.verificationRequired) { setEmailChallenge(res.challengeId, res.nextResendAt, res.retryAfter); setError(''); return }
     if (res.mfaRequired) { clearEmailChallenge(); setMfaChallenge(res.mfaChallengeId); setError(''); return }
     if (res.passwordExpired) { clearEmailChallenge(); setRenewal(true); setError(''); return }
@@ -155,7 +173,10 @@ export default function Login() {
     event.preventDefault(); if (actionInFlight.current || loading || cooldown > 0) return; actionInFlight.current = true; setPendingAction('verify'); setError('')
     try {
       const result = await completeMfa(mfaChallenge, code)
-      if (!result.ok) { if (!applyRateLimit(result)) setError(result.error) }
+      if (!result.ok) {
+        setMfaRestartRequired(result.restartRequired === true)
+        if (!applyRateLimit(result)) setError(result.error)
+      }
     } catch { setError('Verification is temporarily unavailable.') } finally { setPendingAction(null); actionInFlight.current = false }
   }
   const completeChallenge = async event => {
@@ -164,22 +185,31 @@ export default function Login() {
       if (renewal && !passwordPassesPolicy(newPassword, Number(settings['authentication.passwordMinLength'] || 12))) throw new Error('Choose a stronger password that meets the password requirements.')
       if (renewal && newPassword !== confirmNewPassword) throw new Error('Passwords do not match.')
       if (!renewal && code.length !== 6) throw new Error('Enter the six-digit verification code.')
-      const response = await fetch(renewal ? '/api/auth/renew-password' : '/api/auth/verify-code', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(renewal ? { password: newPassword } : { challengeId: challenge, code }) })
+      const response = await postChallenge(renewal ? '/api/auth/renew-password' : '/api/auth/verify-code', renewal ? { password: newPassword } : { challengeId: challenge, code })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) {
         if (response.status === 429) {
-          const seconds = Math.max(1, Math.ceil(Number(body.retryAfter || response.headers.get('Retry-After')) || 60))
-          setCooldown(seconds)
-          throw new Error(`Too many attempts. Please try again in ${formatCooldown(seconds)}.`)
+          applyRateLimit({ retryAfter: body.retryAfter || response.headers.get('Retry-After'), error: 'rate_limited' })
+          return
         }
-        if (!renewal && response.status === 401 && /expired/i.test(body.error || '')) {
+        if (response.status === 401 && (renewal || body.code === 'email_challenge_ended')) {
+          returnToSignIn()
+          setError(renewal ? 'Your password update session has ended. Sign in to try again.' : 'This verification request has expired. Sign in to try again.')
+          return
+        }
+        if (!renewal && response.status === 401 && body.code === 'email_code_expired') {
           setResendUntil(0)
           setResendCooldown(0)
           setChallengeMessage('')
+          throw new Error('This code has expired. Request a new code.')
         }
-        throw new Error(body.error || 'Verification failed.')
+        if (!renewal && response.status === 401) throw new Error('The verification code is incorrect.')
+        throw new Error(renewal ? 'We couldn’t update your password. Try again.' : 'We couldn’t verify the code. Try again.')
       }
-      if (renewal) { clearEmailChallenge(); setRenewal(null); setError('Password updated. Sign in with your new password.'); setForm(previous => ({ ...previous, password: '' })) }
+      if (renewal) {
+        returnToSignIn()
+        setStatusMessage('Password updated. Sign in with your new password.')
+      }
       else {
         clearEmailChallenge()
         if (body.mfaRequired) {
@@ -187,7 +217,10 @@ export default function Login() {
           setMfaChallenge(body.mfaChallengeId)
           return
         }
-        if (!await refreshUser()) throw new Error('The sign-in session could not be established. Please try again.')
+        if (!await refreshUser()) {
+          returnToSignIn()
+          throw new Error('The sign-in session could not be established. Please try again.')
+        }
       }
     } catch (error) { setError(error.message) } finally { actionInFlight.current = false; setPendingAction(null) }
   }
@@ -198,15 +231,19 @@ export default function Login() {
     setError('')
     setChallengeMessage('')
     try {
-      const response = await fetch('/api/auth/resend-code', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' }, body: JSON.stringify({ challengeId: challenge }) })
+      const response = await postChallenge('/api/auth/resend-code', { challengeId: challenge })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) {
         if (response.status === 429) {
           const retryAfter = Math.max(1, Math.ceil(Number(body.retryAfter || response.headers.get('Retry-After')) || 30))
           applyResendCooldown(body.nextResendAt, retryAfter)
+          throw new Error('Wait for the resend timer before requesting another code.')
         }
-        if (response.status === 401) clearEmailChallenge()
-        throw new Error(body.error || "We couldn't send a new code. Please try again.")
+        if (response.status === 401) {
+          returnToSignIn()
+          throw new Error('This verification request has expired. Sign in to try again.')
+        }
+        throw new Error("We couldn't send a new code. Please try again.")
       }
       setCode('')
       setChallengeMessage(body.message || 'A new code has been sent to your email.')
@@ -244,33 +281,39 @@ export default function Login() {
     return () => { clearInterval(timer); script.removeEventListener('load', render) }
   }, [mode, settings['security.registrationCaptcha'], settings['security.recaptchaSiteKey'], settings['security.recaptchaProvider'], settings['security.recaptchaVersion']])
 
-  const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  const update = key => event => {
+    setForm(previous => ({ ...previous, [key]: event.target.value }))
+    if (invalidField === key) {
+      setInvalidField('')
+      setError('')
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (actionInFlight.current || loading || cooldown > 0) return
     setError('')
-
-    if (mode === 'signin') {
-      const email = form.email.trim().toLowerCase()
-      const validation = validatePasswordLogin(email, form.password)
-      if (validation) {
-        setError(validation.message)
-        e.currentTarget.elements.namedItem(validation.field)?.focus()
-        return
-      }
-    } else {
-      if (!form.name.trim() || !form.email.trim() || !form.password) {
-        setError('Please fill in all required fields.')
-        return
-      }
+    setStatusMessage('')
+    setInvalidField('')
+    const email = form.email.trim().toLowerCase()
+    const invalid = (field, message) => {
+      setInvalidField(field)
+      setError(message)
+      e.currentTarget.elements.namedItem(field)?.focus()
+    }
+    if (mode === 'register' && !registrationAllowed) {
+      setError('Public registration is currently closed.')
+      return
+    }
+    if (mode === 'register' && !form.name.trim()) return invalid('name', 'Enter your full name.')
+    const validation = validatePasswordLogin(email, form.password)
+    if (validation) return invalid(validation.field, validation.message)
+    if (mode === 'register') {
       if (!passwordPassesPolicy(form.password, Number(settings['authentication.passwordMinLength'] || 12))) {
-        setError('Choose a stronger password with uppercase and lowercase letters, a number, and a special character. Avoid common passwords.')
-        return
+        return invalid('password', 'Choose a stronger password with uppercase and lowercase letters, a number, and a special character. Avoid common passwords.')
       }
       if (form.password !== form.confirm) {
-        setError('Passwords do not match.')
-        return
+        return invalid('confirm', 'Passwords do not match.')
       }
     }
 
@@ -278,7 +321,7 @@ export default function Login() {
     setPendingAction(mode)
     try {
       if (mode === 'signin') {
-        handleResult(await login(form.email.trim().toLowerCase(), form.password, form.remember))
+        handleResult(await login(email, form.password, form.remember))
         return
       }
       let token = captchaToken
@@ -296,7 +339,7 @@ export default function Login() {
         }
         if (!token) { setError('Please complete the reCAPTCHA verification.'); return }
       }
-      handleResult(await register(form.name, form.email, form.password, token))
+      handleResult(await register(form.name, email, form.password, token))
     } catch {
       setError(mode === 'signin' ? 'Sign-in is temporarily unavailable. Please try again.' : 'Registration is temporarily unavailable. Please try again.')
     } finally {
@@ -305,16 +348,53 @@ export default function Login() {
     }
   }
 
-  const switchMode = (next) => {
-    if (actionInFlight.current) return
+  const switchMode = next => {
     setMode(next)
-    setForgot(false)
+    setShowPassword(false)
+    setForm(previous => ({ ...previous, password: '', confirm: '' }))
+    setInvalidField('')
     setError('')
+    setInfo('')
+    setStatusMessage('')
+    window.requestAnimationFrame(() => focusContentTarget(formHeadingRef.current))
+  }
+  const returnToSignIn = () => {
+    clearEmailChallenge()
+    setMfaChallenge(null)
+    setMfaRestartRequired(false)
+    setRenewal(null)
+    setCode('')
+    setNewPassword('')
+    setConfirmNewPassword('')
+    setChallengeMessage('')
+    switchMode('signin')
   }
 
-  const inputIcon = mode === 'signin' ? <Mail size={18} /> : <User size={18} />
+  const fieldErrorProps = field => ({
+    'aria-invalid': invalidField === field || undefined,
+    'aria-describedby': invalidField === field ? 'login-form-error' : undefined,
+  })
 
-  if (mfaChallenge) return <main className="login-page login-challenge-page"><section className="login-main"><form className="login-card password-renewal-card" onSubmit={completeMfaChallenge}><img className="mfa-authentication-icon" src="/assets/icons/auth-pack/authentication.png" alt="" aria-hidden="true"/><h1>Two-factor authentication</h1><p>Enter the six-digit code from your authenticator app, or one of your recovery codes.</p><label>Authenticator or recovery code<input disabled={loading} required type="text" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value)} /></label>{error && <p role="alert">{error}</p>}<button className="login-submit" disabled={loading || cooldown > 0}>{loading ? 'Verifying…' : cooldown > 0 ? `Try again in ${formatCooldown(cooldown)}` : 'Verify and sign in'}</button><button className="renewal-cancel" type="button" disabled={loading} onClick={() => { setMfaChallenge(null); setCode(''); setError('') }}>Return to sign in</button></form></section></main>
+  if (mfaChallenge) return (
+    <main className="login-page login-challenge-page">
+      <section className="login-main">
+        <form className="login-card password-renewal-card" onSubmit={completeMfaChallenge}>
+          <img className="mfa-authentication-icon" src="/assets/icons/auth-pack/authentication.png" alt="" />
+          <h1>Two-factor authentication</h1>
+          {!mfaRestartRequired && <>
+            <p>Enter the six-digit code from your authenticator app, or one of your recovery codes.</p>
+            <label>Authenticator or recovery code
+              <input disabled={loading} required type="text" autoComplete="one-time-code" value={code}
+                aria-describedby={error ? 'mfa-error' : undefined} onChange={event => { setCode(event.target.value); setError('') }} />
+            </label>
+          </>}
+          {error && <p id="mfa-error" className="login-error" role="alert">{error}</p>}
+          {!mfaRestartRequired && <button className="login-submit" disabled={loading || cooldown > 0}>{loading ? 'Verifying…' : cooldown > 0 ? `Try again in ${formatCooldown(cooldown)}` : 'Verify and sign in'}</button>}
+          <button className="renewal-cancel" type="button" disabled={loading} onClick={returnToSignIn}>Return to sign in</button>
+        </form>
+      </section>
+    </main>
+  )
 
   if (challenge || renewal) return (
     <main className="login-page login-challenge-page">
@@ -322,7 +402,7 @@ export default function Login() {
         <form className={`login-card ${renewal ? 'password-renewal-card' : 'email-code-card'}`} onSubmit={completeChallenge}>
           {renewal && <img className="renewal-logo" src="/assets/getafe-seal.png" alt="Municipality of Getafe" />}
           <h1>{renewal ? 'Update your password' : 'Check your email'}</h1>
-          <p>{renewal ? 'You need to update your password because it has expired or this is your first time signing in.' : 'Enter the six-digit sign-in code sent to your email address.'}</p>
+          <p>{renewal ? 'Your password has expired. Choose a new password to continue.' : 'Enter the six-digit sign-in code sent to your email address.'}</p>
           {renewal ? <>
             <label htmlFor="new-password">New password<input disabled={loading} id="new-password" required minLength={Number(settings['authentication.passwordMinLength'] || 12)} maxLength="1024" type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="New password" /></label>
             <label htmlFor="confirm-new-password">Confirm password<input disabled={loading} id="confirm-new-password" required minLength={Number(settings['authentication.passwordMinLength'] || 12)} maxLength="1024" type="password" autoComplete="new-password" value={confirmNewPassword} onChange={event => setConfirmNewPassword(event.target.value)} placeholder="Confirm password" /></label>
@@ -331,13 +411,13 @@ export default function Login() {
             {challengeMessage && <p id="verification-code-status" className="email-code-message" role="status"><Info size={16} aria-hidden="true"/><span>{challengeMessage}</span></p>}
           </>}
           {error && <p id={renewal ? undefined : 'verification-code-error'} className="login-error" role="alert">{error}</p>}
-          <button className="login-submit" disabled={loading || cooldown > 0 || (!renewal && code.length !== 6)}>{pendingAction === 'verify' ? (renewal ? 'Checking…' : 'Verifying…') : cooldown > 0 ? `Try again in ${cooldown}s` : renewal ? 'Sign in' : 'Continue'}</button>
+          <button className="login-submit" disabled={loading || cooldown > 0}>{pendingAction === 'verify' ? (renewal ? 'Updating…' : 'Verifying…') : cooldown > 0 ? `Try again in ${formatCooldown(cooldown)}` : renewal ? 'Update password' : 'Continue'}</button>
           {!renewal && <>
             <p className="email-resend-prompt">Didn't receive the code?</p>
-            <button className="email-resend-button" type="button" onClick={resendVerificationCode} disabled={loading || resendCooldown > 0} aria-label={resendCooldown > 0 ? `Resend code in ${resendCooldown} seconds` : 'Resend code'}>{loading ? 'Sending…' : resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}</button>
-            <button className="login-tertiary-link" type="button" disabled={loading} onClick={() => { clearEmailChallenge(); setCode(''); setError(''); setChallengeMessage('') }}>← Back to sign in</button>
+            <button className="email-resend-button" type="button" onClick={resendVerificationCode} disabled={loading || resendCooldown > 0}>{pendingAction === 'resend' ? 'Sending…' : resendCooldown > 0 ? `Resend code in ${formatCooldown(resendCooldown)}` : 'Resend code'}</button>
+            <button className="login-tertiary-link" type="button" disabled={loading} onClick={returnToSignIn}>← Back to sign in</button>
           </>}
-          {renewal && <button className="renewal-cancel" type="button" disabled={loading} onClick={() => { clearEmailChallenge(); setRenewal(null); setCode('') }}>Return to sign in</button>}
+          {renewal && <button className="renewal-cancel" type="button" disabled={loading} onClick={returnToSignIn}>Return to sign in</button>}
         </form>
       </section>
     </main>
@@ -345,42 +425,11 @@ export default function Login() {
 
   return (
     <div className="login-page">
-      {/* ===== Brand / welcome panel ===== */}
-      <aside className="login-aside">
-        <div className="login-aside-bg" aria-hidden="true" />
-        <div className="login-aside-top">
-          <Link to="/" className="login-back-link">
-            <ArrowLeft size={16} /> Back to portal
-          </Link>
-        </div>
-
-        <div className="login-brand-block">
-          <div className="login-brand-row">
-            <img src="/assets/getafe-seal.png" alt="Municipality of Getafe seal" className="login-seal" />
-            <div>
-              <div className="login-brand-name">Municipality of Getafe</div>
-              <div className="login-brand-sub">Bohol • Philippines</div>
-            </div>
-          </div>
-          <h1 className="login-aside-title">
-            Getafe services, made easier for <em>everyone</em>.
-          </h1>
-          <p className="login-aside-text">
-            Access municipal services, request documents and certificates, apply for permits, and stay connected with local programs—all in one secure place, anytime and anywhere.
-          </p>
-
-        </div>
-
-        <div className="login-aside-foot">
-          <p className="login-aside-copyright">© 2026 LGU Getafe. All rights reserved.</p>
-        </div>
-      </aside>
-
-      {/* ===== Form panel ===== */}
       <main className="login-main">
         <div className={`login-card login-card-${mode}`}>
+          <Link to="/" className="login-portal-link"><ArrowLeft size={16} aria-hidden="true" /> Back to portal</Link>
           <AuthBranding />
-          <section><h1 className="login-heading">
+          <section><h1 ref={formHeadingRef} className="login-heading">
             {mode === 'signin' ? 'Welcome back' : 'Create your account'}
           </h1>
           <p className={`login-subheading login-subtitle login-subtitle-${mode}`}>
@@ -388,38 +437,23 @@ export default function Login() {
           </p>
 
           {error && (
-            <div className="login-error" role="alert">{error}</div>
+            <div id="login-form-error" className="login-error" role="alert">{error}</div>
           )}
 
           {info && <div className="login-info" role="status">{info}</div>}
+          {statusMessage && <div className="login-info" role="status">{statusMessage}</div>}
 
-          {forgot && mode === 'signin' && (
-            <div className="login-forgot-panel">
-              <KeyRound size={18} />
-              <div>
-                <strong>Reset your password</strong>
-                <p>
-                  A password reset link was requested. Contact the LGU help desk at
-                  {' '}<a href="tel:09171234567">(038) 502-9088</a> or visit the municipal
-                  hall to verify your identity.
-                </p>
-                <button type="button" disabled={loading} className="login-forgot-close" onClick={() => setForgot(false)}>
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          )}
-
-          <form className="login-form" onSubmit={handleSubmit} noValidate autoComplete={mode === 'register' ? 'off' : 'on'}>
+          <form className="login-form" onSubmit={handleSubmit} noValidate>
             {mode === 'register' && (
               <div className="login-field">
                 <label htmlFor="name">Full name</label>
                 <div className="login-input-wrap">
-                  <User size={18} />
+                  <User size={18} aria-hidden="true" />
                   <input
-                    disabled={loading} id="name"
+                    disabled={loading} id="name" name="name" required
                     type="text"
-                    autoComplete="off"
+                    autoComplete="name"
+                    {...fieldErrorProps('name')}
                     placeholder="e.g. Juan Dela Cruz"
                     value={form.name}
                     onChange={update('name')}
@@ -433,11 +467,12 @@ export default function Login() {
             <div className="login-field">
               <label htmlFor="email">Email address</label>
               <div className="login-input-wrap">
-                {inputIcon}
+                <Mail size={18} aria-hidden="true" />
                 <input
-                  disabled={loading} id="email"
+                  disabled={loading} id="email" name="email" required
                   type="email"
-                  autoComplete={mode === 'register' ? 'off' : 'email'}
+                  autoComplete="username"
+                  {...fieldErrorProps('email')}
                   placeholder="you@example.com"
                   value={form.email}
                   onChange={update('email')}
@@ -449,17 +484,18 @@ export default function Login() {
               <div className="login-label-row">
                 <label htmlFor="password">Password</label>
                 {mode === 'signin' && (
-                  loading ? <span className="login-link-btn" aria-disabled="true">Forgot password?</span> : <Link className="login-link-btn" to="/auth/forgot-password">
+                  loading ? <span className="login-link-btn" aria-disabled="true">Forgot password?</span> : <Link className="login-link-btn" to={recoveryPath}>
                     Forgot password?
                   </Link>
                 )}
               </div>
               <div className="login-input-wrap">
-                <Lock size={18} />
+                <Lock size={18} aria-hidden="true" />
                 <input
-                  disabled={loading} id="password"
+                  disabled={loading} id="password" name="password" required
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  {...fieldErrorProps('password')}
                   minLength={mode === 'register' ? Number(settings['authentication.passwordMinLength'] || 12) : undefined}
                   maxLength={mode === 'register' ? 1024 : undefined}
                   placeholder={mode === 'signin' ? '••••••••' : `At least ${settings['authentication.passwordMinLength'] || 12} characters`}
@@ -471,7 +507,7 @@ export default function Login() {
                   className="login-eye"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  aria-controls="password"
+                  aria-controls={mode === 'register' ? 'password confirm' : 'password'}
                   title={showPassword ? 'Hide password' : 'Show password'}
                  data-icon-button="ghost">
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -483,11 +519,12 @@ export default function Login() {
               <div className="login-field">
                 <label htmlFor="confirm">Confirm password</label>
                 <div className="login-input-wrap">
-                  <Lock size={18} />
+                  <Lock size={18} aria-hidden="true" />
                   <input
-                    disabled={loading} id="confirm"
+                    disabled={loading} id="confirm" name="confirm" required
                     type={showPassword ? 'text' : 'password'}
-                    autoComplete="off"
+                    autoComplete="new-password"
+                    {...fieldErrorProps('confirm')}
                     placeholder="Repeat your password"
                     value={form.confirm}
                     onChange={update('confirm')}
@@ -539,15 +576,13 @@ export default function Login() {
               </svg>
               Google
             </button>
-            <div className="login-egov-option" onMouseEnter={() => setEgovNotice(true)} onMouseLeave={() => setEgovNotice(false)}>
-              <button type="button" disabled={loading} className="login-social" aria-describedby={egovNotice ? 'egov-availability' : undefined} onFocus={() => setEgovNotice(true)} onBlur={() => setEgovNotice(false)} onClick={() => setEgovNotice(true)} onKeyDown={event => { if (event.key === 'Escape') setEgovNotice(false) }}>
-                <img src="/assets/icons/gov/e-gov.png" alt="" className="login-egov-icon" /> eGovPH
-              </button>
-              {egovNotice && <span id="egov-availability" className="login-egov-notice" role="tooltip">eGovPH sign-in is temporarily unavailable. Use email or Google instead.</span>}
-            </div>
+            <button type="button" disabled className="login-social login-social-unavailable">
+              <img src="/assets/icons/gov/e-gov.png" alt="" className="login-egov-icon" />
+              <span>eGovPH<small>Unavailable</small></span>
+            </button>
           </div>
 
-          {mode === 'signin' ? (
+          {mode === 'signin' ? registrationAllowed && (
             <p className="login-switch">
               New to Getafe e-services?{' '}
               <button type="button" disabled={loading} className="login-link-btn" onClick={() => switchMode('register')}>

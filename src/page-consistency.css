@@ -49,9 +49,6 @@
   .login-page { background: Canvas; }
   .login-page::before { display: none; }
 }
-.login-egov-option { position:relative; min-width:0; flex:1; }
-.login-egov-option .login-social { width:100%; }
-.login-egov-notice { position:absolute; z-index:10; bottom:calc(100% + 8px); right:0; width:240px; max-width:min(240px,calc(100vw - 64px)); padding:10px 12px; border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-surface); color:var(--color-text-secondary); box-shadow:var(--shadow-raised); font-size:.8125rem; line-height:1.5; }
 /* Fit account access to the available viewport without nested form scrolling. */
 .login-page { min-height:100dvh; height:auto; }
 .login-page .login-main { min-height:100dvh; padding:16px; align-content:center; }
@@ -225,15 +222,48 @@
 .login-card-signin .login-submit { width:100%; min-height:48px; height:48px; margin:0; }
 .login-page:not(.login-challenge-page) .login-divider { margin:14px 0 12px; }
 .login-page:not(.login-challenge-page) .login-social-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.login-page:not(.login-challenge-page) .login-social,
-.login-page:not(.login-challenge-page) .login-egov-option .login-social {
+.login-page:not(.login-challenge-page) .login-social {
   box-sizing:border-box;
   width:100%;
   min-width:0;
   min-height:48px;
   height:48px;
 }
+.login-card .login-social-unavailable:disabled {
+  background:var(--color-surface-muted,var(--color-surface));
+  color:var(--color-text-secondary);
+  border-color:var(--color-border);
+  box-shadow:none;
+  cursor:not-allowed;
+  line-height:1.1;
+}
+.login-social-unavailable small { display:block; margin-top:3px; font-weight:500; }
 .login-page:not(.login-challenge-page) .login-switch { margin:12px 0 0; }
+.login-page .login-input-wrap:has(input[aria-invalid="true"]) { border-color:var(--color-danger,#b42318); }
+.login-challenge-page .login-card input:focus-visible,
+.login-card .login-eye:focus-visible,
+.login-card .login-portal-link:focus-visible {
+  outline:2px solid var(--color-focus,#2f80c9);
+  outline-offset:2px;
+}
+.login-portal-link {
+  display:inline-flex;
+  align-items:center;
+  align-self:flex-start;
+  gap:6px;
+  min-height:44px;
+  margin-bottom:4px;
+  color:var(--color-brand-strong);
+  font-size:.875rem;
+  font-weight:600;
+}
+.reset-signin { text-decoration:none; }
+.login-challenge-page:has(> .reset-back) .login-main { padding-top:76px; }
+.login-challenge-page:has(> .reset-back) .login-card { max-height:none; overflow:visible; }
+.login-challenge-page .reset-resend { min-height:44px; }
+@media(prefers-reduced-motion:reduce) {
+  .login-page .spin { animation:none; }
+}
 @media(max-width:520px) {
   .login-page:not(.login-challenge-page) .login-main { padding:16px; }
   .login-page:not(.login-challenge-page) .login-card-signin { padding:20px; }

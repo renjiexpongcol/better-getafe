@@ -1,12 +1,14 @@
 import PolicyWorkspace from './PolicyWorkspace'
 import { securityFetch as fetch } from '../services/securityFetch.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Archive, Check, ChevronLeft, ChevronRight, KeyRound, Plus, Search, X } from 'lucide-react';
 import EmployeeProfile from './EmployeeProfile'
 import EmployeeSelect, { useEmployeeOptions } from './EmployeeSelect'
 import { normalizePublicError } from '../services/publicError'
 import { routeRequest } from '../services/routeRequests'
 import './AdminAccessManagement.css'
+import ModalDialog from './ModalDialog'
+import useConfirmationDialog from './useConfirmationDialog'
 
 const request = async (url, options = {}) => {
   if (!options.method || options.method === 'GET') return routeRequest(url, { scope: 'cms', ...options })
@@ -26,48 +28,13 @@ function Pager({ page, pages, setPage }) {
   return <div className="access-pager"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} aria-label="Previous page" data-icon-button="ghost"><ChevronLeft size={16}/></button><span>Page {page} of {pages}</span><button type="button" disabled={page === pages} onClick={() => setPage(page + 1)} aria-label="Next page" data-icon-button="ghost"><ChevronRight size={16}/></button></div>
 }
 
-function Dialog({ title: heading, subtitle, onClose, wide = false, children }) {
-  const dialogRef = useRef(null)
-  const onCloseRef = useRef(onClose)
-
-  useEffect(() => { onCloseRef.current = onClose }, [onClose])
-
-  useEffect(() => {
-    const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const focusable = () => [...(dialogRef.current?.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || [])]
-    const focusFirst = () => focusable()[0]?.focus()
-    const focusFrame = requestAnimationFrame(focusFirst)
-    const onKeyDown = event => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onCloseRef.current?.()
-        return
-      }
-      if (event.key !== 'Tab') return
-      const items = focusable()
-      const first = items[0]
-      const last = items.at(-1)
-      if (!first || !last) return
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      cancelAnimationFrame(focusFrame)
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
-      previousFocus?.focus?.()
-    }
-  }, [])
-
-  return <div className="access-dialog-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}><section ref={dialogRef} className={`access-dialog${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="access-dialog-title" tabIndex="-1"><header><div><h2 id="access-dialog-title">{heading}</h2>{subtitle && <p>{subtitle}</p>}</div><button type="button" className="access-dialog-close" onClick={onClose} aria-label="Close" data-icon-button="ghost"><X size={19}/></button></header>{children}</section></div>
+function Dialog({ title: heading, subtitle, onClose, wide = false, busy = false, children }) {
+  return <ModalDialog themeClass="cms admin-portal" backdropClass="access-dialog-backdrop" size={wide ? 'large' : 'standard'} busy={busy} labelledBy="access-dialog-title" onClose={onClose}>
+    <section className={`access-dialog${wide ? ' wide' : ''}`}>
+      <header><div><h2 id="access-dialog-title">{heading}</h2>{subtitle && <p>{subtitle}</p>}</div></header>
+      {children}
+    </section>
+  </ModalDialog>
 }
 
 function CheckboxList({ items, selected, onChange, labelKey = 'name', disabled }) {
@@ -95,7 +62,7 @@ function UserDialog({ user, data, currentUser, onClose, reload, setNotice }) {
     try { await request(`/api/admin/access/users/${encodeURIComponent(user.id)}/groups`, { method: 'PUT', body: JSON.stringify({ group_ids: groupIds, ...(currentUser.permissions?.includes('eservices.admin') ? { department_ids: departmentIds } : {}) }) }); await reload(); setNotice('Group membership saved. Effective access has been updated.'); onClose() } catch (error) { setError(error.message) } finally { setBusy(false) }
   }
   const activity = data.activity.filter(item => item.target_id === user.id || String(item.new_value || '').includes(user.id) || String(item.previous_value || '').includes(user.id))
-  return <Dialog title={user.name} subtitle={`${user.email} · EID ${user.eid}`} onClose={onClose} wide><div className="access-detail-tabs" role="tablist">{['profile', 'groups', 'effective', 'activity'].map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'groups' ? 'Group Membership' : title(item)}</button>)}</div>{error && <div className="access-feedback error">{error}</div>}<div className="access-dialog-body">
+  return <Dialog title={user.name} subtitle={`${user.email} · EID ${user.eid}`} onClose={onClose} wide busy={busy}><div className="access-detail-tabs" role="tablist">{['profile', 'groups', 'effective', 'activity'].map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'groups' ? 'Group Membership' : title(item)}</button>)}</div>{error && <div className="access-feedback error" role="alert">{error}</div>}<div className="access-dialog-body">
     {tab === 'profile' && <EmployeeProfile canGrantSuper={currentUser.role === 'super_admin'} userId={user.id} canEdit={user.id !== currentUser.id && currentUser.permissions?.includes('users.manage') && (user.role !== 'super_admin' || currentUser.role === 'super_admin')} />}
     {tab === 'groups' && <><p className="access-help">Membership is the source of this user’s permissions. Changes apply immediately.</p><CheckboxList items={data.groups.filter(group => !group.archived_at)} selected={groupIds} onChange={setGroupIds} disabled={() => user.id === currentUser.id}/><ServicingDepartments data={data} groupIds={groupIds} departmentIds={departmentIds} onChange={setDepartmentIds} role={user.role} disabled={user.id === currentUser.id || !currentUser.permissions?.includes('eservices.admin')}/><div className="access-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button type="button" disabled={busy || user.id === currentUser.id} onClick={saveGroups}>{busy ? 'Saving…' : 'Save membership'}</button></div></>}
     {tab === 'effective' && (!effective ? <p>Calculating effective access…</p> : <div className="effective-list">{data.permissions.map(permission => { const entry = effective.permissions.find(item => item.id === permission.id); return <article key={permission.id}><div><strong>{permission.label}</strong></div><span className={entry?.allowed ? 'allowed' : 'denied'}>{entry?.allowed ? 'Allowed' : 'Not allowed'}</span>{entry?.sources?.length ? <small>Source: {entry.sources.map(source => `${source.group} → ${permission.id}${source.policies.length ? ` (${source.policies.map(policy => policy.name).join(', ')})` : ''}`).join('; ')}</small> : <small>No group grants this permission.</small>}</article> })}</div>)}
@@ -112,10 +79,22 @@ function GroupDialog({ group, data, onClose, reload, setNotice }) {
   const [policyIds, setPolicyIds] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { confirm, confirmationDialog } = useConfirmationDialog({ busy })
   useEffect(() => { request(`/api/admin/access/groups/${encodeURIComponent(group.id)}`).then(result => { setDetail(result); setMemberIds(result.members.map(item => item.user_id)); setPermissionIds(result.permissions.map(item => item.id)); setPolicyIds(result.policies.map(item => item.id)) }).catch(error => setError(error.message)) }, [group.id])
   const save = async (path, body, message) => { setBusy(true); setError(''); try { await request(path, { method: path.endsWith(group.id) ? 'PATCH' : 'PUT', body: JSON.stringify(body) }); await reload(); setNotice(message); onClose() } catch (error) { setError(error.message) } finally { setBusy(false) } }
-  const archive = async () => { if (!window.confirm(`Archive ${group.name}? The group must have no members.`)) return; setBusy(true); try { await request(`/api/admin/access/groups/${group.id}`, { method: 'DELETE' }); await reload(); setNotice('Group archived.'); onClose() } catch (error) { setError(error.message) } finally { setBusy(false) } }
-  return <Dialog title={group.name} subtitle={`${group.member_count} member${group.member_count === 1 ? '' : 's'} · ${group.permission_count} permissions`} onClose={onClose} wide><div className="access-detail-tabs" role="tablist">{['overview', 'members', 'permissions', 'policies', 'activity'].map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{title(item)}</button>)}</div>{error && <div className="access-feedback error">{error}</div>}<div className="access-dialog-body">
+  const archive = async () => {
+    await confirm({
+      title: 'Archive this group?',
+      description: `${group.name} can be archived only when it has no members.`,
+      confirmLabel: 'Archive group',
+      onConfirm: async () => {
+        setBusy(true)
+        try { await request(`/api/admin/access/groups/${group.id}`, { method: 'DELETE' }); await reload(); setNotice('Group archived.'); onClose() }
+        finally { setBusy(false) }
+      },
+    })
+  }
+  return <Dialog title={group.name} subtitle={`${group.member_count} member${group.member_count === 1 ? '' : 's'} · ${group.permission_count} permissions`} onClose={onClose} wide busy={busy}><div className="access-detail-tabs" role="tablist">{['overview', 'members', 'permissions', 'policies', 'activity'].map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{title(item)}</button>)}</div>{error && <div className="access-feedback error" role="alert">{error}</div>}<div className="access-dialog-body">
     {!detail ? <p>Loading group details…</p> : <>
       {tab === 'overview' && <div className="access-form"><label>Group name<input value={form.name} disabled={Boolean(group.system_group)} onChange={event => setForm({ ...form, name: event.target.value })}/></label><label>Description<textarea rows="4" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })}/></label><label className="access-switch"><input type="checkbox" checked={form.enabled} disabled={Boolean(group.system_group)} onChange={event => setForm({ ...form, enabled: event.target.checked })}/><span>Group enabled</span></label><div className="access-actions split">{!group.system_group && <button type="button" className="danger" onClick={archive} disabled={busy}><Archive size={16}/>Archive group</button>}<button type="button" onClick={() => save(`/api/admin/access/groups/${group.id}`, form, 'Group details saved.')} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button></div></div>}
       {tab === 'members' && <><p className="access-help">Selected users inherit this group’s permissions and policies.</p><CheckboxList items={data.users} selected={memberIds} onChange={setMemberIds} labelKey="name"/><div className="access-actions"><button type="button" onClick={() => save(`/api/admin/access/groups/${group.id}/members`, { user_ids: memberIds }, 'Group members saved.')} disabled={busy}>Save members</button></div></>}
@@ -123,7 +102,7 @@ function GroupDialog({ group, data, onClose, reload, setNotice }) {
       {tab === 'policies' && <><p className="access-help">Policies restrict when an inherited permission may be used.</p><CheckboxList items={data.policies} selected={policyIds} onChange={setPolicyIds}/><div className="access-actions"><button type="button" onClick={() => save(`/api/admin/access/groups/${group.id}/policies`, { policy_ids: policyIds }, 'Group policies saved.')} disabled={busy}>Save policies</button></div></>}
       {tab === 'activity' && <AuditTable items={detail.activity}/>} 
     </>}
-  </div></Dialog>
+  </div>{confirmationDialog}</Dialog>
 }
 
 function AuditTable({ items }) {

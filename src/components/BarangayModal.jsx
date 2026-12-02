@@ -1,55 +1,11 @@
 import { usePublicConfig } from '../context/PublicConfig'
-import { useEffect, useRef } from 'react'
-import { MapPin, Users, UserRound, ExternalLink, X } from 'lucide-react'
+import { MapPin, Users, UserRound, ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import OpenStreetMap from './OpenStreetMap'
+import ModalDialog from './ModalDialog'
 
 export default function BarangayModal({ barangay, onClose }) {
   const settings = usePublicConfig()
-  const modalRef = useRef(null)
-  const closeButtonRef = useRef(null)
-
-  useEffect(() => {
-    if (!barangay) return
-
-    const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const focusable = () => [...(modalRef.current?.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || [])]
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-        return
-      }
-      if (event.key !== 'Tab') return
-      const items = focusable()
-      const first = items[0]
-      const last = items.at(-1)
-      if (!first || !last) return
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-
-    requestAnimationFrame(() => {
-      closeButtonRef.current?.focus()
-    })
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      document.body.style.overflow = previousOverflow
-      previousFocus?.focus?.()
-    }
-  }, [barangay, onClose])
-
   if (!barangay) return null
 
   const research = barangay.researchData || {}
@@ -90,24 +46,9 @@ export default function BarangayModal({ barangay, onClose }) {
     : ''
   const aboutDescription = sourcedDescription || [municipalSummary, populationSummary].filter(Boolean).join(' ')
 
-  const handleBackdropClick = (event) => {
-    if (event.target === event.currentTarget) {
-      onClose()
-    }
-  }
-
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={handleBackdropClick}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="barangay-modal-title"
-      aria-describedby="barangay-modal-description"
-    >
+  return <ModalDialog themeClass="public-modal" backdropClass="modal-backdrop" labelledBy="barangay-modal-title" describedBy="barangay-modal-description" onClose={onClose}>
       <div
         className="modal-content"
-        ref={modalRef}
         tabIndex={-1}
       >
         <div className="modal-header">
@@ -125,15 +66,6 @@ export default function BarangayModal({ barangay, onClose }) {
             </p>
           </div>
 
-          <button
-            ref={closeButtonRef}
-            type="button"
-            className="modal-close"
-            onClick={onClose}
-            aria-label={`Close Barangay ${barangay.name} information`}
-           data-icon-button="ghost">
-            <X size={22} strokeWidth={2} />
-          </button>
         </div>
 
         <div className="modal-body">
@@ -280,6 +212,5 @@ export default function BarangayModal({ barangay, onClose }) {
           </button>
         </div>
       </div>
-    </div>
-  )
+  </ModalDialog>
 }

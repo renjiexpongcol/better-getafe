@@ -1,7 +1,7 @@
 import { useDataRevision } from '../hooks/usePublicResource'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { ArrowRight, CalendarDays, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, CalendarDays } from 'lucide-react'
+import ModalDialog from './ModalDialog'
 import './ImportantAnnouncement.css'
 import { clearExpiredAnnouncementDismissals, dismissAnnouncement, isAnnouncementDismissed } from '../services/announcementDismissals'
 import { publicApi } from '../services/apiClient'
@@ -73,37 +73,16 @@ export default function ImportantAnnouncement() {
 
 function AnnouncementDialog({ notice, onDismiss }) {
   const [expanded, setExpanded] = useState(false)
-  const dialogRef = useRef(null)
-  const closeRef = useRef(null)
   const scrollRef = useRef(null)
+  const titleRef = useRef(null)
   const impressionIdRef = useRef(null)
   const details = announcementDetails(notice, expanded)
 
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current
-    const previousActive = document.activeElement
-    const previousBodyOverflow = document.body.style.overflow
-    const previousDocumentOverflow = document.documentElement.style.overflow
+  useEffect(() => { impressionIdRef.current = trackAnnouncementInteraction('impression', notice.id) }, [notice.id])
 
-    if (!dialog.open) dialog.showModal()
-    impressionIdRef.current = trackAnnouncementInteraction('impression', notice.id)
-    document.body.style.overflow = 'hidden'
-    document.documentElement.style.overflow = 'hidden'
-    closeRef.current?.focus()
-
-    return () => {
-      if (dialog.open) dialog.close()
-      document.body.style.overflow = previousBodyOverflow
-      document.documentElement.style.overflow = previousDocumentOverflow
-      if (previousActive?.isConnected && typeof previousActive.focus === 'function') {
-        previousActive.focus({ preventScroll: true })
-      }
-    }
-  }, [notice.id])
-
-  useLayoutEffect(() => {
+  useEffect(() => {
     scrollRef.current.scrollTop = 0
-    if (expanded) closeRef.current.focus({ preventScroll: true })
+    if (expanded) titleRef.current?.focus({ preventScroll: true })
   }, [expanded])
 
   function expand() {
@@ -116,32 +95,11 @@ function AnnouncementDialog({ notice, onDismiss }) {
     onDismiss()
   }
 
-  function handleClick(event) {
-    if (event.target === event.currentTarget) {
-      const rect = event.currentTarget.getBoundingClientRect()
-      if (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) {
-        close()
-        return
-      }
-    }
-  }
   const image = notice.featured_image || notice.featured_image_path
   const description = notice.excerpt?.trim()
 
-  return createPortal(
-    <dialog
-      ref={dialogRef}
-      className={`important-announcement ${expanded ? 'is-expanded' : 'is-preview'}`}
-      onClick={handleClick}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="important-announcement-title"
-      aria-describedby={description && !expanded ? 'important-announcement-summary' : undefined}
-      onCancel={(event) => { event.preventDefault(); close() }}
-    >
-      <button ref={closeRef} type="button" className="important-announcement-close" aria-label={expanded ? 'Close full announcement' : 'Close announcement'} onClick={event => { event.stopPropagation(); close() }}>
-        <X size={20} aria-hidden="true" />
-      </button>
+  return <ModalDialog labelledBy="important-announcement-title" describedBy={description && !expanded ? 'important-announcement-summary' : undefined} onClose={close}>
+    <section className={`important-announcement ${expanded ? 'is-expanded' : 'is-preview'}`}>
       <div ref={scrollRef} className={`important-announcement-body${image ? ' has-image' : ' no-image'}`}>
         {image && (
           <div className="important-announcement-media">
@@ -150,7 +108,7 @@ function AnnouncementDialog({ notice, onDismiss }) {
         )}
 
         <div className="important-announcement-content">
-          <h3 id="important-announcement-title">{notice.title}</h3>
+          <h3 ref={titleRef} id="important-announcement-title" tabIndex={-1}>{notice.title}</h3>
 
           {details.length > 0 && (
             <dl className="important-announcement-details">
@@ -178,7 +136,6 @@ function AnnouncementDialog({ notice, onDismiss }) {
           )}
         </div>
       </div>
-    </dialog>,
-    document.body,
-  )
+    </section>
+  </ModalDialog>
 }
