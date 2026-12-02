@@ -8,13 +8,19 @@ const normalizeRecords = items => {
 };
 const normalizeName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('en').replace(/[^a-z0-9]+/g, ' ').trim();
 const completeDirectory = records => {
-    const configuredByName = new Map(records.map(record => [normalizeName(record.name), record]));
-    const officialNames = new Set(GETAFE_BARANGAY_DIRECTORY.map(record => normalizeName(record.name)));
+    const matchedRecords = new Set();
     const officialRecords = GETAFE_BARANGAY_DIRECTORY.map(official => {
-      const configured = configuredByName.get(normalizeName(official.name));
+      // Names are editable in the admin portal, so they cannot identify a
+      // saved record reliably. Match stable identifiers before falling back
+      // to the original name for older records without IDs/codes.
+      const configured = records.find(record => record.id && String(record.id) === String(official.id))
+        || records.find(record => record.psgcCode && String(record.psgcCode) === String(official.psgcCode))
+        || records.find(record => record.slug && String(record.slug) === String(official.slug || official.id))
+        || records.find(record => normalizeName(record.name) === normalizeName(official.name));
+      if (configured) matchedRecords.add(configured);
       const philAtlas = GETAFE_PHILATLAS_PROFILES[official.slug || official.id];
       const base = configured
-        ? { ...official, ...configured, id: configured.id || official.id, slug: configured.slug || configured.id || official.slug, name: official.name, psgcCode: official.psgcCode }
+        ? { ...official, ...configured, id: configured.id || official.id, slug: configured.slug || configured.id || official.slug, psgcCode: configured.psgcCode || official.psgcCode }
         : { ...official };
       if (!philAtlas) return base;
       const researchData = base.researchData && typeof base.researchData === 'object' ? base.researchData : {};
@@ -29,7 +35,7 @@ const completeDirectory = records => {
         },
       };
     });
-    const additionalRecords = records.filter(record => !officialNames.has(normalizeName(record.name)));
+    const additionalRecords = records.filter(record => !matchedRecords.has(record));
     return [...officialRecords, ...additionalRecords];
 };
 export async function getBarangays(poolFactory = getCmsPool) {

@@ -2416,8 +2416,10 @@ app.get('/api/barangays', async (req, res) => {
     const records = sanitizeBarangays(await getBarangays());
     const psgcReferences = await getLocalGetafePsgc();
     const psgcByName = new Map(psgcReferences.map(item => [normalizePsgcName(item.name), item]));
+    const psgcByCode = new Map(psgcReferences.filter(item => item.psgcCode).map(item => [String(item.psgcCode), item]));
     const publicRecords = await Promise.all(records.map(async (rawItem) => {
-      const item = enrichWithPsgc(rawItem, psgcByName.get(normalizePsgcName(rawItem.name)));
+      const psgcReference = (rawItem.psgcCode && psgcByCode.get(String(rawItem.psgcCode))) || psgcByName.get(normalizePsgcName(rawItem.name));
+      const item = enrichWithPsgc(rawItem, psgcReference);
       return ({
       ...item,
       slug: item.slug || item.id,

@@ -2113,8 +2113,10 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
             onClick={() => openEditor(index)}
             aria-label={`Edit ${item.name}${item.captain ? `, Punong Barangay ${item.captain}` : ', no captain assigned'}`}
           >
-            <span className="barangay-selector-name">{item.name}</span>
-            <small className="barangay-selector-captain">{item.captain || "No captain assigned"}</small>
+            <span className="barangay-selector-copy">
+              <span className="barangay-selector-name">{item.name}</span>
+              <small className="barangay-selector-captain">{item.captain || "No captain assigned"}</small>
+            </span>
             <b>›</b>
           </button>
         ))}

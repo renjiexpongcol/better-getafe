@@ -374,14 +374,14 @@
 .admin-portal.portal-v2 .cms .barangay-search-label { display:grid; gap:6px; width:min(100%,360px); color:#52677c; font-size:.8rem; font-weight:600; }
 .admin-portal.portal-v2 .cms .barangay-search-label input { box-sizing:border-box; width:100%; min-height:42px; padding:10px 12px; border:1px solid #ced9e4; border-radius:9px; background:#fff; color:#173d60; }
 .admin-portal.portal-v2 .cms .barangay-count { padding-bottom:11px; color:#64798d; font-size:.84rem; }
-.admin-portal.portal-v2 .cms .barangay-selector { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:1fr; gap:16px; margin-top:16px; width:100%; }
-.admin-portal.portal-v2 .cms .barangay-selector > button { display:flex; align-items:center; gap:16px; box-sizing:border-box; width:100%; min-width:0; min-height:88px; padding:16px 18px; border:1px solid #d5e0ea; border-radius:11px; background:#fff; color:#163b5c; text-align:left; cursor:pointer; box-shadow:none; transition:border-color .16s ease,background .16s ease,box-shadow .16s ease; }
+.admin-portal.portal-v2 .cms .barangay-selector { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:1fr; gap:14px; margin-top:16px; width:100%; }
+.admin-portal.portal-v2 .cms .barangay-selector > button { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; align-items:center; column-gap:12px; row-gap:5px; box-sizing:border-box; width:100%; min-width:0; min-height:88px; padding:15px 16px; border:1px solid #d5e0ea; border-radius:10px; background:#fff; color:#163b5c; text-align:left; cursor:pointer; box-shadow:none; transition:border-color .16s ease,background .16s ease,box-shadow .16s ease; }
 .admin-portal.portal-v2 .cms .barangay-selector > button:hover { border-color:#75a7cf; background:#f6faff; color:#163b5c; box-shadow:0 5px 13px rgba(22,59,92,.09); transform:translateY(-1px); }
 .admin-portal.portal-v2 .cms .barangay-selector > button:focus-visible { outline:3px solid #73b2e4; outline-offset:2px; }
+.admin-portal.portal-v2 .cms .barangay-selector .barangay-selector-copy { display:grid; min-width:0; gap:5px; grid-column:1; grid-row:1 / span 2; }
 .admin-portal.portal-v2 .cms .barangay-selector .barangay-selector-name { display:block; min-width:0; overflow-wrap:anywhere; color:#173d60; font-size:.92rem; font-weight:600; line-height:1.3; }
 .admin-portal.portal-v2 .cms .barangay-selector .barangay-selector-captain { display:block; min-width:0; color:#64798d; font-size:.78rem; font-weight:500; line-height:1.35; white-space:normal; overflow-wrap:anywhere; }
-.admin-portal.portal-v2 .cms .barangay-selector > button > span:first-child { display:grid; gap:6px; flex:1 1 auto; }
-.admin-portal.portal-v2 .cms .barangay-selector > button > b { flex:0 0 auto; margin-left:auto; color:#4c7090; font-size:1.35rem; font-weight:500; line-height:1; }
+.admin-portal.portal-v2 .cms .barangay-selector > button > b { grid-column:2; grid-row:1 / span 2; color:#4c7090; font-size:1.35rem; font-weight:500; line-height:1; }
 .admin-portal.portal-v2 .cms .barangay-empty-state { margin:16px 0 0; padding:24px; border:1px dashed #cbd8e5; border-radius:10px; color:#64798d; text-align:center; }
 
 /* Admin navigation states: the URL owns active state; focus is keyboard-only. */
