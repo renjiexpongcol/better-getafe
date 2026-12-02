@@ -11860,3 +11860,15 @@ body { background: var(--surface-muted); color: var(--text-primary); }
   }
 }
 
+
+/* Public Punong Barangay profile summary */
+.barangay-official-page .official-profile-content.official-profile-layout { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(280px,.85fr); align-items:start; gap:26px; max-width:1240px; }
+.barangay-official-page .official-profile-layout .official-profile-bio { max-width:none; }
+.official-profile-summary-data { min-width:0; overflow:hidden; border:1px solid #aab8c5; border-radius:8px; background:#fff; box-shadow:0 5px 18px rgba(17,43,87,.06); }
+.official-profile-summary-data h2 { margin:0; padding:15px 16px 12px; color:#263b50; font-size:1rem; }
+.official-profile-summary-data dl { display:grid; margin:0; padding:5px 16px 12px; }
+.official-profile-summary-data dl > div { display:grid; grid-template-columns:minmax(90px,.8fr) minmax(0,1.2fr); align-items:baseline; gap:10px; padding:11px 0; border-bottom:1px solid #d8e0e8; }
+.official-profile-summary-data dl > div:last-child { border-bottom:0; }
+.official-profile-summary-data dt { color:#526579; font-size:.78rem; font-weight:600; line-height:1.4; }
+.official-profile-summary-data dd { min-width:0; margin:0; color:#172b3f; font-size:.9rem; font-weight:600; line-height:1.45; overflow-wrap:anywhere; }
+@media(max-width:720px) { .barangay-official-page .official-profile-content.official-profile-layout { grid-template-columns:1fr; gap:18px; } }
