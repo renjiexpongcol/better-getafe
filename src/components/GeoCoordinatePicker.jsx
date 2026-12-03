@@ -21,7 +21,7 @@ export default function GeoCoordinatePicker({ value, boundary, onChange }) {
       map = L.map(node.current, { zoomControl: true, scrollWheelZoom: false }).setView(initial, 13)
       mapRef.current = map
       boundaryLayerRef.current = L.featureGroup().addTo(map)
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map)
+      L.tileLayer('/api/map/tiles/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map)
       marker = L.marker(initial, { draggable: true }).addTo(map)
       const update = latlng => callback.current({ lat: Number(latlng.lat.toFixed(6)), lng: Number(latlng.lng.toFixed(6)) })
       map.on('click', event => { marker.setLatLng(event.latlng); update(event.latlng) })

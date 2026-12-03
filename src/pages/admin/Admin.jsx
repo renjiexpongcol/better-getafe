@@ -268,7 +268,7 @@ const articleMediaMarkup = item => {
   const safeUrl = escapeAttribute(parsedUrl.origin === window.location.origin ? `${parsedUrl.pathname}${parsedUrl.search}` : parsedUrl.href);
   if (type.startsWith('image/')) return `<img src="${safeUrl}" data-news-media="${id}" alt="${safeName}" />`;
   if (type.startsWith('video/')) return `<video src="${safeUrl}" controls preload="metadata" data-news-media="${id}"></video>`;
-  if (type.startsWith('audio/')) return `<audio src="${safeUrl}" controls preload="metadata" data-news-media="${id}"></audio>`;
+  if (type.startsWith('audio/')) return `<audio src="${safeUrl}" controls controlslist="nodownload" preload="metadata" data-news-media="${id}"></audio>`;
   const label = type === 'application/pdf' ? `${safeName} (PDF)` : `Download ${safeName}`;
   return `<a href="${safeUrl}" data-news-media="${id}" title="${safeName}">${label}</a>`;
 };

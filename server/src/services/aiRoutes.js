@@ -1,5 +1,6 @@
 import { requirePermission } from '../config/permissions.js';
-import { aiOverview, analyzeBarangayGeoMetadata, generateCmsContent, isAiOperationEnabled, testOpenAiConnection, updateAiModule, updateAiSettings } from './aiManagement.js';
+import { aiOverview, generateCmsContent, isAiOperationEnabled, testOpenAiConnection, updateAiModule, updateAiSettings } from './aiManagement.js';
+import { analyzeGeographyMetadata } from './aiServiceClient.js';
 import { recordAssistantFeedback, residentAssistantPublicConfig, streamResidentAnswer } from './aiResidentAssistant.js';
 import { deleteManualKnowledgeDocument, knowledgeDashboard, queueKnowledgeDocuments, queueKnowledgeSourceRebuild, saveManualKnowledgeDocument, updateKnowledgeSourcePolicy } from './aiKnowledgeBase.js';
 import { assistSiteSearch } from './aiSmartSearch.js';
@@ -125,8 +126,14 @@ export function installAiRoutes(app, admin) {
     try {
       const body = req.body || {};
       if (!Array.isArray(body.features) || body.features.length > 100) return res.status(400).json({ error: 'Provide up to 100 validated geographic feature summaries.' });
-      res.json(await withOptionalWork(() => analyzeBarangayGeoMetadata(body, { ...req.admin, ip: req.ip })));
-    } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Geographic metadata analysis is unavailable.' }); }
+      res.json(await withOptionalWork(() => analyzeGeographyMetadata(body, { ...req.admin, ip: req.ip })));
+    } catch (error) {
+      // The API route has already authenticated and authorized this admin.
+      // A 403 from the analyzer means the optional AI module is disabled, not
+      // that the caller is forbidden; keep ordinary GeoJSON review available.
+      if (Number(error.status) === 403) return res.json({ enabled: false, summary: 'AI suggestions are disabled for this feature. Continue with manual matching and geometry review.', recommendations: [], warnings: [] });
+      res.status(error.status || 503).json({ error: error.status ? error.message : 'Geographic metadata analysis is unavailable.' });
+    }
   });
 
   app.post('/api/admin/ai/test-connection', allowed('ai.management.view'), allowed('ai.provider.configure'), async (req, res) => {

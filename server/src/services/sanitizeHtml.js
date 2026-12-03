@@ -6,13 +6,14 @@ const options = {
     a: ['href', 'title', 'target', 'rel', 'data-news-media'],
     img: ['src', 'alt', 'width', 'height', 'data-news-media'],
     video: ['src', 'controls', 'preload', 'width', 'height', 'data-news-media'],
-    audio: ['src', 'controls', 'preload', 'data-news-media'],
+    audio: ['src', 'controls', 'controlslist', 'preload', 'data-news-media'],
   },
   allowedSchemes: ['http', 'https', 'mailto'],
   allowedSchemesByTag: { img: ['http', 'https'] },
   allowProtocolRelative: false,
   transformTags: {
     a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer', target: '_blank' }),
+    audio: (_tagName, attribs) => ({ tagName: 'audio', attribs: { ...attribs, controls: '', controlslist: 'nodownload' } }),
   },
 }
 
@@ -49,7 +50,7 @@ export function renderNewsMedia(content, urls) {
   }
   return sanitizeHtml(content, {
     ...options,
-    transformTags: { ...options.transformTags, a: resolveMedia('href'), img: resolveMedia('src'), video: resolveMedia('src'), audio: resolveMedia('src') },
+    transformTags: { ...options.transformTags, a: resolveMedia('href'), img: resolveMedia('src'), video: resolveMedia('src'), audio: (tag, attribs) => { const resolved = resolveMedia('src')(tag, attribs); return { ...resolved, attribs: { ...resolved.attribs, controls: '', controlslist: 'nodownload' } } } },
     exclusiveFilter: frame => ['img', 'video', 'audio'].includes(frame.tag) && !frame.attribs.src,
   })
 }
@@ -62,7 +63,7 @@ export function hydrateNewsMediaForEditor(content, urls) {
   }
   return sanitizeHtml(content, {
     ...options,
-    transformTags: { ...options.transformTags, a: resolve('href'), img: resolve('src'), video: resolve('src'), audio: resolve('src') },
+    transformTags: { ...options.transformTags, a: resolve('href'), img: resolve('src'), video: resolve('src'), audio: (tag, attribs) => { const resolved = resolve('src')(tag, attribs); return { ...resolved, attribs: { ...resolved.attribs, controls: '', controlslist: 'nodownload' } } } },
     exclusiveFilter: frame => ['img', 'video', 'audio'].includes(frame.tag) && !frame.attribs.src,
   })
 }

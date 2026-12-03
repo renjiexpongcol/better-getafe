@@ -50,7 +50,7 @@ export default function BarangayDirectoryMap({ records, selectedId, onSelect, sh
         // arrive before geometry bounds are fitted, so start at Getafe first.
         map = L.map(host.current, { zoomControl: false, attributionControl: true, scrollWheelZoom: false, tap: true })
           .setView([10.1496, 124.1534], 10)
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' })
+        L.tileLayer('/api/map/tiles/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' })
           .on('tileerror', () => setTileError(true)).addTo(map)
         mapRef.current = map
         layers.current = { markers: L.featureGroup().addTo(map), polygons: L.featureGroup().addTo(map), municipality: L.featureGroup().addTo(map) }

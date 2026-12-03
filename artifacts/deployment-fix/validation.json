@@ -277,6 +277,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/aiServiceClient.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/aiSmartSearch.js",
       "passed": true
     },
@@ -533,6 +537,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/openStatCropProduction.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/optionalWork.js",
       "passed": true
     },
@@ -586,6 +594,10 @@
     },
     {
       "name": "syntax server/src/services/publicDataRoutes.js",
+      "passed": true
+    },
+    {
+      "name": "syntax server/src/services/publicMapTileRoutes.js",
       "passed": true
     },
     {

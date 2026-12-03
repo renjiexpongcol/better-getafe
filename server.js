@@ -1,5 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkInstalledDependencies, reportStartupDependencyError } from './scripts/dependency-preflight.mjs';
+
+// npm runs workspace scripts from the workspace directory; runtime bootstrap
+// and local env loading are rooted at the repository directory.
+process.chdir(path.dirname(fileURLToPath(import.meta.url)));
 
 let ensureSupabaseConfigured, checkBetterGetafeSchema, selectedCmsUrl, getConfigPool, closeConfigStore;
 try {

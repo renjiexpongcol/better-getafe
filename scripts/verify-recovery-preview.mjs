@@ -15,7 +15,7 @@ const headers=()=>({Origin:origin,'x-vercel-trusted-oidc-idp-token':trusted,...(
 const get=path=>context.request.get(origin+path,{headers:headers()});
 const post=(path,data)=>context.request.post(origin+path,{headers:headers(),data});
 try{
-  const ready=await get('/api/ready');assert.equal(ready.status(),200);const health=await ready.json();assert.equal(health.ready,true);assert.equal(health.databaseSchema,'healthy');
+  const ready=await get('/api/ready');assert.equal(ready.status(),200);const health=await ready.json();assert.equal(health.ready,true);assert.equal(Object.hasOwn(health,'dependencies'),false);assert.equal(Object.hasOwn(health,'databaseSchema'),false);
   results.push({name:'Cloud database, Redis and Azure readiness',passed:true,health});
   csrf=(await(await get('/api/auth/csrf')).json()).token;
   const login=await(await post('/api/auth/login',{email:setup.email,password:setup.password,remember:false})).json();assert.equal(login.mfaRequired,true);

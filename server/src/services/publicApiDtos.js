@@ -45,7 +45,11 @@ function publicGeoBoundary(value) {
   const cleanFeature = feature => {
     const geometry = cleanGeometry(feature?.geometry)
     if (!geometry) return null
-    return { type: 'Feature', properties: publicResearchData(feature.properties || {}, 1), geometry }
+    const properties = feature.properties && typeof feature.properties === 'object' ? feature.properties : {}
+    const publicProperties = Object.fromEntries(['name', 'NAME_3', 'barangay', 'psgc', 'psgcCode', 'PSGC', 'level']
+      .filter(key => ['string', 'number'].includes(typeof properties[key]) && String(properties[key]).length <= 160)
+      .map(key => [key, properties[key]]))
+    return { type: 'Feature', properties: publicProperties, geometry }
   }
   let output
   if (value?.type === 'Feature') output = cleanFeature(value)
@@ -58,14 +62,98 @@ function publicGeoBoundary(value) {
   return output
 }
 
-function publicResearchData(value, depth = 0) {
-  if (depth > 5 || value === null || typeof value === 'boolean') return value
-  if (typeof value === 'string') return value.slice(0, 2000)
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  if (Array.isArray(value)) return value.slice(0, 100).map(item => publicResearchData(item, depth + 1))
-  if (typeof value !== 'object') return null
-  const geographic = Object.hasOwn(value, 'boundaryGeoJson') && Object.hasOwn(value, 'status')
-  return Object.fromEntries(Object.entries(value).slice(0, 60).filter(([key]) => /^[a-zA-Z0-9_-]{1,80}$/.test(key) && !['draftBoundaryGeoJson','draftBoundarySource','draftBoundarySourceAttributes','draftBoundaryImportedAt','boundaryHistory'].includes(key) && !(geographic && key === 'boundaryGeoJson' && (value.status !== 'verified' || value.mapVisible === false))).map(([key, item]) => [key, key === 'boundaryGeoJson' ? publicGeoBoundary(item) : publicResearchData(item, depth + 1)]).filter(([, item]) => item !== null))
+const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+const boundedText = (value, max = 500) => typeof value === 'string' ? value.slice(0, max) : ''
+const safeNumber = value => value === null || value === undefined || value === '' ? null : Number.isFinite(Number(value)) ? Number(value) : null
+const publicCoordinates = value => {
+  const coordinates = plainObject(value)
+  const lat = safeNumber(coordinates.lat), lng = safeNumber(coordinates.lng)
+  return lat !== null && lng !== null && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : null
+}
+
+function publicSources(value) {
+  return (Array.isArray(value) ? value : []).slice(0, 30).map(source => ({
+    label: boundedText(source?.label, 200),
+    url: publicUrl(source?.url),
+  })).filter(source => source.label || source.url)
+}
+
+function publicResearchProfile(value) {
+  const source = plainObject(value)
+  const profile = {}
+  for (const key of ['classification', 'municipalContext', 'coordinateSource', 'psgc']) {
+    if (typeof source[key] === 'string') profile[key] = boundedText(source[key], 2000)
+  }
+  for (const key of ['population2024']) {
+    const number = safeNumber(source[key])
+    if (number !== null && Number.isSafeInteger(number) && number >= 0) profile[key] = number
+  }
+
+  const administrative = plainObject(source.administrative)
+  const publicAdministrative = Object.fromEntries(['country', 'region', 'province', 'municipality']
+    .filter(key => typeof administrative[key] === 'string')
+    .map(key => [key, boundedText(administrative[key], 160)]))
+  const barangayCount = safeNumber(administrative.barangayCount)
+  if (barangayCount !== null && Number.isSafeInteger(barangayCount) && barangayCount >= 0) publicAdministrative.barangayCount = barangayCount
+  if (Object.keys(publicAdministrative).length) profile.administrative = publicAdministrative
+
+  const psgc = plainObject(source.psgcData)
+  const publicPsgc = {}
+  for (const key of ['psgcCode', 'correspondenceCode', 'sourceVersion']) if (typeof psgc[key] === 'string') publicPsgc[key] = boundedText(psgc[key], 80)
+  if (typeof psgc.sourceUrl === 'string') publicPsgc.sourceUrl = publicUrl(psgc.sourceUrl)
+  if (Array.isArray(psgc.populationData)) publicPsgc.populationData = psgc.populationData.slice(0, 40).map(row => ({
+    year: safeNumber(row?.year), population: safeNumber(row?.population),
+  })).filter(row => Number.isInteger(row.year) && row.year >= 1800 && row.year <= 2200 && Number.isSafeInteger(row.population) && row.population >= 0)
+  if (Object.keys(publicPsgc).length) profile.psgcData = publicPsgc
+
+  const philAtlas = plainObject(source.philAtlas)
+  const publicPhilAtlas = {}
+  const philAtlasNumbers = ['population2020', 'householdPopulation2015', 'households2015', 'householdSize2015', 'medianAge2015', 'elevationMeters']
+  for (const key of philAtlasNumbers) {
+    const number = safeNumber(philAtlas[key])
+    if (number !== null && number >= 0) publicPhilAtlas[key] = number
+  }
+  if (typeof philAtlas.postalCode === 'string') publicPhilAtlas.postalCode = boundedText(philAtlas.postalCode, 16)
+  if (typeof philAtlas.demographicsSummary === 'string') publicPhilAtlas.demographicsSummary = boundedText(philAtlas.demographicsSummary, 2000)
+  const atlasCoordinates = publicCoordinates(philAtlas.coordinates)
+  if (atlasCoordinates) publicPhilAtlas.coordinates = atlasCoordinates
+  if (Array.isArray(philAtlas.populationHistory)) publicPhilAtlas.populationHistory = philAtlas.populationHistory.slice(0, 50).map(row => ({
+    year: safeNumber(row?.year), population: safeNumber(row?.population), annualGrowthRate: row?.annualGrowthRate === null ? null : safeNumber(row?.annualGrowthRate),
+  })).filter(row => Number.isInteger(row.year) && row.year >= 1800 && row.year <= 2200 && Number.isSafeInteger(row.population) && row.population >= 0 && (row.annualGrowthRate === null || Number.isFinite(row.annualGrowthRate)))
+  if (Array.isArray(philAtlas.householdHistory)) publicPhilAtlas.householdHistory = philAtlas.householdHistory.slice(0, 50).map(row => ({
+    year: safeNumber(row?.year), population: safeNumber(row?.population), households: safeNumber(row?.households), averageHouseholdSize: safeNumber(row?.averageHouseholdSize),
+  })).filter(row => Number.isInteger(row.year) && row.year >= 1800 && row.year <= 2200 && Number.isSafeInteger(row.population) && row.population >= 0 && Number.isSafeInteger(row.households) && row.households >= 0 && Number.isFinite(row.averageHouseholdSize) && row.averageHouseholdSize >= 0)
+  if (Array.isArray(philAtlas.ageGroups2015)) publicPhilAtlas.ageGroups2015 = philAtlas.ageGroups2015.slice(0, 100).map(row => ({
+    age: boundedText(row?.age, 80), population: safeNumber(row?.population), percentage: safeNumber(row?.percentage),
+  })).filter(row => row.age && Number.isSafeInteger(row.population) && row.population >= 0 && Number.isFinite(row.percentage) && row.percentage >= 0 && row.percentage <= 100)
+  if (Array.isArray(philAtlas.adjacentBarangays)) publicPhilAtlas.adjacentBarangays = philAtlas.adjacentBarangays.slice(0, 50).map(place => ({
+    name: boundedText(place?.name, 160), municipality: boundedText(place?.municipality, 160), slug: boundedText(place?.slug, 160),
+  })).filter(place => place.name && place.municipality)
+  if (Array.isArray(philAtlas.sources)) publicPhilAtlas.sources = publicSources(philAtlas.sources)
+  if (Object.keys(publicPhilAtlas).length) profile.philAtlas = publicPhilAtlas
+
+  const geographic = plainObject(source.geographic)
+  const publicGeographic = {}
+  const coordinates = publicCoordinates(geographic.coordinates)
+  if (coordinates) publicGeographic.coordinates = coordinates
+  if (typeof geographic.address === 'string') publicGeographic.address = boundedText(geographic.address, 500)
+  if (typeof geographic.classification === 'string') publicGeographic.classification = boundedText(geographic.classification, 160)
+  if (typeof geographic.source === 'string') publicGeographic.source = boundedText(geographic.source, 200)
+  if (typeof geographic.publishedAt === 'string' && Number.isFinite(Date.parse(geographic.publishedAt))) publicGeographic.publishedAt = geographic.publishedAt
+  const isPublishedBoundary = geographic.status === 'verified' && geographic.mapVisible !== false
+  const boundary = isPublishedBoundary ? publicGeoBoundary(geographic.boundaryGeoJson) : null
+  if (boundary) {
+    publicGeographic.status = 'verified'
+    publicGeographic.boundaryGeoJson = boundary
+  }
+  if (Object.keys(publicGeographic).length) profile.geographic = publicGeographic
+
+  if (Array.isArray(source.sources)) profile.sources = publicSources(source.sources)
+  if (Array.isArray(source.images)) profile.images = source.images.slice(0, 30).map(image => ({
+    url: publicUrl(image?.url), alt: boundedText(image?.alt, 255), caption: boundedText(image?.caption, 500),
+    sourceLabel: boundedText(image?.sourceLabel || image?.source, 160), sourceUrl: publicUrl(image?.sourceUrl),
+  })).filter(image => image.url)
+  return profile
 }
 
 const publicUrl = value => {
@@ -117,6 +205,8 @@ function toPublicGalleryImage(image) {
 
 export function toPublicNews(article) {
   if (!article || typeof article !== 'object') return null
+  const publicationTime = Date.parse(article.published_at || '')
+  if (article.status !== 'published' || !Number.isFinite(publicationTime) || publicationTime > Date.now()) return null
   return {
     id: article.id,
     title: text(article.title, 300),
@@ -128,19 +218,12 @@ export function toPublicNews(article) {
       .map(toPublicGalleryImage)
       .filter(Boolean),
     category: toPublicCategory(article.category),
-    author: article.author?.name ? { name: text(article.author.name, 160) } : null,
     content_origin: ['human', 'ai_assisted', 'ai_generated'].includes(article.content_origin) ? article.content_origin : 'human',
-    views_last_30_days: article.views_last_30_days !== null && article.views_last_30_days !== undefined && Number.isSafeInteger(Number(article.views_last_30_days)) && Number(article.views_last_30_days) >= 0 ? Number(article.views_last_30_days) : null,
     content_type: ['news', 'event', 'meeting', 'resolution'].includes(article.content_type) ? article.content_type : 'news',
     event_start_at: article.event_start_at || null,
     event_end_at: article.event_end_at || null,
     published_at: article.published_at || null,
-    version: String(article.updated_at || article.published_at || ''),
     is_important: Boolean(article.is_important),
-    show_in_news: Boolean(article.show_in_news),
-    show_in_upcoming: Boolean(article.show_in_upcoming),
-    show_in_events: Boolean(article.show_in_events),
-    show_on_homepage: Boolean(article.show_on_homepage),
   }
 }
 
@@ -261,7 +344,7 @@ export function toPublicBarangay(item) {
     captainBio: text(item.captainBio, 4000),
     captainDetails: sanitizeRichText(item.captainDetails),
     captainPhoto: publicUrl(item.captainPhoto),
-    researchData: publicResearchData(item.researchData || {}),
+    researchData: publicResearchProfile(item.researchData || {}),
   }
 }
 

@@ -69,15 +69,6 @@ export default defineConfig({
         // to the portal. Proxy them in standalone Vite mode only.
         '/uploads': { ...backendProxy(), xfwd: true },
       }),
-      // Proxy PSA OpenSTAT requests through the dev server so the browser
-      // calls a same-origin path (no CORS). The app also falls back to the
-      // direct API URL for static/production hosting.
-
-      '/psa': {
-        target: 'https://openstat.psa.gov.ph:443',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/psa/, ''),
-      },
     },
   },
 })

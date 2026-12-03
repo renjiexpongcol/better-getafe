@@ -2,5 +2,9 @@
   "name": "@getafe/integration-worker",
   "private": true,
   "version": "0.0.0",
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "start": "node entrypoint.js",
+    "rotate-vault": "node entrypoint.js --rotate-vault"
+  }
 }

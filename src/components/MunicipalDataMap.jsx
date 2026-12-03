@@ -13,7 +13,7 @@ export default function MunicipalDataMap({ data }) {
     if (!points.length && !shapes.length) return undefined
     const instance = L.map(container.current, { scrollWheelZoom: false, attributionControl: true })
     map.current = instance
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>' }).addTo(instance)
+    L.tileLayer('/api/map/tiles/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>' }).addTo(instance)
     const bounds = []
     points.forEach(item => {
       const point = [Number(item.latitude), Number(item.longitude)]

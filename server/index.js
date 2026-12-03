@@ -50,6 +50,7 @@ import { installSettingsRoutes } from './src/services/settingsRoutes.js';
 import { installAiRoutes } from './src/services/aiRoutes.js';
 import { startAiKnowledgeWorker, stopAiKnowledgeWorker } from './src/services/aiKnowledgeBase.js';
 import { installPublicDataRoutes } from './src/services/publicDataRoutes.js';
+import { installPublicMapTileRoutes } from './src/services/publicMapTileRoutes.js';
 import { installMunicipalDataRoutes } from './src/services/municipalDataRoutes.js';
 import { installAdminUsersRoutes } from './src/services/adminUsersRoutes.js';
 import { installStaffRoutes } from './src/services/staffRoutes.js';
@@ -241,11 +242,8 @@ const readiness = (_req, res) => {
   const ready = available();
   if (!ready) res.set('Retry-After', '2');
   res.set('Cache-Control', 'no-store').status(ready ? 200 : 503).json({
-    service: 'better-getafe',
     status: !initialized ? 'initializing' : !ready ? 'unavailable' : lifecycle === 'DEGRADED' ? 'degraded' : 'healthy',
     ready,
-    databaseSchema:databaseInspection.state,
-    dependencies: dependencySnapshot.map(({ name, status }) => ({ name, status })),
   });
 };
 app.get(['/ready', '/health/ready', '/api/ready'], readiness);
@@ -340,7 +338,7 @@ app.use(async (req, res, next) => {
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   if (process.env.NODE_ENV === 'production') {
     if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https:; font-src 'self' data: https:; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'");
   }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && /^\/api\//i.test(req.path)) {
     const cookies = readCookies(req.headers.cookie);
@@ -629,7 +627,62 @@ const clearGoogleOAuthStateCookie = (res, secure) => {
   res.append('Set-Cookie', `google_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`);
 };
 
+function validateNewsPayload(body, res, { allowEmpty = false } = {}) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    res.status(422).json({ error: 'Provide a valid news object.' });
+    return false;
+  }
+  for (const field of ['title', 'excerpt', 'content']) {
+    if (body[field] !== undefined && typeof body[field] !== 'string') {
+      res.status(422).json({ error: `${field} must be text.` });
+      return false;
+    }
+    body[field] = String(body[field] || '').trim();
+  }
+  if (body.slug !== undefined && (typeof body.slug !== 'string' || body.slug.length > 200)) {
+    res.status(422).json({ error: 'Slug must be text and no longer than 200 characters.' });
+    return false;
+  }
+  if (body.featured_image !== undefined && (typeof body.featured_image !== 'string' || body.featured_image.length > 2048)) {
+    res.status(422).json({ error: 'Featured image reference is invalid.' });
+    return false;
+  }
+  if (body.category_id !== undefined && body.category_id !== null && (typeof body.category_id !== 'string' || body.category_id.length > 160)) {
+    res.status(422).json({ error: 'Category reference is invalid.' });
+    return false;
+  }
+  if (body.gallery_images !== undefined && (!Array.isArray(body.gallery_images) || body.gallery_images.length > 50 || body.gallery_images.some(image => !image || typeof image !== 'object' || Array.isArray(image) || JSON.stringify(image).length > 16384))) {
+    res.status(422).json({ error: 'Gallery images must contain no more than 50 valid image records.' });
+    return false;
+  }
+  for (const field of ['published_at', 'event_start_at', 'event_end_at']) {
+    if (body[field] !== undefined && body[field] !== null && body[field] !== '' && (typeof body[field] !== 'string' || Number.isNaN(new Date(body[field]).getTime()))) {
+      res.status(422).json({ error: `${field} must be a valid date.` });
+      return false;
+    }
+  }
+  if (body.event_start_at && body.event_end_at && new Date(body.event_end_at) < new Date(body.event_start_at)) {
+    res.status(422).json({ error: 'Event end date cannot be earlier than its start date.' });
+    return false;
+  }
+  if (body.status !== undefined && !['draft', 'published'].includes(body.status)) {
+    res.status(422).json({ error: 'Status must be draft or published.' });
+    return false;
+  }
+  body.content = sanitizeRichText(body.content);
+  if (!allowEmpty && (!body.title || !body.excerpt || !body.content || body.title.length > 300 || body.excerpt.length > 1000 || body.content.length > 50000)) {
+    res.status(422).json({ error: 'Title, excerpt, and content are required and must fit the allowed lengths.' });
+    return false;
+  }
+  if (allowEmpty && (body.title.length > 300 || body.excerpt.length > 1000 || body.content.length > 50000)) {
+    res.status(422).json({ error: 'Draft content exceeds the allowed length.' });
+    return false;
+  }
+  return true;
+}
+
 function validateArticle(body, res) {
+  if (!validateNewsPayload(body, res)) return false;
   if (body.content_origin !== undefined && !['human', 'ai_assisted', 'ai_generated'].includes(body.content_origin)) {
     res.status(422).json({ error: "Choose a valid content origin." });
     return false;
@@ -648,11 +701,6 @@ function validateArticle(body, res) {
     res.status(422).json({ error: "Important announcement must be true or false." });
     return false;
   }
-  if (!body.title?.trim() || !body.excerpt?.trim() || !body.content?.trim() || body.title.length > 300 || body.excerpt.length > 1000 || body.content.length > 50000) {
-    res.status(422).json({ error: "Title, excerpt, and content are required." });
-    return false;
-  }
-  body.content = sanitizeRichText(body.content);
   if (!body.content.trim()) { res.status(422).json({ error: "Article content contains no permitted markup." }); return false; }
   if (body.published_at && Number.isNaN(new Date(body.published_at).getTime())) {
     res.status(422).json({ error: "Publication date must be valid." });
@@ -664,10 +712,6 @@ function validateArticle(body, res) {
   }
   if (body.event_end_at && Number.isNaN(new Date(body.event_end_at).getTime())) {
     res.status(422).json({ error: "Event end date must be valid." });
-    return false;
-  }
-  if (body.event_start_at && body.event_end_at && new Date(body.event_end_at) < new Date(body.event_start_at)) {
-    res.status(422).json({ error: "Event end date cannot be earlier than its start date." });
     return false;
   }
   if (body.show_in_upcoming === true && (!['event', 'meeting'].includes(body.content_type) || !body.event_start_at)) {
@@ -702,6 +746,7 @@ const linkAiContentDraft = async (body, article, actorId) => {
 };
 
 function validateDraft(body, res) {
+  if (!validateNewsPayload(body, res, { allowEmpty: true })) return false;
   if (body.content_origin !== undefined && !['human', 'ai_assisted', 'ai_generated'].includes(body.content_origin)) {
     res.status(422).json({ error: "Choose a valid content origin." });
     return false;
@@ -718,25 +763,6 @@ function validateDraft(body, res) {
   }
   if (body.is_important !== undefined && typeof body.is_important !== 'boolean') {
     res.status(422).json({ error: "Important announcement must be true or false." });
-    return false;
-  }
-  body.title = String(body.title || '').trim();
-  body.excerpt = String(body.excerpt || '').trim();
-  body.content = sanitizeRichText(String(body.content || ''));
-  if (body.title.length > 300 || body.excerpt.length > 1000 || body.content.length > 50000) {
-    res.status(422).json({ error: "Draft content exceeds the allowed length." });
-    return false;
-  }
-  if (body.published_at && Number.isNaN(new Date(body.published_at).getTime())) {
-    res.status(422).json({ error: "Publication date must be valid." });
-    return false;
-  }
-  if (body.event_start_at && Number.isNaN(new Date(body.event_start_at).getTime())) {
-    res.status(422).json({ error: "Event start date must be valid." });
-    return false;
-  }
-  if (body.event_end_at && Number.isNaN(new Date(body.event_end_at).getTime())) {
-    res.status(422).json({ error: "Event end date must be valid." });
     return false;
   }
   return true;
@@ -1813,6 +1839,7 @@ const eserviceWorker = !localBackgroundJobs ? null : setInterval(async () => {
 }, 30000);
 eserviceWorker?.unref();
 installPublicDataRoutes(app);
+installPublicMapTileRoutes(app);
 installMunicipalDataRoutes(app, { admin, permission });
 installContactRoutes(app);
 
@@ -1931,7 +1958,8 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
   let failureStage = 'request';
   try {
     const session = authenticated(req);
-    const requestedPublic = req.query.public !== undefined && queryValue(req.query.public).toLowerCase() === 'true';
+    const requestedPublic = (req.query.public !== undefined && queryValue(req.query.public).toLowerCase() === 'true')
+      || queryValue(req.query.media).toLowerCase() === 'portal';
     const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session)) ? await getCmsUserById(session.id) : null;
     const isAdmin = Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
     const parsed = parseNewsQuery(req.query, { admin: isAdmin });
@@ -1950,7 +1978,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
         const authorIds = [...new Set(paged.items.map(item => item.author_id).filter(Boolean))];
         const [users] = authorIds.length ? await (await getCmsPool()).execute('SELECT id,name FROM users WHERE id=ANY(?::text[])', [authorIds]) : [[]];
         const decorated = await Promise.all(paged.items.map(article => decorate(article, { categories, users, media }, publicRequest)));
-        return { ...paged, items: publicRequest ? decorated.map(toPublicNews) : decorated };
+        return { ...paged, items: publicRequest ? decorated.map(toPublicNews).filter(Boolean) : decorated };
       }
       const allNews = await getNewsArticles();
       const archives = publicRequest && query.type === 'resolution' ? resolutionArchives(allNews) : undefined;
@@ -2007,7 +2035,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
         const viewCounts = await getNewsViewCounts(decorated);
         for (const item of decorated) item.views_last_30_days = viewCounts.get(String(item.id)) ?? null;
       }
-      const responseItems = publicRequest ? decorated.map(toPublicNews) : decorated;
+      const responseItems = publicRequest ? decorated.map(toPublicNews).filter(Boolean) : decorated;
       return {
         items: responseItems,
         total: items.length,
@@ -2126,7 +2154,8 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
     const session = authenticated(req);
     const imageRequested = !req.path.startsWith('/api/admin/') && Object.hasOwn(req.query, 'image');
     const attachmentRequested = !req.path.startsWith('/api/admin/') && Object.hasOwn(req.query, 'attachment');
-    const requestedPublic = imageRequested || attachmentRequested || queryValue(req.query.public).toLowerCase() === 'true';
+    const requestedPublic = imageRequested || attachmentRequested || queryValue(req.query.public).toLowerCase() === 'true'
+      || queryValue(req.query.media).toLowerCase() === 'portal';
     const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session)) ? await getCmsUserById(session.id) : null;
     const isAdmin = Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
     const publicRequest = !isAdmin;

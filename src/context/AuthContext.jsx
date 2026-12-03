@@ -182,6 +182,9 @@ export function AuthProvider({ children }) {
   // intentionally aborted when another refresh supersedes them or this
   // provider unmounts, so consume their promise rejections at that boundary.
   const refreshSessionQuietly = useCallback((force = false) => {
+    // A confirmed signed-out state is stable; don't poll /me on every focus or
+    // visibility event. Explicit sign-in/credential refreshes pass force=true.
+    if (!force && sessionRef.current.checkedAt && !sessionRef.current.user) return
     // Defer invocation so even a synchronous failure is consumed by this
     // fire-and-forget lifecycle boundary.
     void Promise.resolve().then(() => validateSession(force)).catch(() => {})

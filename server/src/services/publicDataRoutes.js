@@ -1,9 +1,10 @@
 import { statisticsService, StatisticsError, validateQuery } from './statisticsService.js';
 import { retainBackgroundTask } from './backgroundTask.js';
 import { publicCacheHeaders } from './publicCache.js';
+import { fetchCropProduction } from './openStatCropProduction.js';
 const recordServerOperation = event => retainBackgroundTask(import('./websiteAnalyticsRoutes.js').then(module => module.recordServerOperation(event)));
 
-function route(handler, operation = null) { return async (req, res) => { const started = Date.now(); const synthetic = req.get?.('x-analytics-synthetic') === 'true'; try { const result = await handler(req); if (operation) void recordServerOperation({ operation, datasetId: req.params.id, outcome: 'success', category: 'none', cacheStatus: result?.cache || 'unknown', durationMs: result?.durationMs ?? Date.now() - started, synthetic }); (req.method === 'GET' || req.method === 'HEAD' ? publicCacheHeaders(res, 'statistics-public', 300) : res.set('Cache-Control', 'no-store')); res.json(result); } catch (error) { const known = error instanceof StatisticsError; const status = known ? error.status : 500; if (operation) { const category = error?.code === 'UPSTREAM_TIMEOUT' ? 'timeout' : status === 400 || status === 413 ? 'invalid_request' : status === 502 || status === 503 ? 'upstream_error' : 'server_error'; void recordServerOperation({ operation, datasetId: req.params.id, outcome: 'failure', category, cacheStatus: 'unknown', durationMs: Date.now() - started, synthetic }); } console.warn(JSON.stringify({ event: 'statistics.error', category: error.code || 'UNKNOWN', status: error.status || 500 })); res.status(status).json({ error: known ? error.message : 'The public statistics service is temporarily unavailable.', code: known ? error.code : 'INTERNAL_ERROR' }); } }; }
+function route(handler, operation = null) { return async (req, res) => { const started = Date.now(); const synthetic = req.get?.('x-analytics-synthetic') === 'true'; try { const result = await handler(req); if (operation) void recordServerOperation({ operation, datasetId: req.params.id, outcome: 'success', category: 'none', cacheStatus: result?.cache || 'unknown', durationMs: result?.durationMs ?? Date.now() - started, synthetic }); (req.method === 'GET' || req.method === 'HEAD' ? publicCacheHeaders(res, 'statistics-public', 300) : res.set('Cache-Control', 'no-store')); res.json(result); } catch (error) { const known = error instanceof StatisticsError; const status = known ? error.status : error?.code === 'UPSTREAM_TIMEOUT' ? 504 : error?.code === 'UPSTREAM_ERROR' ? 502 : 500; if (operation) { const category = error?.code === 'UPSTREAM_TIMEOUT' ? 'timeout' : status === 400 || status === 413 ? 'invalid_request' : status === 502 || status === 503 || status === 504 ? 'upstream_error' : 'server_error'; void recordServerOperation({ operation, datasetId: req.params.id, outcome: 'failure', category, cacheStatus: 'unknown', durationMs: Date.now() - started, synthetic }); } console.warn(JSON.stringify({ event: 'statistics.error', category: error.code || 'UNKNOWN', status })); res.status(status).json({ error: known ? error.message : 'The public statistics service is temporarily unavailable.', code: known ? error.code : 'UPSTREAM_UNAVAILABLE' }); } }; }
 function catalogueQuery(query) {
   const value = {};
   if (query.q !== undefined) value.q = String(query.q).slice(0, 160);
@@ -34,6 +35,7 @@ function catalogueQuery(query) {
 }
 
 export function installPublicDataRoutes(app) {
+  app.get('/api/public-data/crop-production', route(() => fetchCropProduction(), 'crop_production'));
   app.get('/api/public-data/coverage', route(() => statisticsService.coverage()));
   app.get('/api/public-data/topics', route(() => statisticsService.topics()));
   app.get('/api/public-data/datasets', route(req => statisticsService.datasets(catalogueQuery(req.query))));

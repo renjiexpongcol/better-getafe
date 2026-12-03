@@ -1,6 +1,6 @@
 # Dependencies and installation
 
-This is one private npm workspace repository with one authoritative root `package-lock.json`. The active backend lives in `server/` and is owned by the root `package.json`; `services/api` is a documented future extraction boundary, not a separate installable backend. Do not install a second driver tree there. The three app workspaces build shared root source; shared packages declare exports and peer dependencies.
+This is one private npm workspace repository with one authoritative root `package-lock.json`. The API and worker workspaces provide independently runnable process entrypoints, while their implementations and dependency tree remain root-owned in `server/`. `services/api` is a runtime workspace, not yet a separately owned domain API. Do not install a second driver tree there. The three app workspaces build shared root source; shared packages declare exports and peer dependencies.
 
 Use Node.js 24.x and npm 11.x. `.nvmrc`, `.node-version`, root engines, CI and Vercel project settings agree on Node 24; `packageManager` records npm 11.21.0. `.npmrc` rejects unsupported engines. Current local verification uses Node 24.14.1. The dashboard was corrected from 26.x to 24.x on 2026-11-27. See [the build repair report](VERCEL_BUILD_REPAIR.md) for the successful uncached Linux Preview build.
 

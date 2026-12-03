@@ -8,7 +8,7 @@ export default function OpenStreetMap({ lat, lng, title = 'Location map', classN
   useEffect(() => {
     if (!nodeRef.current) return undefined
     const map = L.map(nodeRef.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView([lat, lng], 15)
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer('/api/map/tiles/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map)

@@ -72,6 +72,9 @@ export function SessionTimeoutWarning({ lastActivityRef, user, initialized, idle
         void validateSession(true).then(currentUser => {
           const currentDeadlines = Object.values(currentDeadlinesRef.current).filter(value => Number.isFinite(value) && value > 0)
           if ((!currentUser && user) || (currentDeadlines.length > 0 && Math.min(...currentDeadlines) <= Date.now())) expireSession()
+        }).catch(() => {
+          // A visibility change or teardown can cancel this advisory check.
+          // Keep lifecycle-triggered session reads from becoming unhandled.
         })
       }
     }

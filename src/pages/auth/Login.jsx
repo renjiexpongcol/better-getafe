@@ -5,7 +5,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import {
   Mail, Lock, Eye, EyeOff,
   Loader2,
-  User, ArrowLeft, Info,
+  User, Info,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { usePublicConfig } from '../../context/PublicConfig'
@@ -427,7 +427,6 @@ export default function Login() {
     <div className="login-page">
       <main className="login-main">
         <div className={`login-card login-card-${mode}`}>
-          <Link to="/" className="login-portal-link"><ArrowLeft size={16} aria-hidden="true" /> Back to portal</Link>
           <AuthBranding />
           <section><h1 ref={formHeadingRef} className="login-heading">
             {mode === 'signin' ? 'Welcome back' : 'Create your account'}

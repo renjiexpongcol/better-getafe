@@ -199,7 +199,7 @@ export default function History() {
               <h3>Getafe Hymn</h3>
               <p>Press play to listen to the municipal hymn.</p>
             </div>
-            <audio className="hymn-audio" controls preload="none" src="/assets/getafe-hymn/getafeHymn.mp3">
+            <audio className="hymn-audio" controls controlsList="nodownload" preload="none" src="/assets/getafe-hymn/getafeHymn.mp3">
               Your browser does not support the audio element.
             </audio>
           </div>
