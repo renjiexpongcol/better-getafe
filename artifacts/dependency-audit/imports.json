@@ -1,7 +1,7 @@
 {
-  "files": 609,
+  "files": 610,
   "workspaces": 15,
-  "productionModules": 186,
+  "productionModules": 187,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -5533,7 +5533,7 @@
       "declaration": "devDependencies",
       "specifier": "vite",
       "dynamic": true,
-      "line": 3365,
+      "line": 3371,
       "requested": [],
       "star": false
     },

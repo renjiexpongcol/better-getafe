@@ -51,6 +51,7 @@ import { installAiRoutes } from './src/services/aiRoutes.js';
 import { startAiKnowledgeWorker, stopAiKnowledgeWorker } from './src/services/aiKnowledgeBase.js';
 import { installPublicDataRoutes } from './src/services/publicDataRoutes.js';
 import { installPublicMapTileRoutes } from './src/services/publicMapTileRoutes.js';
+import { isHtmlDocumentNavigation, renderAudioAttachmentPage } from './src/services/audioAttachmentPage.js';
 import { installMunicipalDataRoutes } from './src/services/municipalDataRoutes.js';
 import { installAdminUsersRoutes } from './src/services/adminUsersRoutes.js';
 import { installStaffRoutes } from './src/services/staffRoutes.js';
@@ -2111,6 +2112,11 @@ async function sendPublishedArticleAttachment(req, res, article, mediaId) {
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(mediaId)) return res.sendStatus(404);
   const item = (await getContentMedia('news', article.id)).find(media => media.role === 'inline' && media.media_id === mediaId && media.media_status === 'active');
   if (!item || !MEDIA_TYPES.includes(item.content_type)) return res.sendStatus(404);
+  const isDocumentNavigation = isHtmlDocumentNavigation(req.method, req.get('accept'), req.get('sec-fetch-dest'));
+  if (isDocumentNavigation && item.content_type.startsWith('audio/')) {
+    res.set('Cache-Control', 'no-store').type('html')
+    return res.send(renderAudioAttachmentPage(article.title, `${req.path}?attachment=${encodeURIComponent(mediaId)}`))
+  }
   const downloadUrl = await articleImageUrl(null, item).catch(() => null);
   const key = activeAzureImageKey(downloadUrl);
   if (!key) return res.sendStatus(404);
