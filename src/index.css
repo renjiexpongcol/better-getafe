@@ -9068,6 +9068,13 @@ html.high-contrast .floating-accessibility-tools .accessibility-trigger svg {
   min-width: 48px;
   min-height: 48px;
 }
+.page-shell .floating-accessibility-tools .accessibility-trigger {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  min-height: 54px;
+}
+.page-shell .floating-accessibility-tools.is-at-top { gap: 0; }
 @media (max-width: 480px) {
   .page-shell .floating-accessibility-tools {
     right: calc(12px + env(safe-area-inset-right));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, ChevronDown, Copy, ExternalLink, MessageCircle, Mic, MicOff, RefreshCw, Send, Sparkles, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react'
+import { ChevronDown, Copy, ExternalLink, Mic, RefreshCw, Send, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react'
 import { apiFetch } from '../services/apiTransport.js'
 import { usePublicConfig } from '../context/PublicConfig.jsx'
 import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
@@ -58,6 +58,11 @@ export default function ResidentAiAssistant() {
   const abortRef = useRef(null)
   const speechRef = useRef(null)
   const labels = copy[language]
+  const portalLogo = publicConfig['general.logo'] || '/assets/getafe-seal.png'
+  const handleLogoError = event => {
+    if (event.currentTarget.getAttribute('src') !== '/assets/getafe-seal.png') event.currentTarget.src = '/assets/getafe-seal.png'
+    else event.currentTarget.hidden = true
+  }
 
   useEffect(() => {
     let active = true
@@ -89,10 +94,9 @@ export default function ResidentAiAssistant() {
   if (!config?.enabled) return null
 
   const updateMessage = (id, updater) => setMessages(current => current.map(item => item.id === id ? updater(item) : item))
-  const submit = async (value, { historyOverride, existingUser } = {}) => {
+  const submit = async (value, { existingUser } = {}) => {
     const question = String(value ?? message).trim()
     if (!question || streaming) return
-    const history = (historyOverride || messages).slice(-16).map(item => ({ role: item.role, content: item.text }))
     setMessage(''); setError(''); setOpen(true)
     const userMessage = existingUser || { id: crypto.randomUUID(), role: 'user', text: question, createdAt: new Date().toISOString() }
     const assistantMessage = { id: crypto.randomUUID(), role: 'assistant', text: '', sources: [], requestId: null, rating: null, createdAt: new Date().toISOString() }
@@ -101,7 +105,7 @@ export default function ResidentAiAssistant() {
     const controller = new AbortController(); abortRef.current = controller
     let attemptFailed = false
     try {
-      const response = await apiFetch('/api/ai/assistant/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ question, language, history }), signal: controller.signal, timeoutMs: 60000 })
+      const response = await apiFetch('/api/ai/assistant/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ question, language }), signal: controller.signal, timeoutMs: 60000 })
       if (!response.ok) {
         const body = await response.json().catch(() => ({}))
         throw new Error(body.error || labels.unavailable)
@@ -149,7 +153,7 @@ export default function ResidentAiAssistant() {
   const retry = item => {
     const index = messages.findIndex(messageItem => messageItem.id === item.id)
     const userItem = [...messages.slice(0, index)].reverse().find(messageItem => messageItem.role === 'user')
-    if (userItem && !streaming) submit(userItem.text, { historyOverride: messages.slice(0, messages.indexOf(userItem)), existingUser: userItem })
+    if (userItem && !streaming) submit(userItem.text, { existingUser: userItem })
   }
   const toggleSpeech = item => {
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return
@@ -180,7 +184,7 @@ export default function ResidentAiAssistant() {
 
   return <>
     {open && <section id="resident-ai-panel" className="resident-ai-panel" role="dialog" aria-modal="false" aria-labelledby="resident-ai-title">
-      <header className="resident-ai-header"><span className="resident-ai-avatar"><img src={publicConfig['general.logo'] || '/assets/getafe-seal.png'} alt="" onError={event => { if (event.currentTarget.getAttribute('src') !== '/assets/getafe-seal.png') event.currentTarget.src = '/assets/getafe-seal.png'; else event.currentTarget.hidden = true }}/></span><div className="resident-ai-heading"><strong id="resident-ai-title">{config.assistantName || 'Getafe AI Assistant'}</strong></div>
+      <header className="resident-ai-header"><span className="resident-ai-avatar"><img src={portalLogo} alt="" onError={handleLogoError}/></span><div className="resident-ai-heading"><strong id="resident-ai-title">{config.assistantName || 'Getafe AI Assistant'}</strong></div>
         <label className="resident-ai-language"><span className="sr-only">Response language</span><select value={language} onChange={event => setLanguage(event.target.value)} aria-label="Response language">{availableLanguages(config.supportedLanguages).map(code => <option value={code} key={code}>{code === 'en' ? 'English' : code === 'fil' ? 'Filipino' : 'Cebuano'}</option>)}</select></label>
         <button type="button" className="resident-ai-icon-button" aria-label={labels.reset} title={labels.reset} onClick={reset}><Sparkles size={17}/></button>
         <button type="button" className="resident-ai-icon-button" aria-label={labels.close} onClick={() => { setOpen(false); launcherRef.current?.focus() }}><X size={19}/></button>
@@ -191,10 +195,10 @@ export default function ResidentAiAssistant() {
           {!!suggestions?.length && <div className="resident-ai-suggestions">{suggestions.slice(0, 4).map(question => <button type="button" key={question} disabled={streaming} onClick={() => submit(question)}>{question}</button>)}</div>}
         </div>}
         {messages.map(item => <article className={`resident-ai-message ${item.role}`} key={item.id}>
-          {item.role === 'assistant' && <span className="resident-ai-message-avatar"><Bot size={15}/></span>}
+          {item.role === 'assistant' && <span className="resident-ai-message-avatar"><img src={portalLogo} alt="" onError={handleLogoError}/></span>}
           <div className="resident-ai-bubble">{item.text ? <p>{item.text}</p> : streaming && item === messages.at(-1) ? <p className="resident-ai-thinking"><span className="sr-only">{labels.working}</span><span className="resident-ai-typing" aria-hidden="true"><i/><i/><i/></span></p> : null}
             {!!item.sources?.length && <div className="resident-ai-sources"><strong>{labels.sources}</strong>{item.sources.map((source, index) => <a href={source.url} key={`${source.url}-${index}`}><span>[{index + 1}] {source.title}</span><ExternalLink size={13}/></a>)}</div>}
-            {item.role === 'assistant' && !!item.text && <><time className="resident-ai-timestamp" dateTime={item.createdAt}>{labels.timestamp} · {timestamp(item.createdAt)}</time><div className="resident-ai-actions"><button type="button" aria-label="Copy response" title="Copy response" onClick={() => navigator.clipboard?.writeText(item.text)}><Copy size={14}/><span>Copy</span></button><button type="button" aria-label={speakingId === item.id ? labels.stop : labels.listen} title={speakingId === item.id ? labels.stop : labels.listen} onClick={() => toggleSpeech(item)}>{speakingId === item.id ? <VolumeX size={14}/> : <Volume2 size={14}/>}</button><button type="button" aria-label={labels.retry} title={labels.retry} disabled={streaming} onClick={() => retry(item)}><RefreshCw size={14}/></button>{item.requestId && <><button type="button" aria-label={labels.helpful} title={labels.helpful} aria-pressed={item.rating === 'helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'helpful')}><ThumbsUp size={14}/></button><button type="button" aria-label={labels.notHelpful} title={labels.notHelpful} aria-pressed={item.rating === 'not_helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'not_helpful')}><ThumbsDown size={14}/></button></>}</div></>}
+            {item.role === 'assistant' && !!item.text && <><time className="resident-ai-timestamp" dateTime={item.createdAt}>{labels.timestamp} · {timestamp(item.createdAt)}</time><div className="resident-ai-actions"><button type="button" aria-label="Copy response" title="Copy response" onClick={() => navigator.clipboard?.writeText(item.text)}><Copy size={14}/><span>Copy</span></button><button type="button" aria-label={speakingId === item.id ? labels.stop : labels.listen} title={speakingId === item.id ? labels.stop : labels.listen} aria-pressed={speakingId === item.id} onClick={() => toggleSpeech(item)}>{speakingId === item.id ? <Square size={13} fill="currentColor"/> : <Volume2 size={14}/>}</button><button type="button" aria-label={labels.retry} title={labels.retry} disabled={streaming} onClick={() => retry(item)}><RefreshCw size={14}/></button>{item.requestId && <><button type="button" aria-label={labels.helpful} title={labels.helpful} aria-pressed={item.rating === 'helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'helpful')}><ThumbsUp size={14}/></button><button type="button" aria-label={labels.notHelpful} title={labels.notHelpful} aria-pressed={item.rating === 'not_helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'not_helpful')}><ThumbsDown size={14}/></button></>}</div></>}
           </div>
           {item.role === 'user' && <time className="resident-ai-timestamp resident-ai-user-timestamp" dateTime={item.createdAt}>{timestamp(item.createdAt)}</time>}
         </article>)}
@@ -203,14 +207,14 @@ export default function ResidentAiAssistant() {
       </div>
       {failedAttempts >= 2 && <div className="resident-ai-handoff"><span>Still need help?</span><a href="/contact">{labels.contact} <ExternalLink size={13}/></a></div>}
       <form className="resident-ai-compose" onSubmit={event => { event.preventDefault(); submit() }}>
-        {(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`resident-ai-voice-button ${listening ? 'is-listening' : ''}`} aria-label={listening ? 'Stop voice input' : labels.voice} title={listening ? 'Stop voice input' : labels.voice} onClick={toggleVoice} disabled={streaming}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button>}
+        {(window.SpeechRecognition || window.webkitSpeechRecognition) && <button type="button" className={`resident-ai-voice-button ${listening ? 'is-listening' : ''}`} aria-label={listening ? 'Stop voice input' : labels.voice} title={listening ? 'Stop voice input' : labels.voice} aria-pressed={listening} onClick={toggleVoice} disabled={streaming}><Mic size={18}/></button>}
         <textarea ref={inputRef} value={message} onChange={event => setMessage(event.target.value)} placeholder={copy[language].placeholder} maxLength={1200} rows={1} aria-label={copy[language].placeholder} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit() } }}/>
         <button type="submit" disabled={!message.trim() || streaming} aria-label={copy[language].send} title={copy[language].send}>{streaming ? <span className="resident-ai-spinner"/> : <Send size={17}/>}</button>
       </form>
       <footer className="resident-ai-disclaimer">{labels.privacy}</footer>
     </section>}
     <button ref={launcherRef} type="button" className={`resident-ai-launcher ${open ? 'is-open' : ''}`} aria-label={open ? labels.close : `Open ${config.assistantName || 'Getafe AI Assistant'}`} aria-expanded={open} aria-controls="resident-ai-panel" onClick={() => setOpen(value => !value)}>
-      {open ? <ChevronDown size={22}/> : <MessageCircle size={22}/>}<span>{open ? 'Close' : 'Ask Getafe AI'}</span>
+      {open ? <ChevronDown size={22}/> : <span className="resident-ai-launcher-mark" aria-hidden="true"><Sparkles size={18}/></span>}<span>{open ? 'Close' : 'Ask Getafe AI'}</span>
     </button>
   </>
 }

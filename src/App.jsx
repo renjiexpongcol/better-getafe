@@ -225,7 +225,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
   if (settings.unavailable && (maintenance || isAuthPage || isCitizenDashboard)) return <ErrorPage code="503" title="Unable to connect to the portal" message="The portal could not load its settings. Please try again." primaryAction={{ label: 'Try again', onClick: () => window.location.reload() }} />
 
   return (
-      <div className="page-shell" onContextMenu={event => { if (event.target instanceof HTMLImageElement) event.preventDefault(); }}>
+      <div className="page-shell" onContextMenu={event => { if (event.target instanceof HTMLImageElement || event.target instanceof HTMLAudioElement) event.preventDefault(); }}>
         {maintenance && <ErrorPage code="503" title="Municipality of Getafe is temporarily unavailable" message="The portal is undergoing maintenance. Please try again later." showContact={false} />}
         {!maintenance && <>
         <ScrollToTop />

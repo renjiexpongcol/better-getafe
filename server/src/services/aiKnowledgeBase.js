@@ -424,9 +424,9 @@ export async function deleteManualKnowledgeDocument(id, actor) {
   await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.document.delete','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey: rows[0].source_key, title: rows[0].title }), actor.ip || '']);
 }
 
-export async function retrieveKnowledge(query, history = []) {
+export async function retrieveKnowledge(query) {
   const pool = await getCmsPool();
-  const contextualQuery = `${history.filter(item => item.role === 'user').map(item => item.content).join(' ')} ${query}`.slice(-4000);
+  const contextualQuery = String(query || '').slice(-4000);
   const tokens = [...new Set(contextualQuery.toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].filter(word => !['the','and','for','how','what','where','when','who','can','could','would','with','from','about','please','this','that','are','you','getafe','municipality','unsa','ang','mga','paano','saan','gusto','ko','ba','ang'].includes(word));
   const found = new Map();
   let semanticUsed = false;

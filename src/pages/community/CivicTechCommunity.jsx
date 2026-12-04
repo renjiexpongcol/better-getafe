@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, ExternalLink, Users } from 'lucide-react'
+import { CheckCircle2, ExternalLink, Send, Users } from 'lucide-react'
 
 const categories = ['Feature Request', 'Improvement', 'Bug Report', 'User Experience', 'Accessibility', 'Data Correction', 'Digital Services', 'Open Data', 'Integration', 'Community Initiative', 'General Suggestion']
 const contributionAreas = [
