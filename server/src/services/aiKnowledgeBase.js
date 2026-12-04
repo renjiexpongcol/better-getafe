@@ -347,6 +347,10 @@ export async function queueKnowledgeSourceRebuild(sourceKeys, requestedBy = null
   const pool = await getCmsPool();
   const keys = [...new Set(sourceKeys)].filter(key => Object.hasOwn(SOURCE_LABELS, key));
   for (const sourceKey of keys) await pool.execute(`INSERT INTO ai_knowledge_jobs (source_key,source_record_id,operation,status,requested_by) VALUES (?, '*','rebuild','pending',?) ON CONFLICT (source_key,source_record_id) WHERE status IN ('pending','processing') DO NOTHING`, [sourceKey, requestedBy]);
+  if (keys.length && process.env.VERCEL === '1') {
+    const { kickKnowledgeJobs } = await import('./serverlessJobs.js');
+    kickKnowledgeJobs();
+  }
   return keys.length;
 }
 
@@ -359,6 +363,10 @@ export async function queueKnowledgeDocuments(documentIds, requestedBy = null) {
     if (!rows[0]) continue;
     const [inserted] = await pool.execute(`INSERT INTO ai_knowledge_jobs (source_key,source_record_id,operation,status,requested_by) VALUES (?,?,'sync','pending',?) ON CONFLICT (source_key,source_record_id) WHERE status IN ('pending','processing') DO NOTHING RETURNING id`, [rows[0].source_key, rows[0].source_record_id, requestedBy]);
     if (inserted.length) queued++;
+  }
+  if (queued && process.env.VERCEL === '1') {
+    const { kickKnowledgeJobs } = await import('./serverlessJobs.js');
+    kickKnowledgeJobs();
   }
   return queued;
 }

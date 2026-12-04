@@ -3,7 +3,7 @@ import { recoveryJobsAllowed } from '../database/workerRecovery.js';
 import { retainBackgroundTask } from './backgroundTask.js';
 import crypto from 'node:crypto';
 
-let pending, nextAttemptAt = 0, pendingEmail, nextEmailAttemptAt = 0;
+let pending, nextAttemptAt = 0, pendingEmail, nextEmailAttemptAt = 0, pendingKnowledge, nextKnowledgeAttemptAt = 0;
 export function kickNotificationJobs() {
   if (process.env.VERCEL !== '1' || pending || Date.now() < nextAttemptAt) return pending;
   nextAttemptAt = Date.now() + 15000;
@@ -15,6 +15,12 @@ export function kickEmailJobs() {
   nextEmailAttemptAt = Date.now() + 1000;
   pendingEmail = runServerlessJob('email').finally(() => { pendingEmail = null; });
   return retainBackgroundTask(pendingEmail);
+}
+export function kickKnowledgeJobs() {
+  if (process.env.VERCEL !== '1' || pendingKnowledge || Date.now() < nextKnowledgeAttemptAt) return pendingKnowledge;
+  nextKnowledgeAttemptAt = Date.now() + 15000;
+  pendingKnowledge = runServerlessJob('knowledge').finally(() => { pendingKnowledge = null; });
+  return retainBackgroundTask(pendingKnowledge);
 }
 export async function runServerlessJob(name, dependencies = {}) {
   if (!await (dependencies.recovery || recoveryJobsAllowed)()) return { paused: true };

@@ -43,15 +43,15 @@ export function installAiRoutes(app, admin) {
     catch { res.status(403).json({ error: `Permission required: ${permission}` }); }
   };
 
-  app.get('/api/admin/ai/knowledge', allowed('ai.knowledge.manage'), async (_req, res) => {
+  app.get('/api/admin/ai/knowledge', admin, allowed('ai.knowledge.manage'), async (_req, res) => {
     try { res.json(await knowledgeDashboard()); }
     catch (error) { res.status(503).json({ error: 'Knowledge base status is unavailable. Apply database migration 054 and retry.' }); }
   });
-  app.put('/api/admin/ai/knowledge/sources/:sourceKey', allowed('ai.knowledge.manage'), async (req, res) => {
+  app.put('/api/admin/ai/knowledge/sources/:sourceKey', admin, allowed('ai.knowledge.manage'), async (req, res) => {
     try { await updateKnowledgeSourcePolicy(req.params.sourceKey, req.body || {}, { ...req.admin, ip: req.ip }); res.json(await knowledgeDashboard()); }
     catch (error) { res.status(error.status || 422).json({ error: error.message }); }
   });
-  app.post('/api/admin/ai/knowledge/sync', allowed('ai.knowledge.manage'), async (req, res) => {
+  app.post('/api/admin/ai/knowledge/sync', admin, allowed('ai.knowledge.manage'), async (req, res) => {
     try {
       const body = req.body || {};
       const queued = body.action === 'rebuild' ? await queueKnowledgeSourceRebuild(body.sourceKeys || [], req.admin.id)
@@ -60,15 +60,15 @@ export function installAiRoutes(app, admin) {
       res.status(202).json({ queued, knowledge: await knowledgeDashboard() });
     } catch (error) { res.status(error.status || 422).json({ error: error.message }); }
   });
-  app.post('/api/admin/ai/knowledge/documents', allowed('ai.knowledge.manage'), async (req, res) => {
+  app.post('/api/admin/ai/knowledge/documents', admin, allowed('ai.knowledge.manage'), async (req, res) => {
     try { await saveManualKnowledgeDocument(null, req.body || {}, { ...req.admin, ip: req.ip }); res.status(201).json(await knowledgeDashboard()); }
     catch (error) { res.status(error.status || 422).json({ error: error.message }); }
   });
-  app.put('/api/admin/ai/knowledge/documents/:id', allowed('ai.knowledge.manage'), async (req, res) => {
+  app.put('/api/admin/ai/knowledge/documents/:id', admin, allowed('ai.knowledge.manage'), async (req, res) => {
     try { await saveManualKnowledgeDocument(req.params.id, req.body || {}, { ...req.admin, ip: req.ip }); res.json(await knowledgeDashboard()); }
     catch (error) { res.status(error.status || 422).json({ error: error.message }); }
   });
-  app.delete('/api/admin/ai/knowledge/documents/:id', allowed('ai.knowledge.manage'), async (req, res) => {
+  app.delete('/api/admin/ai/knowledge/documents/:id', admin, allowed('ai.knowledge.manage'), async (req, res) => {
     try { await deleteManualKnowledgeDocument(req.params.id, { ...req.admin, ip: req.ip }); res.json(await knowledgeDashboard()); }
     catch (error) { res.status(error.status || 422).json({ error: error.message }); }
   });
