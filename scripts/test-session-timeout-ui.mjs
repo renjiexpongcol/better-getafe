@@ -165,6 +165,28 @@ try {
   expired = true; now += 60000
   await page.clock.fastForward(60000)
   await page.getByTestId('session-state').filter({ hasText: 'Signed out' }).waitFor()
+  // A trusted activity event can renew a session while a background read is pending.
+  enabled = true; expired = false; deadline = now + 30 * 60000; absolute = now + 12 * 3600000
+  await page.reload()
+  await page.getByTestId('session-state').filter({ hasText: 'Signed in' }).waitFor()
+  const sessionCheck = page.waitForRequest(request => request.url().endsWith('/api/auth/me'))
+  let releaseCheck
+  const heldCheck = new Promise(resolve => { releaseCheck = resolve })
+  await page.route('**/api/auth/me', async route => {
+    await heldCheck
+    await route.abort().catch(() => {})
+  }, { times: 1 })
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('auth-session-policy-changed')))
+    const request = await sessionCheck
+    const canceled = page.waitForEvent('requestfailed', failed => failed === request)
+    const renewed = page.waitForResponse(response => response.url().endsWith('/api/auth/renew') && response.ok())
+    await page.mouse.move(30, 30)
+    await Promise.all([canceled, renewed])
+    assert.equal(await page.getByTestId('session-state').textContent(), 'Signed in')
+  } finally {
+    releaseCheck()
+  }
   assert.deepEqual(errors, [])
   console.log('PASS: settings toggle, saved duration, initial sign-in, inactivity countdown, locked security warning, failed renewal/retry, keep working, mobile layout, log out, disabled inactivity, inactivity expiry and absolute expiry.')
 } finally { await browser?.close(); await server.close(); await fs.unlink(fixtureId) }

@@ -6,15 +6,6 @@ import { isPublicApiRequest } from './securitySurfaces.js'
 const pending = new Map()
 const cache = new Map()
 const abortReason = signal => signal?.reason || new DOMException('The request was aborted.', 'AbortError')
-export function invalidatePendingRouteRequest(path, scope) {
-  const key = `${scope}:${path}`
-  const entry = pending.get(key)
-  cache.delete(key)
-  if (!entry) return
-  pending.delete(key)
-  clearTimeout(entry.timer)
-  entry.controller.abort()
-}
 export function invalidateRouteRequestCache(prefix) {
   for (const key of cache.keys()) if (key.includes(':' + prefix)) cache.delete(key)
 }
@@ -26,7 +17,7 @@ export function invalidateAllRouteRequests() {
 export function clearRouteRequests() {
   for (const key of cache.keys()) if (!key.startsWith('public:')) cache.delete(key)
   for (const [key, entry] of pending) {
-    if (!key.startsWith('public:') && !key.startsWith('session:')) { pending.delete(key); entry.controller.abort() }
+    if (!key.startsWith('public:')) { pending.delete(key); entry.controller.abort() }
   }
 }
 export function routeRequest(path, options = {}) {

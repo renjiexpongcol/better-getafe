@@ -11,7 +11,7 @@ function signed(patch = {}) {
   const payload = Buffer.from(JSON.stringify({ id: user.id, sid: 'fixture-session', kind: 'cms', role: user.role, updatedAt: 'version', iat: Date.now() - 1000, exp: Date.now() + 60000, ...patch })).toString('base64url');
   return payload + '.' + crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 }
-async function request(token, overrides = {}) {
+async function request(token, overrides = {}, headers = {}) {
   let lookups = 0;
   const endpoint = createSessionEndpoint({
     authenticated: () => verifySessionToken(token || '', secret, { sessionMinutes: 60, rememberDays: 30 }),
@@ -24,18 +24,29 @@ async function request(token, overrides = {}) {
     googleOnboarding: async () => ({ setupRequired: false }), logApiFailure: () => {}, ...overrides,
   });
   const response = { statusCode: 200, headers: {}, setHeader(key, value) { this.headers[key] = value; }, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
-  await endpoint({ headers: {} }, response);
+  await endpoint({ headers }, response);
   assert.match(response.headers['Cache-Control'], /no-store/);
   return { ...response, lookups };
 }
-test('missing, malformed, forged and expired sessions return 401 without an account lookup', async () => {
-  for (const token of [undefined, 'invalid', signed() + 'forged', signed({ exp: Date.now() - 1 }), signed({ iat: Date.now() - 3600001 })]) {
+test('a session check without credentials returns a cache-private signed-out response', async () => {
+  const response = await request(undefined, {}, { cookie: 'preferences=fixture' });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.body, { user: null });
+  assert.equal(response.headers.Vary, 'Cookie');
+  assert.equal(response.lookups, 0);
+  assert.equal(response.cleared, undefined);
+});
+test('malformed, forged and expired sessions return 401 without an account lookup', async () => {
+  for (const token of ['invalid', signed() + 'forged', signed({ exp: Date.now() - 1 }), signed({ iat: Date.now() - 3600001 })]) {
     const response = await request(token);
     assert.equal(response.statusCode, 401);
     assert.equal(response.body.user, null);
     assert.equal(response.lookups, 0);
-    assert.equal(Boolean(response.cleared), Boolean(token));
+    assert.equal(response.cleared, true);
   }
+  const invalidBearer = await request(undefined, {}, { authorization: 'Bearer invalid' });
+  assert.equal(invalidBearer.statusCode, 401);
+  assert.equal(invalidBearer.cleared, undefined);
 });
 test('valid sessions return only allowlisted account and access fields', async () => {
   const response = await request(signed());

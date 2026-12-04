@@ -12,8 +12,12 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
         console.info('Auth session check:', { cookiePresent: Boolean(cookies[SESSION_COOKIE]), sessionValid: Boolean(session) });
       }
       if (!session) {
-        if (cookies[SESSION_COOKIE]) console.info(JSON.stringify({ event: 'session_expired', request_id: req.requestId || null, reason: 'invalid_or_expired_session' }));
-        if (cookies[SESSION_COOKIE]) clearSessionCookie(res);
+        const hasSessionCookie = Object.hasOwn(cookies, SESSION_COOKIE);
+        if (!hasSessionCookie && req.headers.authorization === undefined) return res.json({ user: null });
+        if (hasSessionCookie) {
+          console.info(JSON.stringify({ event: 'session_expired', request_id: req.requestId || null, reason: 'invalid_or_expired_session' }));
+          clearSessionCookie(res);
+        }
         return res.status(401).json({ user: null, error: 'Authentication required.' });
       }
       if (!['cms', 'portal'].includes(session.kind)) {

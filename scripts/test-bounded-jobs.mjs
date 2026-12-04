@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drainEserviceOutbox } from '../server/src/services/eserviceRoutes.js';
 import { expandKnowledgeRebuild } from '../server/src/services/knowledgeRebuild.js';
+import { runServerlessJob } from '../server/src/services/serverlessJobs.js';
 import { withOptionalWork } from '../server/src/services/optionalWork.js';
 import { splitStatisticsSelection, mergeStatisticsResponses } from '../src/services/statisticsBatches.js';
 
@@ -36,6 +37,18 @@ test('knowledge rebuild persists bounded continuations instead of indexing all r
   assert.deepEqual(await expandKnowledgeRebuild(pool, { source_key: 'published_news_updates', source_record_id: '*' }), { queued: 51, continuation: true });
   assert.equal(inserted.filter(row => row.operation === 'sync').length, 50);
   assert.equal(inserted.at(-1).id, '*:record-049');
+});
+test('the scheduled knowledge worker drains more than three batches while work remains', async () => {
+  let remaining = 25;
+  const result = await runServerlessJob('knowledge', {
+    recovery: async () => true,
+    lock: async (_name, _duration, callback) => ({ acquired: true, value: await callback() }),
+    importModule: async path => path.endsWith('aiManagement.js')
+      ? { isAiOperationEnabled: async () => true }
+      : { processAiKnowledgeJobs: async limit => { const processed = Math.min(limit, remaining); remaining -= processed; return processed; } },
+  });
+  assert.equal(result.processed, 25);
+  assert.equal(remaining, 0);
 });
 test('optional AI concurrency sheds excess work and releases capacity on error', async () => {
   let release;

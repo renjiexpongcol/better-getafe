@@ -16,11 +16,11 @@ export function kickEmailJobs() {
   pendingEmail = runServerlessJob('email').finally(() => { pendingEmail = null; });
   return retainBackgroundTask(pendingEmail);
 }
-export async function runServerlessJob(name) {
-  if (!await recoveryJobsAllowed()) return { paused: true };
+export async function runServerlessJob(name, dependencies = {}) {
+  if (!await (dependencies.recovery || recoveryJobsAllowed)()) return { paused: true };
   const lockName = name === 'email' ? 'notifications' : name;
   const lockDuration = ['notifications', 'email'].includes(name) ? 150000 : 55000;
-  const locked = await withRedisLock(`bounded-job:${lockName}`, lockDuration, async () => {
+  const locked = await (dependencies.lock || withRedisLock)(`bounded-job:${lockName}`, lockDuration, async () => {
     if (name === 'notifications') {
       const { drainEserviceOutbox } = await import('./eserviceRoutes.js');
       const staff = await import('./staffNotifications.js');
@@ -61,13 +61,13 @@ export async function runServerlessJob(name) {
       return { sent };
     }
     if (name === 'knowledge') {
-      const { isAiOperationEnabled } = await import('./aiManagement.js');
+      const { isAiOperationEnabled } = await (dependencies.importModule || (path => import(path)))('./aiManagement.js');
       if (!await isAiOperationEnabled('knowledge_base')) return { disabled: true };
-      const { processAiKnowledgeJobs } = await import('./aiKnowledgeBase.js');
+      const { processAiKnowledgeJobs } = await (dependencies.importModule || (path => import(path)))('./aiKnowledgeBase.js');
       const deadline = Date.now() + 25000;
       let processed = 0;
-      for (let batch = 0; batch < 3 && Date.now() < deadline; batch++) {
-        const count = await processAiKnowledgeJobs(1);
+      while (Date.now() < deadline) {
+        const count = await processAiKnowledgeJobs(3);
         processed += count;
         if (!count) break;
       }
