@@ -18,7 +18,7 @@ const MODULE_LABELS = {
   workflow_automation: 'AI Workflow Automation',
   barangay_geographic_analysis: 'Barangay Geographic Data Analysis',
 }
-const KNOWLEDGE_WORKER_LABELS = { starting: 'Starting', waiting: 'Waiting for dependencies', running: 'Processing', ready: 'Ready', disabled: 'Disabled', degraded: 'Degraded', stopped: 'Stopped' }
+const KNOWLEDGE_WORKER_LABELS = { starting: 'Starting', waiting: 'Waiting for dependencies', running: 'Processing', ready: 'Ready', scheduled: 'Scheduled worker', disabled: 'Disabled', degraded: 'Degraded', stopped: 'Stopped' }
 
 async function aiRequest(path, options = {}) {
   const response = await apiFetch(`/api/admin/ai${path}`, {

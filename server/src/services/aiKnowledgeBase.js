@@ -363,7 +363,7 @@ export async function queueKnowledgeDocuments(documentIds, requestedBy = null) {
   return queued;
 }
 
-export async function knowledgeDashboard() {
+export async function knowledgeDashboard({ serverless = process.env.VERCEL === '1' } = {}) {
   const pool = await getCmsPool();
   const [sources] = await pool.execute(`SELECT s.source_key AS "sourceKey",s.label,s.description,s.source_module AS "sourceModule",s.enabled,s.approved,s.visibility,s.approved_by AS "approvedBy",s.approved_at AS "approvedAt",s.updated_at AS "updatedAt",COUNT(DISTINCT d.source_record_id)::int AS "documentCount" FROM ai_knowledge_sources s LEFT JOIN ai_knowledge_documents d ON d.source_key=s.source_key AND d.indexing_status='indexed' GROUP BY s.source_key ORDER BY s.label`);
   const [counts] = await pool.execute(`SELECT COUNT(DISTINCT (source_key,source_record_id)) FILTER (WHERE indexing_status='indexed' AND approved AND visibility='public' AND publication_status='published')::int AS "indexedDocuments",COUNT(*) FILTER (WHERE indexing_status='pending')::int AS "pendingDocuments",COUNT(*) FILTER (WHERE indexing_status='failed')::int AS "failedDocuments" FROM ai_knowledge_documents`);
@@ -372,7 +372,10 @@ export async function knowledgeDashboard() {
   const [documents] = await pool.execute(`SELECT d.id,d.source_key AS "sourceKey",s.label AS "sourceLabel",d.source_record_id AS "sourceRecordId",d.title,d.source_url AS "sourceUrl",d.visibility,d.publication_status AS "publicationStatus",d.approved,d.indexing_status AS "indexingStatus",d.updated_at AS "updatedAt" FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) ORDER BY d.updated_at DESC LIMIT 100`);
   const [manualDocuments] = await pool.execute(`SELECT id,source_key AS "sourceKey",title,source_url AS "sourceUrl",visibility,publication_status AS "publicationStatus",approved,updated_at AS "updatedAt" FROM ai_knowledge_manual_documents ORDER BY updated_at DESC LIMIT 100`);
   const [vectorRows] = await pool.execute(`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ai_knowledge_documents' AND column_name='embedding') AS available`);
-  return { worker: aiKnowledgeWorkerStatus(), sources, metrics: { ...(counts[0] || {}), ...(jobCounts[0] || {}), vectorAvailable: Boolean(vectorRows[0]?.available) }, failures, documents, manualDocuments };
+  const worker = serverless
+    ? { ...aiKnowledgeWorkerStatus(), state: 'scheduled', reason: null }
+    : aiKnowledgeWorkerStatus();
+  return { worker, sources, metrics: { ...(counts[0] || {}), ...(jobCounts[0] || {}), vectorAvailable: Boolean(vectorRows[0]?.available) }, failures, documents, manualDocuments };
 }
 
 export async function updateKnowledgeSourcePolicy(sourceKey, body, actor) {
