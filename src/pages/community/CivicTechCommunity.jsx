@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, ExternalLink, Send, Users } from 'lucide-react'
+import { CheckCircle2, ExternalLink, Users } from 'lucide-react'
 
 const categories = ['Feature Request', 'Improvement', 'Bug Report', 'User Experience', 'Accessibility', 'Data Correction', 'Digital Services', 'Open Data', 'Integration', 'Community Initiative', 'General Suggestion']
 const contributionAreas = [
@@ -45,12 +44,10 @@ export default function CivicTechCommunity() {
         <p className="eyebrow"><Users size={15} aria-hidden="true" /> Getafe CivicTech Community</p>
         <h1>Build a Better Getafe, Together.</h1>
         <p>Help shape the future of Getafe’s digital government services. Share ideas, suggest improvements, report issues, and collaborate with the community.</p>
-        <a className="community-join-button" href="#share-an-idea">Share an idea <Send size={16} aria-hidden="true" /></a>
       </div>
     </section>
     <section className="community-content section">
       <div className="container">
-        <Link className="community-back" to="/"><ArrowLeft size={15} aria-hidden="true" /> Back to home</Link>
         <section className="civic-help" aria-labelledby="civic-help-heading">
           <div className="civic-help-copy">
             <p className="civic-help-eyebrow">Volunteers welcome</p>

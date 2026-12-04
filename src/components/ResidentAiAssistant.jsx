@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, ChevronDown, Copy, ExternalLink, MessageCircle, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { Bot, ChevronDown, Copy, ExternalLink, MessageCircle, Send, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { apiFetch } from '../services/apiTransport.js'
+import { usePublicConfig } from '../context/PublicConfig.jsx'
 import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
 import './ResidentAiAssistant.css'
 
@@ -39,6 +40,7 @@ function parseFrames(buffer, onEvent) {
 }
 
 export default function ResidentAiAssistant() {
+  const publicConfig = usePublicConfig()
   const [config, setConfig] = useState(null)
   const [language, setLanguage] = useState(initialLanguage)
   const [open, setOpen] = useState(false)
@@ -46,6 +48,7 @@ export default function ResidentAiAssistant() {
   const [messages, setMessages] = useState([])
   const [streaming, setStreaming] = useState(false)
   const [error, setError] = useState('')
+  const [failedAttempts, setFailedAttempts] = useState(0)
   const panelRef = useRef(null)
   const inputRef = useRef(null)
   const launcherRef = useRef(null)
@@ -92,6 +95,7 @@ export default function ResidentAiAssistant() {
     setMessages(current => [...current, userMessage, assistantMessage])
     setStreaming(true)
     const controller = new AbortController(); abortRef.current = controller
+    let attemptFailed = false
     try {
       const response = await apiFetch('/api/ai/assistant/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ question, language, history }), signal: controller.signal, timeoutMs: 60000 })
       if (!response.ok) {
@@ -108,7 +112,7 @@ export default function ResidentAiAssistant() {
         if (event === 'replace' && typeof data.text === 'string') { receivedText = data.text; updateMessage(assistantMessage.id, item => ({ ...item, text: data.text })) }
         if (event === 'meta' && data.requestId) updateMessage(assistantMessage.id, item => ({ ...item, requestId: data.requestId }))
         if (event === 'sources' && Array.isArray(data)) updateMessage(assistantMessage.id, item => ({ ...item, sources: data }))
-        if (event === 'error') setError(data.error || labels.unavailable)
+        if (event === 'error') { attemptFailed = true; setError(data.error || labels.unavailable) }
       }
       while (true) {
         const { value: chunk, done } = await reader.read()
@@ -118,16 +122,17 @@ export default function ResidentAiAssistant() {
       }
       const tail = buffer.trim()
       if (tail.startsWith('event:')) parseFrames(`${tail}\n\n`, onEvent)
-      if (!receivedText) updateMessage(assistantMessage.id, item => ({ ...item, text: labels.unavailable }))
+      if (!receivedText) { attemptFailed = true; updateMessage(assistantMessage.id, item => ({ ...item, text: labels.unavailable })) }
     } catch (requestError) {
       if (requestError?.name !== 'AbortError') {
+        attemptFailed = true
         setError(requestError.message || labels.unavailable)
         updateMessage(assistantMessage.id, item => ({ ...item, text: labels.unavailable }))
       }
-    } finally { setStreaming(false); abortRef.current = null; inputRef.current?.focus() }
+    } finally { if (attemptFailed) setFailedAttempts(count => count + 1); setStreaming(false); abortRef.current = null; inputRef.current?.focus() }
   }
 
-  const reset = () => { abortRef.current?.abort(); setMessages([]); setError(''); setStreaming(false); setMessage(''); inputRef.current?.focus() }
+  const reset = () => { abortRef.current?.abort(); setMessages([]); setError(''); setFailedAttempts(0); setStreaming(false); setMessage(''); inputRef.current?.focus() }
   const rate = async (item, rating) => {
     if (!item.requestId || item.rating) return
     updateMessage(item.id, current => ({ ...current, rating }))
@@ -138,7 +143,7 @@ export default function ResidentAiAssistant() {
 
   return <>
     {open && <section id="resident-ai-panel" className="resident-ai-panel" role="dialog" aria-modal="false" aria-labelledby="resident-ai-title">
-      <header className="resident-ai-header"><span className="resident-ai-avatar"><Bot size={22}/></span><div className="resident-ai-heading"><strong id="resident-ai-title">{config.assistantName || 'Getafe AI Assistant'}</strong><small><ShieldCheck size={13}/> Verified portal information</small></div>
+      <header className="resident-ai-header"><span className="resident-ai-avatar">{publicConfig['general.logo'] ? <img src={publicConfig['general.logo']} alt=""/> : <Bot size={22}/>}</span><div className="resident-ai-heading"><strong id="resident-ai-title">{config.assistantName || 'Getafe AI Assistant'}</strong></div>
         <label className="resident-ai-language"><span className="sr-only">Response language</span><select value={language} onChange={event => setLanguage(event.target.value)} aria-label="Response language">{availableLanguages(config.supportedLanguages).map(code => <option value={code} key={code}>{code === 'en' ? 'English' : code === 'fil' ? 'Filipino' : 'Cebuano'}</option>)}</select></label>
         <button type="button" className="resident-ai-icon-button" aria-label={labels.reset} title={labels.reset} onClick={reset}><Sparkles size={17}/></button>
         <button type="button" className="resident-ai-icon-button" aria-label={labels.close} onClick={() => { setOpen(false); launcherRef.current?.focus() }}><X size={19}/></button>
@@ -150,14 +155,14 @@ export default function ResidentAiAssistant() {
         </div>}
         {messages.map(item => <article className={`resident-ai-message ${item.role}`} key={item.id}>
           {item.role === 'assistant' && <span className="resident-ai-message-avatar"><Bot size={15}/></span>}
-          <div className="resident-ai-bubble">{item.text ? <p>{item.text}</p> : streaming && item === messages.at(-1) ? <p className="resident-ai-thinking"><span className="resident-ai-dots"/> {labels.working}</p> : null}
+          <div className="resident-ai-bubble">{item.text ? <p>{item.text}</p> : streaming && item === messages.at(-1) ? <p className="resident-ai-thinking">{labels.working}<span className="resident-ai-typing" aria-label="Typing"><i/><i/><i/></span></p> : null}
             {!!item.sources?.length && <div className="resident-ai-sources"><strong>{labels.sources}</strong>{item.sources.map((source, index) => <a href={source.url} key={`${source.url}-${index}`}><span>[{index + 1}] {source.title}</span><ExternalLink size={13}/></a>)}</div>}
             {item.role === 'assistant' && !!item.text && <div className="resident-ai-actions"><button type="button" aria-label="Copy response" title="Copy response" onClick={() => navigator.clipboard?.writeText(item.text)}><Copy size={14}/><span>Copy</span></button>{item.requestId && <><button type="button" aria-label={labels.helpful} title={labels.helpful} aria-pressed={item.rating === 'helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'helpful')}><ThumbsUp size={14}/></button><button type="button" aria-label={labels.notHelpful} title={labels.notHelpful} aria-pressed={item.rating === 'not_helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'not_helpful')}><ThumbsDown size={14}/></button></>}</div>}
           </div>
         </article>)}
         {error && <div className="resident-ai-error" role="alert">{error}<a href="/contact">{labels.contact}</a></div>}
       </div>
-      <div className="resident-ai-handoff"><span>Need a staff member?</span><a href="/contact">{labels.contact} <ExternalLink size={13}/></a></div>
+      {failedAttempts >= 2 && <div className="resident-ai-handoff"><span>Still need help?</span><a href="/contact">{labels.contact} <ExternalLink size={13}/></a></div>}
       <form className="resident-ai-compose" onSubmit={event => { event.preventDefault(); submit() }}>
         <textarea ref={inputRef} value={message} onChange={event => setMessage(event.target.value)} placeholder={copy[language].placeholder} maxLength={1200} rows={1} aria-label={copy[language].placeholder} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit() } }}/>
         <button type="submit" disabled={!message.trim() || streaming} aria-label={copy[language].send} title={copy[language].send}>{streaming ? <span className="resident-ai-spinner"/> : <Send size={17}/>}</button>

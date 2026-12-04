@@ -77,7 +77,8 @@
 .ai-section-panel { border:1px solid #dde3ec; border-radius:14px; padding:18px; background:#fff; }
 .ai-section-panel h2 { margin:0 0 5px; font-size:21px; }
 .ai-section-panel > p { margin:0 0 16px; color:#697386; }
-.ai-nav-card,.ai-section-link button { min-height:54px; padding:12px 14px; border:1px solid #dde3ec; border-radius:10px; background:#fff; color:#244d88; font-weight:750; cursor:pointer; text-align:left; }
+.ai-nav-card,.ai-section-link button { min-height:44px; padding:10px 12px; border:1px solid #ccd4df; border-radius:8px; background:#fff; box-shadow:none; color:#315b9a; font:inherit; font-size:13px; font-weight:650; cursor:pointer; text-align:left; }
+.ai-nav-card:hover,.ai-section-link button:hover { border-color:#9fb4ce; background:#f5f8fc; box-shadow:none; transform:none; }
 .ai-safety-note { display:flex; gap:12px; align-items:flex-start; padding:14px; border:1px solid #d6e3f6; border-radius:10px; background:#f5f8fd; color:#315b9a; }
 .ai-safety-note p { margin:0; color:#3f4c60; line-height:1.55; }
 .ai-table-wrap { overflow-x:auto; margin-top:14px; }
