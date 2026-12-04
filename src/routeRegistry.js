@@ -38,7 +38,6 @@ export const ROUTES = freeze({
     requests: '/app/staff/requests',
     request: id => `/app/staff/requests/${encodeURIComponent(id)}`,
     notifications: '/app/staff/notifications',
-    settings: '/app/staff/settings',
     help: '/app/staff/help',
   }),
   admin: freeze({
@@ -105,7 +104,6 @@ export const STAFF_MODULE_PATHS = freeze({
   dashboard: ROUTES.staff.root,
   'request-management': ROUTES.staff.requests,
   notifications: ROUTES.staff.notifications,
-  'system-settings': ROUTES.staff.settings,
   help: ROUTES.staff.help,
 })
 

@@ -4,7 +4,7 @@ import { getCmsPool, getPortalPool } from './database.js'
 const VIEWPORTS = new Set(['mobile', 'tablet', 'desktop', 'unknown'])
 const SOURCES = new Set(['direct_or_unknown', 'internal', 'search', 'external', 'none'])
 const ACTIONS = new Set(['browse_services_click', 'report_concern_click', 'open_data_xlsx_request'])
-const SERVICE_STAGES = new Set(['service_viewed', 'requirements_opened', 'service_form_download_clicked', 'service_apply_clicked'])
+const SERVICE_STAGES = new Set(['service_viewed', 'requirements_opened', 'service_form_download_clicked', 'service_apply_clicked', 'service_contact_clicked', 'application_started', 'application_resumed'])
 const SEARCH_RESULT_TYPES = new Set(['page', 'service', 'office', 'barangay', 'news', 'event', 'dataset'])
 const POSITION_BUCKETS = new Set(['1', '2-3', '4-10', '11+'])
 const OPEN_DATA_ACTIVITIES = new Set(['dataset_view', 'query_request', 'csv_download_click', 'xlsx_download_click'])

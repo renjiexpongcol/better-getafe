@@ -123,8 +123,8 @@ export default function ServicePageLayout({
             <div className="service-info-card">
               <span className="service-info-icon"><Phone size={20} /></span>
               <h3>Contact</h3>
-              <p><a href={`tel:${contact.phone}`}>{contact.phone}</a></p>
-              <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>
+              <p><a href={`tel:${contact.phone}`} onClick={() => analyticsServiceId && trackServiceJourneyStep(analyticsServiceId, 'service_contact_clicked')}>{contact.phone}</a></p>
+              <p><a href={`mailto:${contact.email}`} onClick={() => analyticsServiceId && trackServiceJourneyStep(analyticsServiceId, 'service_contact_clicked')}>{contact.email}</a></p>
             </div>
             <div className="service-info-note">
               Requirements and fees may vary. Verify with the concerned office before applying.

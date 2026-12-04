@@ -66,9 +66,11 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
     return { response, body }
   }
   const refreshAfterMutation = async () => {
-    await onBeforeRefresh?.()
-    const current = await refreshSession?.()
-    return current || null
+    try { await onBeforeRefresh?.() } catch { /* Session refresh still determines whether sign-in completed. */ }
+    try { return await refreshSession?.() || null } catch { return null }
+  }
+  const recoverSessionQuietly = async () => {
+    try { await recoverSession?.() } catch { /* Recovery is best-effort after a failed sign-out request. */ }
   }
   return {
     async login(email, password, remember = false) {
@@ -133,11 +135,11 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
           headers: { 'X-Requested-With': 'GetafeCitizenPortal' },
         })
         if (!response.ok) {
-          await recoverSession?.()
+          await recoverSessionQuietly()
           return { ok: false, error: 'Could not complete sign out. Please try again.' }
         }
       } catch {
-        await recoverSession?.()
+        await recoverSessionQuietly()
         return { ok: false, error: 'Could not complete sign out. Please check your connection and try again.' }
       }
       await onSignedOut?.()

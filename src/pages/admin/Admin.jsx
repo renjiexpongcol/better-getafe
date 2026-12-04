@@ -19,7 +19,6 @@ const AdminMunicipalData = lazy(() => import('../../components/AdminMunicipalDat
 const AdminEmergencyManagement = lazy(() => import('../../components/AdminEmergencyManagement'));
 const AdminAiManagement = lazy(() => import('../../components/AdminAiManagement'));
 const AiContentStudio = lazy(() => import('../../components/AiContentStudio'));
-const SearchManagement = lazy(() => import('../../components/SearchManagement'));
 const WebsiteAnalytics = lazy(() => import('../../components/WebsiteAnalytics'));
 const AdminAccessManagement = lazy(() => import('../../components/AdminAccessManagement'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
@@ -1046,7 +1045,6 @@ export default function Admin() {
   const navigationGroups = [
     ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
     ["E-Services", [["service-catalog", "Service Catalog"]]],
-    ["Search", [["search", "Search Management"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
     ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"], ["emergency", "Emergency Management"]]],
     ["Access & security", [["groups", "Groups"], ["permissions", "Permissions"], ["policies", "Policies"], ["audit", "Audit log"]]],
@@ -1128,8 +1126,7 @@ export default function Admin() {
         {tab === "public-content" && <AdminPublicContent />}
         {tab === "departments" && <AdminDepartments canManageMedia={can("content.media.manage")} />}
         {tab === "service-catalog" && <AdminEservices />}
-        {tab === "search" && <SearchManagement />}
-        {tab === "website-analytics" && <WebsiteAnalytics />}
+        {(tab === "search" || tab === "website-analytics") && <WebsiteAnalytics canManageSearch={can('search.manage')} canViewAnalytics={can('analytics.view')} initialView={tab === 'search' ? 'search-topics' : undefined} />}
         {tab === "discover" && <AdminDestinations canManageMedia={can("content.media.manage")} />}
         {tab === "dashboard" && (
           <div className="cms-dashboard">

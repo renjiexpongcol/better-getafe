@@ -1,13 +1,14 @@
 import { StaffOperationsDashboard, StaffApplicationsQueue } from '../../components/StaffOperations'
 const StaffAccount = lazy(() => import('../../components/StaffAccount'))
 import { lazy, useEffect, useRef, useState } from 'react'
-import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu, Settings } from 'lucide-react'
+import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { requestJson } from '../../services/apiTransport'
 import { invalidateRouteRequestCache, routeRequest } from '../../services/routeRequests'
 import { useAuth } from '../../context/AuthContext'
 import { resolveModuleAccess } from '../../applicationModuleRegistry'
 import { ModuleAccessDeniedPage, ModuleNotFoundPage } from '../../components/RouteStatusPages'
+import StableAvatar from '../../components/StableAvatar'
 import './StaffSysparm.css'
 import './StaffHeader.css'
 import './StaffRequestModal.css'
@@ -164,7 +165,6 @@ export default function StaffSysparm() {
           {can('requests.department.view')?<Link to="/app/staff/e-requests?status=NEEDS_INFORMATION">Correspondence</Link>:can('requests.view')&&<Link to="/app/staff/requests?status=needs_information">Correspondence</Link>}
           <span className="staff-nav-label">Account</span><Link className={objectId==='profile'?'active':''} to={ROUTES.staff.profile}>My profile</Link><Link className={objectId==='security'?'active':''} to={ROUTES.staff.security}>Account security</Link>
           {can('notifications.view') && <Link className={objectId === 'notifications' ? 'active' : ''} to={ROUTES.staff.notifications}><Bell size={18} />Notifications</Link>}
-          {can('system.settings.manage') && <Link className={objectId === 'system-settings' ? 'active' : ''} to={ROUTES.staff.settings}><Settings size={18} />System parameters</Link>}
         </nav>
       </aside>
 
@@ -174,12 +174,12 @@ export default function StaffSysparm() {
           <div className="staff-top-actions">
             {can('help.view') && <Link className="staff-icon-button" to={ROUTES.staff.help} aria-label="Help and support" data-icon-button="ghost"><CircleHelp size={18}/></Link>}
             {can('notifications.view') && <Link className="staff-icon-button" to={ROUTES.staff.notifications} aria-label="Notifications" data-icon-button="ghost"><Bell size={18}/></Link>}
-            <div ref={profileRef} className="staff-profile-wrap"><button type="button" className="citizen-profile-button" data-icon-button="ghost" aria-label="Open account menu" aria-haspopup="menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(current => !current)}><span className="citizen-avatar">{(user?.name || 'Staff').slice(0, 1).toUpperCase()}</span><b>{user?.name || 'Municipal staff'}</b><ChevronDown size={15}/></button>{profileOpen && <div className="portal-popover portal-profile-menu" role="menu" aria-label="Account"><div className="staff-account-summary"><strong>{user?.name || 'Municipal staff'}</strong><small>{user?.email || 'Staff account'}{user?.eid ? ` · EID ${user.eid}` : ''}</small></div><Link role="menuitem" to={ROUTES.staff.profile} onClick={() => setProfileOpen(false)}>My profile</Link><Link role="menuitem" to={ROUTES.staff.security} onClick={() => setProfileOpen(false)}>Account security</Link><button type="button" role="menuitem" onClick={signOut}><LogOut size={15}/>Sign out</button></div>}</div>
+            <div ref={profileRef} className="staff-profile-wrap"><button type="button" className="citizen-profile-button" data-icon-button="ghost" aria-label="Open account menu" aria-haspopup="menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(current => !current)}><StableAvatar className="citizen-avatar" src={user?.avatar_url} initials={(user?.name || 'Staff').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()} /><b>{user?.name || 'Municipal staff'}</b><ChevronDown size={15}/></button>{profileOpen && <div className="portal-popover portal-profile-menu" role="menu" aria-label="Account"><div className="staff-account-summary"><strong>{user?.name || 'Municipal staff'}</strong><small>{user?.email || 'Staff account'}{user?.eid ? ` · EID ${user.eid}` : ''}</small></div><Link role="menuitem" to={ROUTES.staff.profile} onClick={() => setProfileOpen(false)}>My profile</Link><Link role="menuitem" to={ROUTES.staff.security} onClick={() => setProfileOpen(false)}>Account security</Link><button type="button" role="menuitem" onClick={signOut}><LogOut size={15}/>Sign out</button></div>}</div>
           </div>
         </header>
         <div className="staff-content">
           {error && <div className="staff-error" role="alert">{error}</div>}
-          {objectId === 'e-service-requests' ? <StaffEservices /> : ['profile','security'].includes(objectId) ? <StaffAccount module={objectId}/> : ['notifications','system-settings','help'].includes(objectId) ? <StaffUtilityPages module={objectId}/> : objectId === 'dashboard' ? <StaffOperationsDashboard/> : <StaffApplicationsQueue/>}
+          {objectId === 'e-service-requests' ? <StaffEservices /> : ['profile','security'].includes(objectId) ? <StaffAccount module={objectId}/> : ['notifications','help'].includes(objectId) ? <StaffUtilityPages module={objectId}/> : objectId === 'dashboard' ? <StaffOperationsDashboard/> : <StaffApplicationsQueue/>}
           {selectedRequest && <StaffRequestModal selectedRequest={selectedRequest} requestLoading={requestLoading} requestStatus={requestStatus} setRequestStatus={setRequestStatus} requestNote={requestNote} setRequestNote={setRequestNote} requestError={requestError} requestNotice={requestNotice} savingRequest={savingRequest||assigningRequest} onAssignmentBusy={busy=>{operationRef.current=busy;setAssigningRequest(busy)}} closeRequest={closeRequest} saveRequest={saveRequest} requestFile={requestFile} setRequestFile={setRequestFile} uploadingFile={uploadingFile} uploadRequestFile={uploadRequestFile} canUpdate={can('requests.update')} requestVisibility={requestVisibility} setRequestVisibility={setRequestVisibility} canAssign={can('requests.assign')} canApprove={can('documents.approve')} canComplete={can('requests.complete')&&can('requests.close')} onAssigned={updated=>{if(currentRecordRef.current===updated.id)setSelectedRequest(updated)}} canUpload={can('documents.process')}/>}
           {fulfillmentOpen && selectedRequest && <FulfillmentNoteModal previousStatus={selectedRequest.status || 'submitted'} nextStatus={requestStatus} onClose={() => setFulfillmentOpen(false)} onConfirm={confirmFulfillment} saving={savingRequest} error={fulfillmentError}/>} 
         </div>

@@ -59,7 +59,8 @@ export default function PublishedPage({ contentKey, title, legalKey }) {
     const link = event.target.closest?.('a[href]')
     if (!link) return
     const href = link.getAttribute('href') || ''
-    if (link.hasAttribute('download') || /\.(?:pdf|docx?|xlsx?)$/i.test(href.split(/[?#]/, 1)[0])) trackServiceJourneyStep(analyticsServiceId, 'service_form_download_clicked')
+    if (/^(?:mailto:|tel:)/i.test(href)) trackServiceJourneyStep(analyticsServiceId, 'service_contact_clicked')
+    else if (link.hasAttribute('download') || /\.(?:pdf|docx?|xlsx?)$/i.test(href.split(/[?#]/, 1)[0])) trackServiceJourneyStep(analyticsServiceId, 'service_form_download_clicked')
     else if (/\/app\/(?:services|e-requests)|\bapply\b|application/i.test(`${href} ${link.textContent || ''}`)) trackServiceJourneyStep(analyticsServiceId, 'service_apply_clicked')
   }
   return (

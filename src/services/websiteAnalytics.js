@@ -186,14 +186,15 @@ export function trackPublicAction(action) {
 }
 
 export function trackServiceJourneyStep(serviceId, stage) {
-  const allowed = ['service_viewed', 'requirements_opened', 'service_form_download_clicked', 'service_apply_clicked']
+  const allowed = ['service_viewed', 'requirements_opened', 'service_form_download_clicked', 'service_apply_clicked', 'service_contact_clicked', 'application_started', 'application_resumed']
   const id = String(serviceId || '')
   if (!/^[A-Za-z0-9][A-Za-z0-9._~:-]{0,191}$/.test(id) || !allowed.includes(stage) || !mayCollect()) return false
   let completed = serviceJourneyState.get(id)
   if (!completed) { completed = new Set(); serviceJourneyState.set(id, completed) }
-  if (completed.has(stage)) return false
+  const repeatable = ['service_contact_clicked', 'application_started', 'application_resumed'].includes(stage)
+  if (!repeatable && completed.has(stage)) return false
   if (stage !== 'service_viewed' && !completed.has('service_viewed')) return false
-  completed.add(stage)
+  if (!repeatable) completed.add(stage)
   return enqueue({ type: 'service_journey', serviceId: id, stage, viewport: viewportCategory() })
 }
 

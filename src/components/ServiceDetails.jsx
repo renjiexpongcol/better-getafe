@@ -56,7 +56,7 @@ export default function ServiceDetails() {
   const existing = (applications.data?.items || []).find(request => request.service_id === service?.id && !closedStatuses.includes(request.status) && (!requiresBusiness || selectedBusiness && request.business_id === businessId));
   const start = async () => {
     if (!user) { navigate(loginDestination(`/app/services/${encodeURIComponent(slug)}${location.search}${location.hash}`)); return; }
-    if (existing?.status === 'DRAFT') { navigate("/app/e-requests/" + existing.id); return; }
+    if (existing?.status === 'DRAFT') { trackServiceJourneyStep(service.id, 'application_resumed'); navigate("/app/e-requests/" + existing.id); return; }
     if (startingRef.current || (applications.loading && !applications.error) || requiresBusiness && (!selectedBusiness || businesses.loading)) return;
     startingRef.current = true; setBusy(true); setStartError('');
     const payload = { service_id: service.id, ...(requiresBusiness ? { business_id: businessId } : {}) };
@@ -64,6 +64,7 @@ export default function ServiceDetails() {
     if (operationRef.current?.signature !== signature) operationRef.current = { signature, key: crypto.randomUUID() };
     try {
       const request = await esApi('/requests', 'POST', payload, operationRef.current.key, { errorContext: 'form' });
+      trackServiceJourneyStep(service.id, 'application_started')
       navigate(`/app/e-requests/${request.id}`);
     } catch (error) { setStartError(publicErrorMessage(error, 'form')); }
     finally { startingRef.current = false; setBusy(false); }
@@ -106,7 +107,7 @@ export default function ServiceDetails() {
         {service.processing_information && <section className="sd-section"><h2>Processing information</h2><p className="es-preserve-lines">{service.processing_information}</p></section>}
         {!!service.service_steps?.length && <section className="sd-section"><h2>Service steps</h2><ol>{service.service_steps.map((step, index) => <li key={index}>{typeof step === 'string' ? step : step.label}</li>)}</ol></section>}
         {service.important_reminders && <section className="sd-section"><h2>Important reminders</h2><p className="es-preserve-lines">{service.important_reminders}</p></section>}
-        {(service.contact?.email || service.contact?.phone) && <section className="sd-section sd-contact"><h2>Contact information</h2>{service.contact.email && <a href={`mailto:${service.contact.email}`}>{service.contact.email}</a>}{service.contact.phone && <a href={`tel:${service.contact.phone.replace(/[^+0-9]/g, '')}`}>{service.contact.phone}</a>}</section>}
+        {(service.contact?.email || service.contact?.phone) && <section className="sd-section sd-contact"><h2>Contact information</h2>{service.contact.email && <a href={`mailto:${service.contact.email}`} onClick={() => trackServiceJourneyStep(service.id, 'service_contact_clicked')}>{service.contact.email}</a>}{service.contact.phone && <a href={`tel:${service.contact.phone.replace(/[^+0-9]/g, '')}`} onClick={() => trackServiceJourneyStep(service.id, 'service_contact_clicked')}>{service.contact.phone}</a>}</section>}
         {service.hero_url && <img className="es-service-image" src={service.hero_url} alt="" />}
       </div>
     </div>}
