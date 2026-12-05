@@ -46,7 +46,7 @@ function markFormChanged(event, dirtyRef) {
 
 // Native modal dialogs provide background isolation and a focus trap, including
 // when a confirmation dialog is opened above another modal.
-export default function ModalDialog({ children, onClose, busy = false, dismissible = true, guardUnsavedChanges = true, isDirty = false, surface = true, labelledBy, describedBy, label, returnFocusRef, size, portal = true, themeClass = '', backdropClass = 'portal-action-backdrop' }) {
+export default function ModalDialog({ children, onClose, busy = false, dismissible = true, hideCloseButton = false, guardUnsavedChanges = true, isDirty = false, surface = true, labelledBy, describedBy, label, returnFocusRef, size, portal = true, themeClass = '', backdropClass = 'portal-action-backdrop' }) {
   const dialogRef = useRef(null)
   const closeHostRef = useRef(null)
   const current = useRef({ onClose, busy, dismissible, guardUnsavedChanges, isDirty, surface })
@@ -178,7 +178,7 @@ export default function ModalDialog({ children, onClose, busy = false, dismissib
     onCancel={event => { event.preventDefault(); close() }}
     onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
     {children}
-    {dismissible && closeHost && createPortal(<button type="button" className="modal-dialog-close" aria-label="Close dialog" disabled={busy} onClick={close} data-icon-button="ghost"><X size={20} aria-hidden="true" /></button>, closeHost)}
+    {dismissible && !hideCloseButton && closeHost && createPortal(<button type="button" className="modal-dialog-close" aria-label="Close dialog" disabled={busy} onClick={close} data-icon-button="ghost"><X size={20} aria-hidden="true" /></button>, closeHost)}
   </dialog></div>
   return <>
     {portal ? createPortal(content, document.body) : content}

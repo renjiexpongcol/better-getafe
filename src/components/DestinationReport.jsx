@@ -103,6 +103,7 @@ export default function DestinationReport({ title }) {
       successTitle="Thank you for your report"
       successMessage="The Municipality of Getafe has received your feedback about this destination." 
       successNote=""
+      hideCloseButtonOnSuccess
     >
       <form className="app-modal destination-report-modal" onSubmit={submit}>
         <h2 id={titleId}>Report destination information</h2>

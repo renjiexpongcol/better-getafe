@@ -14,6 +14,7 @@ export default function ReportModal({
   successTitle = 'Report submitted successfully',
   successMessage = 'Thank you for bringing this to our attention. Your report has been received and will be reviewed by the appropriate team.',
   successNote = 'Your feedback helps us improve Better Getafe and provide better digital services to our community.',
+  hideCloseButtonOnSuccess = false,
 }) {
   const headingRef = useRef(null)
   const busy = state === 'submitting'
@@ -30,6 +31,7 @@ export default function ReportModal({
       backdropClass={backdropClass || 'report-modal-backdrop'}
       themeClass={themeClass}
       busy={busy}
+      hideCloseButton={success && hideCloseButtonOnSuccess}
       onClose={onClose}
       returnFocusRef={returnFocusRef}
     >
