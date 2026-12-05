@@ -30,7 +30,9 @@ test('deployment routing preserves API/health/upload paths before the SPA fallba
   const config = JSON.parse(await fs.readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   const fallback = config.rewrites.findIndex(rule => rule.destination === '/index.html');
   assert.ok(fallback > 0);
-  for (const source of ['/api/:path*', '/health/:path*', '/uploads/:path*']) {
+  // Vercel forwards named rewrite captures as query parameters. The API
+  // capture must be unnamed so strict handlers see only the caller's query.
+  for (const source of ['/api/(.*)?', '/health/:path*', '/uploads/:path*']) {
     const index = config.rewrites.findIndex(rule => rule.source === source);
     assert.ok(index >= 0 && index < fallback);
     assert.equal(config.rewrites[index].destination, '/api');

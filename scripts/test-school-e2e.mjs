@@ -13,7 +13,7 @@ test('teacher submits a grade, registrar publishes it, and only the learner sees
   const app = express()
   const dist = fileURLToPath(new URL('../dist/apps/resident-app/',import.meta.url))
   app.use(express.static(dist))
-  app.get('/app/school',(_req,res) => res.sendFile('index.html',{root:dist}))
+  app.get(['/app/school','/auth/login'],(_req,res) => res.sendFile('index.html',{root:dist}))
   const site = app.listen(0,'127.0.0.1')
   await once(site,'listening')
   t.after(() => new Promise(resolve => site.close(resolve)))
@@ -21,10 +21,12 @@ test('teacher submits a grade, registrar publishes it, and only the learner sees
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const errors = []
-  async function signInAs(actor,width = 1280) {
+  async function signInAs(actor,width = 1280,throughLogin = false) {
     const page = await browser.newPage({viewport:{width,height:900}})
     page.setDefaultTimeout(7000)
     page.on('pageerror',error => errors.push(error.message))
+    let signedIn = !throughLogin
+    const user = {id:actor.user,name:actor.user,email:actor.user + '@example.test',role:'resident'}
     await page.route('**/api/**',async route => {
       const path = new URL(route.request().url()).pathname
       if (path.startsWith('/api/school/')) {
@@ -38,15 +40,28 @@ test('teacher submits a grade, registrar publishes it, and only the learner sees
         })
         return route.fulfill({status:response.status,json:await response.json()})
       }
-      if (path === '/api/auth/me') return route.fulfill({json:{ user:{id:actor.user,name:actor.user,email:actor.user + '@example.test',role:'resident'},session:{idleTimeoutEnabled:false,absoluteExpiresAt:Date.now()+3600000} }})
+      if (path === '/api/auth/login') {
+        signedIn = true
+        return route.fulfill({json:{user}})
+      }
+      if (path === '/api/auth/me') return route.fulfill({json:signedIn
+        ? { user,session:{idleTimeoutEnabled:false,absoluteExpiresAt:Date.now()+3600000} }
+        : {user:null}})
       if (path === '/api/auth/csrf') return route.fulfill({json:{token:'school-test-csrf'}})
       return route.fulfill({json:{}})
     })
     await page.goto(url)
+    if (throughLogin) {
+      await page.waitForURL('**/auth/login?returnUrl=%2Fapp%2Fschool')
+      await page.getByLabel('Email address').fill(user.email)
+      await page.getByLabel('Password',{exact:true}).fill('school-fixture-password')
+      await page.getByRole('button',{name:'Sign in',exact:true}).click()
+      await page.waitForURL('**/app/school')
+    }
     await page.getByRole('heading',{name:'School Management',exact:true}).waitFor()
     return page
   }
-  const teacher = await signInAs(scenario.teacher)
+  const teacher = await signInAs(scenario.teacher,1280,true)
   await teacher.getByRole('button',{name:'Open class'}).click()
   await teacher.getByLabel('Learner',{exact:true}).first().selectOption(scenario.learner.id)
   await teacher.getByLabel('Grading period').selectOption('Final')
