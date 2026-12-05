@@ -1,0 +1,189 @@
+import crypto from 'node:crypto';
+
+const settingKeys = ['enabled', 'require_verification', 'send_welcome', 'send_announcements', 'send_news', 'send_events', 'send_emergency_advisories', 'batch_size'];
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const bounded = (value, fallback, max) => Math.min(max, Math.max(1, Number.isInteger(Number(value)) ? Number(value) : fallback));
+const safeError = error => error?.status ? error.message : 'Newsletter management is temporarily unavailable.';
+
+export function registerNewsletterAdminRoutes(app, { admin, permission, getPortalPool, delivery, afterQueue = () => {} }) {
+  const guard = [admin, permission('newsletter.manage')];
+  const handle = work => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { await work(req, res); }
+    catch (error) { res.status(error.status || 503).json({ error: safeError(error) }); }
+  };
+
+  app.get('/api/admin/newsletter/overview', ...guard, handle(async (_req, res) => {
+    const pool = await getPortalPool();
+    const [[subscriptionRows], [deliveryRows], [campaignRows], [recent]] = await Promise.all([
+      pool.execute(`SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE status='active' AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL AND suppressed_at IS NULL)::int AS active,
+        COUNT(*) FILTER (WHERE status='pending')::int AS pending,COUNT(*) FILTER (WHERE status='unsubscribed')::int AS unsubscribed,
+        COUNT(*) FILTER (WHERE suppressed_at IS NOT NULL)::int AS suppressed FROM newsletter_subscriptions`),
+      pool.execute(`SELECT COUNT(*) FILTER (WHERE status='sent')::int AS sent,COUNT(*) FILTER (WHERE status IN ('queued','sending'))::int AS queued,
+        COUNT(*) FILTER (WHERE status='failed')::int AS failed FROM newsletter_deliveries`),
+      pool.execute(`SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE status='scheduled')::int AS scheduled,
+        COUNT(*) FILTER (WHERE status='sent')::int AS sent FROM newsletter_campaigns`),
+      pool.execute(`SELECT id,campaign_type,title,status,created_at,sent_at FROM newsletter_campaigns ORDER BY created_at DESC LIMIT 8`),
+    ]);
+    res.json({ subscriptions: subscriptionRows[0], deliveries: deliveryRows[0], campaigns: campaignRows[0], recent: recent });
+  }));
+
+  app.get('/api/admin/newsletter/subscribers', ...guard, handle(async (req, res) => {
+    const pool = await getPortalPool();
+    const limit = bounded(req.query.limit, 50, 100);
+    const offset = Math.max(0, Math.min(1000000, Number(req.query.offset) || 0));
+    const search = String(req.query.search || '').trim().slice(0, 254);
+    const status = ['active', 'pending', 'unsubscribed', 'suppressed'].includes(req.query.status) ? req.query.status : '';
+    const conditions = [], values = [];
+    if (search) { values.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`); conditions.push(`email ILIKE $${values.length} ESCAPE '\\'`); }
+    if (status === 'suppressed') conditions.push('suppressed_at IS NOT NULL');
+    else if (status) { values.push(status); conditions.push(`status=$${values.length}`); }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    values.push(limit, offset);
+    const [items] = await pool.execute(`SELECT id,email,status,created_at,confirmed_at,unsubscribed_at,suppressed_at,suppression_reason,consent_at,source
+      FROM newsletter_subscriptions ${where} ORDER BY created_at DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
+    const [counts] = await pool.execute(`SELECT COUNT(*)::int AS total FROM newsletter_subscriptions ${where}`, values.slice(0, -2));
+    res.json({ items, total: counts[0]?.total || 0, limit, offset });
+  }));
+
+  app.patch('/api/admin/newsletter/subscribers/:id', ...guard, handle(async (req, res) => {
+    const status = req.body?.status;
+    if (!['active', 'unsubscribed', 'suppressed'].includes(status)) return res.status(422).json({ error: 'Choose active, unsubscribed, or suppressed.' });
+    const pool = await getPortalPool();
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [before] = await connection.execute('SELECT * FROM newsletter_subscriptions WHERE id=? FOR UPDATE', [req.params.id]);
+      if (!before[0]) { await connection.rollback(); return res.sendStatus(404); }
+      if (status === 'active' && !before[0].confirmed_at) {
+        await connection.rollback();
+        return res.status(422).json({ error: 'A pending address must confirm its email before activation.' });
+      }
+      if (status === 'active' && (before[0].unsubscribed_at || before[0].status === 'unsubscribed')) {
+        await connection.rollback();
+        return res.status(422).json({ error: 'This address must opt in again through the public subscription form before it can receive updates.' });
+      }
+      if (status === 'active' && before[0].suppressed_at && before[0].suppression_reason !== 'administrator') {
+        await connection.rollback();
+        return res.status(422).json({ error: 'This address is suppressed and cannot be reactivated from the admin portal.' });
+      }
+      const [after] = await connection.execute(`UPDATE newsletter_subscriptions SET status=?,unsubscribed_at=?,suppressed_at=?,suppression_reason=?
+        WHERE id=? RETURNING id,email,status`, [status, status === 'unsubscribed' ? new Date() : null, status === 'suppressed' ? new Date() : null, status === 'suppressed' ? 'administrator' : null, req.params.id]);
+      await connection.execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,subscription_id,details) VALUES(?,?,?,?,?::jsonb)`, [crypto.randomUUID(), req.admin.id, 'subscriber.status_changed', req.params.id, JSON.stringify({ from: before[0].status, to: status })]);
+      if (status !== 'active') await connection.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='ADMIN_SUPPRESSED',updated_at=NOW() WHERE subscription_id=? AND status IN ('queued','failed') AND delivery_kind IN ('welcome','campaign')`, [req.params.id]);
+      await connection.commit();
+      res.json({ item: after[0] });
+    } catch (error) { await connection.rollback().catch(() => {}); throw error; }
+    finally { connection.release(); }
+  }));
+
+  app.get('/api/admin/newsletter/subscribers/export', ...guard, handle(async (_req, res) => {
+    const [rows] = await (await getPortalPool()).execute(`SELECT email,status,created_at,confirmed_at,consent_at,unsubscribed_at,suppressed_at,source
+      FROM newsletter_subscriptions ORDER BY created_at DESC LIMIT 100000`);
+    const cell = value => {
+      const text = String(value ?? '');
+      const safe = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
+      return `"${safe.replaceAll('"', '""')}"`;
+    };
+    res.type('text/csv').set('Content-Disposition', 'attachment; filename="getafe-newsletter-subscribers.csv"').send([
+      ['Email', 'Status', 'Subscribed at', 'Confirmed at', 'Consent recorded at', 'Unsubscribed at', 'Suppressed at', 'Source'].map(cell).join(','),
+      ...rows.map(row => [row.email, row.status, row.created_at, row.confirmed_at, row.consent_at, row.unsubscribed_at, row.suppressed_at, row.source].map(cell).join(',')),
+    ].join('\r\n'));
+  }));
+
+  app.get('/api/admin/newsletter/campaigns', ...guard, handle(async (req, res) => {
+    const limit = bounded(req.query.limit, 50, 100);
+    const [items] = await (await getPortalPool()).execute(`SELECT c.id,c.campaign_type,c.title,c.subject,c.excerpt,c.featured_image,c.source_url,c.scheduled_at,c.status,c.created_at,c.sent_at,
+      COUNT(d.id)::int AS recipient_count,COUNT(d.id) FILTER(WHERE d.status='sent')::int AS delivered_count,
+      COUNT(d.id) FILTER(WHERE d.status='failed')::int AS failed_count
+      FROM newsletter_campaigns c LEFT JOIN newsletter_deliveries d ON d.campaign_id=c.id
+      GROUP BY c.id ORDER BY c.created_at DESC LIMIT ?`, [limit]);
+    res.json({ items });
+  }));
+
+  app.post('/api/admin/newsletter/campaigns', ...guard, handle(async (req, res) => {
+    const result = await delivery.createManualCampaign(req.body || {}, req.admin.id);
+    await (await getPortalPool()).execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,campaign_id,details) VALUES(?,?,'campaign.created',?,?::jsonb)`, [crypto.randomUUID(), req.admin.id, result.id, JSON.stringify({ status: result.status })]);
+    if (result.status === 'queued') Promise.resolve(afterQueue()).catch(() => {});
+    res.status(201).json(result);
+  }));
+
+  app.post('/api/admin/newsletter/campaigns/:id/cancel', ...guard, handle(async (req, res) => {
+    const pool = await getPortalPool();
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(`UPDATE newsletter_campaigns SET status='cancelled',updated_at=NOW()
+        WHERE id=? AND status IN ('draft','scheduled','queued') RETURNING id`, [req.params.id]);
+      if (!rows.length) { await connection.rollback(); return res.status(409).json({ error: 'This campaign can no longer be cancelled.' }); }
+      await connection.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='CAMPAIGN_CANCELLED',updated_at=NOW() WHERE campaign_id=? AND status='queued'`, [req.params.id]);
+      await connection.execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,campaign_id) VALUES(?,?,'campaign.cancelled',?)`, [crypto.randomUUID(), req.admin.id, req.params.id]);
+      await connection.commit();
+      res.json({ ok: true });
+    } catch (error) { await connection.rollback().catch(() => {}); throw error; }
+    finally { connection.release(); }
+  }));
+
+  app.post('/api/admin/newsletter/test-email', ...guard, handle(async (req, res) => {
+    const to = String(req.body?.email || '').trim().toLowerCase();
+    if (!emailPattern.test(to) || to.length > 254) return res.status(422).json({ error: 'Enter a valid test recipient email.' });
+    const message = await delivery.previewCampaign({ ...req.body, title: req.body?.title || 'Newsletter test', excerpt: req.body?.excerpt || 'This is a test preview of the Getafe newsletter email.' });
+    const pool = await getPortalPool();
+    await pool.execute(`INSERT INTO newsletter_deliveries(id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body)
+      VALUES(?,'test',?,?,?,?,?)`, [crypto.randomUUID(), `test:${crypto.randomUUID()}`, to, message.subject, message.text, message.html]);
+    Promise.resolve(afterQueue()).catch(() => {});
+    res.status(202).json({ ok: true, message: 'The test email has been queued.' });
+  }));
+
+  app.post('/api/admin/newsletter/templates/preview', ...guard, handle(async (req, res) => {
+    const message = await delivery.previewCampaign(req.body || {});
+    res.json({ message });
+  }));
+
+  app.get('/api/admin/newsletter/templates', ...guard, handle(async (_req, res) => {
+    const [items] = await (await getPortalPool()).execute('SELECT template_key,label,subject_template,heading_template,body_template,updated_at FROM newsletter_templates ORDER BY template_key');
+    res.json({ items });
+  }));
+  app.put('/api/admin/newsletter/templates/:key', ...guard, handle(async (req, res) => {
+    const { subject, heading, body } = req.body || {};
+    if (![subject, heading, body].every(value => typeof value === 'string') || subject.trim().length < 1 || subject.length > 255 || heading.trim().length < 1 || heading.length > 255 || body.trim().length < 1 || body.length > 4000 || /\{\{(?!title\}\}|excerpt\}\}|portalName\}\})/.test(`${subject}${heading}${body}`)) return res.status(422).json({ error: 'Enter a valid email subject, heading and body. Supported fields are {{title}}, {{excerpt}}, and {{portalName}}.' });
+    const [rows] = await (await getPortalPool()).execute(`UPDATE newsletter_templates SET subject_template=?,heading_template=?,body_template=?,updated_by=?,updated_at=NOW()
+      WHERE template_key=? RETURNING template_key,label,subject_template,heading_template,body_template,updated_at`, [subject.trim(), heading.trim(), body.trim(), req.admin.id, req.params.key]);
+    if (!rows.length) return res.sendStatus(404);
+    await (await getPortalPool()).execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,details) VALUES(?,?,'template.updated',?::jsonb)`, [crypto.randomUUID(), req.admin.id, JSON.stringify({ templateKey: req.params.key })]);
+    res.json({ item: rows[0] });
+  }));
+
+  app.get('/api/admin/newsletter/settings', ...guard, handle(async (_req, res) => {
+    const [rows] = await (await getPortalPool()).execute('SELECT * FROM newsletter_settings WHERE id=TRUE');
+    res.json({ settings: rows[0] || {} });
+  }));
+  app.patch('/api/admin/newsletter/settings', ...guard, handle(async (req, res) => {
+    const patch = req.body || {};
+    if (!Object.keys(patch).length || Object.entries(patch).some(([key, value]) => !settingKeys.includes(key) || (key === 'batch_size' ? !Number.isInteger(value) || value < 1 || value > 100 : typeof value !== 'boolean'))) return res.status(422).json({ error: 'Choose valid newsletter settings. Delivery batch size must be an integer from 1 to 100.' });
+    const keys = Object.keys(patch);
+    const values = keys.map(key => patch[key]);
+    const assignments = keys.map((key, index) => `${key}=$${index + 1}`).join(',');
+    const [rows] = await (await getPortalPool()).execute(`UPDATE newsletter_settings SET ${assignments},updated_by=$${keys.length + 1},updated_at=NOW() WHERE id=TRUE RETURNING *`, [...values, req.admin.id]);
+    await (await getPortalPool()).execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,details) VALUES(?,?,'settings.updated',?::jsonb)`, [crypto.randomUUID(), req.admin.id, JSON.stringify(patch)]);
+    res.json({ settings: rows[0] });
+  }));
+
+  app.get('/api/admin/newsletter/deliveries', ...guard, handle(async (req, res) => {
+    const limit = bounded(req.query.limit, 50, 100);
+    const status = ['queued', 'sending', 'sent', 'failed', 'suppressed'].includes(req.query.status) ? req.query.status : '';
+    const [items] = await (await getPortalPool()).execute(`SELECT d.id,d.campaign_id,c.title AS campaign_title,d.delivery_kind,d.recipient_email,d.subject,d.status,d.attempts,d.error_code,d.queued_at,d.sent_at,d.available_at
+      FROM newsletter_deliveries d LEFT JOIN newsletter_campaigns c ON c.id=d.campaign_id
+      ${status ? 'WHERE d.status=?' : ''} ORDER BY d.queued_at DESC LIMIT ?`, status ? [status, limit] : [limit]);
+    res.json({ items });
+  }));
+  app.post('/api/admin/newsletter/deliveries/:id/retry', ...guard, handle(async (req, res) => {
+    const pool = await getPortalPool();
+    const [rows] = await pool.execute(`UPDATE newsletter_deliveries SET status='queued',attempts=0,available_at=NOW(),lease_until=NULL,error_code=NULL,updated_at=NOW()
+      WHERE id=? AND status='failed' RETURNING id,campaign_id`, [req.params.id]);
+    if (!rows.length) return res.status(409).json({ error: 'Only failed deliveries can be retried.' });
+    if (rows[0].campaign_id) await pool.execute(`UPDATE newsletter_campaigns SET status='queued',sent_at=NULL,updated_at=NOW() WHERE id=? AND status='failed'`, [rows[0].campaign_id]);
+    Promise.resolve(afterQueue()).catch(() => {});
+    res.json({ ok: true });
+  }));
+}

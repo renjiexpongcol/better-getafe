@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { FaFacebookF, FaGithub, FaInstagram, FaYoutube, FaXTwitter, FaRss } from 'react-icons/fa6'
 import { Mail, MapPin, Phone } from 'lucide-react'
 import { usePublicConfig } from '../context/PublicConfig'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { routeRequest } from '../services/routeRequests.js'
 import { navigationDestinationId } from '../services/websiteAnalytics.js'
 import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
@@ -36,8 +36,14 @@ export default function Footer() {
   const [emailValue, setEmailValue] = useState('')
   const [subscription, setSubscription] = useState({ status: 'idle', message: '' })
   const [submitting, setSubmitting] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
   const submissionInFlight = useRef(false)
+  const captchaWidgetRef = useRef(null)
   const settings = usePublicConfig()
+  const captchaEnabled = settings['security.contactCaptcha'] === true
+  const captchaSiteKey = settings['security.recaptchaSiteKey'] || ''
+  const captchaV3 = settings['security.recaptchaVersion'] === 'v3'
+  const captchaEnterprise = settings['security.recaptchaProvider'] === 'google-enterprise'
   const company = settings['general.company'] || 'Municipality of Getafe'
   const address = settings['contact.address'] || 'Municipal Hall, Poblacion, Getafe, Bohol'
   const email = settings['contact.email'] || settings['general.supportEmail'] || 'lgugetafe@yahoo.com'
@@ -50,6 +56,40 @@ export default function Footer() {
     ['RSS Feed', '/rss.xml', FaRss],
   ].filter(([, url]) => url)
   const groups = [['Explore Getafe', [...EXPLORE_LINKS, ...SERVICE_LINKS]], ['Government Links', GOV_LINKS], ['Judiciary', JUDICIARY_LINKS]]
+  useEffect(() => {
+    if (!captchaEnabled || !captchaSiteKey) return undefined
+    const version = captchaV3 ? 'v3' : 'v2'
+    const provider = captchaEnterprise ? 'enterprise' : 'standard'
+    let script = document.querySelector(`script[data-recaptcha-version="${version}"][data-recaptcha-provider="${provider}"]`)
+    if (!script) {
+      script = document.createElement('script')
+      script.src = captchaEnterprise
+        ? `https://www.google.com/recaptcha/enterprise.js?render=${encodeURIComponent(captchaSiteKey)}`
+        : captchaV3
+          ? `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(captchaSiteKey)}`
+          : 'https://www.google.com/recaptcha/api.js?render=explicit'
+      script.async = true
+      script.defer = true
+      script.dataset.recaptchaVersion = version
+      script.dataset.recaptchaProvider = provider
+      document.head.appendChild(script)
+    }
+    let attempts = 0
+    const render = () => {
+      const api = captchaEnterprise ? window.grecaptcha?.enterprise : window.grecaptcha
+      const node = captchaWidgetRef.current
+      if (!api || !node) {
+        if (attempts++ < 50) window.setTimeout(render, 100)
+        return
+      }
+      if (!captchaV3 && !node.dataset.rendered) {
+        api.render(node, { sitekey: captchaSiteKey, callback: setCaptchaToken, 'expired-callback': () => setCaptchaToken(''), 'error-callback': () => setCaptchaToken('') })
+        node.dataset.rendered = 'true'
+      }
+    }
+    render()
+    return () => { attempts = 50 }
+  }, [captchaEnabled, captchaSiteKey, captchaV3, captchaEnterprise])
   const subscribe = async event => {
     event.preventDefault()
     if (submissionInFlight.current) return
@@ -57,9 +97,18 @@ export default function Footer() {
     setSubmitting(true)
     setSubscription({ status: 'pending', message: '' })
     try {
-      await routeRequest('/api/newsletter/subscriptions', { method: 'POST', body: JSON.stringify({ email: emailValue }) })
-      setSubscription({ status: 'success', message: 'Thanks for submitting your newsletter request.' })
+      let token = captchaToken
+      if (captchaEnabled && captchaSiteKey) {
+        if (captchaV3) {
+          const api = captchaEnterprise ? window.grecaptcha?.enterprise : window.grecaptcha
+          if (!api) throw new Error('Verification is loading. Please try again.')
+          token = await new Promise((resolve, reject) => api.ready(() => api.execute(captchaSiteKey, { action: 'newsletter_subscribe' }).then(resolve, reject)))
+        } else if (!token) throw new Error('Please complete the verification and try again.')
+      }
+      const result = await routeRequest('/api/newsletter/subscriptions', { method: 'POST', body: JSON.stringify({ email: emailValue, captchaToken: token }) })
+      setSubscription({ status: 'success', message: result.message || 'Check your inbox for a confirmation link.' })
       setEmailValue('')
+      setCaptchaToken('')
     } catch (error) {
       setSubscription({ status: 'error', message: error.message || 'We could not save your subscription. Please try again.' })
     } finally {
@@ -94,6 +143,7 @@ export default function Footer() {
                 <button type="submit" disabled={submitting} aria-label={submitting ? 'Subscribing' : 'Subscribe'} aria-busy={submitting}>
                   {submitting ? <span className="footer-newsletter-spinner" aria-hidden="true" /> : 'Subscribe'}
                 </button>
+                {captchaEnabled && captchaSiteKey && !captchaV3 && <div className="footer-newsletter-captcha" ref={captchaWidgetRef} aria-label="reCAPTCHA verification" />}
               </form>
               <p className={`footer-newsletter-message footer-newsletter-message-${subscription.status}`} role="status" aria-live="polite">{subscription.message}</p>
             </div>

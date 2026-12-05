@@ -27,7 +27,16 @@ const bodyFields = {
   '/api/staff/applications/:id/assign': ['assigned_user_id','version'],
   '/api/staff/applications/:id': ['status','previous_status','version','fulfillment','note','note_visibility','noteVisibility'],
   '/api/auth/login': ['email', 'password', 'remember', 'rememberMe', 'accountType'],
-  '/api/newsletter/subscriptions': ['email'],
+  '/api/newsletter/subscriptions': ['email', 'captchaToken'],
+  '/api/newsletter/confirm/:token': [],
+  '/api/admin/newsletter/subscribers/:id': ['status'],
+  '/api/admin/newsletter/campaigns': ['title', 'excerpt', 'imageUrl', 'readUrl', 'scheduledAt'],
+  '/api/admin/newsletter/test-email': ['email', 'templateKey', 'title', 'excerpt', 'readUrl', 'imageUrl', 'subject', 'heading', 'body'],
+  '/api/admin/newsletter/templates/preview': ['templateKey', 'title', 'excerpt', 'readUrl', 'imageUrl', 'subject', 'heading', 'body'],
+  '/api/admin/newsletter/templates/:key': ['subject', 'heading', 'body'],
+  '/api/admin/newsletter/settings': ['enabled', 'require_verification', 'send_welcome', 'send_announcements', 'send_news', 'send_events', 'send_emergency_advisories', 'batch_size'],
+  '/api/admin/newsletter/campaigns/:id/cancel': [],
+  '/api/admin/newsletter/deliveries/:id/retry': [],
   '/api/portal-auth/login': ['email', 'password', 'remember', 'rememberMe', 'accountType'],
   '/api/portal-auth/register': ['name', 'email', 'password', 'captcha', 'captchaToken'],
   '/api/auth/mfa/verify': ['challengeId', 'code', 'recoveryCode'],
@@ -116,6 +125,7 @@ export function validateApiInput(req, policy) {
   for (const [key, value] of Object.entries(req.body)) {
     if (['email', 'password', 'currentPassword', 'newPassword', 'name', 'title', 'excerpt', 'content', 'challengeId', 'code', 'recoveryCode'].includes(key) && typeof value !== 'string') return 'Invalid text field.';
     if (policy.path === '/api/newsletter/subscriptions' && key === 'email' && (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))) return 'Enter a valid email address.';
+    if (policy.path === '/api/newsletter/subscriptions' && key === 'captchaToken' && (typeof value !== 'string' || value.length > 8192)) return 'Invalid verification token.';
     if (/password/i.test(key) && typeof value === 'string' && value.length > 1024) return 'Invalid password length.';
   }
   return null;

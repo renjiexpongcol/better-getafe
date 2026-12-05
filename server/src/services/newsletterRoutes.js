@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
-import { newsletterWelcomeEmail } from '../email/templates/newsletterWelcome.js';
+import { applyNewsletterTemplate, newsletterConfirmationEmail, newsletterUnsubscribeEmail, newsletterWelcomeEmail } from '../email/templates/newsletter.js';
 
 const validToken = token => /^[A-Za-z0-9_-]{40,60}$/.test(token);
+const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
+const createToken = () => crypto.randomBytes(32).toString('base64url');
 
 export function newsletterPublicOrigin({ publicSiteUrl, configuredUrl, production = false }) {
   for (const candidate of [publicSiteUrl, configuredUrl]) {
@@ -18,93 +20,222 @@ export function newsletterPublicOrigin({ publicSiteUrl, configuredUrl, productio
   return null;
 }
 
-export function createNewsletterHandlers({ getPortalPool, sendWelcome, getPublicOrigin, getPortalName, getLogoUrl, createId = crypto.randomUUID }) {
+function valueFromSettings(settings, key, fallback) {
+  return typeof settings?.[key] === 'boolean' ? settings[key] : fallback;
+}
+
+function contextFor({ origin, getPortalName, getLogoUrl, getContactEmail, getPrivacyUrl }) {
+  const portalName = getPortalName() || 'Municipality of Getafe';
+  return {
+    portalName,
+    logoUrl: getLogoUrl(),
+    websiteUrl: origin,
+    contactEmail: getContactEmail?.() || '',
+    privacyUrl: getPrivacyUrl?.() || `${origin}/legal/privacy`,
+  };
+}
+
+async function queueDelivery(connection, { id, subscriptionId, kind, key, email, message }) {
+  await connection.execute(`INSERT INTO newsletter_deliveries
+    (id,subscription_id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body)
+    VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(idempotency_key) DO NOTHING`,
+  [id, subscriptionId, kind, key, email, message.subject, message.text, message.html]);
+}
+
+async function renderConfiguredTemplate(connection, key, context, values, fallback) {
+  const [rows] = await connection.execute('SELECT * FROM newsletter_templates WHERE template_key=?', [key]);
+  return applyNewsletterTemplate(rows[0], { ...context, ...values }) || fallback;
+}
+
+function publicResponse(res) {
+  return res.status(200).json({ ok: true, message: 'If this address can be subscribed, check its inbox for the next step.' });
+}
+
+export function createNewsletterHandlers({
+  getPortalPool,
+  sendWelcome,
+  verifyCaptcha = async () => false,
+  captchaRequired = () => false,
+  getPublicOrigin,
+  getPortalName = () => 'Municipality of Getafe',
+  getLogoUrl = () => '',
+  getContactEmail = () => '',
+  getPrivacyUrl,
+  afterQueue = () => {},
+  createId = crypto.randomUUID,
+  now = () => new Date(),
+}) {
+  const getContext = () => {
+    const origin = getPublicOrigin();
+    if (!origin) throw new Error('Newsletter public website origin is not configured.');
+    return contextFor({ origin, getPortalName, getLogoUrl, getContactEmail, getPrivacyUrl });
+  };
+
   const subscribe = async (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ error: 'Enter a valid email address.' });
-    }
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (captchaRequired() && !(await verifyCaptcha(req.body?.captchaToken, 'newsletter_subscribe'))) return res.status(400).json({ error: 'Please complete the verification and try again.' });
 
     let connection;
     try {
       const pool = await getPortalPool();
+      const context = getContext();
       connection = await pool.getConnection();
       await connection.beginTransaction();
-      const [previousRows] = await connection.execute(
-        'SELECT id, confirmed_at, unsubscribed_at, unsubscribe_token_hash FROM newsletter_subscriptions WHERE email = ? FOR UPDATE',
-        [email],
-      );
-      const previous = previousRows[0] || null;
-      const unsubscribeToken = crypto.randomBytes(32).toString('base64url');
-      const unsubscribeHash = crypto.createHash('sha256').update(unsubscribeToken).digest('hex');
-      const [savedRows] = await connection.execute(
-        `INSERT INTO newsletter_subscriptions (id, email, created_at, confirmed_at, unsubscribe_token_hash)
-         VALUES (?, ?, NOW(), NOW(), ?)
-         ON CONFLICT (email) DO UPDATE SET
-           confirmed_at = COALESCE(newsletter_subscriptions.confirmed_at, NOW()),
-           unsubscribe_token_hash = CASE
-             WHEN newsletter_subscriptions.unsubscribed_at IS NOT NULL OR newsletter_subscriptions.unsubscribe_token_hash IS NULL THEN EXCLUDED.unsubscribe_token_hash
-             ELSE newsletter_subscriptions.unsubscribe_token_hash
-           END,
-           unsubscribed_at = NULL
-         RETURNING id, (xmax = 0) AS inserted`,
-        [createId(), email, unsubscribeHash],
-      );
-      const saved = savedRows[0];
-      if (!saved) throw new Error('Newsletter subscription was not saved.');
-
-      const shouldSendWelcome = saved.inserted === true || Boolean(previous && (
-        previous.unsubscribed_at || !previous.confirmed_at || !previous.unsubscribe_token_hash
-      ));
-      if (shouldSendWelcome) {
-        const publicOrigin = getPublicOrigin();
-        if (!publicOrigin) throw new Error('Newsletter public website origin is not configured.');
-        const unsubscribeUrl = new URL(`/newsletter/unsubscribe/${unsubscribeToken}`, `${publicOrigin}/`).toString();
-        const message = newsletterWelcomeEmail({ unsubscribeUrl, portalName: getPortalName(), logoUrl: getLogoUrl() });
-        await sendWelcome({ to: email, ...message });
+      const [settingRows] = await connection.execute('SELECT * FROM newsletter_settings WHERE id=TRUE');
+      const settings = settingRows[0] || {};
+      if (!valueFromSettings(settings, 'enabled', true)) {
+        await connection.rollback();
+        return res.status(503).json({ error: 'Newsletter subscriptions are temporarily unavailable.' });
       }
 
+      const [existingRows] = await connection.execute('SELECT * FROM newsletter_subscriptions WHERE email=? FOR UPDATE', [email]);
+      let subscriber = existingRows[0] || null;
+      let isNew = !subscriber;
+      const nowValue = now();
+      const verificationRequired = valueFromSettings(settings, 'require_verification', true);
+
+      if (subscriber?.suppressed_at) {
+        await connection.commit();
+        return publicResponse(res);
+      }
+      if (subscriber?.status === 'active' && !subscriber.unsubscribed_at) {
+        await connection.commit();
+        return publicResponse(res);
+      }
+      if (subscriber?.status === 'pending' && subscriber.confirmation_sent_at && nowValue.getTime() - new Date(subscriber.confirmation_sent_at).getTime() < 15 * 60 * 1000) {
+        await connection.commit();
+        return publicResponse(res);
+      }
+
+      const confirmationToken = verificationRequired ? createToken() : null;
+      const unsubscribeToken = createToken();
+      const confirmationHash = confirmationToken ? hashToken(confirmationToken) : null;
+      const unsubscribeHash = hashToken(unsubscribeToken);
+      if (isNew) {
+        const id = createId();
+        const [inserted] = await connection.execute(`INSERT INTO newsletter_subscriptions
+          (id,email,created_at,status,confirmed_at,confirmation_token_hash,confirmation_expires_at,unsubscribe_token_hash,consent_at,source)
+          VALUES(?,?,NOW(),?,?,?,CASE WHEN ? THEN NOW()+INTERVAL '24 hours' ELSE NULL END,?,?, 'website')
+          ON CONFLICT(email) DO NOTHING RETURNING *`,
+        [id, email, verificationRequired ? 'pending' : 'active', verificationRequired ? null : nowValue, confirmationHash, verificationRequired, unsubscribeHash, verificationRequired ? null : nowValue]);
+        if (!inserted[0]) {
+          await connection.rollback();
+          return publicResponse(res);
+        }
+        subscriber = inserted[0];
+      } else if (subscriber.status === 'unsubscribed' || subscriber.unsubscribed_at) {
+        const [updated] = await connection.execute(`UPDATE newsletter_subscriptions SET status=?,confirmed_at=NULL,unsubscribed_at=NULL,
+          confirmation_token_hash=?,confirmation_expires_at=CASE WHEN ? THEN NOW()+INTERVAL '24 hours' ELSE NULL END,
+          unsubscribe_token_hash=?,confirmation_sent_at=NULL,consent_at=NULL,source='website'
+          WHERE id=? RETURNING *`,
+        [verificationRequired ? 'pending' : 'active', confirmationHash, verificationRequired, unsubscribeHash, subscriber.id]);
+        subscriber = updated[0];
+        if (!verificationRequired) await connection.execute('UPDATE newsletter_subscriptions SET confirmed_at=?,consent_at=? WHERE id=?', [nowValue, nowValue, subscriber.id]);
+      } else {
+        const [updated] = await connection.execute(`UPDATE newsletter_subscriptions SET status=?,
+          confirmation_token_hash=?,confirmation_expires_at=CASE WHEN ? THEN NOW()+INTERVAL '24 hours' ELSE NULL END,
+          unsubscribe_token_hash=?,confirmation_sent_at=NULL WHERE id=? RETURNING *`,
+        [verificationRequired ? 'pending' : 'active', confirmationHash, verificationRequired, unsubscribeHash, subscriber.id]);
+        subscriber = updated[0];
+        if (!verificationRequired) await connection.execute('UPDATE newsletter_subscriptions SET confirmed_at=?,consent_at=? WHERE id=?', [nowValue, nowValue, subscriber.id]);
+      }
+      if (!subscriber) throw new Error('Newsletter subscription could not be stored.');
+      await connection.execute('INSERT INTO newsletter_unsubscribe_tokens(token_hash,subscription_id) VALUES(?,?) ON CONFLICT(token_hash) DO NOTHING', [unsubscribeHash, subscriber.id]);
+
+      if (verificationRequired) {
+        const confirmUrl = `${context.websiteUrl}/newsletter/subscribe/${encodeURIComponent(confirmationToken)}`;
+        const message = await renderConfiguredTemplate(connection, 'confirmation', context, { confirmUrl }, newsletterConfirmationEmail({ ...context, confirmUrl }));
+        await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'confirmation', key: `confirmation:${subscriber.id}:${confirmationHash}`, email, message });
+        await connection.execute('UPDATE newsletter_subscriptions SET confirmation_sent_at=? WHERE id=?', [nowValue, subscriber.id]);
+      } else if (valueFromSettings(settings, 'send_welcome', true)) {
+        const unsubscribeUrl = `${context.websiteUrl}/newsletter/unsubscribe/${encodeURIComponent(unsubscribeToken)}`;
+        const message = await renderConfiguredTemplate(connection, 'welcome', context, { unsubscribeUrl }, newsletterWelcomeEmail({ ...context, unsubscribeUrl }));
+        await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'welcome', key: `welcome:${subscriber.id}:${unsubscribeHash}`, email, message });
+      }
+      await connection.execute(`INSERT INTO newsletter_audit_log(id,event,subscription_id,details)
+        VALUES(?,?,?,?::jsonb)`, [createId(), isNew ? 'subscription.requested' : 'subscription.reopted_in', subscriber.id, JSON.stringify({ verificationRequired, source: 'website' })]);
       await connection.commit();
-      return res.status(200).json({ ok: true });
+      Promise.resolve(afterQueue()).catch(error => console.warn('Newsletter worker will process queued deliveries later:', error.message));
+      return publicResponse(res);
     } catch (error) {
       await connection?.rollback().catch(() => {});
-      console.error('Newsletter subscription could not be saved:', error.message);
+      console.error('Newsletter subscription could not be queued:', error.message);
       return res.status(503).json({ error: 'We could not process your newsletter request right now. Please try again.' });
-    } finally {
-      connection?.release();
-    }
+    } finally { connection?.release(); }
   };
 
   const confirm = async (req, res) => {
     const token = String(req.params.token || '');
     if (!validToken(token)) return res.status(400).type('text').send('This confirmation link is invalid.');
+    let connection;
     try {
       const pool = await getPortalPool();
-      const [rows] = await pool.execute(
-        'UPDATE newsletter_subscriptions SET confirmed_at = COALESCE(confirmed_at, NOW()) WHERE confirmation_token_hash = ? AND confirmation_expires_at > NOW() AND unsubscribed_at IS NULL RETURNING id',
-        [crypto.createHash('sha256').update(token).digest('hex')],
-      );
-      return rows.length ? res.type('text').send('Your Getafe newsletter subscription is confirmed.') : res.status(410).type('text').send('This confirmation link is invalid or expired. Please subscribe again.');
+      const context = getContext();
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(`SELECT * FROM newsletter_subscriptions
+        WHERE confirmation_token_hash=? AND confirmation_expires_at>NOW() FOR UPDATE`, [hashToken(token)]);
+      const subscriber = rows[0];
+      if (!subscriber || subscriber.unsubscribed_at || subscriber.suppressed_at) {
+        await connection.rollback();
+        return res.status(410).type('text').send('This confirmation link is invalid or expired. Please subscribe again.');
+      }
+      if (subscriber.status !== 'active') {
+        await connection.execute(`UPDATE newsletter_subscriptions SET status='active',confirmed_at=COALESCE(confirmed_at,NOW()),
+          consent_at=COALESCE(consent_at,NOW()) WHERE id=?`, [subscriber.id]);
+        const [settingRows] = await connection.execute('SELECT send_welcome FROM newsletter_settings WHERE id=TRUE');
+        if (valueFromSettings(settingRows[0], 'send_welcome', true)) {
+          const unsubscribeToken = createToken();
+          const unsubscribeHash = hashToken(unsubscribeToken);
+          await connection.execute('INSERT INTO newsletter_unsubscribe_tokens(token_hash,subscription_id) VALUES(?,?) ON CONFLICT(token_hash) DO NOTHING', [unsubscribeHash, subscriber.id]);
+          const unsubscribeUrl = `${context.websiteUrl}/newsletter/unsubscribe/${encodeURIComponent(unsubscribeToken)}`;
+          const message = await renderConfiguredTemplate(connection, 'welcome', context, { unsubscribeUrl }, newsletterWelcomeEmail({ ...context, unsubscribeUrl }));
+          await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'welcome', key: `welcome:${subscriber.id}:${hashToken(token)}`, email: subscriber.email, message });
+        }
+        await connection.execute(`INSERT INTO newsletter_audit_log(id,event,subscription_id) VALUES(?,'subscription.confirmed',?)`, [createId(), subscriber.id]);
+      }
+      await connection.commit();
+      Promise.resolve(afterQueue()).catch(error => console.warn('Newsletter worker will process queued deliveries later:', error.message));
+      return res.type('text').send('Your Getafe newsletter subscription is confirmed. You can close this page.');
     } catch (error) {
+      await connection?.rollback().catch(() => {});
       console.error('Newsletter confirmation failed:', error.message);
       return res.status(503).type('text').send('We could not confirm your subscription right now. Please try again later.');
-    }
+    } finally { connection?.release(); }
   };
 
   const unsubscribe = async (req, res) => {
     const token = String(req.params.token || '');
     if (!validToken(token)) return res.status(400).type('text').send('This unsubscribe link is invalid.');
+    let connection;
     try {
       const pool = await getPortalPool();
-      const [rows] = await pool.execute(
-        'UPDATE newsletter_subscriptions SET unsubscribed_at = COALESCE(unsubscribed_at, NOW()), confirmation_token_hash = NULL, confirmation_expires_at = NULL WHERE unsubscribe_token_hash = ? RETURNING id',
-        [crypto.createHash('sha256').update(token).digest('hex')],
-      );
-      return rows.length ? res.type('text').send('You have been unsubscribed from Getafe updates.') : res.status(410).type('text').send('This unsubscribe link is invalid or has been replaced.');
+      const context = getContext();
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+      const tokenHash = hashToken(token);
+      const [rows] = await connection.execute(`UPDATE newsletter_subscriptions SET status='unsubscribed',unsubscribed_at=COALESCE(unsubscribed_at,NOW()),
+        confirmation_token_hash=NULL,confirmation_expires_at=NULL WHERE unsubscribe_token_hash=? OR id=(SELECT subscription_id FROM newsletter_unsubscribe_tokens WHERE token_hash=? AND used_at IS NULL) RETURNING id,email`, [tokenHash, tokenHash]);
+      const subscriber = rows[0];
+      if (!subscriber) {
+        await connection.rollback();
+        return res.status(410).type('text').send('This unsubscribe link is invalid or has been replaced.');
+      }
+      await connection.execute(`UPDATE newsletter_deliveries SET status='suppressed',updated_at=NOW(),error_code='UNSUBSCRIBED'
+        WHERE subscription_id=? AND status IN ('queued','failed') AND delivery_kind IN ('welcome','campaign')`, [subscriber.id]);
+      await connection.execute('UPDATE newsletter_unsubscribe_tokens SET used_at=NOW() WHERE token_hash=?', [tokenHash]);
+      await connection.execute(`INSERT INTO newsletter_audit_log(id,event,subscription_id) VALUES(?,'subscription.unsubscribed',?)`, [createId(), subscriber.id]);
+      const message = await renderConfiguredTemplate(connection, 'unsubscribe', context, {}, newsletterUnsubscribeEmail(context));
+      await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'unsubscribe', key: `unsubscribe:${subscriber.id}`, email: subscriber.email, message });
+      await connection.commit();
+      Promise.resolve(afterQueue()).catch(error => console.warn('Newsletter worker will process queued deliveries later:', error.message));
+      return res.type('text').send('You have been unsubscribed from Getafe updates.');
     } catch (error) {
+      await connection?.rollback().catch(() => {});
       console.error('Newsletter unsubscribe failed:', error.message);
       return res.status(503).type('text').send('We could not process your request right now. Please try again later.');
-    }
+    } finally { connection?.release(); }
   };
 
   return { subscribe, confirm, unsubscribe };

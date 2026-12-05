@@ -66,6 +66,9 @@ import { registerIntegrationHubRoutes } from './src/integrationHub/routes.js';
 import { installExternalApiRoutes } from './src/services/externalApiRoutes.js';
 import { sendEmail } from './src/services/email.js';
 import { createNewsletterHandlers, newsletterPublicOrigin } from './src/services/newsletterRoutes.js';
+import { createNewsletterDelivery } from './src/services/newsletterDelivery.js';
+import { registerNewsletterAdminRoutes } from './src/services/newsletterAdminRoutes.js';
+import { kickNewsletterJobs } from './src/services/serverlessJobs.js';
 import { AdaptiveTrafficProtector, isTrustedProxyAddress, resolveClient, resolveClientAddress } from './src/services/trafficProtection.js';
 import { installContactRoutes } from './src/services/contactRoutes.js';
 import { cacheService } from './src/services/cacheService.js';
@@ -698,6 +701,10 @@ function validateArticle(body, res) {
       return false;
     }
   }
+  if (body.send_to_newsletter !== undefined && typeof body.send_to_newsletter !== 'boolean') {
+    res.status(422).json({ error: 'Newsletter distribution must be true or false.' });
+    return false;
+  }
   if (body.is_important !== undefined && typeof body.is_important !== 'boolean') {
     res.status(422).json({ error: "Important announcement must be true or false." });
     return false;
@@ -739,6 +746,11 @@ const markAiContentPublished = async (body, article, actorId) => {
   );
 };
 
+function kickNewsletterForPublishedArticle(article) {
+  if (article?.status !== 'published' || article?.send_to_newsletter !== true || article?.content_type === 'resolution') return;
+  Promise.resolve(kickNewsletterJobs()).catch(error => console.warn('Newsletter delivery remains queued for the scheduled worker:', error.message));
+}
+
 const linkAiContentDraft = async (body, article, actorId) => {
   const generationId = String(body?.ai_generation_id || '').trim();
   if (!article?.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generationId)) return;
@@ -761,6 +773,10 @@ function validateDraft(body, res) {
       res.status(422).json({ error: `${field} must be true or false.` });
       return false;
     }
+  }
+  if (body.send_to_newsletter !== undefined && typeof body.send_to_newsletter !== 'boolean') {
+    res.status(422).json({ error: 'Newsletter distribution must be true or false.' });
+    return false;
   }
   if (body.is_important !== undefined && typeof body.is_important !== 'boolean') {
     res.status(422).json({ error: "Important announcement must be true or false." });
@@ -1878,7 +1894,9 @@ installContactRoutes(app);
 
 const newsletterHandlers = createNewsletterHandlers({
   getPortalPool,
-  sendWelcome: ({ to, subject, text, html }) => sendEmail(to, subject, text, undefined, config.values, [], html),
+  verifyCaptcha: verifyRecaptchaToken,
+  captchaRequired: () => config.get('security.contactCaptcha') === true,
+  afterQueue: kickNewsletterJobs,
   getPublicOrigin: () => newsletterPublicOrigin({
     publicSiteUrl: process.env.PUBLIC_SITE_URL,
     configuredUrl: config.get('general.url'),
@@ -1886,10 +1904,27 @@ const newsletterHandlers = createNewsletterHandlers({
   }),
   getPortalName: () => config.get('general.name') || 'Municipality of Getafe',
   getLogoUrl: () => config.get('general.logo'),
+  getContactEmail: () => config.get('contact.email') || config.get('general.supportEmail'),
+  getPrivacyUrl: () => {
+    const origin = newsletterPublicOrigin({ publicSiteUrl: process.env.PUBLIC_SITE_URL, configuredUrl: config.get('general.url'), production: process.env.NODE_ENV === 'production' });
+    return origin ? `${origin}/legal/privacy` : '';
+  },
 });
 app.post('/api/newsletter/subscriptions', newsletterHandlers.subscribe);
-app.get('/api/newsletter/confirm/:token', newsletterHandlers.confirm);
+app.post('/api/newsletter/confirm/:token', newsletterHandlers.confirm);
 app.get('/api/newsletter/unsubscribe/:token', newsletterHandlers.unsubscribe);
+
+const newsletterDelivery = createNewsletterDelivery({
+  getPortalPool,
+  getCmsPool,
+  sendEmail: (...args) => sendEmail(...args),
+  emailHealth,
+  getPublicOrigin: () => newsletterPublicOrigin({ publicSiteUrl: process.env.PUBLIC_SITE_URL, configuredUrl: config.get('general.url'), production: process.env.NODE_ENV === 'production' }),
+  getPortalName: () => config.get('general.name') || 'Municipality of Getafe',
+  getLogoUrl: () => config.get('general.logo'),
+  getContactEmail: () => config.get('contact.email') || config.get('general.supportEmail'),
+});
+registerNewsletterAdminRoutes(app, { admin, permission, getPortalPool, delivery: newsletterDelivery, afterQueue: kickNewsletterJobs });
 
 app.get('/api/public/config', async (req, res) => {
   // This response contains only intentionally public bootstrap settings. Do
@@ -2245,6 +2280,7 @@ app.post("/api/news", admin, permission('content.news.manage'), async (req, res)
   const article = await createNewsArticle(req.body, req.admin.id);
   await markAiContentPublished(req.body, article, req.admin.id);
   await invalidatePublicNewsCaches();
+  kickNewsletterForPublishedArticle(article);
   res.status(201).json(await decorate(article));
 });
 
@@ -2281,6 +2317,7 @@ app.put("/api/news/:id", admin, permission('content.news.manage'), async (req, r
   if (!article) return res.status(404).json({ error: "Article not found." });
   await markAiContentPublished(req.body, article, req.admin.id);
   await invalidatePublicNewsCaches();
+  kickNewsletterForPublishedArticle(article);
   res.json(await decorate(article));
 });
 

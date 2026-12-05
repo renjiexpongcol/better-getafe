@@ -15,7 +15,8 @@
 }
 .page-shell .footer-newsletter-copy h2 { margin:0; color:#fff; font-size:1rem; line-height:1.3; letter-spacing:-.02em; }
 .page-shell .footer-newsletter-copy p { margin:5px 0 0; color:#c9d7e6; font-size:.78rem; line-height:1.45; }
-.page-shell .footer-newsletter-form { display:flex; gap:9px; width:100%; }
+.page-shell .footer-newsletter-form { display:flex; flex-wrap:wrap; gap:9px; width:100%; }
+.page-shell .footer-newsletter-captcha { flex:0 0 100%; min-height:78px; }
 .page-shell .footer-newsletter-form input { box-sizing:border-box; min-width:0; flex:1; height:42px; padding:0 10px; border:1px solid #8ca2b7; border-radius:8px; background:#fff; color:#17233a; font:inherit; font-size:.78rem; }
 .page-shell .footer-newsletter-form button { box-sizing:border-box; display:inline-flex; flex:0 0 112px; align-items:center; justify-content:center; width:112px; height:44px; min-height:44px; padding:0 11px; border:1px solid #23866b; border-radius:8px; background:#176b54; color:#fff; font:inherit; font-size:.78rem; font-weight:700; cursor:pointer; }
 .page-shell .footer-newsletter-form button:hover:not(:disabled) { border-color:#2a9b7b; background:#1b8064; }
