@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { MapPin } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { useDestinations } from '../../services/destinations'
 import { ResourceNotFound } from '../../components/RouteStatusPages'
+import OpenStreetMap from '../../components/OpenStreetMap'
 import './Destination.css'
 
 export default function Destination({ legacyKey } = {}) {
   const { slug } = useParams()
   const { data, loading, error, retry } = useDestinations(legacyKey ? `/api/discover/legacy/${encodeURIComponent(legacyKey)}` : `/api/discover/${encodeURIComponent(slug)}`)
+  const suggestionsState = useDestinations('/api/discover?offset=0')
   const [selectedPhoto, setSelectedPhoto] = useState(0)
   const photos = useMemo(() => {
     if (!data) return []
@@ -18,6 +20,10 @@ export default function Destination({ legacyKey } = {}) {
   }, [data])
   const activeIndex = selectedPhoto < photos.length ? selectedPhoto : 0
   const activePhoto = photos[activeIndex]
+  const suggestions = (suggestionsState.data?.items || [])
+    .filter(item => item.slug !== data?.slug)
+    .sort((left, right) => Number(Boolean(data?.category) && right.category === data.category) - Number(Boolean(data?.category) && left.category === data.category))
+    .slice(0, 3)
 
   if (loading) return <main className="destination-wiki" role="status">Loading destination…</main>
   if (error?.status === 404) return <ResourceNotFound title="Destination not found" message="This destination may have been removed or is not currently published." browseLabel="Discover Getafe" browseTo="/discover" />
@@ -27,11 +33,22 @@ export default function Destination({ legacyKey } = {}) {
     <main className="destination-wiki">
       <header className="destination-wiki-header">
         <div className="container destination-wiki-header-inner">
-          <p className="destination-wiki-eyebrow">Municipality of Getafe · Bohol</p>
           <h1>{data.title}</h1>
           <p className="destination-wiki-subtitle">{data.category ? `${data.category} · Getafe, Bohol` : 'Tourist destination in Getafe, Bohol.'}</p>
         </div>
       </header>
+
+      {activePhoto && <section className="container destination-wiki-gallery" aria-label={`${data.title} photos`}>
+        <figure>
+          <img src={activePhoto.url} alt={activePhoto.alt} width="1200" height="675" />
+          {activePhoto.caption && <figcaption>{activePhoto.caption}</figcaption>}
+        </figure>
+        {photos.length > 1 && <div className="destination-wiki-thumbnails" role="group" aria-label="Choose destination photo">
+          {photos.map((photo, index) => <button type="button" key={`${photo.url}-${index}`} aria-label={`Show photo ${index + 1} of ${photos.length}${photo.caption ? `: ${photo.caption}` : ''}`} aria-pressed={activeIndex === index} onClick={() => setSelectedPhoto(index)}>
+            <img src={photo.url} alt="" loading="lazy" />
+          </button>)}
+        </div>}
+      </section>}
 
       <div className="container destination-wiki-layout">
         <article className="destination-wiki-article">
@@ -41,29 +58,48 @@ export default function Destination({ legacyKey } = {}) {
           </section>
           {data.fullDescription && <section className="destination-wiki-context" aria-labelledby="destination-about-title">
             <h3 id="destination-about-title">About this place</h3>
-            <p>{data.fullDescription}</p>
+            <div className="destination-wiki-rich-text" dangerouslySetInnerHTML={{ __html: data.fullDescription }} />
           </section>}
-          <Link className="destination-wiki-back" to="/discover"><ArrowLeft size={16} aria-hidden="true" /> All destinations</Link>
         </article>
 
         <aside className="destination-wiki-summary" aria-labelledby="destination-summary-title">
           <h2 id="destination-summary-title">Summary data</h2>
-          {activePhoto && <figure className="destination-wiki-image">
-            <img src={activePhoto.url} alt={activePhoto.alt} width="800" height="600" />
-            {activePhoto.caption && <figcaption>{activePhoto.caption}</figcaption>}
-          </figure>}
           <dl>
+            <div><dt>Place</dt><dd>{data.title}</dd></div>
             {data.category && <div><dt>Category</dt><dd>{data.category}</dd></div>}
             {data.location && <div><dt>Location</dt><dd>{data.location}</dd></div>}
             {photos.length > 0 && <div><dt>Photos</dt><dd>{photos.length}</dd></div>}
           </dl>
-          {photos.length > 1 && <div className="destination-wiki-thumbnails" role="group" aria-label="Choose destination photo">
-            {photos.map((photo, index) => <button type="button" key={`${photo.url}-${index}`} aria-label={`Show photo ${index + 1} of ${photos.length}${photo.caption ? `: ${photo.caption}` : ''}`} aria-pressed={activeIndex === index} onClick={() => setSelectedPhoto(index)}>
-              <img src={photo.url} alt="" loading="lazy" />
-            </button>)}
-          </div>}
+          <section className="destination-wiki-location" aria-labelledby="destination-location-title">
+            <h3 id="destination-location-title"><MapPin size={15} aria-hidden="true" /> Location</h3>
+            {data.latitude != null && data.longitude != null ? <>
+              <OpenStreetMap lat={Number(data.latitude)} lng={Number(data.longitude)} title={`${data.title} location map`} className="destination-wiki-map" />
+              <a className="destination-wiki-open-map" href={`https://www.openstreetmap.org/?mlat=${data.latitude}&mlon=${data.longitude}#map=15/${data.latitude}/${data.longitude}`} target="_blank" rel="noopener noreferrer">Open map ↗</a>
+              <p className="destination-wiki-geofact">Coordinates: {Math.abs(Number(data.latitude)).toFixed(4)}° {Number(data.latitude) < 0 ? 'S' : 'N'}, {Math.abs(Number(data.longitude)).toFixed(4)}° {Number(data.longitude) < 0 ? 'W' : 'E'}{data.coordinateSource ? ` · ${data.coordinateSource}` : ''}</p>
+            </> : <p className="destination-wiki-geofact">{data.location || 'Location details have not been added.'}</p>}
+            {data.elevationMeters != null && <p className="destination-wiki-geofact">Estimated elevation: {data.elevationMeters} m above sea level{data.coordinateSource ? ` · ${data.coordinateSource}` : ''}</p>}
+          </section>
+          {data.sources?.length > 0 && <section className="destination-wiki-sources" aria-labelledby="destination-sources-title">
+            <h3 id="destination-sources-title">Sources and further reading</h3>
+            <ul>{data.sources.map((source, index) => <li key={`${source.url}-${index}`}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a></li>)}</ul>
+          </section>}
         </aside>
       </div>
+      {suggestions.length > 0 && <section className="container destination-suggestions" aria-labelledby="destination-suggestions-title">
+        <h2 id="destination-suggestions-title">Suggested destinations</h2>
+        <div className="destination-suggestions-grid">
+          {suggestions.map(item => <article className="destination-suggestion" key={item.id}>
+            <div className="destination-suggestion-image" aria-hidden="true">
+              {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" />}
+            </div>
+            <div className="destination-suggestion-content">
+              {item.category && <span>{item.category}</span>}
+              <h3><Link to={`/discover/${encodeURIComponent(item.slug)}`}>{item.title}</Link></h3>
+              <p>{item.shortDescription}</p>
+            </div>
+          </article>)}
+        </div>
+      </section>}
     </main>
   )
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getCmsPool } from '../services/database.js';
-const fields = { title: 'title', slug: 'slug', shortDescription: 'short_description', fullDescription: 'full_description', featuredImage: 'featured_image', imageAlt: 'image_alt', location: 'location', category: 'category', published: 'published', featured: 'featured', displayOrder: 'display_order' };
+const fields = { title: 'title', slug: 'slug', shortDescription: 'short_description', fullDescription: 'full_description', featuredImage: 'featured_image', imageAlt: 'image_alt', location: 'location', category: 'category', latitude: 'latitude', longitude: 'longitude', elevationMeters: 'elevation_meters', coordinateSource: 'coordinate_source', sources: 'sources', published: 'published', featured: 'featured', displayOrder: 'display_order' };
 const select = `id, ${Object.entries(fields).map(([key, column]) => `${column} AS "${key}"`).join(', ')}, created_at AS "createdAt", updated_at AS "updatedAt"`;
 export async function listDestinations({ admin = false, featured = false, limit = 100, offset = 0 } = {}) {
   const pool = await getCmsPool();
@@ -21,7 +21,7 @@ export async function findDestinationById(id) {
 }
 export async function saveDestination(data, id) {
   const pool = await getCmsPool();
-  const values = Object.keys(fields).map(key => data[key]);
+  const values = Object.keys(fields).map(key => key === 'sources' ? JSON.stringify(data[key] || []) : data[key]);
   const [rows] = id
     ? await pool.execute(`UPDATE destinations SET ${Object.values(fields).map(column => `${column} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING ${select}`, [...values, id])
     : await pool.execute(`INSERT INTO destinations (id, ${Object.values(fields).join(', ')}) VALUES (?, ${values.map(() => '?').join(', ')}) RETURNING ${select}`, [randomUUID(), ...values]);

@@ -2,7 +2,7 @@ import { listDestinations, findDestination, findDestinationById, findLegacyDesti
 import { getMediaByStoragePath } from '../repositories/mediaRepository.js';
 import { createDownloadUrl } from './storage.js';
 import { getCmsPool } from './database.js';
-import { validateDestination } from './destinationValidation.js';
+import { sanitizeDestinationDescription, validateDestination } from './destinationValidation.js';
 import { getContentMedia, getContentMediaBatch, syncContentMedia } from '../repositories/contentMediaRepository.js';
 const decorate = async item => {
   const { galleryRelationships = [], ...destination } = item;
@@ -14,7 +14,7 @@ const decorate = async item => {
     caption: image.caption || '',
     position: Number(image.position || 0),
   })));
-  return { ...destination, galleryImages, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider) : '' };
+  return { ...destination, fullDescription: sanitizeDestinationDescription(destination.fullDescription), galleryImages, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider) : '' };
 };
 const publicView = item => ({
   id: item.id,
@@ -30,6 +30,11 @@ const publicView = item => ({
   displayOrder: item.displayOrder,
   imageUrl: item.imageUrl,
   galleryImages: (item.galleryImages || []).map(({ url, alt, caption, position }) => ({ url, alt, caption, position })),
+  latitude: item.latitude,
+  longitude: item.longitude,
+  elevationMeters: item.elevationMeters,
+  coordinateSource: item.coordinateSource,
+  sources: Array.isArray(item.sources) ? item.sources : [],
 });
 export function registerDestinationRoutes(app, { admin, permission }) {
   const guard = [admin, permission('content.news.manage')];

@@ -1,6 +1,19 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
+import markerIcon from 'leaflet/dist/images/marker-icon.png'
+import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png'
+import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import 'leaflet/dist/leaflet.css'
+
+const placeMarkerIcon = L.icon({
+  iconUrl: markerIcon,
+  iconRetinaUrl: markerIconRetina,
+  shadowUrl: markerShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+})
 
 export default function OpenStreetMap({ lat, lng, title = 'Location map', className = '' }) {
   const nodeRef = useRef(null)
@@ -12,7 +25,7 @@ export default function OpenStreetMap({ lat, lng, title = 'Location map', classN
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map)
-    L.marker([lat, lng]).addTo(map).bindPopup(title)
+    L.marker([lat, lng], { icon: placeMarkerIcon }).addTo(map).bindPopup(title)
     const handleWheel = (event) => {
       if (!event.ctrlKey) return
       event.preventDefault()

@@ -12,7 +12,11 @@ const options = {
   allowedSchemesByTag: { img: ['http', 'https'] },
   allowProtocolRelative: false,
   transformTags: {
-    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer', target: '_blank' }),
+    a: (_tagName, attribs) => {
+      const href = String(attribs.href || '')
+      const internal = href.startsWith('/') && !href.startsWith('//') || href.startsWith('#')
+      return { tagName: 'a', attribs: { ...attribs, rel: 'noopener noreferrer', target: internal ? '_self' : '_blank' } }
+    },
     audio: (_tagName, attribs) => ({ tagName: 'audio', attribs: { ...attribs, controls: '', controlslist: 'nodownload' } }),
   },
 }

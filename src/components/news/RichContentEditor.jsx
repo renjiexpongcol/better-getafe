@@ -43,7 +43,7 @@ function mediaNode(item, kind) {
   return { type: 'text', text: item.original_filename || 'Download attachment', marks: [{ type: 'link', attrs: { href, title: item.original_filename || 'Download attachment', 'data-news-media': id } }] }
 }
 
-function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrowseLibrary, onLink }) {
+function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrowseLibrary, onLink, allowMedia }) {
   const control = (label, Icon, active, action, extra = {}) => (
     <button type="button" className="cms-rich-editor-tool" aria-label={label} title={label}
       aria-pressed={active || false} disabled={!editor || disabled} onClick={action} {...extra}>
@@ -59,19 +59,21 @@ function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrows
     {control('Underline', UnderlineIcon, editor?.isActive('underline'), () => editor.chain().focus().toggleUnderline().run())}
     {control('Bullet list', List, editor?.isActive('bulletList'), () => editor.chain().focus().toggleBulletList().run())}
     {control('Numbered list', ListOrdered, editor?.isActive('orderedList'), () => editor.chain().focus().toggleOrderedList().run())}
-    {control('Add link', Link2, editor?.isActive('link'), onLink)}
-    <span className="cms-rich-editor-divider" aria-hidden="true" />
-    {control('Upload image', ImagePlus, false, () => onChooseUpload('image'))}
-    {control('Upload audio', Music2, false, () => onChooseUpload('audio'))}
-    {control('Upload video', Video, false, () => onChooseUpload('video'))}
-    <button type="button" className="cms-rich-editor-tool cms-rich-editor-library" disabled={!editor || disabled} onClick={onBrowseLibrary}>
-      <FolderOpen size={16} aria-hidden="true" /><span>Media library</span>
-    </button>
+    {control('Add link', Link2, editor?.isActive('link'), onLink, { title: 'Link selected text to a website or portal page' })}
+    {allowMedia && <>
+      <span className="cms-rich-editor-divider" aria-hidden="true" />
+      {control('Upload image', ImagePlus, false, () => onChooseUpload('image'))}
+      {control('Upload audio', Music2, false, () => onChooseUpload('audio'))}
+      {control('Upload video', Video, false, () => onChooseUpload('video'))}
+      <button type="button" className="cms-rich-editor-tool cms-rich-editor-library" disabled={!editor || disabled} onClick={onBrowseLibrary}>
+        <FolderOpen size={16} aria-hidden="true" /><span>Media library</span>
+      </button>
+    </>}
     {uploadState && <span className="cms-rich-editor-uploading" role="status"><LoaderCircle size={15} className="cms-rich-editor-spinner" aria-hidden="true" />{uploadState}</span>}
   </div>
 }
 
-export default function RichContentEditor({ value = '', onChange, uploadFile, onUploadingChange, onBrowseLibrary, editorRef, disabled = false }) {
+export default function RichContentEditor({ value = '', onChange, uploadFile, onUploadingChange, onBrowseLibrary, editorRef, disabled = false, allowMedia = true }) {
   const [error, setError] = useState('')
   const [uploadState, setUploadState] = useState('')
   const inputRefs = useRef({})
@@ -204,11 +206,17 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
   const addLink = () => {
     if (!editor) return
     const current = editor.getAttributes('link').href || 'https://'
-    const raw = window.prompt('Enter a web address for the selected text', current)
+    const raw = window.prompt('Enter a web address or internal portal path for the selected text (for example, /barangays/pandanon).', current)
     if (raw === null) return
     const href = raw.trim()
     if (!href) return editor.chain().focus().extendMarkRange('link').unsetLink().run()
+    const internalPath = href.startsWith('/') && !href.startsWith('//') && !/[\\\u0000-\u001f]/.test(href)
     try {
+      if (internalPath) {
+        setError('')
+        editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+        return
+      }
       const parsed = new URL(href)
       if (!['http:', 'https:', 'mailto:'].includes(parsed.protocol)) throw new Error('unsupported')
     } catch {
@@ -220,13 +228,13 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
   }
 
   return <div className={`cms-rich-editor${disabled ? ' is-disabled' : ''}`}>
-    <ContentToolbar editor={editor} disabled={disabled || uploadState !== ''} uploadState={uploadState}
+    <ContentToolbar editor={editor} disabled={disabled || uploadState !== ''} uploadState={uploadState} allowMedia={allowMedia}
       onChooseUpload={chooseUpload} onBrowseLibrary={onBrowseLibrary} onLink={addLink} />
-    {Object.entries(acceptByKind).map(([kind, accept]) => <input key={kind} ref={element => { inputRefs.current[kind] = element }} className="cms-rich-editor-file-input"
+    {allowMedia && Object.entries(acceptByKind).map(([kind, accept]) => <input key={kind} ref={element => { inputRefs.current[kind] = element }} className="cms-rich-editor-file-input"
       type="file" accept={accept} multiple aria-label={`Choose ${kind} files`} disabled={disabled || Boolean(uploadState)}
       onChange={event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; if (files.length && editor) void uploadFiles(editor, files, null, kind) }} />)}
     <div className="cms-rich-editor-frame" aria-busy={Boolean(uploadState)}><EditorContent editor={editor} /></div>
     {error && <p className="cms-rich-editor-error" role="alert">{error}</p>}
-    {!error && <p className="cms-rich-editor-help">Images up to 5 MB, audio up to 20 MB, and video up to 100 MB.</p>}
+    {!error && <p className="cms-rich-editor-help">{allowMedia ? 'Images up to 5 MB, audio up to 20 MB, and video up to 100 MB.' : 'Select text, choose Add link, and enter a portal path such as /barangays/pandanon or /discover/pandanon-island.'}</p>}
   </div>
 }

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useDestinations } from '../../services/destinations'
@@ -10,9 +10,18 @@ const fallbackImages = [
   '/assets/Getafe_Bohol_1.jpg',
 ]
 
-function DestinationCarousel({ destinations }) {
+function destinationImage(destination, index) {
+  return destination.imageUrl || fallbackImages[index % fallbackImages.length]
+}
+
+function DestinationCarousel({ destinations, onActiveChange }) {
   const trackRef = useRef(null)
   const [activeIndex, setActiveIndex] = useState(0)
+
+  useEffect(() => {
+    const destination = destinations[activeIndex]
+    if (destination) onActiveChange(destinationImage(destination, activeIndex))
+  }, [activeIndex, destinations, onActiveChange])
 
   const handleScroll = useCallback(() => {
     const track = trackRef.current
@@ -45,7 +54,7 @@ function DestinationCarousel({ destinations }) {
             aria-label={`Explore ${destination.title}`}
           >
             <img
-              src={destination.imageUrl || fallbackImages[index % fallbackImages.length]}
+              src={destinationImage(destination, index)}
               alt={destination.imageAlt || ''}
               loading={index < 3 ? 'eager' : 'lazy'}
               decoding="async"
@@ -90,13 +99,26 @@ function DestinationCarouselSkeleton() {
 
 export default function Discover() {
   const [offset, setOffset] = useState(0)
+  const [heroImage, setHeroImage] = useState('/assets/Getafe_Bohol_1.jpg')
   const { data, loading, error, retry } = useDestinations(`/api/discover?offset=${offset}`)
   const destinations = data?.items || []
+  const handleActiveDestinationChange = useCallback((image) => setHeroImage(image), [])
 
   return (
     <main className="discover-landing">
       <section className="discover-hero" aria-labelledby="discover-title">
-        <img className="discover-hero-image" src="/assets/Getafe_Bohol_1.jpg" alt="" aria-hidden="true" />
+        <img
+          key={heroImage}
+          className="discover-hero-image"
+          src={heroImage}
+          alt=""
+          aria-hidden="true"
+          onError={(event) => {
+            if (event.currentTarget.src !== new URL('/assets/Getafe_Bohol_1.jpg', window.location.origin).href) {
+              event.currentTarget.src = '/assets/Getafe_Bohol_1.jpg'
+            }
+          }}
+        />
         <div className="discover-hero-overlay" aria-hidden="true" />
         <div className="discover-hero-inner">
           <div className="discover-intro">
@@ -113,7 +135,7 @@ export default function Discover() {
             </div>
             {loading ? <DestinationCarouselSkeleton /> : error ? (
               <div className="discover-load-error" role="alert"><p>Destinations could not be loaded.</p><button type="button" onClick={retry}>Try again</button></div>
-            ) : destinations.length ? <DestinationCarousel destinations={destinations} /> : (
+            ) : destinations.length ? <DestinationCarousel destinations={destinations} onActiveChange={handleActiveDestinationChange} /> : (
               <div className="discover-load-error"><p>Destination guides are being prepared.</p><Link to="/tourism">Explore tourism in Getafe <ArrowRight size={15} aria-hidden="true" /></Link></div>
             )}
           </div>
