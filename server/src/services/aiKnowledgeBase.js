@@ -16,6 +16,9 @@ import { expandKnowledgeRebuild } from './knowledgeRebuild.js';
 
 const serviceEngine = new EserviceEngine();
 const contentRepository = managedContentRepository();
+let publicServiceCatalogCache = [];
+let publicServiceCatalogCacheUntil = 0;
+let publicServiceCatalogLoading;
 const EMBEDDING_MODEL = 'text-embedding-3-small';
 const CHUNK_SIZE = 2400;
 const MAX_CHUNKS = 12;
@@ -56,6 +59,46 @@ function listFrom(value, keys = ['items', 'datasets', 'topics', 'results']) {
   if (Array.isArray(data)) return data;
   for (const key of keys) if (Array.isArray(data[key])) return data[key];
   return [];
+}
+
+async function searchLivePublicServices(tokens) {
+  if (!tokens.length) return [];
+  const pool = await getCmsPool();
+  const [policies] = await pool.execute(`SELECT enabled,approved,visibility FROM ai_knowledge_sources WHERE source_key='municipal_services'`);
+  const policy = policies[0];
+  if (!policy?.enabled || !policy.approved || policy.visibility !== 'public') return [];
+
+  if (Date.now() >= publicServiceCatalogCacheUntil) {
+    if (!publicServiceCatalogLoading) {
+      publicServiceCatalogLoading = serviceEngine.catalog()
+        .then(services => services.map(service => {
+          const safe = publicService(service);
+          return publicRecord('municipal_services', safe.id, safe.name, flatten(safe), `/services/e-services/${encodeURIComponent(safe.slug)}`, 'services');
+        }).filter(Boolean))
+        .then(records => {
+          publicServiceCatalogCache = records;
+          publicServiceCatalogCacheUntil = Date.now() + 30_000;
+          return records;
+        })
+        .finally(() => { publicServiceCatalogLoading = null; });
+    }
+    await publicServiceCatalogLoading;
+  }
+
+  const variants = token => token === 'apply' || token === 'applied'
+    ? ['apply','application','applying','file']
+    : token === 'permit' ? ['permit','permits','permitting','licence','license']
+      : token === 'business' ? ['business','businesses'] : [token];
+  const terms = [...new Set(tokens.flatMap(variants))];
+  return publicServiceCatalogCache.map(record => {
+    const title = `${record.title} ${record.sourceUrl}`.toLocaleLowerCase();
+    const content = record.content.toLocaleLowerCase();
+    const titleHits = terms.filter(term => title.includes(term));
+    const contentHits = terms.filter(term => content.includes(term));
+    const matched = new Set([...titleHits, ...contentHits]);
+    if (!matched.size || (!titleHits.length && contentHits.length < 2)) return null;
+    return { record, score: titleHits.length * 4 + contentHits.length };
+  }).filter(Boolean).sort((a,b) => b.score - a.score || a.record.title.localeCompare(b.record.title)).slice(0,5).map(item => item.record);
 }
 
 async function sourceRecords(sourceKey, recordId = null) {
@@ -444,6 +487,15 @@ export async function retrieveKnowledge(query, history = []) {
       const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",ts_rank_cd(d.search_vector,to_tsquery('simple',?)) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' AND d.search_vector @@ to_tsquery('simple',?) ORDER BY score DESC,d.updated_at DESC LIMIT 10`, [tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | '), tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | ')]);
       rows.forEach((row, index) => found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, lexicalRank: index + 1, semanticRank: null }));
     } catch (error) { console.warn(JSON.stringify({ event: 'ai_knowledge_lexical_search_failed', code: error?.code || 'search_error' })); }
+    try {
+      const liveServices = await searchLivePublicServices(tokens);
+      liveServices.forEach((record, index) => {
+        const prior = [...found.entries()].find(([, item]) => item.url === record.sourceUrl);
+        const item = { title: record.title, text: record.content, url: record.sourceUrl, type: SOURCE_LABELS.municipal_services, lexicalRank: prior?.[1].lexicalRank || null, semanticRank: prior?.[1].semanticRank || null, liveRank: index + 1 };
+        if (prior) found.set(prior[0], item);
+        else found.set(`live:${record.sourceRecordId}`, item);
+      });
+    } catch (error) { console.warn(JSON.stringify({ event: 'ai_knowledge_live_service_search_failed', code: error?.code || 'service_search_error' })); }
   }
   if (tokens.length && openAiApiKey() && await isAiOperationEnabled() && await isAiOperationEnabled('knowledge_base')) {
     try {
@@ -462,6 +514,13 @@ export async function retrieveKnowledge(query, history = []) {
       }
     } catch (error) { console.warn(JSON.stringify({ event: 'ai_knowledge_vector_search_unavailable', code: error?.code || 'vector_error' })); }
   }
-  const reciprocalRank = item => (item.lexicalRank ? 1 / (60 + item.lexicalRank) : 0) + (item.semanticRank ? 1 / (60 + item.semanticRank) : 0);
-  return Object.assign([...found.values()].sort((a,b) => reciprocalRank(b) - reciprocalRank(a) || a.title.localeCompare(b.title)).slice(0,5).map(({ title,text,url,type }) => ({ title, text: text.slice(0,2400), url, type })), { semanticUsed });
+  const reciprocalRank = item => (item.lexicalRank ? 1 / (60 + item.lexicalRank) : 0) + (item.semanticRank ? 1 / (60 + item.semanticRank) : 0) + (item.liveRank ? 1 / (60 + item.liveRank) : 0);
+  const ranked = [...found.values()].sort((a,b) => reciprocalRank(b) - reciprocalRank(a) || a.title.localeCompare(b.title));
+  const seenUrls = new Set();
+  const results = ranked.filter(item => {
+    if (seenUrls.has(item.url)) return false;
+    seenUrls.add(item.url);
+    return true;
+  }).slice(0,5).map(({ title,text,url,type }) => ({ title, text: text.slice(0,2400), url, type }));
+  return Object.assign(results, { semanticUsed });
 }
