@@ -16,6 +16,8 @@ function destinationImage(destination, index) {
 
 function DestinationCarousel({ destinations, onActiveChange }) {
   const trackRef = useRef(null)
+  const scrollTimerRef = useRef(null)
+  const requestedIndexRef = useRef(0)
   const [activeIndex, setActiveIndex] = useState(0)
 
   useEffect(() => {
@@ -25,23 +27,38 @@ function DestinationCarousel({ destinations, onActiveChange }) {
 
   const handleScroll = useCallback(() => {
     const track = trackRef.current
-    const firstCard = track?.firstElementChild
-    if (!track || !firstCard) return
-    if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 2) {
-      setActiveIndex(destinations.length - 1)
-      return
-    }
-    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0
-    setActiveIndex(Math.min(destinations.length - 1, Math.round(track.scrollLeft / (firstCard.getBoundingClientRect().width + gap))))
-  }, [destinations.length])
+    if (!track) return
+    window.clearTimeout(scrollTimerRef.current)
+    scrollTimerRef.current = window.setTimeout(() => {
+      const viewportCenter = track.scrollLeft + track.clientWidth / 2
+      let nearestIndex = 0
+      let nearestDistance = Infinity
+      Array.from(track.children).forEach((card, index) => {
+        const center = track.scrollLeft + card.getBoundingClientRect().left - track.getBoundingClientRect().left + card.getBoundingClientRect().width / 2
+        const distance = Math.abs(center - viewportCenter)
+        if (distance < nearestDistance) {
+          nearestDistance = distance
+          nearestIndex = index
+        }
+      })
+      requestedIndexRef.current = nearestIndex
+      setActiveIndex(nearestIndex)
+    }, 140)
+  }, [])
 
   const move = (direction) => {
     const track = trackRef.current
-    const firstCard = track?.firstElementChild
-    if (!track || !firstCard) return
-    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0
-    track.scrollBy({ left: direction * (firstCard.getBoundingClientRect().width + gap), behavior: 'smooth' })
+    if (!track || !destinations.length) return
+    const nextIndex = Math.max(0, Math.min(destinations.length - 1, requestedIndexRef.current + direction))
+    const card = track.children[nextIndex]
+    if (!card) return
+    requestedIndexRef.current = nextIndex
+    setActiveIndex(nextIndex)
+    const left = track.scrollLeft + card.getBoundingClientRect().left - track.getBoundingClientRect().left
+    track.scrollTo({ left, behavior: 'smooth' })
   }
+
+  useEffect(() => () => window.clearTimeout(scrollTimerRef.current), [])
 
   return (
     <div className="discover-experience">

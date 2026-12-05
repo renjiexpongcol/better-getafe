@@ -67,7 +67,6 @@ export default function Destination({ legacyKey } = {}) {
         {data.imageUrl && <div className="destination-wiki-header-backdrop" aria-hidden="true"><img src={data.imageUrl} alt="" /></div>}
         <div className="container destination-wiki-header-inner">
           <h1>{data.title}</h1>
-          <p className="destination-wiki-subtitle">{data.category ? `${data.category} · Getafe, Bohol` : 'Tourist destination in Getafe, Bohol.'}</p>
         </div>
       </header>
 
@@ -86,7 +85,7 @@ export default function Destination({ legacyKey } = {}) {
           </section>
           {data.fullDescription && <section className="destination-wiki-context" aria-labelledby="destination-about-title">
             <h3 id="destination-about-title">About this place</h3>
-            <RichLinkPreview html={data.fullDescription} />
+            <RichLinkPreview html={data.fullDescription} barangays={barangayDirectory.items} destinations={[data, ...(suggestionsState.data?.items || [])]} articleTitle={data.title} />
           </section>}
         </article>
 

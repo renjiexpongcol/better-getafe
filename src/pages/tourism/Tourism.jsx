@@ -25,7 +25,6 @@ export default function Tourism() {
             <p className="tourism-kicker"><Compass size={15} /> Getafe, Bohol</p>
             <h1>Tourism in Getafe</h1>
             <p className="tourism-lead">Find mangrove paths, island waters, marine sanctuaries, and quiet places to stay in the municipality of Getafe.</p>
-            <a className="tourism-hero-link" href="#destinations">Read tourism guides <ArrowUpRight size={17} /></a>
           </div>
           <div className="tourism-hero-image">
             <img src="/assets/tourism/pandanon-1.jpg" alt="Pandanon Island in Getafe, Bohol" />
@@ -34,7 +33,6 @@ export default function Tourism() {
         </div>
       </section>
 
-      <div className="container tourism-discover-link"><Link to="/discover">Browse Discover Getafe destinations <ArrowUpRight size={17} aria-hidden="true" /></Link></div>
 
       <section className="tourism-intro" id="destinations">
         <div className="container">

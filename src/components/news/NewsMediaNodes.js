@@ -1,4 +1,14 @@
 import { Node, mergeAttributes } from '@tiptap/core'
+import { NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react'
+import { createElement } from 'react'
+
+function DestinationFigureView({ node, updateAttributes }) {
+  const number = Number(node.attrs.figureNumber) || 1
+  return createElement(NodeViewWrapper, { as: 'figure', className: 'destination-figure-editor', 'data-destination-figure': 'true', 'data-figure-number': number },
+    createElement('img', { src: node.attrs.src || '', alt: node.attrs.alt || '', 'data-news-media': node.attrs['data-news-media'] || undefined }),
+    createElement('label', null, `Fig. ${number}. `, createElement('input', { 'aria-label': `Caption for figure ${number}`, maxLength: 500, placeholder: 'Add a caption', value: node.attrs.caption || '', onChange: event => updateAttributes({ caption: event.target.value }) })),
+  )
+}
 
 const mediaReference = {
   'data-news-media': {
@@ -67,6 +77,9 @@ export const DestinationFigure = Node.create({
     return ['figure', { 'data-destination-figure': 'true', 'data-news-media': node.attrs['data-news-media'], 'data-figure-number': figureNumber },
       ['img', { src, alt: alt || '', 'data-news-media': node.attrs['data-news-media'] }],
       ['figcaption', {}, `Fig. ${figureNumber}. ${caption || ''}`]]
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(DestinationFigureView)
   },
 })
 

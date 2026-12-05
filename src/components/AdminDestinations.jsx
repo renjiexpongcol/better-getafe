@@ -63,14 +63,12 @@ export default function AdminDestinations({ canManageMedia }) {
         {inlineImagePickerOpen && <MediaFolderPicker title="Insert a numbered figure" kind="images" onClose={() => setInlineImagePickerOpen(false)} onSelect={([item]) => {
           const editor = destinationContentRef.current
           if (!editor || !item?.id || !item.content_type?.startsWith('image/')) { setNotice('Choose an image from the Media Library to insert it into the description.'); setInlineImagePickerOpen(false); return }
-          const caption = window.prompt('Optional figure caption. The figure number is added automatically.', '')
-          if (caption === null) { setInlineImagePickerOpen(false); return }
           let figureNumber = 1
           editor.state.doc.descendants(node => { if (node.type.name === 'destinationFigure') figureNumber += 1 })
-          editor.chain().focus().insertContent({ type: 'destinationFigure', attrs: { src: item.preview_url || item.url || '', alt: item.original_filename || '', 'data-news-media': item.id, figureNumber, caption: caption.trim().slice(0, 500) } }).run()
+          editor.chain().focus().insertContent({ type: 'destinationFigure', attrs: { src: item.preview_url || item.url || '', alt: item.original_filename || '', 'data-news-media': item.id, figureNumber, caption: '' } }).run()
           setInlineImagePickerOpen(false)
         }} />}
-        <small>Place the cursor where the image belongs, then choose Insert figure. Figures are numbered in reading order.</small>
+        <small>Place the cursor where the image belongs, then choose Insert figure. Edit each caption below its image; figure numbers follow reading order.</small>
       </div>
       <div><strong>Featured image</strong> {canManageMedia && <button type="button" onClick={() => setPickerOpen(true)}>Choose featured image</button>}</div>
       {form.featuredImage && <p>{form.featuredImage.split('/').at(-1)}</p>}
