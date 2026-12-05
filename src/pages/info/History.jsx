@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import {
   History as HistoryIcon, Landmark, Music2, ScrollText, Wheat, Fish, Mountain,
   AudioLines, Star, Handshake, TreePine, Flower2, Bird, Leaf, Music,
@@ -44,25 +45,26 @@ const sealSymbols = [
 
 const hymnStanzas = [
   [
-    'Ang dapit nga unang gitawag',
-    'Ambacon sa unang panahon',
-    'Gikan sa subangan ngadto sa kasagpan',
-    'Ka-islahan, kabukiran ang makit-an',
-    'Dinayeg sa mga kastila',
-    'Nahimong usa ka lig-ong katilingban',
-    'Kadagatan, kabukiran maoy kapaninguha-an',
+    { text: 'Ang dapit nga unang gitawag', start: 7 },
+    { text: 'Ambacon sa unang panahon', start: 14 },
+    { text: 'Gikan sa subangan ngadto sa kasagpan', start: 21 },
+    { text: 'Ka-islahan, kabukiran ang makit-an', start: 29 },
+    { text: 'Dinayeg sa mga kastila', start: 37 },
+    { text: 'Nahimong usa ka lig-ong katilingban', start: 45 },
+    { text: 'Kadagatan, kabukiran maoy kapaninguha-an', start: 54 },
   ],
   [
-    'Sa Hundumon kabayo sa dagat',
-    'Bakhawan sa isla sa Banacon',
-    'Guso, lambay sa ubang ka-islahan',
-    'Kalubihan, kahumayan sa kabukiran',
-    'Ug tungod sa programang lungsuranon',
-    'Milambo ang kalikupan',
-    'Busa\u2019ng Getafe nagmalampuson',
-    'Sa kinabuhi nagma-uswagon',
+    { text: 'Sa Hundumon kabayo sa dagat', start: 78 },
+    { text: 'Bakhawan sa isla sa Banacon', start: 86 },
+    { text: 'Guso, lambay sa ubang ka-islahan', start: 94 },
+    { text: 'Kalubihan, kahumayan sa kabukiran', start: 102 },
+    { text: 'Ug tungod sa programang lungsuranon', start: 110 },
+    { text: 'Milambo ang kalikupan', start: 118 },
+    { text: 'Busa’ng Getafe nagmalampuson', start: 126 },
+    { text: 'Sa kinabuhi nagma-uswagon', start: 134 },
   ],
 ]
+const hymnLines = hymnStanzas.flat()
 
 const municipalSymbols = [
   {
@@ -98,12 +100,32 @@ const municipalSymbols = [
 ]
 
 export default function History() {
+  const hymnAudioRef = useRef(null)
+  const lyricsRef = useRef(null)
+  const activeLyricRef = useRef(null)
+  const [activeLyric, setActiveLyric] = useState(-1)
+  const syncLyrics = () => {
+    const time = hymnAudioRef.current?.currentTime ?? 0
+    setActiveLyric(hymnLines.findLastIndex(line => time >= line.start))
+  }
+
+  useEffect(() => {
+    const container = lyricsRef.current
+    const line = activeLyricRef.current
+    if (!container || !line) return
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const lineTop = line.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+    container.scrollTo({
+      top: Math.max(0, lineTop - container.clientHeight * 0.35),
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    })
+  }, [activeLyric])
+
   return (
     <main id="history">
       <div className="page-header">
         <div className="container page-header-inner">
           <div>
-            <p className="history-kicker">About Getafe</p>
             <h1 className="page-title">History, Seal & Hymn</h1>
             <p className="page-subtitle">The story, symbols, and song of the Municipality of Getafe, Bohol.</p>
           </div>
@@ -199,15 +221,19 @@ export default function History() {
               <h3>Getafe Hymn</h3>
               <p>Press play to listen to the municipal hymn.</p>
             </div>
-            <audio className="hymn-audio" controls controlsList="nodownload" preload="none" src="/assets/getafe-hymn/getafeHymn.mp3">
+            <audio ref={hymnAudioRef} className="hymn-audio" controls controlsList="nodownload" preload="metadata" src="/assets/getafe-hymn/getafeHymn.mp3" onTimeUpdate={syncLyrics} onSeeked={syncLyrics} onPlay={syncLyrics} onPause={syncLyrics} onEnded={() => setActiveLyric(-1)}>
               Your browser does not support the audio element.
             </audio>
           </div>
 
-          <div className="hymn-lyrics">
-            {hymnStanzas.map((stanza, i) => (
-              <div className="hymn-stanza" key={i}>
-                {stanza.map((line) => <p key={line}>{line}</p>)}
+          <div className="hymn-lyrics" ref={lyricsRef} aria-label="Synchronized Getafe Hymn lyrics">
+            {hymnStanzas.map((stanza, stanzaIndex) => (
+              <div className="hymn-stanza" key={stanzaIndex}>
+                {stanza.map(({ text, start }) => {
+                  const lineIndex = hymnLines.findIndex(line => line.start === start)
+                  const isActive = activeLyric === lineIndex
+                  return <p key={text} ref={isActive ? activeLyricRef : null} className={isActive ? 'is-active' : ''} aria-current={isActive ? 'true' : undefined}>{text}</p>
+                })}
               </div>
             ))}
           </div>

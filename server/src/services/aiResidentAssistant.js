@@ -7,7 +7,24 @@ import { actionThrottle } from './authSecurity.js';
 import { resolveClient } from './trafficProtection.js';
 
 const langs = new Set(['en', 'fil', 'ceb']);
-export const isEmergencyQuestion = question => /\b(emergency|emerhensiya|hotline|pulis|bumbero|sunog|ambulansya|sakuna|tabang|police|fire(?:fighter)?|ambulance|rescue|disaster|medical|health emergency|coast guard|maritime|safety|911|mdrrmo|bfp)\b/i.test(question);
+export const isEmergencyQuestion = question => /\b(emergency|emerhensiya|hotline|pulis|bumbero|sunog|nasunog|ambulansya|sakuna|tabang|police|fire(?:fighter)?|ambulance|rescue|disaster|medical emergency|health emergency|coast guard|911|mdrrmo|bfp|flood|flooding|baha|bagyo|typhoon|earthquake|lindol|tsunami|drowning|injured|injury|evacuat(?:e|ion)|life[- ]threatening|need help now|someone is hurt)\b/i.test(question);
+const isServiceQuestion = question => /\b(permit|business\s+(?:permit|licen[cs]e|registration|tax|trade)|licen[cs]e|application|apply|requirements?|fees?|municipal service|service request|clearance|certificate|renew(?:al)?|bayad|lisensya|permiso|kinahanglan|dokumento|serbisyo)\b/i.test(question);
+
+function emergencyDirectoryReferral(language, hasVerifiedDirectory) {
+  if (language === 'fil') {
+    return hasVerifiedDirectory
+      ? 'Para sa agarang tulong, tingnan ang beripikadong mga emergency contact sa opisyal na direktoryo sa ibaba. Tumawag lamang sa mga numerong nakalista roon.'
+      : 'Hindi maipakita ngayon ang beripikadong contact records. Tingnan ang opisyal na emergency directory sa ibaba o makipag-ugnayan sa lokal na emergency services.';
+  }
+  if (language === 'ceb') {
+    return hasVerifiedDirectory
+      ? 'Para sa dinaliang tabang, tan-awa ang napamatud-ang mga emergency contact sa opisyal nga direktoryo sa ubos. Tawag lamang sa mga numerong gilista didto.'
+      : 'Dili maipakita karon ang napamatud-ang contact records. Tan-awa ang opisyal nga emergency directory sa ubos o kontaka ang lokal nga emergency services.';
+  }
+  return hasVerifiedDirectory
+    ? 'For urgent help, use the verified public contacts in the official directory below. Call only numbers listed there.'
+    : 'I can’t load verified contact records right now. Open the official emergency directory below or contact local emergency services.';
+}
 
 async function verifiedEmergencySources(question) {
   if (!isEmergencyQuestion(question)) return [];
@@ -102,7 +119,13 @@ export async function streamResidentAnswer(req, res) {
     : language === 'ceb'
       ? 'Makatabang ko sa mga pangutana bahin sa mga serbisyo ug impormasyon sa Munisipyo sa Getafe.'
       : 'I can help with questions about Getafe municipal services and portal information.';
-  const safeFallback = language === 'fil'
+  const safeFallback = isServiceQuestion(question)
+    ? language === 'fil'
+      ? 'Hindi ko mabeberipika ang kasalukuyang mga hakbang o requirement mula sa nailathalang impormasyon, kaya hindi ako manghuhula. Tingnan ang opisyal na Municipal Services Directory sa ibaba o kontakin ang Munisipyo.'
+      : language === 'ceb'
+        ? 'Dili nako mapamatud-an ang kasamtangang mga lakang o kinahanglanon gikan sa gipatik nga impormasyon, busa dili ko magtagna. Tan-awa ang opisyal nga Municipal Services Directory sa ubos o kontaka ang Munisipyo.'
+        : 'I can’t verify the current steps or requirements from published information, so I won’t guess. Open the official Municipal Services Directory below or contact the Municipality.'
+    : language === 'fil'
     ? 'Wala akong makitang sapat na beripikadong impormasyon para masagot ito. Subukan ang ibang tanong tungkol sa serbisyo ng Getafe o makipag-ugnayan sa Munisipyo.'
     : language === 'ceb'
       ? 'Wala koy igo nga napamatud-ang impormasyon aron matubag kini. Sulayi ang laing pangutana bahin sa serbisyo sa Getafe o kontaka ang Munisipyo.'
@@ -110,11 +133,20 @@ export async function streamResidentAnswer(req, res) {
   res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-store, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders?.();
   streamEvent(res, 'meta', { requestId });
-  const docs = [...await retrieveKnowledge(question, history), ...await verifiedEmergencySources(question)];
+  const emergencyQuestion = isEmergencyQuestion(question);
+  const emergencyDocs = emergencyQuestion ? await verifiedEmergencySources(question) : [];
+  const docs = emergencyQuestion ? emergencyDocs : await retrieveKnowledge(question, history);
   let sources = docs.map(({ title, url, type }) => ({ title, url, type }));
+  if (emergencyQuestion && !sources.length) sources = [{ title: 'Official Emergency Hotlines', url: '/emergency-hotlines', type: 'Municipal directory' }];
   let responseText = '';
   let model = 'none'; let inputTokens = 0; let outputTokens = 0; let status = 'success'; let errorCode = null;
-  if (!docs.length) {
+  if (emergencyQuestion) {
+    // Never put an urgent safety referral behind model latency or generation.
+    // The only cited directory content is fetched from currently published,
+    // municipality-enabled records with verified public contacts.
+    responseText = emergencyDirectoryReferral(language, emergencyDocs.length > 0);
+    streamEvent(res, 'delta', { text: responseText });
+  } else if (!docs.length) {
     status = 'no_source';
     responseText = safeFallback;
     streamEvent(res, 'delta', { text: responseText });
@@ -165,6 +197,9 @@ export async function streamResidentAnswer(req, res) {
   const pool = await getCmsPool();
   await pool.execute('INSERT INTO ai_usage_events (id,module_key,model,status,input_tokens,output_tokens,duration_ms,request_id,error_code) VALUES (?,?,?,?,?,?,?,?,?)', [crypto.randomUUID(), 'resident_assistant', model, status, inputTokens, outputTokens, Date.now() - start, requestId, errorCode]);
   if ([safeFallback, scopeFallback].includes(responseText.trim())) sources = [];
+  if (responseText.trim() === safeFallback && isServiceQuestion(question)) {
+    sources = [{ title: 'Municipal Services Directory', url: '/services', type: 'Published service listings' }];
+  }
   if (sources.length) streamEvent(res, 'sources', sources);
   if (sources.length && ![safeFallback, scopeFallback].includes(responseText.trim())) {
     const recommendations = followUpRecommendations(question, docs, language);

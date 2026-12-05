@@ -188,7 +188,7 @@
 .destination-wiki-geofact { margin: 8px 0 0; color: #54595d; font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .destination-wiki-sources { padding: 0 12px 12px; border-top: 1px solid #aab8c5; }
 .destination-wiki-report { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 5px; padding: 10px 12px; border-top: 1px solid #aab8c5; color: #54595d; font-size: .72rem; line-height: 1.45; text-align: center; }
-.destination-wiki-report button { padding: 2px; border: 0; background: transparent; color: #0645ad; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.destination-wiki-report button { min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: #0645ad; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; box-shadow: none; transition: color 140ms ease; cursor: pointer; }
 .destination-wiki-report button:hover { color: #0b0080; }
 .destination-wiki-report button:focus-visible { border-radius: 2px; outline: 3px solid #36c; outline-offset: 2px; }
 .destination-wiki-sources h3 { padding: 12px 0 5px; }

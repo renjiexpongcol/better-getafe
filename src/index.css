@@ -6465,27 +6465,44 @@ button:focus-visible {
 .hymn-lyrics {
   margin-top: 22px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  grid-template-columns: 1fr;
+  gap: 0;
+  max-height: 560px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  border: 1px solid #dbe7f8;
+  border-radius: var(--radius-panel);
+  background: #f8fbff;
 }
 
 .hymn-stanza {
-  background: linear-gradient(150deg, #f4f8ff 0%, #fbfdff 100%);
-  border: 1px solid #dbe7f8;
-  border-radius: var(--radius-panel);
-  padding: 22px 24px;
+  padding: 24px clamp(20px, 6vw, 72px);
   font-family: Georgia, serif;
 }
 
 .hymn-stanza p {
-  margin: 0 0 6px;
-  font-size: 0.98rem;
-  line-height: 1.7;
-  color: #33405a;
+  margin: 0;
+  padding: 5px 0;
+  font-size: clamp(1.1rem, 2vw, 1.45rem);
+  line-height: 1.55;
+  color: #8995a7;
+  transition: color 180ms ease, transform 180ms ease, opacity 180ms ease;
+}
+
+.hymn-stanza p.is-active {
+  color: #123b66;
+  font-weight: 700;
+  transform: translateX(5px);
 }
 
 .hymn-stanza p:last-child {
-  margin-bottom: 0;
+  padding-bottom: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hymn-lyrics { scroll-behavior: auto; }
+  .hymn-stanza p { transition: none; }
 }
 
 /* Municipal symbols */
@@ -7790,7 +7807,16 @@ button:focus-visible {
 .login-card:has(.password-requirements) > p { text-align: center; }
 .check-email-card .login-error { margin-top: 14px; }
 .login-challenge-page .login-card > .login-error { margin-bottom: 0; }
-.login-challenge-page .login-card > .login-error + .login-submit { margin-top: 10px; }
+.login-challenge-page .email-code-card > .login-error {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 12px 0 14px;
+}
+.login-challenge-page .email-code-card > .login-error + .login-submit {
+  width: min(100%, 360px);
+  justify-self: center;
+  margin: 0 auto;
+}
 .password-renewal-card { max-width: 560px !important; text-align: left; }
 .password-renewal-card h1 { font-size: var(--font-title) !important; line-height:1.25; font-weight:600; }
 .password-renewal-card label { display: grid; gap: 7px; margin-top: 18px; color: #33445f; font-weight: 700; }
