@@ -1,7 +1,8 @@
 .barangay-explorer { padding-top: 30px; padding-bottom: 36px; }
 .barangay-explorer-grid { display:grid; grid-template-columns:minmax(0, 1.62fr) minmax(330px, 1fr); gap:24px; align-items:stretch; }
 .barangay-map-column { min-width:0; }
-.barangay-map-frame { height:640px; min-height:460px; overflow:hidden; background:#e8eef1; border:1px solid #d7e0e7; }
+.barangay-map-frame { height:640px; min-height:460px; display:flex; flex-direction:column; overflow:hidden; background:#e8eef1; border:1px solid #d7e0e7; }
+.barangay-map-viewport { flex:1; min-height:0; position:relative; }
 .barangay-map-canvas,.barangay-leaflet-map { position:relative; width:100%; height:100%; }
 .barangay-map-message { display:grid; height:100%; place-content:center; justify-items:center; gap:12px; color:#263d56; }
 .barangay-map-controls { position:absolute; top:14px; left:14px; z-index:500; display:grid; gap:5px; }
@@ -55,7 +56,8 @@
 .barangay-entry-actions button:focus-visible,.barangay-entry-actions a:focus-visible { outline:2px solid #1766a2; outline-offset:3px; }
 .barangay-directory-state,.barangay-directory-empty { padding:24px 16px; color:#405870; }
 .barangay-directory-empty button { margin-left:14px; }
-.barangay-map-note { display:flex; justify-content:flex-end; align-items:center; gap:6px; margin:14px 0 0; color:#607486; font-size:.8rem; }
+.barangay-map-note { flex:none; display:flex; justify-content:flex-start; align-items:center; gap:6px; margin:0; padding:9px 12px; border-top:1px solid #d7e0e7; background:#fff; color:#607486; font-size:.8rem; line-height:1.4; }
+.barangay-map-note svg { flex:none; }
 .barangay-mobile-tabs { display:none; }
 .barangay-explorer .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 @media(max-width:960px) {

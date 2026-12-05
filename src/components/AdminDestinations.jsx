@@ -65,7 +65,7 @@ export default function AdminDestinations({ canManageMedia }) {
           if (!editor || !item?.id || !item.content_type?.startsWith('image/')) { setNotice('Choose an image from the Media Library to insert it into the description.'); setInlineImagePickerOpen(false); return }
           let figureNumber = 1
           editor.state.doc.descendants(node => { if (node.type.name === 'destinationFigure') figureNumber += 1 })
-          editor.chain().focus().insertContent({ type: 'destinationFigure', attrs: { src: item.preview_url || item.url || '', alt: item.original_filename || '', 'data-news-media': item.id, figureNumber, caption: '' } }).run()
+          editor.chain().focus().insertContent([{ type: 'destinationFigure', attrs: { src: item.preview_url || item.url || '', alt: item.original_filename || '', 'data-news-media': item.id, figureNumber, caption: '' } }, { type: 'paragraph' }]).run()
           setInlineImagePickerOpen(false)
         }} />}
         <small>Place the cursor where the image belongs, then choose Insert figure. Edit each caption below its image; figure numbers follow reading order.</small>

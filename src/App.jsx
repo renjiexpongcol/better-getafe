@@ -71,7 +71,7 @@ function AuthenticatedSurface() {
 
 function RouteLayout({ children }) {
   const { pathname } = useLocation()
-  return <RouteErrorBoundary resetKey={pathname}><Suspense fallback={<PageLoader />}>{children}</Suspense></RouteErrorBoundary>
+  return <div id="main-content" tabIndex={-1} className="main-content-target"><RouteErrorBoundary resetKey={pathname}><Suspense fallback={<PageLoader />}>{children}</Suspense></RouteErrorBoundary></div>
 }
 
 function SetupRedirect({ intended }) {

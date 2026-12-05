@@ -74,7 +74,6 @@ export default function Barangays() {
   return <main id="barangays-page">
     <div className="page-header barangays-hero" style={{ '--barangays-hero-image': "url('/assets/getafe-default/about-getafe.jpg')" }}>
       <div className="container page-header-inner"><div>
-        <p className="barangays-hero-eyebrow">MUNICIPALITY OF GETAFE · BOHOL</p>
         <h1 className="page-title">Barangays of Getafe</h1>
         <div className="barangays-hero-summary"><div><p>Explore the communities of Getafe through our interactive map and barangay directory. Find barangay halls, local officials, government facilities, and community information.</p></div></div>
       </div></div>
@@ -87,7 +86,10 @@ export default function Barangays() {
       <div className="barangay-explorer-grid">
         <section className={`barangay-map-column ${activeView === 'map' ? 'is-active' : ''}`} aria-label="Interactive map">
           <div className="barangay-map-frame">
-            {loading ? <div className="barangay-map-message"><LoadingState label="Loading map locations…" /></div> : error ? <div className="barangay-map-message"><p>Map locations are unavailable right now.</p><button type="button" onClick={reload}>Try again</button></div> : <Suspense fallback={<div className="barangay-map-message">Preparing map…</div>}><MunicipalMap records={matches} selectedId={selected} onSelect={choose} showPoints={points} showBoundaries={boundaries} municipalBoundary={municipalBoundary} showMunicipalBoundary={municipalBoundaryVisible} /></Suspense>}
+            <div className="barangay-map-viewport">
+              {loading ? <div className="barangay-map-message"><LoadingState label="Loading map locations…" /></div> : error ? <div className="barangay-map-message"><p>Map locations are unavailable right now.</p><button type="button" onClick={reload}>Try again</button></div> : <Suspense fallback={<div className="barangay-map-message">Preparing map…</div>}><MunicipalMap records={matches} selectedId={selected} onSelect={choose} showPoints={points} showBoundaries={boundaries} municipalBoundary={municipalBoundary} showMunicipalBoundary={municipalBoundaryVisible} /></Suspense>}
+            </div>
+            <p className="barangay-map-note"><Maximize2 size={14} aria-hidden="true" /> Map points use published source coordinates. Barangay hall and facility locations appear when verified records are added.</p>
           </div>
           {filters}
           {selectedRecord && <div className="barangay-map-selection" role="status"><Compass size={16} /><span>Selected: <strong>{selectedRecord.name}</strong></span><Link to={`/barangays/${selectedRecord.slug || selectedRecord.id}`}>View profile</Link><button type="button" aria-label="Clear selected barangay" onClick={() => setSelected(null)}><X size={15} /></button></div>}
@@ -119,7 +121,6 @@ export default function Barangays() {
           </div>}
         </section>
       </div>
-      <p className="barangay-map-note"><Maximize2 size={14} aria-hidden="true" /> Map points use published source coordinates. Barangay hall and facility locations appear when verified records are added.</p>
     </section>
   </main>
 }

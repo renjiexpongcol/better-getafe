@@ -1,4 +1,4 @@
-﻿import crypto from 'node:crypto'
+import crypto from 'node:crypto'
 import express from 'express'
 import { getCmsPool } from './database.js'
 import { actionThrottle } from './authSecurity.js'
@@ -242,7 +242,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       }
       if (!await hubAvailable(pool)) {
         const records = await getLocalGetafePsgc()
-        return sendPublic(res, 'municipal-demographics', records.filter(item => !code || item.psgcCode === code).map(item => ({ entity: { code: item.psgcCode, name: item.name }, population: item.populationData, source: { name: 'Philippine Statistics Authority â€” PSGC', url: 'https://psa.gov.ph/classification/psgc', version: item.sourceVersion, retrievedAt: item.syncedAt } })))
+        return sendPublic(res, 'municipal-demographics', records.filter(item => !code || item.psgcCode === code).map(item => ({ entity: { code: item.psgcCode, name: item.name }, population: item.populationData, source: { name: 'Philippine Statistics Authority — PSGC', url: 'https://psa.gov.ph/classification/psgc', version: item.sourceVersion, retrievedAt: item.syncedAt } })))
       }
       const params = code ? [code] : []
       const [rows] = await pool.execute(`SELECT entity.official_code,entity.name,observation.value AS population,observation.reference_period,observation.source_version,observation.source_url,observation.published_at
@@ -283,7 +283,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
             return { id: row.id, entityId: row.entity_id, entityName: row.entity_name, entityType: row.entity_type, geometry: shape, source: { key: row.source_key, name: row.source_name, url: row.source_url, version: row.source_version, license: row.license_name } }
           }).filter(Boolean)
         }
-        return sendPublic(res, `municipal-data-${name}`, { items: rows, geometries, attribution: name === 'maps' ? { label: 'Â© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', license: 'ODbL 1.0' } : undefined })
+        return sendPublic(res, `municipal-data-${name}`, { items: rows, geometries, attribution: name === 'maps' ? { label: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', license: 'ODbL 1.0' } : undefined })
       } catch (error) { console.error(`Municipal ${name} lookup failed:`, error.message); return res.status(503).json({ error: 'Municipal information is temporarily unavailable.' }) }
     })
   }

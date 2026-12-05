@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Copy, ExternalLink, Mic, RefreshCw, Send, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react'
+import { ChevronDown, Copy, ExternalLink, Mic, Plus, RefreshCw, Send, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react'
 import { apiFetch } from '../services/apiTransport.js'
 import { usePublicConfig } from '../context/PublicConfig.jsx'
-import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
 import './ResidentAiAssistant.css'
 
 const copy = {
@@ -51,7 +50,6 @@ export default function ResidentAiAssistant() {
   const [failedAttempts, setFailedAttempts] = useState(0)
   const [listening, setListening] = useState(false)
   const [speakingId, setSpeakingId] = useState(null)
-  const [expandedCategory, setExpandedCategory] = useState(null)
   const panelRef = useRef(null)
   const inputRef = useRef(null)
   const launcherRef = useRef(null)
@@ -100,7 +98,7 @@ export default function ResidentAiAssistant() {
     const history = (historyOverride || messages).slice(-16).map(item => ({ role: item.role, content: item.text }))
     setMessage(''); setError(''); setOpen(true)
     const userMessage = existingUser || { id: crypto.randomUUID(), role: 'user', text: question, createdAt: new Date().toISOString() }
-    const assistantMessage = { id: crypto.randomUUID(), role: 'assistant', text: '', sources: [], requestId: null, rating: null, createdAt: new Date().toISOString() }
+    const assistantMessage = { id: crypto.randomUUID(), role: 'assistant', text: '', sources: [], recommendations: [], requestId: null, rating: null, createdAt: new Date().toISOString() }
     setMessages(current => existingUser ? [...current.filter(item => current.indexOf(item) <= current.indexOf(existingUser)), assistantMessage] : [...current, userMessage, assistantMessage])
     setStreaming(true)
     const controller = new AbortController(); abortRef.current = controller
@@ -121,6 +119,7 @@ export default function ResidentAiAssistant() {
         if (event === 'replace' && typeof data.text === 'string') { receivedText = data.text; updateMessage(assistantMessage.id, item => ({ ...item, text: data.text })) }
         if (event === 'meta' && data.requestId) updateMessage(assistantMessage.id, item => ({ ...item, requestId: data.requestId }))
         if (event === 'sources' && Array.isArray(data)) updateMessage(assistantMessage.id, item => ({ ...item, sources: data }))
+        if (event === 'recommendations' && Array.isArray(data)) updateMessage(assistantMessage.id, item => ({ ...item, recommendations: data.filter(value => typeof value === 'string').slice(0, 2) }))
         if (event === 'error') { attemptFailed = true; setError(data.error || labels.unavailable) }
       }
       while (true) {
@@ -178,21 +177,16 @@ export default function ResidentAiAssistant() {
     speechRef.current = recognition; setListening(true); recognition.start()
   }
   const latestAnswer = [...messages].reverse().find(item => item.role === 'assistant' && item.text)
-  const recentQuestion = [...messages].reverse().find(item => item.role === 'user')?.text.toLowerCase() || ''
-  const followUps = language === 'en'
-    ? recentQuestion.includes('permit') || recentQuestion.includes('business') ? ['What office handles this service?', 'Where can I find the official requirements?'] : ['Can you show me the official source?', 'Which municipal office can help with this?']
-    : language === 'fil' ? ['Maaari bang makita ang opisyal na sanggunian?', 'Aling tanggapan ang makakatulong dito?'] : ['Asa ang opisyal nga tinubdan?', 'Unsang opisina ang makatabang niini?']
 
   return <>
     {open && <section id="resident-ai-panel" className="resident-ai-panel" role="dialog" aria-modal="false" aria-labelledby="resident-ai-title">
       <header className="resident-ai-header"><span className="resident-ai-avatar"><img src={portalLogo} alt="" onError={handleLogoError}/></span><div className="resident-ai-heading"><strong id="resident-ai-title">{config.assistantName || 'Getafe AI Assistant'}</strong></div>
         <label className="resident-ai-language"><span className="sr-only">Response language</span><select value={language} onChange={event => setLanguage(event.target.value)} aria-label="Response language">{availableLanguages(config.supportedLanguages).map(code => <option value={code} key={code}>{code === 'en' ? 'English' : code === 'fil' ? 'Filipino' : 'Cebuano'}</option>)}</select></label>
-        <button type="button" className="resident-ai-icon-button" aria-label={labels.reset} title={labels.reset} onClick={reset}><Sparkles size={17}/></button>
+        <button type="button" className="resident-ai-icon-button" aria-label={labels.reset} title={labels.reset} onClick={reset}><Plus size={19}/></button>
         <button type="button" className="resident-ai-icon-button" aria-label={labels.close} onClick={() => { setOpen(false); launcherRef.current?.focus() }}><X size={19}/></button>
       </header>
       <div className="resident-ai-messages" ref={panelRef} aria-live="polite">
         {!messages.length && <div className="resident-ai-welcome"><span className="resident-ai-welcome-icon"><Sparkles size={20}/></span><p>{welcome}</p><small>Answers are based on currently published portal information.</small>
-          <div className="resident-ai-service-links" role="group" aria-label="Browse municipal service categories">{PUBLIC_SERVICE_CATEGORIES.map(category => <section className={`resident-ai-category ${expandedCategory === category.id ? 'is-expanded' : ''}`} key={category.id}><button type="button" aria-expanded={expandedCategory === category.id} onClick={() => setExpandedCategory(current => current === category.id ? null : category.id)}>{category.label}<ChevronDown size={15}/></button>{expandedCategory === category.id && <div className="resident-ai-category-items">{category.items.map(item => <a href={item.href} key={item.id}><span><strong>{item.name}</strong><small>{item.description}</small></span><ExternalLink size={13}/></a>)}</div>}</section>)}</div>
           {!!suggestions?.length && <div className="resident-ai-suggestions">{suggestions.slice(0, 4).map(question => <button type="button" key={question} disabled={streaming} onClick={() => submit(question)}>{question}</button>)}</div>}
         </div>}
         {messages.map(item => <article className={`resident-ai-message ${item.role}`} key={item.id}>
@@ -203,7 +197,7 @@ export default function ResidentAiAssistant() {
           </div>
           {item.role === 'user' && <time className="resident-ai-timestamp resident-ai-user-timestamp" dateTime={item.createdAt}>{timestamp(item.createdAt)}</time>}
         </article>)}
-        {latestAnswer && !streaming && <div className="resident-ai-followups" aria-label="Suggested follow-up questions">{followUps.map(question => <button type="button" key={question} onClick={() => submit(question)}>{question}</button>)}</div>}
+        {!!latestAnswer?.recommendations?.length && !streaming && <div className="resident-ai-followups" aria-label="Suggested next questions">{latestAnswer.recommendations.map(question => <button type="button" key={question} onClick={() => submit(question)}>{question}</button>)}</div>}
         {error && <div className="resident-ai-error" role="alert">{error}<a href="/contact">{labels.contact}</a></div>}
       </div>
       {failedAttempts >= 2 && <div className="resident-ai-handoff"><span>Still need help?</span><a href="/contact">{labels.contact} <ExternalLink size={13}/></a></div>}

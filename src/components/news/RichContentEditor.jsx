@@ -141,8 +141,11 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
         if (editor.isDestroyed) return
         const node = mediaNode(item, kind)
         const at = Math.max(0, Math.min(insertAt, editor.state.doc.content.size))
-        editor.chain().focus().insertContentAt(at, node).run()
-        insertAt = at + (editor.state.doc.nodeAt(at)?.nodeSize || 1)
+        // Block media needs a following text block so ProseMirror can keep its
+        // text cursor inside inline content instead of at the document edge.
+        const content = node.type === 'text' ? node : [node, { type: 'paragraph' }]
+        editor.chain().focus().insertContentAt(at, content).run()
+        insertAt = editor.state.selection.from
       }
     } catch (failure) {
       setError(failure?.message || 'The media upload failed. Try again.')

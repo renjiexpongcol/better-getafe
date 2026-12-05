@@ -30,7 +30,7 @@ export default function NewsletterTokenAction({ action }) {
       : (isUnsubscribe ? 'Unsubscribe link unavailable' : 'Confirmation link unavailable')
 
   return (
-    <main id="main-content" className="newsletter-token-page">
+    <main className="newsletter-token-page">
       <section className="newsletter-token-panel" aria-labelledby="newsletter-token-title">
         <span className="newsletter-token-eyebrow">Municipality of Getafe</span>
         <h1 id="newsletter-token-title">{title}</h1>

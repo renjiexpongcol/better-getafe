@@ -426,15 +426,23 @@ export async function deleteManualKnowledgeDocument(id, actor) {
 
 export async function retrieveKnowledge(query, history = []) {
   const pool = await getCmsPool();
-  const priorQuestions = history.slice(-16).filter(item => item?.role === 'user' && typeof item.content === 'string').map(item => item.content.slice(0, 1200)).join(' ');
-  const contextualQuery = `${priorQuestions} ${String(query || '')}`.slice(-4000);
-  const tokens = [...new Set(contextualQuery.toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].filter(word => !['the','and','for','how','what','where','when','who','can','could','would','with','from','about','please','this','that','are','you','getafe','municipality','unsa','ang','mga','paano','saan','gusto','ko','ba','ang'].includes(word));
+  const currentQuery = String(query || '').trim().slice(0, 1200);
+  const stopWords = new Set(['the','and','for','how','what','where','when','who','can','could','would','with','from','about','please','this','that','are','you','getafe','municipality','unsa','ang','mga','paano','saan','gusto','ko','ba']);
+  const queryTokens = value => [...new Set(String(value || '').toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].filter(word => !stopWords.has(word));
+  const currentTokens = queryTokens(currentQuery);
+  // Carry the immediately relevant topic into short follow-ups only. Older
+  // chat turns can otherwise pollute search with an unrelated earlier topic.
+  const previousQuestion = [...history].reverse().find(item => item?.role === 'user' && typeof item.content === 'string')?.content || '';
+  const contextualQuery = currentTokens.length < 3 && previousQuestion
+    ? `${previousQuestion.slice(0, 600)} ${currentQuery}`.slice(-1200)
+    : currentQuery;
+  const tokens = queryTokens(contextualQuery);
   const found = new Map();
   let semanticUsed = false;
   if (tokens.length) {
     try {
       const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",ts_rank_cd(d.search_vector,to_tsquery('simple',?)) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' AND d.search_vector @@ to_tsquery('simple',?) ORDER BY score DESC,d.updated_at DESC LIMIT 10`, [tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | '), tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | ')]);
-      for (const row of rows) found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, score: Number(row.score) || 0 });
+      rows.forEach((row, index) => found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, lexicalRank: index + 1, semanticRank: null }));
     } catch (error) { console.warn(JSON.stringify({ event: 'ai_knowledge_lexical_search_failed', code: error?.code || 'search_error' })); }
   }
   if (tokens.length && openAiApiKey() && await isAiOperationEnabled() && await isAiOperationEnabled('knowledge_base')) {
@@ -444,14 +452,16 @@ export async function retrieveKnowledge(query, history = []) {
         const embedding = await makeEmbeddings([contextualQuery]);
         if (embedding?.[0]) {
           const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",1-(d.embedding <=> ?::vector) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE d.embedding IS NOT NULL AND s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' ORDER BY d.embedding <=> ?::vector LIMIT 8`, [`[${embedding[0].join(',')}]`, `[${embedding[0].join(',')}]`]);
-          for (const row of rows) {
+          for (const [index, row] of rows.entries()) {
+            if ((Number(row.score) || 0) < 0.36) continue;
             const prior = found.get(row.id);
-            found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, score: Math.max(Number(row.score) || 0, prior?.score || 0) });
+            found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, lexicalRank: prior?.lexicalRank || null, semanticRank: index + 1 });
           }
-          semanticUsed = rows.length > 0;
+          semanticUsed = rows.some(row => (Number(row.score) || 0) >= 0.36);
         }
       }
     } catch (error) { console.warn(JSON.stringify({ event: 'ai_knowledge_vector_search_unavailable', code: error?.code || 'vector_error' })); }
   }
-  return Object.assign([...found.values()].sort((a,b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0,5).map(({ title,text,url,type }) => ({ title, text: text.slice(0,2400), url, type })), { semanticUsed });
+  const reciprocalRank = item => (item.lexicalRank ? 1 / (60 + item.lexicalRank) : 0) + (item.semanticRank ? 1 / (60 + item.semanticRank) : 0);
+  return Object.assign([...found.values()].sort((a,b) => reciprocalRank(b) - reciprocalRank(a) || a.title.localeCompare(b.title)).slice(0,5).map(({ title,text,url,type }) => ({ title, text: text.slice(0,2400), url, type })), { semanticUsed });
 }

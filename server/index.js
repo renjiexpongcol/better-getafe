@@ -976,6 +976,11 @@ app.post('/api/feedback/article', async (req, res) => {
     const title = String(req.body.articleTitle || '').slice(0, 300);
     const url = String(req.body.articleUrl || '').slice(0, 1000);
     const feedback = String(req.body.feedback || '').slice(0, 4000);
+    const reporterName = String(req.body.reporterName || '').trim().slice(0, 100);
+    const reporterEmail = String(req.body.reporterEmail || '').trim().slice(0, 254);
+    if ((reporterName || reporterEmail) && (!reporterName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail))) {
+      return res.status(422).json({ error: 'Enter a valid reporter name and email address.' });
+    }
     const includeScreenshot = req.body.includeScreenshot === true;
     const screenshotData = String(req.body.screenshotData || '');
     const reasons = Array.isArray(req.body.reasons) ? req.body.reasons.map(String).slice(0, 10) : [];
@@ -988,7 +993,16 @@ app.post('/api/feedback/article', async (req, res) => {
     }
     const attachments = includeScreenshot && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(screenshotData) ? [{ filename: 'article-feedback-screenshot.jpg', content: screenshotData.split(',')[1], encoding: 'base64', contentType: 'image/jpeg' }] : [];
     if (includeScreenshot && !attachments.length) return res.status(422).json({ error: 'The screenshot could not be attached. Please select Include screenshot and try again.' });
-    await sendEmail(recipient, `Article feedback: ${title || 'Untitled article'}`, `Article: ${title}\nURL: ${url}\nReasons: ${reasons.join(', ') || 'None selected'}\nFeedback: ${feedback || 'No written feedback'}\nScreenshot attached: ${attachments.length ? 'Yes' : 'No'}\nUser agent: ${String(req.body.userAgent || '').slice(0, 500)}`, undefined, undefined, attachments);
+    await sendEmail(recipient, `Article feedback: ${title || 'Untitled article'}`, `Article: ${title}\nURL: ${url}\nReporter: ${reporterName || 'Not provided'}\nReporter email: ${reporterEmail || 'Not provided'}\nReasons: ${reasons.join(', ') || 'None selected'}\nFeedback: ${feedback || 'No written feedback'}\nScreenshot attached: ${attachments.length ? 'Yes' : 'No'}\nUser agent: ${String(req.body.userAgent || '').slice(0, 500)}`, undefined, undefined, attachments);
+    if (reporterEmail) {
+      const portalName = config.get('general.name') || 'Municipality of Getafe';
+      const acknowledgement = `Hello ${reporterName},\n\nWe received your report about “${title || 'a municipal portal page'}”. Thank you for helping us keep the portal accurate. The Municipality of Getafe support team will review the information you submitted.\n\nThis message confirms receipt of your report; it does not mean the information has already been changed.\n\n${portalName}`;
+      try {
+        await sendEmail(reporterEmail, `We received your report · ${portalName}`, acknowledgement);
+      } catch (error) {
+        console.error('Article feedback acknowledgement email failed:', error.message);
+      }
+    }
     res.json({ message: '' });
   } catch (error) { console.error('Article feedback email failed:', error.message); res.status(503).json({ error: 'The report could not be sent right now. Please try again later.' }); }
 });
@@ -2481,6 +2495,9 @@ app.get('/api/barangays', async (req, res) => {
       cover_image: /^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(item.cover_image || '')
         ? await createDownloadUrl(item.cover_image)
         : item.cover_image || '',
+      captainPhoto: /^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(item.captainPhoto || '')
+        ? await createDownloadUrl(item.captainPhoto)
+        : item.captainPhoto || '',
     })}));
     return toPublicBarangays(publicRecords);
     }, { ttlSeconds: 300, staleSeconds: 900 });
@@ -2549,7 +2566,13 @@ async function decorateAdminBarangay(item) {
     try { coverImage = await createDownloadUrl(coverPath); }
     catch (error) { console.error('Barangay image preview URL could not be created:', error.message); }
   }
-  return { ...item, cover_image_path: coverPath, cover_image: coverImage };
+  const captainPhotoPath = item.captainPhoto || '';
+  let captainPhotoPreview = captainPhotoPath;
+  if (/^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(captainPhotoPath)) {
+    try { captainPhotoPreview = await createDownloadUrl(captainPhotoPath); }
+    catch (error) { console.error('Barangay official photo preview URL could not be created:', error.message); }
+  }
+  return { ...item, cover_image_path: coverPath, cover_image: coverImage, captainPhoto_path: captainPhotoPath, captainPhoto_preview: captainPhotoPreview };
 }
 
 app.patch('/api/barangays/:id', admin, permission('directory.manage'), async (req, res) => {
@@ -2557,11 +2580,12 @@ app.patch('/api/barangays/:id', admin, permission('directory.manage'), async (re
     const id = String(req.params.id || '').trim();
     const { patch, version } = req.body || {};
     if (!id || id.length > 128 || !patch || typeof patch !== 'object' || Array.isArray(patch) || typeof version !== 'string' || !/^[a-f0-9]{64}$/i.test(version)) return res.status(422).json({ error: 'A barangay update and current record version are required.' });
-    const allowed = new Set(['name','captain','captainDetails','termStart','termEnd','population','description','more_information','coords','cover_image','cover_image_alt','researchData','ai_generation_id']);
+    const allowed = new Set(['name','captain','captainPhoto','captainDetails','termStart','termEnd','population','description','more_information','coords','cover_image','cover_image_alt','researchData','ai_generation_id']);
     const keys = Object.keys(patch);
     if (!keys.length || keys.some(key => !allowed.has(key))) return res.status(422).json({ error: 'The barangay update contains unsupported fields.' });
     if (Object.hasOwn(patch, 'name') && (typeof patch.name !== 'string' || !patch.name.trim() || patch.name.trim().length > 120)) return res.status(422).json({ error: 'Enter a barangay name of 1 to 120 characters.' });
     if (Object.hasOwn(patch, 'captain') && (typeof patch.captain !== 'string' || patch.captain.trim().length > 160)) return res.status(422).json({ error: 'Enter a Punong Barangay name of up to 160 characters.' });
+    if (Object.hasOwn(patch, 'captainPhoto') && (typeof patch.captainPhoto !== 'string' || patch.captainPhoto.length > 2048 || (patch.captainPhoto && !/^(?:https?:\/\/[^"'<>\s]+|\/(?!\/)[^"'<>\s]*|media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp))$/i.test(patch.captainPhoto)))) return res.status(422).json({ error: 'Choose a valid official photo.' });
     if (Object.hasOwn(patch, 'population') && patch.population !== '' && (!Number.isSafeInteger(Number(patch.population)) || Number(patch.population) < 0)) return res.status(422).json({ error: 'Population must be a non-negative whole number.' });
     const validDateOnly = value => { if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const date = new Date(`${value}T00:00:00Z`); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value; };
     for (const field of ['termStart','termEnd']) if (Object.hasOwn(patch, field) && patch[field] && !validDateOnly(patch[field])) return res.status(422).json({ error: 'Barangay term dates must use valid calendar dates.' });
@@ -2569,7 +2593,9 @@ app.patch('/api/barangays/:id', admin, permission('directory.manage'), async (re
     const safePatch = sanitizeBarangays([{ ...patch }])[0];
     if (Object.hasOwn(patch, 'name')) safePatch.name = patch.name.trim();
     if (Object.hasOwn(patch, 'captain')) safePatch.captain = patch.captain.trim();
-    for (const key of ['more_information','captainDetails','cover_image','cover_image_alt']) if (!Object.hasOwn(patch, key)) delete safePatch[key];
+    for (const key of ['more_information','captainDetails','cover_image','cover_image_alt','captainPhoto']) if (!Object.hasOwn(patch, key)) delete safePatch[key];
+    delete safePatch.captainPhoto_path;
+    delete safePatch.captainPhoto_preview;
     for (const [key, limit] of [['description', 5000],['more_information', 50000],['captainDetails', 10000],['cover_image_alt', 255]]) if (Object.hasOwn(patch, key) && (typeof patch[key] !== 'string' || patch[key].length > limit)) return res.status(422).json({ error: `The ${key.replaceAll('_',' ')} field is invalid or too long.` });
     if (Object.hasOwn(patch, 'researchData') && (!patch.researchData || typeof patch.researchData !== 'object' || Array.isArray(patch.researchData) || JSON.stringify(patch.researchData).length > 1_000_000)) return res.status(422).json({ error: 'Sourced profile data must be an object smaller than 1 MB.' });
     const geographic = patch.researchData?.geographic;

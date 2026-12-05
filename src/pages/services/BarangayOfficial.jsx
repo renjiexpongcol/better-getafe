@@ -1,4 +1,4 @@
-﻿import { useDataRevision } from '../../hooks/usePublicResource'
+import { useDataRevision } from '../../hooks/usePublicResource'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ErrorPage, ResourceNotFound } from '../../components/RouteStatusPages'
@@ -33,14 +33,14 @@ export default function BarangayOfficial() {
   }, [id, dataRevision])
 
   if (!id) return <Navigate to="/barangays" replace />
-  if (loading) return <main className="section"><div className="container"><p>Loading official detailsâ€¦</p></div></main>
+  if (loading) return <main className="section"><div className="container"><p>Loading official details…</p></div></main>
   if (loadError) return <ErrorPage code="503" title="Official details are temporarily unavailable" message="Please try again later." secondaryAction={{ label: 'Browse Barangays', to: '/barangays' }} />
   if (!barangay) return <ResourceNotFound type="barangay" />
 
   const officialName = official?.name || barangay.captain || 'Barangay Official'
   const position = official?.position || 'Punong Barangay'
   const biography = official?.biography || barangay.captainBio
-  const profilePhoto = official?.photo || barangay.captainPhoto || barangay.photo || PLACEHOLDER
+  const profilePhoto = barangay.captainPhoto || official?.photo || barangay.photo || PLACEHOLDER
   const termStart = formatMonthYear(barangay.termStart)
   const termEnd = formatMonthYear(barangay.termEnd)
 

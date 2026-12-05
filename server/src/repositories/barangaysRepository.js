@@ -31,7 +31,9 @@ const completeDirectory = records => {
         researchData: {
           ...philAtlas,
           ...researchData,
-          philAtlas: { ...philAtlas.philAtlas, ...(researchData.philAtlas || {}) },
+          // Getafe's municipality-wide postal code is 6334. Keep older saved
+          // PhilAtlas snapshots from overriding the corrected municipal code.
+          philAtlas: { ...philAtlas.philAtlas, ...(researchData.philAtlas || {}), postalCode: '6334' },
           sources: [...new Map(sources.filter(source => source?.url).map(source => [source.url, source])).values()],
         },
       };

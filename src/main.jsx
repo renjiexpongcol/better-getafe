@@ -13,6 +13,23 @@ import { isPublicApiRequest } from './services/securitySurfaces'
 installFocusModality(document);
 setupFavicon();
 
+// A tab can outlive a deployment and retain references to hash-named lazy
+// chunks that no longer exist. Recover once per failed URL by loading the
+// current no-cache HTML manifest; avoid a reload loop if that URL still fails.
+window.addEventListener('vite:preloadError', event => {
+  const failedUrl = event.payload?.url || 'unknown-module'
+  const recoveryKey = 'getafe-vite-preload-recovery'
+  try {
+    const previous = JSON.parse(sessionStorage.getItem(recoveryKey) || 'null')
+    if (previous?.url === failedUrl && Date.now() - previous.at < 30000) return
+    sessionStorage.setItem(recoveryKey, JSON.stringify({ url: failedUrl, at: Date.now() }))
+    event.preventDefault()
+    window.location.reload()
+  } catch {
+    // Preserve the normal chunk error when session storage is unavailable.
+  }
+})
+
 // Add the app boundary header to every same-origin API request in the SPA.
 const portalFetch = window.fetch.bind(window)
 window.fetch = (input, init = {}) => {

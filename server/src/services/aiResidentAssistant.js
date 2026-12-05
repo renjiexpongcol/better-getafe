@@ -50,6 +50,31 @@ function streamEvent(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
+function followUpRecommendations(question, docs, language) {
+  const topic = String(docs.find(item => item.type === 'Municipal Services')?.title || docs[0]?.title || '')
+    .replace(/[.!?]+$/, '').slice(0, 80);
+  if (!topic) return [];
+  const evidence = docs.map(item => `${item.title} ${item.text}`).join(' ').toLocaleLowerCase();
+  const asked = String(question).toLocaleLowerCase();
+  const options = language === 'fil' ? [
+    [/requirements?|eligib|document|application|apply|procedure|steps|kailangan|dokumento|proseso/.test(evidence) && !/requirement|dokumento|kailangan/.test(asked), `Anong mga dokumento o kailangan para sa ${topic}?`],
+    [/fee|payment|cost|amount|bayad|halaga/.test(evidence) && !/fee|payment|bayad|halaga/.test(asked), `Ano ang mga bayarin o paraan ng pagbabayad para sa ${topic}?`],
+    [/office|department|contact|email|phone|tanggapan|opisina/.test(evidence) && !/office|department|contact|tanggapan|opisina/.test(asked), `Aling tanggapan ng Getafe ang nangangasiwa sa ${topic}?`],
+    [true, `Saan ko mababasa ang opisyal na impormasyon tungkol sa ${topic}?`],
+  ] : language === 'ceb' ? [
+    [/requirements?|eligib|document|application|apply|procedure|steps|kinahanglan|dokumento|proseso/.test(evidence) && !/requirement|dokumento|kinahanglan/.test(asked), `Unsa nga mga dokumento o kinahanglanon para sa ${topic}?`],
+    [/fee|payment|cost|amount|bayad|gasto/.test(evidence) && !/fee|payment|bayad|gasto/.test(asked), `Unsa ang mga bayranan o paagi sa pagbayad para sa ${topic}?`],
+    [/office|department|contact|email|phone|opisina|tanggapan/.test(evidence) && !/office|department|contact|opisina|tanggapan/.test(asked), `Unsang opisina sa Getafe ang nagdumala sa ${topic}?`],
+    [true, `Asa mabasa ang opisyal nga impormasyon bahin sa ${topic}?`],
+  ] : [
+    [/requirements?|eligib|document|application|apply|procedure|steps/.test(evidence) && !/requirement|document|eligib|apply/.test(asked), `What documents or requirements are listed for ${topic}?`],
+    [/fee|payment|cost|amount/.test(evidence) && !/fee|payment|cost|amount/.test(asked), `What fees or payment details are published for ${topic}?`],
+    [/office|department|contact|email|phone/.test(evidence) && !/office|department|contact/.test(asked), `Which Getafe office handles ${topic}?`],
+    [true, `Where can I read the official information about ${topic}?`],
+  ];
+  return options.filter(([available]) => available).map(([, text]) => text).slice(0, 2);
+}
+
 export async function streamResidentAnswer(req, res) {
   const enabled = await isAiOperationEnabled('resident_assistant');
   const knowledgeEnabled = await isAiOperationEnabled('knowledge_base');
@@ -141,6 +166,10 @@ export async function streamResidentAnswer(req, res) {
   await pool.execute('INSERT INTO ai_usage_events (id,module_key,model,status,input_tokens,output_tokens,duration_ms,request_id,error_code) VALUES (?,?,?,?,?,?,?,?,?)', [crypto.randomUUID(), 'resident_assistant', model, status, inputTokens, outputTokens, Date.now() - start, requestId, errorCode]);
   if ([safeFallback, scopeFallback].includes(responseText.trim())) sources = [];
   if (sources.length) streamEvent(res, 'sources', sources);
+  if (sources.length && ![safeFallback, scopeFallback].includes(responseText.trim())) {
+    const recommendations = followUpRecommendations(question, docs, language);
+    if (recommendations.length) streamEvent(res, 'recommendations', recommendations);
+  }
   streamEvent(res, 'done', { requestId });
   res.end();
 }

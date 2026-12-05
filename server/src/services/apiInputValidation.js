@@ -1,5 +1,6 @@
 const mutations = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const bodyFields = {
+  '/api/feedback/article': ['articleTitle', 'articleUrl', 'reasons', 'feedback', 'userAgent', 'includeScreenshot', 'screenshotData', 'reporterName', 'reporterEmail'],
   '/api/ai/assistant/chat': ['question', 'language', 'history'],
   '/api/ai/search/assist': ['query'],
   '/api/ai/assistant/feedback': ['requestId', 'rating'],

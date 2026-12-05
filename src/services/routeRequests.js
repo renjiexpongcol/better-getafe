@@ -22,7 +22,14 @@ export function clearRouteRequests() {
 }
 export function routeRequest(path, options = {}) {
   const { signal, scope = 'public', ttl = 0, force = false, ...rest } = options
-  if (signal?.aborted) return Promise.reject(abortReason(signal))
+  if (signal?.aborted) {
+    const aborted = Promise.reject(abortReason(signal))
+    // A caller may reach this branch during effect teardown and never attach
+    // its own rejection handler. Keep the cancellation available to awaiters
+    // while consuming that expected fire-and-forget rejection here.
+    void aborted.catch(() => {})
+    return aborted
+  }
   const key = `${scope}:${path}`
   if (force) cache.delete(key)
   const cached = cache.get(key)

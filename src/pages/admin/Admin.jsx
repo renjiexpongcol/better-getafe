@@ -2034,9 +2034,9 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
           return;
         }
         parsed.images = images
-        const next = { ...current, researchData: parsed, cover_image: current.cover_image_path || current.cover_image || '' };
+        const next = { ...current, researchData: parsed, cover_image: current.cover_image_path || current.cover_image || '', captainPhoto: current.captainPhoto_path || current.captainPhoto || '' };
         const patch = {};
-        for (const key of ['name','captain','captainDetails','termStart','termEnd','population','description','more_information','coords','cover_image','cover_image_alt','researchData','ai_generation_id']) {
+        for (const key of ['name','captain','captainPhoto','captainDetails','termStart','termEnd','population','description','more_information','coords','cover_image','cover_image_alt','researchData','ai_generation_id']) {
           if (JSON.stringify(next[key] ?? null) !== JSON.stringify(selectedOriginal.current?.[key] ?? null)) patch[key] = next[key];
         }
         if (!Object.keys(patch).length) {
@@ -2137,6 +2137,44 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
       event.target.value = "";
     }
   };
+  const uploadCaptainPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file || selectedIndex === null) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+      return setError("Please choose a JPG, PNG, or WEBP image.");
+    try {
+      setUploading(true);
+      setError("");
+      const checksumSha256 = await checksumFile(file);
+      const response = await apiFetch("/api/storage/upload-url", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, contentType: file.type, fileSize: file.size, checksumSha256, context: "media" }),
+      });
+      const uploadData = await response.json();
+      if (!response.ok) throw new Error(uploadData?.error || "Could not prepare the official photo upload.");
+      if (uploadData.reused && uploadData.media) {
+        update(selectedIndex, "captainPhoto", uploadData.media.storage_path || "");
+        update(selectedIndex, "captainPhoto_path", uploadData.media.storage_path || "");
+        update(selectedIndex, "captainPhoto_preview", uploadData.media.preview_url || "");
+        return;
+      }
+      await putFile(uploadData.uploadUrl, file, () => {}).promise;
+      const complete = await apiFetch("/api/media/complete", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storagePath: uploadData.storagePath, originalFilename: file.name, contentType: file.type, fileSize: file.size, checksumSha256, name: file.name }),
+      });
+      const uploaded = await complete.json();
+      if (!complete.ok) throw new Error(uploaded?.error || "Could not finish the official photo upload.");
+      update(selectedIndex, "captainPhoto", uploaded.storage_path || "");
+      update(selectedIndex, "captainPhoto_path", uploaded.storage_path || "");
+      update(selectedIndex, "captainPhoto_preview", uploaded.preview_url || "");
+    } catch (uploadError) {
+      setError(uploadError.message);
+    } finally {
+      setUploading(false);
+      event.target.value = "";
+    }
+  };
   const fields = selectedIndex === null ? null : form[selectedIndex];
   const boundaryDraftRows = form.flatMap((item, index) => item.researchData?.geographic?.draftBoundaryGeoJson ? [{ item, index }] : []);
   const selectedBoundaryDraftIds = selectedBoundaryIds.filter(id => boundaryDraftRows.some(row => String(row.item.id) === id));
@@ -2160,7 +2198,15 @@ function BarangaysEditor({ token, value, onSaved, canGenerate = false, canTransl
         <label>PSGC code<input value={fields.psgcCode || researchDataDraft.psgcData?.psgcCode || ''} readOnly /></label>
       </div>
       </>}
-      {activeEditorSection === 'officials' && <><label>Punong Barangay<input required value={fields.captain || ''} onChange={e => update(selectedIndex, 'captain', e.target.value)} /></label><div className="official-form-row">
+      {activeEditorSection === 'officials' && <><label>Punong Barangay<input required value={fields.captain || ''} onChange={e => update(selectedIndex, 'captain', e.target.value)} /></label><div className="barangay-image-field">
+        Official photo
+        <small>{uploading ? "Uploading image…" : "JPG, PNG, or WEBP up to 5 MB. Shown on the public official profile."}</small>
+        {(fields.captainPhoto_preview || fields.captainPhoto) && <img className="barangay-image-preview official-photo-preview" src={fields.captainPhoto_preview || fields.captainPhoto} alt={`Official portrait of ${fields.captain || 'the Punong Barangay'}`} />}
+        <div className="barangay-image-actions">
+          <label className="button-like">{fields.captainPhoto ? "Replace photo" : "Upload photo"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadCaptainPhoto} disabled={uploading} /></label>
+          {(fields.captainPhoto || fields.captainPhoto_path) && <button type="button" disabled={uploading} onClick={() => { update(selectedIndex, "captainPhoto", ""); update(selectedIndex, "captainPhoto_path", ""); update(selectedIndex, "captainPhoto_preview", ""); }}>Remove photo</button>}
+        </div>
+      </div><div className="official-form-row">
         <label>
           Term start
           <input
