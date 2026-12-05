@@ -36,7 +36,11 @@ export const first = async (db, sql, params = []) => (await rows(db, sql, params
 export const audit = (db, actor, action, recordId = null) => db.execute(
   'INSERT INTO school_audit (actor_id,role_id,action,record_id) VALUES (?,?,?,?)', [actor.id, actor.role?.id ?? null, action, recordId]);
 
-const mfa = (session, account) => session.authenticatorVerified === true && account.mfa_enabled === true;
+const mfaEnabled = account => account.mfa_enabled === true || account.mfa_enabled === 1;
+function authenticatorRequirement(session, account) {
+  if (!mfaEnabled(account)) return 'enroll-authenticator';
+  return session.authenticatorVerified === true ? null : 'verify-authenticator';
+}
 const hash = token => createHash('sha256').update(token).digest('hex');
 const email = input => {
   const result = value(input, 'Email', 254).toLowerCase();
@@ -53,13 +57,23 @@ const invalidate = 'UPDATE school_accounts SET access_after=floor(extract(epoch 
 export async function actorFor(db, session, account, selectedRole, workspace = false) {
   const actor = await first(db, 'SELECT id,entity,full_name,status,access_after FROM school_accounts WHERE identity_kind=? AND identity_id=?', [session.kind,session.id]);
   if (!actor) {
-    if (workspace) return { roles: [], bootstrap: bootstrapEligible(session, account) && !(await builtinExists(db)), activationAvailable: true };
+    if (workspace) {
+      if (!bootstrapEligible(session, account) || await builtinExists(db)) return { roles: [], activationAvailable: true };
+      const accessRequirement = authenticatorRequirement(session, account);
+      return { roles: [], bootstrap: !accessRequirement, accessRequirement };
+    }
     throw fail(403, 'Your account has no school access.');
   }
   if (actor.status !== 'active') throw fail(403, 'Your school account is ' + actor.status + '.');
   if (session.iat <= Number(actor.access_after)) throw fail(401, 'Your school access changed. Sign out and sign in again.');
   const roles = await rolesFor(db, actor.id);
-  if (roles.some(role => role.entity === 'administrator') && !mfa(session, account)) throw fail(403, 'Enable authenticator MFA and sign in again to use your school account.');
+  if (roles.some(role => role.entity === 'administrator')) {
+    const accessRequirement = authenticatorRequirement(session, account);
+    if (accessRequirement) {
+      if (workspace) return { roles: [], accessRequirement };
+      throw fail(403, 'Sign in with your authenticator to use your school administrator account.');
+    }
+  }
   const role = selectedRole ? roles.find(item => item.id === uuid(selectedRole)) : workspace ? roles[0] : null;
   if (!role) throw fail(403, 'Select an assigned school role.');
   const profile = actor.entity === 'learner' ? null : await first(db, 'SELECT department_id FROM ' + profileTables[actor.entity] + ' WHERE account_id=?', [actor.id]);
@@ -70,7 +84,8 @@ export async function actorFor(db, session, account, selectedRole, workspace = f
 export async function entry(db, action, session, account, input) {
   if (action === 'bootstrap') {
     fields(input);
-    if (!bootstrapEligible(session, account) || !mfa(session, account)) throw fail(403, 'Sign in as a municipal super administrator using authenticator MFA.');
+    if (!bootstrapEligible(session, account)) throw fail(403, 'Only a municipal super administrator can set up school administration.');
+    if (authenticatorRequirement(session, account)) throw fail(403, 'Use an authenticator-verified sign-in to set up school administration.');
     if (await builtinExists(db)) throw fail(409, 'School administration is already configured.');
     const { id } = await first(db, "INSERT INTO school_accounts(identity_kind,identity_id,entity,email,full_name,status) VALUES (?,?,'administrator',?,?,'active') RETURNING id",
       [session.kind, session.id, email(account.email), value(account.name, 'Name')]);
@@ -86,7 +101,7 @@ export async function entry(db, action, session, account, input) {
   if (!invite || email(account.email) !== invite.email) {
     throw fail(404, 'This invitation could not be accepted. Check the code and sign-in email, or ask your school administrator for a new invitation.');
   }
-  if ((await rolesFor(db, invite.account_id)).some(role => role.entity === 'administrator') && !mfa(session, account)) throw fail(403, 'Use an authenticator-verified sign-in to accept this invitation.');
+  if ((await rolesFor(db, invite.account_id)).some(role => role.entity === 'administrator') && authenticatorRequirement(session, account)) throw fail(403, 'Use an authenticator-verified sign-in to accept this invitation.');
   await db.execute("UPDATE school_accounts SET identity_kind=?,identity_id=?,status='active' WHERE id=?", [session.kind,session.id,invite.account_id]);
   await db.execute('UPDATE school_invitations SET accepted_at=clock_timestamp() WHERE id=?', [invite.id]);
   await audit(db, { id: invite.account_id }, 'invitation.accept', invite.id);

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ArrowLeft, GraduationCap, Mail } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -7,7 +7,10 @@ import { Catalog, Grading, Learner, Records, Requests, SchoolNotices, Teacher } 
 import { Documents, StaffRecords, staffPermissions } from '../../components/school/SchoolStaff.jsx'
 import { Load, Panel, SchoolForm } from '../../components/school/SchoolUI.jsx'
 import { label, schoolApi, useSchoolData } from '../../components/school/schoolData.js'
+import { loginDestination } from '../../authNavigation.js'
 import './School.css'
+
+const StaffAccount = lazy(() => import('../../components/StaffAccount.jsx'))
 
 const tabs = [
   ['accounts','All users',['accounts.manage'],Accounts],
@@ -136,6 +139,9 @@ export default function School() {
   const { user,logout } = useAuth()
   const [revision,setRevision] = useState(0)
   const [roleId,setRoleId] = useState('')
+  const [showSecurity,setShowSecurity] = useState(false)
+  const [signingOut,setSigningOut] = useState(false)
+  const [signOutError,setSignOutError] = useState('')
   const state = useSchoolData('workspace',roleId,revision)
   const surface = import.meta.env.VITE_APP_SURFACE || 'all'
   const signedInPath = user.role === 'resident' ? '/app' : ['admin','super_admin'].includes(user.role) ? '/admin' : '/app/staff'
@@ -145,6 +151,16 @@ export default function School() {
     const result = await schoolApi(resource,activeRole,body)
     setRevision(current => current + 1)
     return result
+  }
+  async function signInAgain() {
+    setSigningOut(true)
+    setSignOutError('')
+    const result = await logout()
+    if (result.ok) window.location.replace(loginDestination('/app/school'))
+    else {
+      setSignOutError(result.error)
+      setSigningOut(false)
+    }
   }
   return <main className="school-page">
     <header className="school-header">
@@ -157,7 +173,13 @@ export default function School() {
       </nav>
     </header>
     <div className="school-main">
-      {state.error ? <Panel title="School access">
+      {showSecurity ? <div className="school-entry school-stack">
+        <button type="button" className="ui-button ui-button--outline" onClick={() => {
+          setShowSecurity(false)
+          setRevision(value => value + 1)
+        }}>Back to School Management</button>
+        <Suspense fallback={<p role="status">Loading account security…</p>}><StaffAccount module="security" /></Suspense>
+      </div> : state.error ? <Panel title="School access">
         <p role="alert" className="school-error">{state.error}</p>
         {roleId && <button type="button" className="ui-button ui-button--outline" onClick={() => setRoleId('')}>Choose an available role</button>}
         <button type="button" className="ui-button ui-button--outline" onClick={() => setRevision(value => value + 1)}>Retry</button>
@@ -165,8 +187,25 @@ export default function School() {
         ? <div className="school-workspace"><Workspace key={workspace.role.id} workspace={workspace} roleId={roleId} setRoleId={setRoleId}
           change={(resource,body) => change(resource,body,workspace.role.id)} revision={revision}/></div>
         : <div className="school-stack school-entry">
+          {workspace.accessRequirement === 'enroll-authenticator' && <Panel title="Set up your authenticator">
+            <p className="school-muted">School administrators need authenticator verification. Enable it in Account Security and save your recovery codes.</p>
+            <div className="school-form-actions">
+              {user.role === 'resident'
+                ? <Link className="ui-button ui-button--primary" to="/app" state={{ openSettingsModal: true, settingsCategory: 'security' }}>Open account security</Link>
+                : <button type="button" className="ui-button ui-button--primary" onClick={() => setShowSecurity(true)}>Open account security</button>}
+            </div>
+          </Panel>}
+          {workspace.accessRequirement === 'verify-authenticator' && <Panel title="Verify your sign-in">
+            <p className="school-muted">Sign in again and enter the code from your authenticator. You’ll return to School Management after verification.</p>
+            <div className="school-form-actions">
+              <button type="button" className="ui-button ui-button--primary" onClick={signInAgain} disabled={signingOut}>
+                {signingOut ? 'Signing out…' : 'Sign in again'}
+              </button>
+              {signOutError && <p role="alert" className="school-error">{signOutError}</p>}
+            </div>
+          </Panel>}
           {workspace.bootstrap && <Panel title="Set up school administration">
-            <p>Use a municipal super administrator account with authenticator MFA to create the first school administrator.</p>
+            <p className="school-muted">Set up the first school administrator using your verified municipal account.</p>
             <SchoolForm button="Set up school administration" submit={() => change('bootstrap',{})}/>
           </Panel>}
           {workspace.activationAvailable && <SchoolInvitation email={user.email} accept={token => change('activate',{token})} />}

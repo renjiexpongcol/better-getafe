@@ -2,6 +2,35 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { schoolHarness, schoolScenario } from './school-test-harness.mjs'
 
+test('school setup shows the exact authenticator requirement before offering setup', async t => {
+  const harness = await schoolHarness()
+  t.after(() => harness.close())
+  const { identity,request } = harness
+  const admin = identity('admin','cms',false,Date.now(),{role:'admin'})
+  const superAdmin = identity('super-admin','cms')
+  assert.equal((await request('workspace',{user:admin})).bootstrap,false)
+  await request('bootstrap',{user:admin,body:{},status:403})
+  const unenrolled = await request('workspace',{user:superAdmin})
+  assert.equal(unenrolled.bootstrap,false)
+  assert.equal(unenrolled.accessRequirement,'enroll-authenticator')
+  assert.equal(unenrolled.activationAvailable,false)
+  await request('bootstrap',{user:superAdmin,body:{},status:403})
+  identity(superAdmin,'cms',false,Date.now(),{mfaEnabled:true})
+  const unverified = await request('workspace',{user:superAdmin})
+  assert.equal(unverified.bootstrap,false)
+  assert.equal(unverified.accessRequirement,'verify-authenticator')
+  await request('bootstrap',{user:superAdmin,body:{},status:403})
+  identity(superAdmin,'cms',true)
+  const verified = await request('workspace',{user:superAdmin})
+  assert.equal(verified.bootstrap,true)
+  assert.equal(verified.activationAvailable,false)
+  await request('bootstrap',{user:superAdmin,body:{}})
+  identity(superAdmin,'cms',false,Date.now(),{mfaEnabled:true})
+  const linked = await request('workspace',{user:superAdmin})
+  assert.deepEqual(linked.roles,[])
+  assert.equal(linked.accessRequirement,'verify-authenticator')
+})
+
 test('school API enforces invitations, scoped RBAC, grade validation, locks and learner privacy', async t => {
   const harness = await schoolHarness()
   t.after(() => harness.close())

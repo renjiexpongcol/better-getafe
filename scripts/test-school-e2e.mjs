@@ -9,7 +9,6 @@ import { schoolHarness, schoolScenario } from './school-test-harness.mjs'
 test('school sign-in, grade publication, and invitation acceptance work end to end', { timeout:60000 }, async t => {
   const harness = await schoolHarness()
   t.after(() => harness.close())
-  const scenario = await schoolScenario(harness)
   const app = express()
   const dist = fileURLToPath(new URL('../dist/apps/resident-app/',import.meta.url))
   app.use(express.static(dist))
@@ -26,7 +25,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
     page.setDefaultTimeout(7000)
     page.on('pageerror',error => errors.push(error.message))
     let signedIn = !throughLogin
-    const user = {id:actor.user,name:actor.user,email:actor.user + '@example.test',role:'resident'}
+    const user = {id:actor.user,name:actor.user,email:actor.user + '@example.test',role:actor.role || 'resident'}
     await page.route('**/api/**',async route => {
       const path = new URL(route.request().url()).pathname
       if (path.startsWith('/api/school/')) {
@@ -41,9 +40,20 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
         return route.fulfill({status:response.status,json:await response.json()})
       }
       if (path === '/api/auth/login') {
+        if (actor.requireMfa) return route.fulfill({json:{mfaRequired:true,mfaChallengeId:'school-test-challenge'}})
         signedIn = true
         return route.fulfill({json:{user}})
       }
+      if (path === '/api/auth/mfa/verify') {
+        harness.identity(actor.user,'cms',true)
+        signedIn = true
+        return route.fulfill({json:{user}})
+      }
+      if (path === '/api/auth/logout') {
+        signedIn = false
+        return route.fulfill({json:{ok:true}})
+      }
+      if (path === '/api/account/mfa') return route.fulfill({json:{enabled:false}})
       if (path === '/api/auth/me') return route.fulfill({json:signedIn
         ? { user,session:{idleTimeoutEnabled:false,absoluteExpiresAt:Date.now()+3600000} }
         : {user:null}})
@@ -61,6 +71,33 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
     await page.getByRole('heading',{name:'School Management',exact:true}).waitFor()
     return page
   }
+
+  const unenrolledUser = harness.identity('unenrolled-admin','cms')
+  const unenrolled = await signInAs({user:unenrolledUser,role:'super_admin'})
+  await unenrolled.getByRole('heading',{name:'Set up your authenticator'}).waitFor()
+  assert.equal(await unenrolled.getByRole('button',{name:'Set up school administration'}).count(),0)
+  await unenrolled.getByRole('button',{name:'Open account security'}).click()
+  await unenrolled.getByRole('heading',{name:'Authenticator verification'}).waitFor()
+  await unenrolled.getByRole('button',{name:'Back to School Management'}).click()
+  await unenrolled.getByRole('heading',{name:'Set up your authenticator'}).waitFor()
+  await unenrolled.close()
+
+  const unverifiedUser = harness.identity('unverified-admin','cms',false,Date.now(),{mfaEnabled:true})
+  const unverified = await signInAs({user:unverifiedUser,role:'super_admin',requireMfa:true})
+  await unverified.getByRole('heading',{name:'Verify your sign-in'}).waitFor()
+  assert.equal(await unverified.getByRole('button',{name:'Set up school administration'}).count(),0)
+  await unverified.getByRole('button',{name:'Sign in again'}).click()
+  await unverified.waitForURL('**/auth/login?returnUrl=%2Fapp%2Fschool')
+  await unverified.getByLabel('Email address').fill(unverifiedUser + '@example.test')
+  await unverified.getByLabel('Password',{exact:true}).fill('school-fixture-password')
+  await unverified.getByRole('button',{name:'Sign in',exact:true}).click()
+  await unverified.getByLabel('Authenticator or recovery code').fill('123456')
+  await unverified.getByRole('button',{name:'Verify and sign in'}).click()
+  await unverified.waitForURL('**/app/school')
+  await unverified.getByRole('button',{name:'Set up school administration'}).waitFor()
+  await unverified.close()
+
+  const scenario = await schoolScenario(harness)
   const teacher = await signInAs(scenario.teacher,1280,true)
   await teacher.getByRole('button',{name:'Open class'}).click()
   await teacher.getByLabel('Learner',{exact:true}).first().selectOption(scenario.learner.id)

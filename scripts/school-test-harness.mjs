@@ -14,10 +14,12 @@ export async function schoolHarness({ runtimeRoles = false } = {}) {
   await db.exec(migration)
   await db.exec('COMMIT')
   const identities = new Map()
-  function identity(id, kind = 'portal', authenticatorVerified = false, iat = Date.now()) {
+  function identity(id, kind = 'portal', authenticatorVerified = false, iat = Date.now(), {
+    role = kind === 'cms' ? 'super_admin' : 'resident', mfaEnabled = authenticatorVerified,
+  } = {}) {
     identities.set(id,{
-      session:{ id,kind,iat,authenticatorVerified,role:kind === 'cms' ? 'super_admin' : 'resident' },
-      account:{ id,role:kind === 'cms' ? 'super_admin' : 'resident',name:id,email:id + '@example.test',mfa_enabled:authenticatorVerified },
+      session:{ id,kind,iat,authenticatorVerified,role },
+      account:{ id,role,name:id,email:id + '@example.test',mfa_enabled:mfaEnabled },
     })
     return id
   }

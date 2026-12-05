@@ -28,6 +28,7 @@ export async function schoolRequest(pool, method, resource, session, account, ro
       data = workspace ? {
         name:actor.full_name, id:actor.id, roles:actor.roles, role:actor.role,
         bootstrap:actor.bootstrap === true, activationAvailable:actor.activationAvailable === true,
+        accessRequirement:actor.accessRequirement || null,
       } : await actions[resource](db,actor,input);
     }
     await db.commit();
