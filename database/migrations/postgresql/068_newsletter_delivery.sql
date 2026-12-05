@@ -117,3 +117,80 @@ CREATE TABLE IF NOT EXISTS newsletter_audit_log (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS newsletter_audit_created_idx ON newsletter_audit_log(created_at DESC);
+
+-- Keep public-schema newsletter data available only to the trusted API role.
+DO $newsletter_security$
+DECLARE
+  table_name TEXT;
+  role_name TEXT;
+  runtime_role TEXT;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY[
+    'newsletter_unsubscribe_tokens',
+    'newsletter_settings',
+    'newsletter_campaigns',
+    'newsletter_templates',
+    'newsletter_deliveries',
+    'newsletter_audit_log'
+  ] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
+    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM PUBLIC', table_name);
+    FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+        EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM %I', table_name, role_name);
+      END IF;
+    END LOOP;
+  END LOOP;
+
+  SELECT 'getafe_app_' || left(replace(id::text, '-', ''), 10)
+    INTO runtime_role
+    FROM public.getafe_database_identity
+    WHERE singleton = TRUE;
+
+  IF runtime_role IS NOT NULL AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = runtime_role) THEN
+    FOREACH table_name IN ARRAY ARRAY[
+      'newsletter_unsubscribe_tokens',
+      'newsletter_settings',
+      'newsletter_campaigns',
+      'newsletter_templates',
+      'newsletter_deliveries',
+      'newsletter_audit_log'
+    ] LOOP
+      IF table_name = 'newsletter_audit_log' THEN
+        EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO %I', table_name, runtime_role);
+      ELSE
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO %I', table_name, runtime_role);
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = table_name AND policyname = 'getafe_backend'
+      ) THEN
+        EXECUTE format('ALTER POLICY getafe_backend ON public.%I TO %I USING (TRUE) WITH CHECK (TRUE)', table_name, runtime_role);
+      ELSE
+        EXECUTE format('CREATE POLICY getafe_backend ON public.%I TO %I USING (TRUE) WITH CHECK (TRUE)', table_name, runtime_role);
+      END IF;
+    END LOOP;
+  END IF;
+END
+$newsletter_security$;
+
+INSERT INTO auth_permissions(id, category, label, description, sensitive)
+VALUES (
+  'newsletter.manage',
+  'Governance',
+  'Manage newsletter subscribers and campaigns',
+  'Access subscriber personal data and administer newsletter campaigns, settings, and delivery records.',
+  TRUE
+)
+ON CONFLICT(id) DO UPDATE SET
+  category = EXCLUDED.category,
+  label = EXCLUDED.label,
+  description = EXCLUDED.description,
+  sensitive = EXCLUDED.sensitive;
+
+INSERT INTO auth_group_permissions(group_id, permission_id, created_at, created_by)
+SELECT id, 'newsletter.manage', NOW(), 'system'
+FROM auth_groups
+WHERE name = 'System_Administrator' AND system_group = TRUE
+ON CONFLICT DO NOTHING;

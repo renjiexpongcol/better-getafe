@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "3fed673eef2b5a1312a66d0a4fa9540cea5a6d5e903f0636444e8b5a9b462569",
+  "migrationDigest": "78defa72f68ca186f5f8b13d357f0865e1ea49e4284af726fc07ae01ab7e513c",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -277,6 +277,10 @@
     {
       "version": "067_destination_geographic_facts.sql",
       "checksum": "9b9bae7580c7572af888312169dadd99860cb7c8c4720694b1fbcc9f176c82aa"
+    },
+    {
+      "version": "068_newsletter_delivery.sql",
+      "checksum": "d07339bb51531acb251b36c6ce5dfd7f2c27295b72014dabed0e40db3ed9457c"
     }
   ],
   "catalog": {
@@ -1221,6 +1225,42 @@
         "schema": "public",
         "name": "website_service_journey_daily",
         "rls": true,
+        "force_rls": false
+      },
+      {
+        "rls": true,
+        "name": "newsletter_audit_log",
+        "schema": "public",
+        "force_rls": false
+      },
+      {
+        "rls": true,
+        "name": "newsletter_campaigns",
+        "schema": "public",
+        "force_rls": false
+      },
+      {
+        "rls": true,
+        "name": "newsletter_deliveries",
+        "schema": "public",
+        "force_rls": false
+      },
+      {
+        "rls": true,
+        "name": "newsletter_settings",
+        "schema": "public",
+        "force_rls": false
+      },
+      {
+        "rls": true,
+        "name": "newsletter_templates",
+        "schema": "public",
+        "force_rls": false
+      },
+      {
+        "rls": true,
+        "name": "newsletter_unsubscribe_tokens",
+        "schema": "public",
         "force_rls": false
       }
     ],
@@ -14842,6 +14882,798 @@
         "identity": "",
         "generated": "",
         "ordinal": 5
+      },
+      {
+        "name": "send_to_newsletter",
+        "type": "boolean",
+        "table": "news",
+        "schema": "public",
+        "default": "false",
+        "ordinal": 24,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "default": null,
+        "ordinal": 1,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "actor_id",
+        "type": "text",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "default": null,
+        "ordinal": 2,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "event",
+        "type": "text",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "default": null,
+        "ordinal": 3,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "subscription_id",
+        "type": "text",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "default": null,
+        "ordinal": 4,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "campaign_id",
+        "type": "text",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "default": null,
+        "ordinal": 5,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "details",
+        "type": "jsonb",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "default": "'{}'::jsonb",
+        "ordinal": 6,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 7,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 1,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "campaign_type",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 2,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "source_article_id",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 3,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 4,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "subject",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 5,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "excerpt",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "''::text",
+        "ordinal": 6,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "featured_image",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "''::text",
+        "ordinal": 7,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "source_url",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "''::text",
+        "ordinal": 8,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "scheduled_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 9,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "'queued'::text",
+        "ordinal": 10,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 11,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "metadata",
+        "type": "jsonb",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "'{}'::jsonb",
+        "ordinal": 12,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 13,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 14,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "sent_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 15,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "fanout_cursor",
+        "type": "text",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": null,
+        "ordinal": 16,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "fanout_complete",
+        "type": "boolean",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "default": "false",
+        "ordinal": 17,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 1,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "campaign_id",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 2,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "subscription_id",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 3,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "delivery_kind",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 4,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "idempotency_key",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 5,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "recipient_email",
+        "type": "character varying(254)",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 6,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "subject",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 7,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "text_body",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 8,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "html_body",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 9,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": "'queued'::text",
+        "ordinal": 10,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "attempts",
+        "type": "integer",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": "0",
+        "ordinal": 11,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "available_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 12,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "lease_until",
+        "type": "timestamp with time zone",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 13,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "provider_message_id",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 14,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "error_code",
+        "type": "text",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 15,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "queued_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 16,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "sent_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": null,
+        "ordinal": 17,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 18,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "id",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 1,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 2,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "require_verification",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 3,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "send_welcome",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 4,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "send_announcements",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 5,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "send_news",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 6,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "send_events",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 7,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "send_emergency_advisories",
+        "type": "boolean",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "true",
+        "ordinal": 8,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "batch_size",
+        "type": "integer",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "40",
+        "ordinal": 9,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "updated_by",
+        "type": "text",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": null,
+        "ordinal": 10,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 11,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "default": "'pending'::text",
+        "ordinal": 9,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "consent_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "default": null,
+        "ordinal": 10,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "confirmation_sent_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "default": null,
+        "ordinal": 11,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "welcome_sent_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "default": null,
+        "ordinal": 12,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "suppressed_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "default": null,
+        "ordinal": 13,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "suppression_reason",
+        "type": "text",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "default": null,
+        "ordinal": 14,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "default": "'website'::text",
+        "ordinal": 15,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "template_key",
+        "type": "text",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "default": null,
+        "ordinal": 1,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "default": null,
+        "ordinal": 2,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "subject_template",
+        "type": "text",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "default": null,
+        "ordinal": 3,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "heading_template",
+        "type": "text",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "default": null,
+        "ordinal": 4,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "body_template",
+        "type": "text",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "default": null,
+        "ordinal": 5,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "updated_by",
+        "type": "text",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "default": null,
+        "ordinal": 6,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 7,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "token_hash",
+        "type": "text",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "default": null,
+        "ordinal": 1,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "subscription_id",
+        "type": "text",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "default": null,
+        "ordinal": 2,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "default": "now()",
+        "ordinal": 3,
+        "identity": "",
+        "not_null": true,
+        "generated": ""
+      },
+      {
+        "name": "used_at",
+        "type": "timestamp with time zone",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "default": null,
+        "ordinal": 4,
+        "identity": "",
+        "not_null": false,
+        "generated": ""
       }
     ],
     "constraints": [
@@ -18148,6 +18980,118 @@
         "name": "news_content_origin_check",
         "type": "c",
         "definition": "CHECK (content_origin::text = ANY (ARRAY['human'::character varying, 'ai_assisted'::character varying, 'ai_generated'::character varying]::text[]))"
+      },
+      {
+        "name": "newsletter_audit_log_pkey",
+        "type": "p",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "newsletter_campaigns_campaign_type_check",
+        "type": "c",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "definition": "CHECK (campaign_type = ANY (ARRAY['welcome'::text, 'announcement'::text, 'news'::text, 'event'::text, 'emergency'::text, 'manual'::text]))"
+      },
+      {
+        "name": "newsletter_campaigns_pkey",
+        "type": "p",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "newsletter_campaigns_status_check",
+        "type": "c",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "definition": "CHECK (status = ANY (ARRAY['draft'::text, 'scheduled'::text, 'queued'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'cancelled'::text]))"
+      },
+      {
+        "name": "newsletter_deliveries_campaign_id_fkey",
+        "type": "f",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "FOREIGN KEY (campaign_id) REFERENCES newsletter_campaigns(id) ON DELETE SET NULL"
+      },
+      {
+        "name": "newsletter_deliveries_delivery_kind_check",
+        "type": "c",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "CHECK (delivery_kind = ANY (ARRAY['confirmation'::text, 'welcome'::text, 'unsubscribe'::text, 'campaign'::text, 'test'::text]))"
+      },
+      {
+        "name": "newsletter_deliveries_idempotency_key_key",
+        "type": "u",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "UNIQUE (idempotency_key)"
+      },
+      {
+        "name": "newsletter_deliveries_pkey",
+        "type": "p",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "newsletter_deliveries_status_check",
+        "type": "c",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "CHECK (status = ANY (ARRAY['queued'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'suppressed'::text]))"
+      },
+      {
+        "name": "newsletter_deliveries_subscription_id_fkey",
+        "type": "f",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "FOREIGN KEY (subscription_id) REFERENCES newsletter_subscriptions(id) ON DELETE SET NULL"
+      },
+      {
+        "name": "newsletter_settings_batch_size_check",
+        "type": "c",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "definition": "CHECK (batch_size >= 1 AND batch_size <= 100)"
+      },
+      {
+        "name": "newsletter_settings_id_check",
+        "type": "c",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "definition": "CHECK (id)"
+      },
+      {
+        "name": "newsletter_settings_pkey",
+        "type": "p",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "newsletter_templates_pkey",
+        "type": "p",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "definition": "PRIMARY KEY (template_key)"
+      },
+      {
+        "name": "newsletter_unsubscribe_tokens_pkey",
+        "type": "p",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "definition": "PRIMARY KEY (token_hash)"
+      },
+      {
+        "name": "newsletter_unsubscribe_tokens_subscription_id_fkey",
+        "type": "f",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "definition": "FOREIGN KEY (subscription_id) REFERENCES newsletter_subscriptions(id) ON DELETE CASCADE"
       }
     ],
     "indexes": [
@@ -19974,6 +20918,90 @@
         "table": "civictech_requests",
         "name": "civictech_requests_discord_retry_idx",
         "definition": "CREATE INDEX civictech_requests_discord_retry_idx ON public.civictech_requests USING btree (discord_notification_next_attempt_at, created_at) WHERE (discord_notification_status = 'pending'::text)"
+      },
+      {
+        "name": "newsletter_audit_created_idx",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "definition": "CREATE INDEX newsletter_audit_created_idx ON public.newsletter_audit_log USING btree (created_at DESC)"
+      },
+      {
+        "name": "newsletter_audit_log_pkey",
+        "table": "newsletter_audit_log",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_audit_log_pkey ON public.newsletter_audit_log USING btree (id)"
+      },
+      {
+        "name": "newsletter_campaigns_article_once_idx",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_campaigns_article_once_idx ON public.newsletter_campaigns USING btree (source_article_id) WHERE (source_article_id IS NOT NULL)"
+      },
+      {
+        "name": "newsletter_campaigns_pkey",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_campaigns_pkey ON public.newsletter_campaigns USING btree (id)"
+      },
+      {
+        "name": "newsletter_campaigns_schedule_idx",
+        "table": "newsletter_campaigns",
+        "schema": "public",
+        "definition": "CREATE INDEX newsletter_campaigns_schedule_idx ON public.newsletter_campaigns USING btree (status, scheduled_at)"
+      },
+      {
+        "name": "newsletter_deliveries_campaign_idx",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "CREATE INDEX newsletter_deliveries_campaign_idx ON public.newsletter_deliveries USING btree (campaign_id, status)"
+      },
+      {
+        "name": "newsletter_deliveries_claim_idx",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "CREATE INDEX newsletter_deliveries_claim_idx ON public.newsletter_deliveries USING btree (status, available_at, queued_at)"
+      },
+      {
+        "name": "newsletter_deliveries_idempotency_key_key",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_deliveries_idempotency_key_key ON public.newsletter_deliveries USING btree (idempotency_key)"
+      },
+      {
+        "name": "newsletter_deliveries_pkey",
+        "table": "newsletter_deliveries",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_deliveries_pkey ON public.newsletter_deliveries USING btree (id)"
+      },
+      {
+        "name": "newsletter_settings_pkey",
+        "table": "newsletter_settings",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_settings_pkey ON public.newsletter_settings USING btree (id)"
+      },
+      {
+        "name": "newsletter_subscriptions_status_created_idx",
+        "table": "newsletter_subscriptions",
+        "schema": "public",
+        "definition": "CREATE INDEX newsletter_subscriptions_status_created_idx ON public.newsletter_subscriptions USING btree (status, created_at DESC)"
+      },
+      {
+        "name": "newsletter_templates_pkey",
+        "table": "newsletter_templates",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_templates_pkey ON public.newsletter_templates USING btree (template_key)"
+      },
+      {
+        "name": "newsletter_unsubscribe_tokens_pkey",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "definition": "CREATE UNIQUE INDEX newsletter_unsubscribe_tokens_pkey ON public.newsletter_unsubscribe_tokens USING btree (token_hash)"
+      },
+      {
+        "name": "newsletter_unsubscribe_tokens_subscription_idx",
+        "table": "newsletter_unsubscribe_tokens",
+        "schema": "public",
+        "definition": "CREATE INDEX newsletter_unsubscribe_tokens_subscription_idx ON public.newsletter_unsubscribe_tokens USING btree (subscription_id)"
       }
     ],
     "functions": [
