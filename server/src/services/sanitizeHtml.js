@@ -1,10 +1,11 @@
 import sanitizeHtml from 'sanitize-html'
 
 const options = {
-  allowedTags: ['p', 'br', 'strong', 'em', 'u', 's', 'blockquote', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'a', 'img', 'video', 'audio', 'hr'],
+  allowedTags: ['p', 'br', 'strong', 'em', 'u', 's', 'blockquote', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'a', 'img', 'video', 'audio', 'figure', 'figcaption', 'hr'],
   allowedAttributes: {
-    a: ['href', 'title', 'target', 'rel', 'data-news-media'],
+    a: ['href', 'title', 'target', 'rel', 'data-news-media', 'data-link-preview'],
     img: ['src', 'alt', 'width', 'height', 'data-news-media'],
+    figure: ['data-destination-figure', 'data-news-media', 'data-figure-number'],
     video: ['src', 'controls', 'preload', 'width', 'height', 'data-news-media'],
     audio: ['src', 'controls', 'controlslist', 'preload', 'data-news-media'],
   },

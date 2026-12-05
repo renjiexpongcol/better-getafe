@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { destinationRequest } from '../services/destinations'
 import MediaFolderPicker from './MediaFolderBrowser'
 import useConfirmationDialog from './useConfirmationDialog'
@@ -22,7 +22,9 @@ export default function AdminDestinations({ canManageMedia }) {
   const [total, setTotal] = useState(0)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [galleryPickerOpen, setGalleryPickerOpen] = useState(false)
+  const [inlineImagePickerOpen, setInlineImagePickerOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+  const destinationContentRef = useRef(null)
   const { confirm, confirmationDialog } = useConfirmationDialog({ busy })
   const load = async () => { const data = await destinationRequest(`/api/admin/destinations?offset=${offset}`); setItems(data.items); setTotal(data.total) }
   useEffect(() => {
@@ -57,7 +59,19 @@ export default function AdminDestinations({ canManageMedia }) {
       <label>Title<input required maxLength={200} {...field('title')}/></label>
       <label>Slug<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={200} {...field('slug')}/></label>
       <label>Short description<textarea required maxLength={1200} {...field('shortDescription')}/></label>
-      <div className="destination-description-editor"><strong>Full description</strong><RichContentEditor value={editorContent(form.fullDescription)} onChange={value => setForm(current => ({ ...current, fullDescription: value }))} disabled={busy} allowMedia={false} /></div>
+      <div className="destination-description-editor"><strong>Full description</strong><RichContentEditor value={editorContent(form.fullDescription)} editorRef={destinationContentRef} onChange={value => setForm(current => ({ ...current, fullDescription: value }))} disabled={busy} allowMedia={false} figureImages onBrowseLibrary={canManageMedia ? () => setInlineImagePickerOpen(true) : undefined} />
+        {inlineImagePickerOpen && <MediaFolderPicker title="Insert a numbered figure" kind="images" onClose={() => setInlineImagePickerOpen(false)} onSelect={([item]) => {
+          const editor = destinationContentRef.current
+          if (!editor || !item?.id || !item.content_type?.startsWith('image/')) { setNotice('Choose an image from the Media Library to insert it into the description.'); setInlineImagePickerOpen(false); return }
+          const caption = window.prompt('Optional figure caption. The figure number is added automatically.', '')
+          if (caption === null) { setInlineImagePickerOpen(false); return }
+          let figureNumber = 1
+          editor.state.doc.descendants(node => { if (node.type.name === 'destinationFigure') figureNumber += 1 })
+          editor.chain().focus().insertContent({ type: 'destinationFigure', attrs: { src: item.preview_url || item.url || '', alt: item.original_filename || '', 'data-news-media': item.id, figureNumber, caption: caption.trim().slice(0, 500) } }).run()
+          setInlineImagePickerOpen(false)
+        }} />}
+        <small>Place the cursor where the image belongs, then choose Insert figure. Figures are numbered in reading order.</small>
+      </div>
       <div><strong>Featured image</strong> {canManageMedia && <button type="button" onClick={() => setPickerOpen(true)}>Choose featured image</button>}</div>
       {form.featuredImage && <p>{form.featuredImage.split('/').at(-1)}</p>}
       {selected?.storage_path === form.featuredImage && selected?.preview_url && <img className="cms-preview" src={selected.preview_url} alt="Selected featured image preview"/>}

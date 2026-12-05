@@ -6,7 +6,7 @@ import Link from '@tiptap/extension-link'
 import Underline from '@tiptap/extension-underline'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Bold, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, Music2, Underline as UnderlineIcon, Video, FolderOpen } from 'lucide-react'
-import { NewsAudio, NewsVideo } from './NewsMediaNodes'
+import { DestinationFigure, NewsAudio, NewsVideo } from './NewsMediaNodes'
 import './RichContentEditor.css'
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -43,6 +43,21 @@ function mediaNode(item, kind) {
   return { type: 'text', text: item.original_filename || 'Download attachment', marks: [{ type: 'link', attrs: { href, title: item.original_filename || 'Download attachment', 'data-news-media': id } }] }
 }
 
+function renumberFigures(editor) {
+  const updates = []
+  let figureNumber = 0
+  editor.state.doc.descendants((node, position) => {
+    if (node.type.name !== 'destinationFigure') return
+    figureNumber += 1
+    if (Number(node.attrs.figureNumber) !== figureNumber) updates.push({ position, node, figureNumber })
+  })
+  if (!updates.length) return false
+  const transaction = editor.state.tr
+  updates.forEach(({ position, node, figureNumber: nextNumber }) => transaction.setNodeMarkup(position, undefined, { ...node.attrs, figureNumber: nextNumber }))
+  editor.view.dispatch(transaction)
+  return true
+}
+
 function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrowseLibrary, onLink, allowMedia }) {
   const control = (label, Icon, active, action, extra = {}) => (
     <button type="button" className="cms-rich-editor-tool" aria-label={label} title={label}
@@ -60,6 +75,7 @@ function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrows
     {control('Bullet list', List, editor?.isActive('bulletList'), () => editor.chain().focus().toggleBulletList().run())}
     {control('Numbered list', ListOrdered, editor?.isActive('orderedList'), () => editor.chain().focus().toggleOrderedList().run())}
     {control('Add link', Link2, editor?.isActive('link'), onLink, { title: 'Link selected text to a website or portal page' })}
+    {!allowMedia && onBrowseLibrary && control('Insert figure', ImagePlus, false, onBrowseLibrary, { title: 'Insert a numbered figure from the Media Library at the cursor' })}
     {allowMedia && <>
       <span className="cms-rich-editor-divider" aria-hidden="true" />
       {control('Upload image', ImagePlus, false, () => onChooseUpload('image'))}
@@ -73,7 +89,7 @@ function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrows
   </div>
 }
 
-export default function RichContentEditor({ value = '', onChange, uploadFile, onUploadingChange, onBrowseLibrary, editorRef, disabled = false, allowMedia = true }) {
+export default function RichContentEditor({ value = '', onChange, uploadFile, onUploadingChange, onBrowseLibrary, editorRef, disabled = false, allowMedia = true, figureImages = false }) {
   const [error, setError] = useState('')
   const [uploadState, setUploadState] = useState('')
   const inputRefs = useRef({})
@@ -138,6 +154,7 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
   const extensions = useMemo(() => [
     StarterKit.configure({ heading: { levels: [2, 3] }, link: false, underline: false }),
     NewsImage,
+    ...(figureImages ? [DestinationFigure] : []),
     NewsAudio,
     NewsVideo,
     Link.extend({
@@ -150,12 +167,17 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
             parseHTML: element => element.getAttribute('data-news-media'),
             renderHTML: attrs => attrs['data-news-media'] ? { 'data-news-media': attrs['data-news-media'] } : {},
           },
+          'data-link-preview': {
+            default: null,
+            parseHTML: element => element.getAttribute('data-link-preview'),
+            renderHTML: attrs => attrs['data-link-preview'] ? { 'data-link-preview': attrs['data-link-preview'] } : {},
+          },
         }
       },
     }).configure({ openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' } }),
     Underline,
     Placeholder.configure({ placeholder: 'Write the full article content…' }),
-  ], [uploadFiles])
+  ], [uploadFiles, figureImages])
 
   const editor = useEditor({
     extensions,
@@ -181,7 +203,10 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
         return true
       },
     },
-    onUpdate: ({ editor: current }) => onChangeRef.current?.(current.getHTML()),
+    onUpdate: ({ editor: current }) => {
+      if (figureImages && renumberFigures(current)) return
+      onChangeRef.current?.(current.getHTML())
+    },
   })
 
   useEffect(() => {
@@ -206,15 +231,18 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
   const addLink = () => {
     if (!editor) return
     const current = editor.getAttributes('link').href || 'https://'
+    const currentPreview = editor.getAttributes('link')['data-link-preview'] || ''
     const raw = window.prompt('Enter a web address or internal portal path for the selected text (for example, /barangays/pandanon).', current)
     if (raw === null) return
     const href = raw.trim()
     if (!href) return editor.chain().focus().extendMarkRange('link').unsetLink().run()
+    const preview = window.prompt('Optional short description to show in the link hover preview.', currentPreview)
+    const setLink = () => editor.chain().focus().extendMarkRange('link').setLink({ href, 'data-link-preview': preview?.trim().slice(0, 240) || null }).run()
     const internalPath = href.startsWith('/') && !href.startsWith('//') && !/[\\\u0000-\u001f]/.test(href)
     try {
       if (internalPath) {
         setError('')
-        editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+        setLink()
         return
       }
       const parsed = new URL(href)
@@ -224,7 +252,7 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
       return
     }
     setError('')
-    editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+    setLink()
   }
 
   return <div className={`cms-rich-editor${disabled ? ' is-disabled' : ''}`}>
@@ -235,6 +263,6 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
       onChange={event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; if (files.length && editor) void uploadFiles(editor, files, null, kind) }} />)}
     <div className="cms-rich-editor-frame" aria-busy={Boolean(uploadState)}><EditorContent editor={editor} /></div>
     {error && <p className="cms-rich-editor-error" role="alert">{error}</p>}
-    {!error && <p className="cms-rich-editor-help">{allowMedia ? 'Images up to 5 MB, audio up to 20 MB, and video up to 100 MB.' : 'Select text, choose Add link, and enter a portal path such as /barangays/pandanon or /discover/pandanon-island.'}</p>}
+    {!error && <p className="cms-rich-editor-help">{allowMedia ? 'Images up to 5 MB, audio up to 20 MB, and video up to 100 MB.' : 'Select text, choose Add link, and enter a portal path such as /barangays/pandanon or /discover/pandanon-island. Add an optional short description to show on hover.'}{figureImages ? ' Place the cursor in the description and choose Insert figure to add a numbered image at that point.' : ''}</p>}
   </div>
 }

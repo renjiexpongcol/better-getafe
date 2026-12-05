@@ -47,6 +47,29 @@ export const NewsImage = Node.create({
   },
 })
 
+export const DestinationFigure = Node.create({
+  name: 'destinationFigure',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null, parseHTML: element => element.querySelector('img')?.getAttribute('src'), renderHTML: () => ({}) },
+      alt: { default: '', parseHTML: element => element.querySelector('img')?.getAttribute('alt') || '', renderHTML: () => ({}) },
+      'data-news-media': { default: null, parseHTML: element => element.getAttribute('data-news-media') || element.querySelector('img')?.getAttribute('data-news-media'), renderHTML: () => ({}) },
+      figureNumber: { default: 1, parseHTML: element => Number(element.getAttribute('data-figure-number')) || 1, renderHTML: () => ({}) },
+      caption: { default: '', parseHTML: element => element.querySelector('figcaption')?.textContent?.replace(/^Fig\.\s*\d+\.?\s*/i, '').trim() || '', renderHTML: () => ({}) },
+    }
+  },
+  parseHTML() { return [{ tag: 'figure[data-destination-figure]' }] },
+  renderHTML({ node }) {
+    const { src, alt, caption, figureNumber } = node.attrs
+    return ['figure', { 'data-destination-figure': 'true', 'data-news-media': node.attrs['data-news-media'], 'data-figure-number': figureNumber },
+      ['img', { src, alt: alt || '', 'data-news-media': node.attrs['data-news-media'] }],
+      ['figcaption', {}, `Fig. ${figureNumber}. ${caption || ''}`]]
+  },
+})
+
 export const NewsAudio = Node.create({
   name: 'newsAudio',
   group: 'block',

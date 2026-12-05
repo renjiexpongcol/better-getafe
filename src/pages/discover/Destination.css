@@ -21,12 +21,21 @@
 @keyframes destination-loading-shimmer { to { background-position: -220% 0; } }
 
 .destination-wiki-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   border-top: 1px solid #d8dfe7;
   border-bottom: 1px solid #c8ccd1;
   background: #f8f9fa;
 }
 
+.destination-wiki-header-backdrop { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
+.destination-wiki-header-backdrop img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 48%; opacity: .14; filter: saturate(.72); }
+.destination-wiki-header-backdrop::after { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(248 249 250 / 95%) 0%, rgb(248 249 250 / 88%) 58%, rgb(248 249 250 / 78%) 100%); content: ''; }
+
 .destination-wiki-header-inner {
+  position: relative;
+  z-index: 1;
   padding-top: 25px;
   padding-bottom: 25px;
 }
@@ -116,6 +125,9 @@
 .destination-wiki-rich-text h3 { font-size: 1.25rem; }
 .destination-wiki-rich-text ul,.destination-wiki-rich-text ol { padding-left: 1.6rem; }
 .destination-wiki-rich-text a { color: #0645ad; text-decoration: underline; text-underline-offset: 2px; }
+.destination-wiki-rich-text figure[data-destination-figure] { float: left; width: min(280px, 44%); margin: .2rem 1.25rem 1rem 0; padding: 4px; border: 1px solid #c8ccd1; background: #f8f9fa; }
+.destination-wiki-rich-text figure[data-destination-figure] img { display: block; width: 100%; max-height: 230px; aspect-ratio: 4 / 3; background: #eaecf0; object-fit: cover; }
+.destination-wiki-rich-text figure[data-destination-figure] figcaption { padding: 6px 3px 2px; color: #54595d; font-size: .8rem; line-height: 1.45; }
 .destination-suggestions { max-width: 1280px; padding-top: 4px; padding-bottom: 56px; }
 .destination-suggestions > h2 { margin: 0 0 18px; padding-bottom: 8px; border-bottom: 1px solid #a2a9b1; color: #202122; font-family: Georgia, 'Times New Roman', serif; font-size: 1.55rem; font-weight: 500; }
 .destination-suggestions-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
@@ -158,6 +170,8 @@
 .destination-wiki-summary dl > div:last-child { border-bottom: 0; }
 .destination-wiki-summary dt { color: #54595d; font-size: 0.8rem; line-height: 1.4; }
 .destination-wiki-summary dd { margin: 0; color: #202122; font-size: 0.88rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.destination-wiki-summary dd a { color: #0645ad; text-decoration: underline; text-underline-offset: 2px; }
+.destination-wiki-summary dd a:hover { color: #0b0080; }
 .destination-wiki-location { padding: 0 12px 13px; border-top: 1px solid #aab8c5; }
 .destination-wiki-location h3,.destination-wiki-sources h3 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px 0 9px; color: #202122; font-size: .87rem; font-weight: 700; }
 .destination-wiki-location h3 svg { color: #54595d; }

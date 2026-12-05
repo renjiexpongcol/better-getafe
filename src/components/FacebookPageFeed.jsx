@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { usePublicConfig } from '../context/PublicConfig'
 
 export function getFacebookPageUrl(settings = {}) {
@@ -28,11 +28,29 @@ const FacebookPageFeed = memo(function FacebookPageFeed({ pageUrl: configuredUrl
   const configuredFacebookUrl = configuredUrl || settings['general.facebookUrl'] || ''
   const embedMode = settings['general.facebookEmbedMode'] === 'fallback' ? 'fallback' : 'embed'
   const pageUrl = useMemo(() => getFacebookPageUrl({ 'general.facebookUrl': configuredFacebookUrl }), [configuredFacebookUrl])
+  const embedRef = useRef(null)
+  const [embedWidth, setEmbedWidth] = useState(500)
+  useEffect(() => {
+    const element = embedRef.current
+    if (!element) return undefined
+    const measure = () => {
+      const width = Math.min(500, Math.max(180, Math.floor(element.getBoundingClientRect().width)))
+      setEmbedWidth(current => current === width ? current : width)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const iframeSrc = useMemo(() => {
     if (!pageUrl || embedMode === 'fallback') return ''
-    const params = new URLSearchParams({ href: pageUrl, tabs: 'timeline', width: '500', adapt_container_width: 'true', small_header: 'false', hide_cover: 'false', show_facepile: 'true' })
+    const params = new URLSearchParams({ href: pageUrl, tabs: 'timeline', width: String(embedWidth), adapt_container_width: 'true', small_header: 'false', hide_cover: 'false', show_facepile: 'true' })
     return `https://www.facebook.com/plugins/page.php?${params.toString()}`
-  }, [embedMode, pageUrl])
+  }, [embedMode, embedWidth, pageUrl])
   const [status, setStatus] = useState('loading')
   const [retry, setRetry] = useState(0)
 
@@ -56,9 +74,9 @@ const FacebookPageFeed = memo(function FacebookPageFeed({ pageUrl: configuredUrl
         <h2 id="facebook-feed-title">Follow Getafe</h2>
         <p>Official announcements and community updates from the Municipality of Getafe.</p>
       </div>
-      <div className="facebook-page-feed-embed" data-embed-status={status}>
+      <div ref={embedRef} className="facebook-page-feed-embed" data-embed-status={status}>
         {iframeSrc && status === 'loading' && <div className="facebook-page-feed-placeholder" aria-hidden="true"><span className="facebook-mark">f</span><span>Loading official Facebook updates…</span></div>}
-        {embedMode === 'fallback' || !iframeSrc ? <FacebookFallbackCard /> : status === 'failed' ? <div className="facebook-page-feed-fallback"><span className="facebook-mark" aria-hidden="true">f</span><p>Facebook updates are temporarily unavailable.</p><button type="button" className="facebook-page-feed-retry" onClick={() => { setStatus('loading'); setRetry(value => value + 1) }}>Try again</button></div> : <iframe key={`${iframeSrc}:${retry}`} title="Municipality of Getafe Facebook Feed" src={iframeSrc} scrolling="no" frameBorder="0" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setStatus('loaded')} onError={() => setStatus('failed')}/>}
+        {embedMode === 'fallback' || !iframeSrc ? <FacebookFallbackCard /> : status === 'failed' ? <div className="facebook-page-feed-fallback"><span className="facebook-mark" aria-hidden="true">f</span><p>Facebook updates are temporarily unavailable.</p><button type="button" className="facebook-page-feed-retry" onClick={() => { setStatus('loading'); setRetry(value => value + 1) }}>Try again</button></div> : <iframe key={`${iframeSrc}:${retry}`} title="Municipality of Getafe Facebook Feed" src={iframeSrc} scrolling="auto" frameBorder="0" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setStatus('loaded')} onError={() => setStatus('failed')}/>}
       </div>
       <a className="facebook-page-feed-link" href={pageUrl} target="_blank" rel="noopener noreferrer">View on Facebook <ExternalLink size={15} aria-hidden="true" /></a>
     </aside>

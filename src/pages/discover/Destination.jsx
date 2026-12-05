@@ -2,14 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { useDestinations } from '../../services/destinations'
+import { useBarangays } from '../../hooks/usePublicResource'
 import { ResourceNotFound } from '../../components/RouteStatusPages'
 import OpenStreetMap from '../../components/OpenStreetMap'
 import ImageLightbox from '../../components/ImageLightbox'
+import RichLinkPreview from '../../components/RichLinkPreview'
 import './Destination.css'
+
+const normalizeArea = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const mentionsExactArea = (value, area) => {
+  const text = normalizeArea(value).replace(/[^a-z0-9]+/g, ' ').trim()
+  const name = normalizeArea(area).replace(/[^a-z0-9]+/g, ' ').trim()
+  return Boolean(name && ` ${text} `.includes(` ${name} `))
+}
 
 export default function Destination({ legacyKey } = {}) {
   const { slug } = useParams()
   const { data, loading, error, retry } = useDestinations(legacyKey ? `/api/discover/legacy/${encodeURIComponent(legacyKey)}` : `/api/discover/${encodeURIComponent(slug)}`)
+  const barangayDirectory = useBarangays()
   const suggestionsState = useDestinations('/api/discover?offset=0')
   const [selectedPhoto, setSelectedPhoto] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
@@ -37,6 +47,7 @@ export default function Destination({ legacyKey } = {}) {
   const activeIndex = selectedPhoto < photos.length ? selectedPhoto : 0
   const activePhoto = photos[activeIndex]
   const movePhoto = offset => setSelectedPhoto(current => (current + offset + photos.length) % photos.length)
+  const associatedBarangay = (barangayDirectory.items || []).find(item => mentionsExactArea(`${data?.title || ''} ${data?.location || ''}`, item.name))
   const suggestions = (suggestionsState.data?.items || [])
     .filter(item => item.slug !== data?.slug)
     .sort((left, right) => Number(Boolean(data?.category) && right.category === data.category) - Number(Boolean(data?.category) && left.category === data.category))
@@ -53,6 +64,7 @@ export default function Destination({ legacyKey } = {}) {
   return (
     <main className="destination-wiki">
       <header className="destination-wiki-header">
+        {data.imageUrl && <div className="destination-wiki-header-backdrop" aria-hidden="true"><img src={data.imageUrl} alt="" /></div>}
         <div className="container destination-wiki-header-inner">
           <h1>{data.title}</h1>
           <p className="destination-wiki-subtitle">{data.category ? `${data.category} · Getafe, Bohol` : 'Tourist destination in Getafe, Bohol.'}</p>
@@ -74,7 +86,7 @@ export default function Destination({ legacyKey } = {}) {
           </section>
           {data.fullDescription && <section className="destination-wiki-context" aria-labelledby="destination-about-title">
             <h3 id="destination-about-title">About this place</h3>
-            <div className="destination-wiki-rich-text" dangerouslySetInnerHTML={{ __html: data.fullDescription }} />
+            <RichLinkPreview html={data.fullDescription} />
           </section>}
         </article>
 
@@ -84,7 +96,7 @@ export default function Destination({ legacyKey } = {}) {
             <div><dt>Place</dt><dd>{data.title}</dd></div>
             {data.category && <div><dt>Category</dt><dd>{data.category}</dd></div>}
             {data.location && <div><dt>Location</dt><dd>{data.location}</dd></div>}
-            {photos.length > 0 && <div><dt>Photos</dt><dd>{photos.length}</dd></div>}
+            {associatedBarangay && <div><dt>Barangay</dt><dd><Link to={`/barangays/${encodeURIComponent(associatedBarangay.slug || associatedBarangay.id)}`}>{associatedBarangay.name}</Link></dd></div>}
           </dl>
           <section className="destination-wiki-location" aria-labelledby="destination-location-title">
             <h3 id="destination-location-title"><MapPin size={15} aria-hidden="true" /> Location</h3>

@@ -3,6 +3,7 @@ import { getMediaByStoragePath } from '../repositories/mediaRepository.js';
 import { createDownloadUrl } from './storage.js';
 import { getCmsPool } from './database.js';
 import { sanitizeDestinationDescription, validateDestination } from './destinationValidation.js';
+import { inlineNewsMediaIds } from './sanitizeHtml.js';
 import { getContentMedia, getContentMediaBatch, syncContentMedia } from '../repositories/contentMediaRepository.js';
 const decorate = async item => {
   const { galleryRelationships = [], ...destination } = item;
@@ -14,7 +15,19 @@ const decorate = async item => {
     caption: image.caption || '',
     position: Number(image.position || 0),
   })));
-  return { ...destination, fullDescription: sanitizeDestinationDescription(destination.fullDescription), galleryImages, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider) : '' };
+  const inlineMedia = await Promise.all(galleryRelationships.filter(image => image.role === 'inline').map(async image => ({
+    id: image.media_id,
+    url: await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider),
+  })));
+  const inlineUrls = new Map(inlineMedia.map(image => [String(image.id), image.url]));
+  const fullDescription = sanitizeDestinationDescription(destination.fullDescription).replace(/<img\b[^>]*>/gi, tag => {
+    const mediaId = tag.match(/\bdata-news-media=["']([^"']+)["']/i)?.[1];
+    const url = inlineUrls.get(String(mediaId || ''));
+    if (!url) return tag;
+    const safeUrl = url.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+    return /\bsrc=["'][^"']*["']/i.test(tag) ? tag.replace(/\bsrc=["'][^"']*["']/i, `src="${safeUrl}"`) : tag.replace(/>$/, ` src="${safeUrl}">`);
+  });
+  return { ...destination, fullDescription, galleryImages, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider) : '' };
 };
 const publicView = item => ({
   id: item.id,
@@ -84,7 +97,7 @@ export function registerDestinationRoutes(app, { admin, permission }) {
     }
     const item = await saveDestination(data, req.params.id);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
-    await syncContentMedia('destination', item.id, { featuredImage: item.featuredImage, galleryImages: data.galleryImages });
+    await syncContentMedia('destination', item.id, { featuredImage: item.featuredImage, galleryImages: data.galleryImages, inlineIds: inlineNewsMediaIds(data.fullDescription) });
     res.status(req.params.id ? 200 : 201).json(item);
   });
   app.post('/api/admin/destinations', ...guard, save);
