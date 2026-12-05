@@ -7,6 +7,7 @@ import { ResourceNotFound } from '../../components/RouteStatusPages'
 import OpenStreetMap from '../../components/OpenStreetMap'
 import ImageLightbox from '../../components/ImageLightbox'
 import RichLinkPreview from '../../components/RichLinkPreview'
+import DestinationReport from '../../components/DestinationReport'
 import './Destination.css'
 
 const normalizeArea = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -110,6 +111,7 @@ export default function Destination({ legacyKey } = {}) {
             <h3 id="destination-sources-title">Sources and further reading</h3>
             <ul>{data.sources.map((source, index) => <li key={`${source.url}-${index}`}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a></li>)}</ul>
           </section>}
+          <DestinationReport title={data.title} />
         </aside>
       </div>
       {suggestions.length > 0 && <section className="container destination-suggestions" aria-labelledby="destination-suggestions-title">

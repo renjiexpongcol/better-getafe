@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Link2 } from 'lucide-react'
 import ImageLightbox from './ImageLightbox'
 import './RichLinkPreview.css'
 
@@ -46,7 +45,6 @@ function linkDetails(anchor, barangays, destinations) {
       ...portalPreview,
       title: portalPreview?.title || anchor.textContent?.trim() || url.hostname,
       summary: anchor.getAttribute('data-link-preview') || anchor.getAttribute('title') || portalPreview?.summary || '',
-      host: url.hostname.replace(/^www\./, ''),
       image: portalPreview?.image || '',
       imageAlt: portalPreview?.imageAlt || '',
       kind: portalPreview?.kind || 'LINK PREVIEW',
@@ -64,7 +62,7 @@ function previewFor(anchor, barangays, destinations) {
   const left = Math.max(16, Math.min(rect.left, window.innerWidth - width - 16))
   const below = rect.bottom + 12
   const top = below + 230 < window.innerHeight ? below : Math.max(16, rect.top - 242)
-  return { ...details, href: anchor.href, left, top, width }
+  return { ...details, left, top, width }
 }
 
 export default function RichLinkPreview({ html, className = '', barangays = [], destinations = [], articleTitle = '' }) {
@@ -157,14 +155,12 @@ export default function RichLinkPreview({ html, className = '', barangays = [], 
       <div className="rich-link-preview-content">
         <div className="rich-link-preview-copy">
           <div className="rich-link-preview-heading">
-            <span className="rich-link-preview-icon"><Link2 size={18} aria-hidden="true" /></span>
-            <div><span>{preview.kind}</span><strong>{preview.title}</strong></div>
+            <div>{preview.kind !== 'BARANGAY PROFILE' && <span>{preview.kind}</span>}<strong>{preview.title}</strong></div>
           </div>
           <p>{preview.summary || 'Open this reference to read the full page.'}</p>
         </div>
         {preview.image && <img className="rich-link-preview-image" src={preview.image} alt={preview.imageAlt} loading="lazy" />}
       </div>
-      <a href={preview.href} target="_blank" rel="noopener noreferrer">{preview.host} <ArrowUpRight size={14} aria-hidden="true" /></a>
     </aside>}
     {lightbox && <ImageLightbox
       images={lightbox.images}

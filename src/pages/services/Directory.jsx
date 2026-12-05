@@ -1,6 +1,6 @@
 import { useDataRevision } from '../../hooks/usePublicResource'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Building2, FileCheck2 } from 'lucide-react'
+import { ArrowRight, Building2, FileCheck2, Info } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SearchInput } from '../../components/ui/Primitives'
 import { publicApi } from '../../services/apiClient'
@@ -57,7 +57,18 @@ export default function Directory() {
       {unavailable && <p className="service-directory-status" role="status">Some live office or online-service details could not be loaded. The public service directory remains available.</p>}
       {service ? service.id === 'emergency-hotlines'
         ? <article className="service-directory-detail"><FileCheck2 size={26} aria-hidden="true" /><p className="eyebrow">{service.categoryLabel}</p><h2>{service.name}</h2><p>Find published emergency agencies and contact details for public safety and emergency assistance in Getafe.</p><div className="published-page-actions"><Link className="ui-button ui-button--primary" to="/emergency-hotlines">View emergency hotlines <ArrowRight size={16} aria-hidden="true" /></Link><Link className="ui-button ui-button--outline" to="/services/directory">Browse all services</Link></div></article>
-        : <article className="service-directory-detail"><FileCheck2 size={26} aria-hidden="true" /><p className="eyebrow">{service.categoryLabel}</p><h2>{service.name}</h2><p>{service.description}</p><p className="service-directory-availability">{service.availabilityLabel}</p><p>Detailed requirements, fees, and processing information are not published here. Confirm current information with the responsible municipal office.</p><div className="published-page-actions"><Link className="ui-button ui-button--outline" to="/services/directory">Browse all services</Link><Link className="ui-button ui-button--outline" to="/contact">Contact the municipality</Link></div></article>
+        : <article className="service-directory-detail service-directory-detail-card">
+          <div className="service-directory-detail-heading">
+            <span className="service-directory-detail-icon"><FileCheck2 size={24} aria-hidden="true" /></span>
+            <div><p className="eyebrow">{service.categoryLabel}</p><h2>{service.name}</h2></div>
+          </div>
+          <p className="service-directory-detail-description">{service.description}</p>
+          <div className="service-directory-detail-note"><Info size={18} aria-hidden="true" /><p><strong>Information guide</strong><span>Detailed requirements, fees, and processing information are not published here. Contact the responsible municipal office to confirm current details.</span></p></div>
+          <div className="published-page-actions">
+            <Link className="ui-button ui-button--primary" to="/services/directory">Browse all services <ArrowRight size={16} aria-hidden="true" /></Link>
+            <Link className="ui-button ui-button--outline" to="/contact">Contact the municipality</Link>
+          </div>
+        </article>
         : <>
           {!categoryFilter && <section className="service-directory-core" aria-label="Municipal service categories">{PUBLIC_SERVICE_CATEGORIES.map(category => {
             const categoryServices = coreServices.filter(item => item.categoryId === category.id)
@@ -68,7 +79,7 @@ export default function Directory() {
           {results.length > 0 && <section className="service-directory-offices" aria-labelledby="directory-offices"><h2 id="directory-offices">Offices</h2><div className="service-directory-grid service-directory-office-grid">{results.map(office => <article className="service-directory-card service-directory-office-card" key={office.id}><Building2 size={22} aria-hidden="true" /><h3>{office.name}</h3><p>{office.shortDescription}</p><Link to={`/departments/${encodeURIComponent(office.slug)}`} className="service-directory-link">View office information <ArrowRight size={16} aria-hidden="true" /></Link></article>)}</div></section>}
           {!coreServices.length && !services.length && !results.length && <div className="service-directory-empty" role="status"><h2>No results for “{query}”</h2><p>Try a service name, office name, or abbreviation such as RHU or BPLO.</p><button type="button" onClick={() => setParams({})}>Browse all</button> <Link to="/contact">Contact the municipality</Link></div>}
         </>}
-      <div className="service-directory-footer-link"><Link to="/services">View online service listings <ArrowRight size={16} aria-hidden="true" /></Link></div>
+      {!service && <div className="service-directory-footer-link"><Link to="/services">View online service listings <ArrowRight size={16} aria-hidden="true" /></Link></div>}
     </div></section>
   </main>
 }
