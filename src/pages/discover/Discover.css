@@ -1,12 +1,12 @@
-.discover-page {
+.discover-landing {
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 0 0 2.5rem;
+  padding: 0;
   color: #fff;
 }
 
-.discover-page .discover-hero {
+.discover-landing .discover-hero {
   position: relative;
   isolation: isolate;
   display: flex;
@@ -66,7 +66,7 @@
 .discover-eyebrow svg { color: #8dd3ff; }
 .discover-eyebrow span { color: #8dd3ff; }
 
-.discover-page .discover-intro h1 {
+.discover-landing .discover-intro h1 {
   margin: 0;
   color: #fff;
   font-size: clamp(4rem, 7vw, 7.4rem);
@@ -135,7 +135,7 @@
   text-transform: uppercase;
 }
 
-.discover-page .discover-featured-heading h2 {
+.discover-landing .discover-featured-heading h2 {
   margin: 0.4rem 0 0;
   color: #fff;
   font-size: clamp(1.55rem, 2.4vw, 2.25rem);
@@ -215,9 +215,7 @@
 .discover-load-error { display: grid; min-height: 220px; align-content: center; justify-items: start; gap: 0.7rem; padding: 1.5rem; border: 1px solid rgb(255 255 255 / 28%); border-radius: 1rem; background: rgb(8 38 64 / 35%); color: #fff; }
 .discover-load-error p { margin: 0; }
 .discover-load-error a,.discover-load-error button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 42px; padding: 0.55rem 0.9rem; border: 1px solid rgb(255 255 255 / 55%); border-radius: 999px; background: transparent; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
-.discover-hero-caption { position: absolute; right: max(1.75rem, calc((100vw - 1440px) / 2)); bottom: 1.25rem; color: rgb(255 255 255 / 66%); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; }
-
-.discover-page .discover-pagination { display: flex; justify-content: center; gap: 0.75rem; margin: 1.5rem auto 0; padding: 0 1rem; }
+.discover-landing .discover-pagination { display: flex; justify-content: center; gap: 0.75rem; margin: 1.5rem auto 2.5rem; padding: 0 1rem; }
 
 @keyframes discover-image-arrive { from { transform: scale(1.035); } to { transform: scale(1); } }
 @keyframes discover-skeleton-shimmer { to { background-position: -220% 0; } }
@@ -234,21 +232,20 @@
 }
 
 @media (max-width: 720px) {
-  .discover-page .discover-hero { min-height: 0; }
+  .discover-landing .discover-hero { min-height: 0; }
   .discover-hero-image { object-position: 43% center; }
   .discover-hero-overlay { background: linear-gradient(180deg, rgb(4 27 50 / 78%) 0%, rgb(5 39 67 / 78%) 47%, rgb(5 38 64 / 88%) 100%); }
   .discover-hero-inner { grid-template-columns: minmax(0, 1fr); gap: 2.75rem; width: calc(100% - 2rem); padding: 4.25rem 0 4.75rem; }
   .discover-intro { max-width: 520px; padding: 0; }
-  .discover-page .discover-intro h1 { font-size: clamp(3.8rem, 15vw, 6rem); }
+  .discover-landing .discover-intro h1 { font-size: clamp(3.8rem, 15vw, 6rem); }
   .discover-subtitle { margin-top: 1.3rem; }
   .discover-description { max-width: 480px; font-size: 0.95rem; }
   .discover-more { margin-top: 1.3rem; }
   .discover-featured-heading { align-items: end; }
   .discover-featured-heading > div > span { font-size: 0.67rem; }
-  .discover-page .discover-featured-heading h2 { font-size: 1.55rem; }
+  .discover-landing .discover-featured-heading h2 { font-size: 1.55rem; }
   .discover-destination { flex-basis: min(76vw, 290px); min-height: 360px; }
   .discover-destination-placeholder { flex-basis: min(76vw, 290px); min-height: 360px; }
-  .discover-hero-caption { right: 1rem; bottom: 0.85rem; font-size: 0.62rem; }
 }
 
 @media (max-width: 400px) {

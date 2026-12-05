@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, Compass } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useDestinations } from '../../services/destinations'
 import './Discover.css'
@@ -94,13 +94,12 @@ export default function Discover() {
   const destinations = data?.items || []
 
   return (
-    <main className="discover-page">
+    <main className="discover-landing">
       <section className="discover-hero" aria-labelledby="discover-title">
         <img className="discover-hero-image" src="/assets/Getafe_Bohol_1.jpg" alt="" aria-hidden="true" />
         <div className="discover-hero-overlay" aria-hidden="true" />
         <div className="discover-hero-inner">
           <div className="discover-intro">
-            <p className="discover-eyebrow"><Compass size={17} aria-hidden="true" /> Getafe, Bohol <span>·</span> Philippines</p>
             <h1 id="discover-title">Discover<br /><span>Getafe</span></h1>
             <p className="discover-subtitle">Find your own piece of island life.</p>
             <p className="discover-description">From quiet mangrove waterways and island shores to the warmth of its communities, Getafe invites you to experience a different side of Bohol.</p>
@@ -109,7 +108,7 @@ export default function Discover() {
 
           <div className="discover-featured" id="discover-destinations">
             <div className="discover-featured-heading">
-              <div><span>Explore the municipality</span><h2>Find your Getafe</h2></div>
+              <div><h2>Find your Getafe</h2></div>
               <Link to="/tourism" className="discover-all-guides">Tourism guides <ArrowRight size={16} aria-hidden="true" /></Link>
             </div>
             {loading ? <DestinationCarouselSkeleton /> : error ? (
@@ -119,10 +118,9 @@ export default function Discover() {
             )}
           </div>
         </div>
-        <span className="discover-hero-caption">A closer look at Getafe, Bohol</span>
       </section>
 
-      {!loading && !error && destinations.length > 0 && <nav className="discover-pagination" aria-label="Destination pages">
+      {!loading && !error && destinations.length > 0 && (offset > 0 || offset + destinations.length < (data?.total || 0)) && <nav className="discover-pagination" aria-label="Destination pages">
         {offset > 0 && <button className="btn btn-primary" onClick={() => { setOffset(offset - 100); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Previous destinations</button>}
         {offset + destinations.length < (data?.total || 0) && <button className="btn btn-primary" onClick={() => { setOffset(offset + 100); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>More destinations</button>}
       </nav>}

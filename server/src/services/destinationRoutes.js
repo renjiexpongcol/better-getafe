@@ -3,10 +3,18 @@ import { getMediaByStoragePath } from '../repositories/mediaRepository.js';
 import { createDownloadUrl } from './storage.js';
 import { getCmsPool } from './database.js';
 import { validateDestination } from './destinationValidation.js';
-import { syncContentMedia } from '../repositories/contentMediaRepository.js';
+import { getContentMedia, getContentMediaBatch, syncContentMedia } from '../repositories/contentMediaRepository.js';
 const decorate = async item => {
+  const { galleryRelationships = [], ...destination } = item;
   const media = item.featuredImage ? await getMediaByStoragePath(item.featuredImage) : null;
-  return { ...item, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider) : '' };
+  const galleryImages = await Promise.all(galleryRelationships.filter(image => image.role === 'gallery').map(async image => ({
+    storage_path: image.storage_path,
+    url: await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider),
+    alt: image.alt_text || '',
+    caption: image.caption || '',
+    position: Number(image.position || 0),
+  })));
+  return { ...destination, galleryImages, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider) : '' };
 };
 const publicView = item => ({
   id: item.id,
@@ -21,6 +29,7 @@ const publicView = item => ({
   featured: item.featured,
   displayOrder: item.displayOrder,
   imageUrl: item.imageUrl,
+  galleryImages: (item.galleryImages || []).map(({ url, alt, caption, position }) => ({ url, alt, caption, position })),
 });
 export function registerDestinationRoutes(app, { admin, permission }) {
   const guard = [admin, permission('content.news.manage')];
@@ -40,30 +49,37 @@ export function registerDestinationRoutes(app, { admin, permission }) {
   app.get('/api/discover/legacy/:key', handle(async (req, res) => {
     const item = await findLegacyDestination(req.params.key);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
-    res.json(publicView(await decorate(item)));
+    const relationships = await getContentMedia('destination', item.id);
+    res.json(publicView(await decorate({ ...item, galleryRelationships: relationships })));
   }));
   app.get('/api/discover/:slug', handle(async (req, res) => {
     const item = await findDestination(req.params.slug);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
-    res.json(publicView(await decorate(item)));
+    const relationships = await getContentMedia('destination', item.id);
+    res.json(publicView(await decorate({ ...item, galleryRelationships: relationships })));
   }));
-  app.get('/api/admin/destinations', ...guard, handle(async (req, res) => res.json(await listDestinations({ admin: true, limit: 100, offset: Math.max(0, Number.parseInt(req.query.offset, 10) || 0) }))));
+  app.get('/api/admin/destinations', ...guard, handle(async (req, res) => {
+    const result = await listDestinations({ admin: true, limit: 100, offset: Math.max(0, Number.parseInt(req.query.offset, 10) || 0) });
+    const relationships = await getContentMediaBatch('destination', result.items.map(item => item.id));
+    res.json({ ...result, items: await Promise.all(result.items.map(item => decorate({ ...item, galleryRelationships: relationships.get(item.id) || [] }))) });
+  }));
   app.get('/api/admin/destinations/:id', ...guard, handle(async (req, res) => {
     const item = await findDestinationById(req.params.id);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
-    res.json(publicView(await decorate(item)));
+    const relationships = await getContentMedia('destination', item.id);
+    res.json(await decorate({ ...item, galleryRelationships: relationships }));
   }));
   const save = handle(async (req, res) => {
     let data;
     try { data = validateDestination(req.body || {}); }
     catch (error) { return res.status(422).json({ error: error.message }); }
-    if (data.featuredImage) {
-      const media = await getMediaByStoragePath(data.featuredImage);
-      if (!media || !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(media.content_type)) return res.status(422).json({ error: 'Choose an existing Media Library image.' });
+    for (const storagePath of [data.featuredImage, ...data.galleryImages.map(image => image.storage_path)].filter(Boolean)) {
+      const media = await getMediaByStoragePath(storagePath);
+      if (!media || !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(media.content_type)) return res.status(422).json({ error: 'Choose existing image files from the Media Library.' });
     }
     const item = await saveDestination(data, req.params.id);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
-    await syncContentMedia('destination', item.id, { featuredImage: item.featuredImage });
+    await syncContentMedia('destination', item.id, { featuredImage: item.featuredImage, galleryImages: data.galleryImages });
     res.status(req.params.id ? 200 : 201).json(item);
   });
   app.post('/api/admin/destinations', ...guard, save);

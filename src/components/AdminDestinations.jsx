@@ -3,7 +3,7 @@ import { destinationRequest } from '../services/destinations'
 import MediaFolderPicker from './MediaFolderBrowser'
 import useConfirmationDialog from './useConfirmationDialog'
 import './DiscoverGetafe.css'
-const blank = { title: '', slug: '', shortDescription: '', fullDescription: '', featuredImage: '', imageAlt: '', location: '', category: '', published: false, featured: false, displayOrder: 0 }
+const blank = { title: '', slug: '', shortDescription: '', fullDescription: '', featuredImage: '', imageAlt: '', galleryImages: [], location: '', category: '', published: false, featured: false, displayOrder: 0 }
 export default function AdminDestinations({ canManageMedia }) {
   const [items, setItems] = useState([])
   const [form, setForm] = useState(null)
@@ -13,6 +13,7 @@ export default function AdminDestinations({ canManageMedia }) {
   const [offset, setOffset] = useState(0)
   const [total, setTotal] = useState(0)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [galleryPickerOpen, setGalleryPickerOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const { confirm, confirmationDialog } = useConfirmationDialog({ busy })
   const load = async () => { const data = await destinationRequest(`/api/admin/destinations?offset=${offset}`); setItems(data.items); setTotal(data.total) }
@@ -56,6 +57,29 @@ export default function AdminDestinations({ canManageMedia }) {
         setSelected(item); setForm(current => ({ ...current, featuredImage: item.storage_path })); setPickerOpen(false)
       }} />}
       <label>Image alt text<input required={form.published} maxLength={500} {...field('imageAlt')}/></label>
+      <div className="destination-gallery-editor">
+        <div className="destination-gallery-heading"><strong>Additional photos</strong><span>{(form.galleryImages || []).length} / 30</span></div>
+        <p>Add more photos of this tourist spot. The featured image remains the cover image.</p>
+        {canManageMedia && <button type="button" disabled={(form.galleryImages || []).length >= 30} onClick={() => setGalleryPickerOpen(true)}>Add photos</button>}
+        {galleryPickerOpen && <MediaFolderPicker title="Add destination photos" multiple attached={[form.featuredImage, ...(form.galleryImages || []).map(image => image.storage_path)].filter(Boolean)} onClose={() => setGalleryPickerOpen(false)} onSelect={selectedItems => {
+          setForm(current => {
+            const existingPaths = new Set((current.galleryImages || []).map(image => image.storage_path))
+            const additions = selectedItems.filter(item => !existingPaths.has(item.storage_path)).map(item => ({ storage_path: item.storage_path, alt: '', caption: '', previewUrl: item.preview_url || '' }))
+            return { ...current, galleryImages: [...(current.galleryImages || []), ...additions].slice(0, 30) }
+          })
+          setGalleryPickerOpen(false)
+        }} />}
+        {(form.galleryImages || []).length > 0 && <div className="destination-gallery-list">
+          {form.galleryImages.map((image, index) => <article className="destination-gallery-item" key={image.storage_path}>
+            <img src={image.url || image.previewUrl || ''} alt="" />
+            <div><strong>{image.storage_path.split('/').at(-1)}</strong>
+              <label>Photo alt text<input value={image.alt || ''} maxLength={500} required={form.published} onChange={event => setForm(current => ({ ...current, galleryImages: current.galleryImages.map((photo, photoIndex) => photoIndex === index ? { ...photo, alt: event.target.value } : photo) }))} /></label>
+              <label>Caption (optional)<input value={image.caption || ''} maxLength={500} onChange={event => setForm(current => ({ ...current, galleryImages: current.galleryImages.map((photo, photoIndex) => photoIndex === index ? { ...photo, caption: event.target.value } : photo) }))} /></label>
+            </div>
+            <button type="button" aria-label={`Remove ${image.storage_path.split('/').at(-1)}`} onClick={() => setForm(current => ({ ...current, galleryImages: current.galleryImages.filter((_, photoIndex) => photoIndex !== index) }))}>Remove</button>
+          </article>)}
+        </div>}
+      </div>
       <label>Location<input maxLength={300} {...field('location')}/></label>
       <label>Category<input maxLength={100} list="destination-categories" {...field('category')}/></label><datalist id="destination-categories">{['Islands', 'Marine & Coastal', 'Nature', 'Culture & Heritage', 'Community'].map(value => <option key={value} value={value}/>)}</datalist>
       <label>Display order<input type="number" min="0" max="100000" required value={form.displayOrder} onChange={event => setForm({ ...form, displayOrder: Number(event.target.value) })}/></label>
