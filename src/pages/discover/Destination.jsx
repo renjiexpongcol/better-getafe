@@ -66,7 +66,7 @@ export default function Destination({ legacyKey } = {}) {
     <main className="destination-wiki">
       <header className="destination-wiki-header">
         {data.imageUrl && <div className="destination-wiki-header-backdrop" aria-hidden="true"><img src={data.imageUrl} alt="" /></div>}
-        <div className="container destination-wiki-header-inner">
+        <div className="destination-wiki-header-inner">
           <h1>{data.title}</h1>
         </div>
       </header>

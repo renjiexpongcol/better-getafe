@@ -46,7 +46,7 @@ export default function Footer() {
     ['Instagram', safeExternalUrl(import.meta.env.VITE_GETAFE_INSTAGRAM_URL), FaInstagram],
     ['YouTube', safeExternalUrl(import.meta.env.VITE_GETAFE_YOUTUBE_URL), FaYoutube],
     ['X', safeExternalUrl(import.meta.env.VITE_GETAFE_X_URL), FaXTwitter],
-    ['GitHub', safeExternalUrl(import.meta.env.VITE_GETAFE_GITHUB_URL), FaGithub],
+    ['GitHub', safeExternalUrl(import.meta.env.VITE_GETAFE_GITHUB_URL || 'https://github.com/renjiexpongcol/better-getafe'), FaGithub],
     ['RSS Feed', '/rss.xml', FaRss],
   ].filter(([, url]) => url)
   const groups = [['Explore Getafe', [...EXPLORE_LINKS, ...SERVICE_LINKS]], ['Government Links', GOV_LINKS], ['Judiciary', JUDICIARY_LINKS]]

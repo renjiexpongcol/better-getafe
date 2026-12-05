@@ -111,7 +111,7 @@ export default function Header({ featuresEnabled = true }) {
 
 
   useEffect(() => {
-    if (!featuresEnabled || !desktop) return undefined
+    if (!featuresEnabled) return undefined
     const formatter = new Intl.DateTimeFormat(settings['general.locale'] || 'en-PH', {
       timeZone: settings['general.timezone'] || 'Asia/Manila', weekday: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
     })
@@ -122,7 +122,7 @@ export default function Header({ featuresEnabled = true }) {
     updateTime()
     const interval = setInterval(updateTime, 1000)
     return () => clearInterval(interval)
-  }, [featuresEnabled, desktop, settings['general.locale'], settings['general.timezone']])
+  }, [featuresEnabled, settings['general.locale'], settings['general.timezone']])
 
   useEffect(() => {
     const handleScroll = () => {

@@ -10630,11 +10630,22 @@ body { background: var(--surface-muted); color: var(--text-primary); }
   .page-shell .nav-actions .header-status {
     order: 3;
     display: grid;
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
     margin: 0;
     padding: 8px 0;
     border-top: 1px solid var(--border);
+  }
+
+  .page-shell .nav-actions .header-clock {
+    min-width: 0;
+    padding-left: 12px;
+  }
+
+  .page-shell .nav-actions .header-clock-label,
+  .page-shell .nav-actions .philippine-time {
+    overflow-wrap: anywhere;
   }
 
   .page-shell .nav-actions > .login-button,
@@ -10648,6 +10659,37 @@ body { background: var(--surface-muted); color: var(--text-primary); }
   .page-shell .brand-subtitle { font-size: .61rem; }
   .page-shell .mobile-menu-toggle { width: 44px; height: 44px; }
   .page-shell .nav-actions .header-status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 701px) and (max-width: 1120px) {
+  .page-shell .topbar-inner {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .page-shell .topbar .brand-wrap {
+    order: 1;
+    flex: 1 1 170px;
+    min-width: 140px;
+  }
+
+  .page-shell .nav-actions .header-status {
+    order: 2;
+    flex: 0 1 340px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(340px, 46vw);
+    margin-left: auto;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .page-shell .mobile-menu-toggle {
+    order: 3;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    margin-left: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
