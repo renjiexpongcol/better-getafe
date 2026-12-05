@@ -1,6 +1,6 @@
 ﻿import { useDataRevision } from '../../hooks/usePublicResource'
 import { useEffect, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { ErrorPage, ResourceNotFound } from '../../components/RouteStatusPages'
 import { publicApi } from '../../services/apiClient'
 
@@ -47,30 +47,26 @@ export default function BarangayOfficial() {
   return <main className="barangay-official-page">
     <section className="page-header">
       <div className="container official-profile-header">
-        <div className="official-profile-icon"><img src={profilePhoto} alt={`${officialName} profile`} onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = PLACEHOLDER }} /></div>
-        <p className="barangay-hero-eyebrow">PUNONG BARANGAY Â· GETAFE, BOHOL</p>
         <h1>{officialName}</h1>
         <p>Barangay {barangay.name}</p>
       </div>
     </section>
     <div className="container official-profile-content official-profile-layout">
       <article className="barangay-detail-card official-profile-bio">
-        <p className="history-kicker">OFFICIAL PROFILE</p>
         <h2>About the Punong Barangay</h2>
         {biography ? <p>{biography}</p> : <p>Biography information for {officialName} is not currently available.</p>}
         {barangay.captainDetails && <div className="barangay-rich-content" dangerouslySetInnerHTML={{ __html: barangay.captainDetails }} />}
-        {(termStart || termEnd) && <p className="official-term"><strong>Term:</strong> {termStart || 'Date not listed'} â€“ {termEnd || 'Present'}</p>}
       </article>
       <aside className="official-profile-summary-data" aria-labelledby="official-summary-title">
         <h2 id="official-summary-title">{officialName}</h2>
         <figure className="official-profile-summary-photo">
           <img src={profilePhoto} alt={official?.photoAlt || official?.photo_alt || `${officialName}, Punong Barangay of ${barangay.name}`} onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = PLACEHOLDER }} />
-          <figcaption>Official portrait Â· Punong Barangay, {barangay.name}</figcaption>
+          <figcaption>Official portrait of the Punong Barangay of {barangay.name}</figcaption>
         </figure>
         <dl>
           <div><dt>Position</dt><dd>{position}</dd></div>
-          <div><dt>Barangay</dt><dd>{barangay.name}</dd></div>
-          {(termStart || termEnd) && <div><dt>In office</dt><dd>{termStart || 'Date not listed'} â€“ {termEnd || 'Date not listed'}</dd></div>}
+          <div><dt>Barangay</dt><dd><Link to={`/barangays/${encodeURIComponent(barangay.id)}`}>{barangay.name}</Link></dd></div>
+          {(termStart || termEnd) && <div><dt>In office</dt><dd>{termStart || 'Date not listed'} to {termEnd || 'Date not listed'}</dd></div>}
           <div><dt>Municipality</dt><dd>Getafe, Bohol</dd></div>
         </dl>
       </aside>
