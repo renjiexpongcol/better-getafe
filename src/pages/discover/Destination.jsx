@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { useDestinations } from '../../services/destinations'
@@ -11,6 +11,19 @@ export default function Destination({ legacyKey } = {}) {
   const { data, loading, error, retry } = useDestinations(legacyKey ? `/api/discover/legacy/${encodeURIComponent(legacyKey)}` : `/api/discover/${encodeURIComponent(slug)}`)
   const suggestionsState = useDestinations('/api/discover?offset=0')
   const [selectedPhoto, setSelectedPhoto] = useState(0)
+  const [loadingExpired, setLoadingExpired] = useState(false)
+  const [retrySequence, setRetrySequence] = useState(0)
+  useEffect(() => {
+    setLoadingExpired(false)
+    if (!loading) return undefined
+    const timeout = window.setTimeout(() => setLoadingExpired(true), 20000)
+    return () => window.clearTimeout(timeout)
+  }, [loading, slug, legacyKey, retrySequence])
+  const retryDestination = () => {
+    setLoadingExpired(false)
+    setRetrySequence(value => value + 1)
+    retry()
+  }
   const photos = useMemo(() => {
     if (!data) return []
     return [
@@ -25,9 +38,13 @@ export default function Destination({ legacyKey } = {}) {
     .sort((left, right) => Number(Boolean(data?.category) && right.category === data.category) - Number(Boolean(data?.category) && left.category === data.category))
     .slice(0, 3)
 
-  if (loading) return <main className="destination-wiki" role="status">Loading destination…</main>
+  if (loading && loadingExpired) return <main className="destination-wiki destination-wiki-state" role="alert"><h1>Destination is taking longer to load</h1><p>There may be a temporary connection issue. Try loading this guide again.</p><button className="btn btn-primary" onClick={retryDestination}>Try again</button><Link to="/discover">Back to Discover Getafe</Link></main>
+  if (loading) return <main className="destination-wiki destination-wiki-loading" role="status" aria-label="Loading destination">
+    <div className="destination-wiki-loading-heading"><span /><span /><span /></div>
+    <div className="destination-wiki-loading-layout"><div><span /><span /><span /><span /><span /></div><aside><span /><span /><span /><span /></aside></div>
+  </main>
   if (error?.status === 404) return <ResourceNotFound title="Destination not found" message="This destination may have been removed or is not currently published." browseLabel="Discover Getafe" browseTo="/discover" />
-  if (error) return <main className="destination-wiki destination-wiki-state"><h1>Destination information unavailable</h1><p>Please try again later.</p><button className="btn btn-primary" onClick={retry}>Try again</button><Link to="/discover">Back to Discover Getafe</Link></main>
+  if (error) return <main className="destination-wiki destination-wiki-state"><h1>Destination information unavailable</h1><p>Please try again later.</p><button className="btn btn-primary" onClick={retryDestination}>Try again</button><Link to="/discover">Back to Discover Getafe</Link></main>
 
   return (
     <main className="destination-wiki">
