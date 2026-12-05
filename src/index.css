@@ -1696,19 +1696,17 @@ button:focus-visible {
 .facebook-page-feed-native-fallback a { display: inline-flex; align-items: center; gap: 7px; justify-self: start; margin-top: 7px; color: #1268b3; font-size: .82rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .facebook-page-feed-link { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; margin: 0 20px 18px; padding-top: 14px; color: #1268b3; font-size: .8rem; font-weight: 600; }
 @media (min-width: 1100px) {
-  .facebook-page-feed { height: var(--facebook-panel-height, auto); max-height: var(--facebook-panel-height, none); margin-top: 0; }
+  .facebook-page-feed { margin-top: 0; }
 }
 @media (max-width: 1099px) {
   .municipality-updates-inner { display: block; }
   .facebook-page-feed { height: auto; max-height: none; max-width: 100%; margin: 34px auto 0; }
-  .facebook-page-feed-embed { height: 520px; flex-basis: 520px; }
 }
 @media (max-width: 760px) {
   .municipality-updates-section { padding-block: 42px 46px; }
   .municipality-updates-section .home-news-head { gap: 12px; }
   .municipality-updates-section .home-news-grid { grid-template-columns: 1fr; gap: 16px; }
   .facebook-page-feed { margin-top: 28px; }
-  .facebook-page-feed-embed { height: 500px; flex-basis: 500px; }
 }
 @media (max-width: 480px) {
   .municipality-updates-section .home-news-head { margin-bottom: 16px; }
@@ -9661,7 +9659,6 @@ body {
   .home-help-links .home-action-grid { grid-template-columns: 1fr; }
   .municipality-updates-inner { display: block; }
   .facebook-page-feed { margin-top: 24px; }
-  .facebook-page-feed-embed { height: 340px; }
   .page-header .page-header-inner { padding: 56px 0 60px; }
   .site-footer .footer-grid { width: min(100% - 32px, var(--ui-container)); }
 }
@@ -9720,11 +9717,13 @@ body {
   border-top: 1px solid #e5edf5;
 }
 .municipality-updates-section .facebook-page-feed-embed {
-  flex: 0 0 auto;
-  width: min(100%, 500px);
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
   height: auto;
-  aspect-ratio: 4 / 3;
-  align-self: center;
+  aspect-ratio: auto;
+  align-self: stretch;
   border: 1px solid #e5edf5;
   border-radius: var(--radius-control);
 }
@@ -9744,18 +9743,32 @@ body {
   }
   .municipality-updates-section .has-social-card > .home-news-featured-column {
     grid-column: span 2;
+    grid-row: 1;
   }
   .municipality-updates-section .home-news-content > .facebook-page-feed {
-    height: 100%;
-    min-height: min-content;
+    grid-column: 3;
+    grid-row: 1;
+    height: auto;
+    min-height: 0;
     align-self: stretch;
   }
-  /* The iframe URL includes its measured height. Keep that height independent
-     of the news cards so pagination doesn't navigate the iframe. */
-  .municipality-updates-section .facebook-page-feed[data-embed-mode="embed"] .facebook-page-feed-embed:not([data-embed-status="failed"]) {
-    flex: 0 0 auto;
-    height: clamp(340px, 38vw, 600px);
+  .municipality-updates-section .home-news-content > .home-news-dots {
+    grid-column: 1 / span 2;
+    grid-row: 2;
+  }
+  .municipality-updates-section .facebook-page-feed-embed {
+    flex: 1 1 0%;
+    height: auto;
+    min-height: 0;
     aspect-ratio: auto;
+  }
+}
+@media (max-width: 899px) {
+  .municipality-updates-section .facebook-page-feed-embed {
+    flex: 0 0 auto;
+    width: min(100%, 500px);
+    aspect-ratio: 4 / 3;
+    align-self: center;
   }
 }
 @media (max-width: 720px) {
@@ -11655,6 +11668,34 @@ body { background: var(--surface-muted); color: var(--text-primary); }
 .weather-location-picker label { display:block; margin-bottom:6px; color:#526a82; font-size:.78rem; font-weight:600; }
 .weather-location-picker > div { display:flex; flex-wrap:wrap; gap:8px; }
 .weather-location-picker input { flex:1 1 260px; min-width:0; min-height:38px; padding:7px 10px; border:1px solid #cbd9e7; border-radius:var(--radius-control); background:#fff; color:var(--color-text); font:inherit; }
+
+/* Tourism listing follows the same blue, neutral, and white public palette. */
+.page-shell .tourism-page { background:var(--gov-sand); color:var(--gov-ink); }
+.page-shell .tourism-page .tourism-hero {
+  background:linear-gradient(90deg,rgba(7,26,51,.94) 0%,rgba(16,51,82,.82) 46%,rgba(16,51,82,.28) 100%),url('/assets/tourism/pandanon-1.jpg') center/cover no-repeat;
+}
+.page-shell .tourism-page .tourism-hero:after { background:linear-gradient(180deg,rgba(7,26,51,.08),rgba(7,26,51,.22)); }
+.page-shell .tourism-page .tourism-hero-link { border-color:rgba(255,255,255,.72); color:#fff; }
+.page-shell .tourism-page .tourism-hero-link:hover { border-color:var(--gov-coral); background:var(--gov-coral); color:#fff; }
+.page-shell .tourism-page .tourism-discover-link a,
+.page-shell .tourism-page .tourism-card-link { color:var(--gov-sea-dark); }
+.page-shell .tourism-page .tourism-intro { background:var(--gov-sand); }
+.page-shell .tourism-page .tourism-label { color:var(--gov-sea-dark); }
+.page-shell .tourism-page .tourism-section-heading h2,
+.page-shell .tourism-page .tourism-card h3 { color:var(--gov-ink-strong); }
+.page-shell .tourism-page .tourism-section-heading > p,
+.page-shell .tourism-page .tourism-card-body p,
+.page-shell .tourism-page .tourism-state { color:var(--gov-muted); }
+.page-shell .tourism-page .tourism-toolbar { border-color:var(--gov-border); }
+.page-shell .tourism-page .tourism-search { border-color:var(--gov-border-strong); background:var(--color-surface); color:var(--gov-subtle); }
+.page-shell .tourism-page .tourism-search input { color:var(--gov-ink); }
+.page-shell .tourism-page .tourism-count { color:var(--gov-subtle); }
+.page-shell .tourism-page .tourism-card { border-color:var(--gov-border); background:var(--color-surface); }
+.page-shell .tourism-page .tourism-card:hover { box-shadow:var(--gov-shadow); }
+.page-shell .tourism-page .tourism-card-image { background:var(--gov-sea-soft); color:var(--gov-sea-dark); }
+.page-shell .tourism-page .tourism-card-image:after { background:linear-gradient(180deg,transparent 48%,rgba(7,26,51,.62)); }
+.page-shell .tourism-page .tourism-card-image span { background:var(--gov-coral); color:#fff; }
+.page-shell .tourism-page .tourism-card h3 a:hover { color:var(--gov-sea); }
 .weather-pagasa-bulletin { margin-top:12px; padding:16px; border:1px solid #dce7f2; border-radius:var(--radius-panel); background:#fff; color:#344f68; line-height:1.6; }
 .weather-pagasa-bulletin h3,.weather-pagasa-bulletin h4 { margin:0 0 8px; color:var(--color-text); }
 .weather-pagasa-bulletin p { margin:8px 0; }

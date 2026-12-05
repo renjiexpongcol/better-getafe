@@ -78,11 +78,11 @@ export default function NewsSection({ socialCard = null }) {
       <div className="home-news-secondary-grid" aria-live="polite">
         {visibleSideArticles.map(article => renderCard(article))}
       </div>
-      {sidePageCount > 1 && <div className="home-news-dots" aria-label="News update pages">
-        {Array.from({ length: sidePageCount }, (_, index) => <button type="button" className={index === sidePage ? 'active' : ''} onClick={() => setSidePage(index)} aria-label={`Show updates page ${index + 1}`} aria-current={index === sidePage ? 'page' : undefined} key={index} />)}
-      </div>}
     </section>
   )
+  const pagination = sidePageCount > 1 && <div className="home-news-dots" aria-label="News update pages">
+    {Array.from({ length: sidePageCount }, (_, index) => <button type="button" className={index === sidePage ? 'active' : ''} onClick={() => setSidePage(index)} aria-label={`Show updates page ${index + 1}`} aria-current={index === sidePage ? 'page' : undefined} key={index} />)}
+  </div>
 
   return (
     <section className="section home-news-section" id="news">
@@ -99,7 +99,9 @@ export default function NewsSection({ socialCard = null }) {
               : <div className="home-news-empty"><Newspaper size={22} /><p>No new municipal announcements are published yet.</p><Link to="/news">Visit News &amp; Updates</Link></div>}
           </div>
           {socialCard}
+          {socialCard && pagination}
         </div>
+        {!socialCard && pagination}
       </div>
     </section>
   )
