@@ -991,9 +991,27 @@ app.post('/api/feedback/article', async (req, res) => {
       try { if (new URL(url).origin !== new URL(configuredUrl).origin) return res.status(422).json({ error: 'The article URL is not valid.' }); }
       catch { return res.status(422).json({ error: 'The article URL is not valid.' }); }
     }
-    const attachments = includeScreenshot && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(screenshotData) ? [{ filename: 'article-feedback-screenshot.jpg', content: screenshotData.split(',')[1], encoding: 'base64', contentType: 'image/jpeg' }] : [];
-    if (includeScreenshot && !attachments.length) return res.status(422).json({ error: 'The screenshot could not be attached. Please select Include screenshot and try again.' });
-    await sendEmail(recipient, `Article feedback: ${title || 'Untitled article'}`, `Article: ${title}\nURL: ${url}\nReporter: ${reporterName || 'Not provided'}\nReporter email: ${reporterEmail || 'Not provided'}\nReasons: ${reasons.join(', ') || 'None selected'}\nFeedback: ${feedback || 'No written feedback'}\nScreenshot attached: ${attachments.length ? 'Yes' : 'No'}\nUser agent: ${String(req.body.userAgent || '').slice(0, 500)}`, undefined, undefined, attachments);
+    const attachments = [];
+    if (includeScreenshot) {
+      if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(screenshotData)) return res.status(422).json({ error: 'The screenshot could not be attached. Please select Include screenshot and try again.' });
+      attachments.push({ filename: 'article-feedback-screenshot.jpg', content: screenshotData.split(',')[1], encoding: 'base64', contentType: 'image/jpeg' });
+    }
+    if (req.body.attachment !== undefined) {
+      const file = req.body.attachment;
+      if (!file || typeof file !== 'object' || Array.isArray(file) || Object.keys(file).some(key => !['name', 'type', 'data'].includes(key))) return res.status(422).json({ error: 'The attachment is invalid.' });
+      const type = String(file.type || '').toLowerCase();
+      const data = String(file.data || '');
+      if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(type) || data.length > 7 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 === 1) return res.status(422).json({ error: 'Attach a JPG, PNG, WEBP, or PDF file smaller than 5 MB.' });
+      const bytes = Buffer.from(data, 'base64');
+      const signatureValid = type === 'image/jpeg' ? bytes.length >= 3 && bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+        : type === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+          : type === 'image/webp' ? bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
+            : bytes.subarray(0, 5).toString('ascii') === '%PDF-';
+      if (!signatureValid || !bytes.length || bytes.length > 5 * 1024 * 1024) return res.status(422).json({ error: 'Attach a valid JPG, PNG, WEBP, or PDF file smaller than 5 MB.' });
+      const filename = String(file.name || 'supporting-file').replace(/[\\/\0\r\n"]/g, '_').slice(0, 160);
+      attachments.push({ filename, content: bytes, contentType: type });
+    }
+    await sendEmail(recipient, `Article feedback: ${title || 'Untitled article'}`, `Article: ${title}\nURL: ${url}\nReporter: ${reporterName || 'Not provided'}\nReporter email: ${reporterEmail || 'Not provided'}\nReasons: ${reasons.join(', ') || 'None selected'}\nFeedback: ${feedback || 'No written feedback'}\nAttachments: ${attachments.map(item => item.filename).join(', ') || 'None'}\nUser agent: ${String(req.body.userAgent || '').slice(0, 500)}`, undefined, undefined, attachments);
     if (reporterEmail) {
       const portalName = config.get('general.name') || 'Municipality of Getafe';
       const acknowledgement = `Hello ${reporterName},\n\nWe received your report about “${title || 'a municipal portal page'}”. Thank you for helping us keep the portal accurate. The Municipality of Getafe support team will review the information you submitted.\n\nThis message confirms receipt of your report; it does not mean the information has already been changed.\n\n${portalName}`;

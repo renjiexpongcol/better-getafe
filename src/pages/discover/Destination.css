@@ -279,6 +279,17 @@
 .destination-report-modal .destination-report-contact input { min-height: 40px; }
 .destination-report-modal .report-reasons { margin-top: 0; }
 .destination-report-modal .report-feedback textarea { min-height: 88px; resize: vertical; }
+.destination-report-attachment { display: grid; gap: 6px; color: #344054; font-size: .84rem; }
+.destination-report-attachment > label { display: inline-flex; align-items: center; gap: 6px; width: fit-content; font-weight: 650; cursor: pointer; }
+.destination-report-attachment > label svg { color: #315f88; }
+.destination-report-attachment > label span,
+.destination-report-attachment > small { color: #667085; font-size: .76rem; font-weight: 400; }
+.destination-report-attachment > input { width: 100%; min-width: 0; color: #344054; font: inherit; font-size: .78rem; }
+.destination-report-selected-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 5px 8px; border: 1px solid #d5e1ed; border-radius: 6px; background: #f7faff; color: #344054; font-size: .78rem; }
+.destination-report-selected-file > span { overflow-wrap: anywhere; }
+.destination-report-selected-file > button { display: grid; flex: 0 0 30px; place-items: center; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #526579; box-shadow: none; cursor: pointer; }
+.destination-report-selected-file > button:hover:not(:disabled) { background: #e8eff7; }
+.destination-report-attachment-error { margin: 0; color: #b4233c; font-size: .78rem; }
 .destination-report-modal .app-modal-actions {
   display: flex;
   justify-content: flex-end;
