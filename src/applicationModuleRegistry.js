@@ -35,6 +35,7 @@ export const MODULE_REGISTRY = {
     'service-catalog': { permission: 'services.catalog.view', title: 'Service catalog' },
     search: { permission: 'search.manage', title: 'Search management' },
     'website-analytics': { permission: 'analytics.view', anyPermissions: ['search.manage'], title: 'Website Analytics' },
+    newsletter: { permission: 'newsletter.manage', title: 'Newsletter Management' },
     discover: { permission: 'content.news.manage', title: 'Discover Getafe' },
     dashboard: { permission: 'admin.dashboard.view', title: 'Dashboard' },
     users: { permission: 'users.view', title: 'Users' },

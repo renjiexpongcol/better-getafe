@@ -72,6 +72,7 @@ export const ADMIN_MODULE_PATHS = freeze({
   'service-catalog': '/admin/service-catalog',
   search: '/admin/search',
   'website-analytics': '/admin/analytics',
+  newsletter: '/admin/newsletter',
   dashboard: ROUTES.admin.root,
   news: ROUTES.admin.news,
   editor: ROUTES.admin.editor,

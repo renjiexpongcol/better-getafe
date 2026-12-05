@@ -202,6 +202,7 @@ export function policyFor(req, context = false) {
   if (['/api/storage/upload-url', '/api/media/upload-proxy', '/api/media/complete'].includes(path)
       && ['POST', 'PUT'].includes(req.method) && session?.kind === 'cms') return 'admin_staff';
   if (/^\/api\/contact(?:\/|$)/.test(path) && req.method === 'POST') return 'contact_form';
+  if (path === '/api/newsletter/subscriptions' && req.method === 'POST') return 'contact_form';
   if (/^\/api\/(?:auth|portal-auth)\/(?:login|register)$/.test(path)
     || /^\/api\/auth\/google(?:\/callback)?$/.test(path)) return 'authentication';
   if (/^\/api\/auth\/(?:verify-code|resend-code|forgot-password(?:\/.*)?|renew-password|mfa(?:\/|$))/.test(path)

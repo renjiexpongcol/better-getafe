@@ -11,9 +11,9 @@ export function authorizedCron(header, secret = process.env.CRON_SECRET) {
 }
 
 export async function runScheduledJob(name, { now = new Date(), pool, work } = {}) {
-  if (!['psgc', 'media-cleanup', 'civictech-discord', 'notifications', 'knowledge', 'integrations'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
+  if (!['psgc', 'media-cleanup', 'civictech-discord', 'notifications', 'knowledge', 'integrations', 'newsletter'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
   pool ||= await getCmsPool();
-  const bounded = ['notifications', 'knowledge', 'integrations'].includes(name);
+  const bounded = ['notifications', 'knowledge', 'integrations', 'newsletter'].includes(name);
   // Daily Hobby cron is a fallback. An existing external authenticated trigger
   // can resume bounded queues in five-minute windows without replaying a batch.
   const key = `${name}:${bounded ? Math.floor(now.getTime() / 300000) : now.toISOString().slice(0, 10)}`;
@@ -28,7 +28,7 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
   try {
     const result = await (work || (name === 'psgc'
       ? () => syncGetafePsgc({ force: true, budgetMs: 35000 })
-      : ['notifications', 'knowledge', 'integrations'].includes(name)
+      : ['notifications', 'knowledge', 'integrations', 'newsletter'].includes(name)
         ? async () => (await import('./serverlessJobs.js')).runServerlessJob(name)
       : name === 'media-cleanup'
         ? () => cleanupExpiredPendingUploads({ limit: 100 })

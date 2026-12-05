@@ -1,0 +1,376 @@
+import crypto from 'node:crypto';
+import { applyNewsletterTemplate, announcementNewsletterEmail, newsletterPreviewEmail } from '../email/templates/newsletter.js';
+import { config } from '../config/index.js';
+
+const id = () => crypto.randomUUID();
+const truthy = value => value === true || value === 1;
+const positive = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
+
+function absoluteUrl(value, origin) {
+  const candidate = String(value || '').trim();
+  if (!candidate) return '';
+  try {
+    const url = new URL(candidate, `${origin}/`);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+    return url.href;
+  } catch { return ''; }
+}
+
+function articleCampaignType(article) {
+  if (['event', 'meeting'].includes(article.content_type)) return 'event';
+  return article.is_important ? 'announcement' : 'news';
+}
+
+function automationEnabled(settings, kind) {
+  if (kind === 'event') return settings.send_events !== false;
+  if (kind === 'announcement') return settings.send_announcements !== false;
+  return settings.send_news !== false;
+}
+
+export function createNewsletterDelivery({
+  getPortalPool,
+  getCmsPool,
+  getPublicOrigin,
+  sendEmail,
+  emailHealth = () => ({ status: 'healthy' }),
+  getPortalName = () => 'Municipality of Getafe',
+  getLogoUrl = () => '',
+  getContactEmail = () => '',
+  getPrivacyUrl,
+  now = () => new Date(),
+  createId = id,
+}) {
+  const context = () => {
+    const websiteUrl = getPublicOrigin();
+    if (!websiteUrl) throw new Error('Newsletter website URL is not configured.');
+    return { portalName: getPortalName(), logoUrl: getLogoUrl(), websiteUrl, contactEmail: getContactEmail(), privacyUrl: getPrivacyUrl?.() || `${websiteUrl}/legal/privacy` };
+  };
+
+  async function queuePublishedAnnouncements({ limit = 20 } = {}) {
+    const portal = await getPortalPool();
+    const cms = await getCmsPool();
+    const [settingRows] = await portal.execute('SELECT * FROM newsletter_settings WHERE id=TRUE');
+    const [templateRows] = await portal.execute('SELECT * FROM newsletter_templates');
+    const templates = Object.fromEntries(templateRows.map(row => [row.template_key, row]));
+    const settings = settingRows[0] || {};
+    if (settings.enabled === false || settings.send_announcements === false && settings.send_news === false && settings.send_events === false) return { campaigns: 0, recipients: 0 };
+    const [articles] = await cms.execute(`SELECT id,title,slug,excerpt,featured_image,published_at,content_type,is_important,show_in_news,show_in_events,show_in_upcoming,send_to_newsletter
+      FROM news WHERE status='published' AND content_type<>'resolution' AND send_to_newsletter=TRUE
+      AND published_at IS NOT NULL AND published_at<=NOW()
+      ORDER BY published_at ASC LIMIT ?`, [Math.max(1, Math.min(100, limit))]);
+    let campaigns = 0, recipients = 0;
+    const values = context();
+
+    for (const article of articles) {
+      const kind = articleCampaignType(article);
+      if (!automationEnabled(settings, kind)) continue;
+      if (kind === 'news' && !truthy(article.show_in_news) || kind === 'event' && !truthy(article.show_in_events) && !truthy(article.show_in_upcoming)) continue;
+      const campaignId = createId();
+      const readUrl = `${values.websiteUrl}/news/${encodeURIComponent(article.slug)}`;
+      const imageUrl = absoluteUrl(article.featured_image, values.websiteUrl);
+      const templateKey = kind === 'event' ? 'event' : kind === 'announcement' ? 'announcement' : 'news';
+      const templateOptions = { ...values, title: article.title, excerpt: article.excerpt, publishedAt: article.published_at, imageUrl, readUrl };
+      const message = applyNewsletterTemplate(templates[templateKey], templateOptions) || announcementNewsletterEmail(templateOptions);
+      const connection = await portal.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [exists] = await connection.execute('SELECT id FROM newsletter_campaigns WHERE source_article_id=? FOR UPDATE', [article.id]);
+        if (exists.length) { await connection.commit(); continue; }
+        const [created] = await connection.execute(`INSERT INTO newsletter_campaigns
+          (id,campaign_type,source_article_id,title,subject,excerpt,featured_image,source_url,status,created_by,metadata)
+          VALUES(?,?,?,?,?,?,?,?, 'queued',NULL,?::jsonb) ON CONFLICT(source_article_id) DO NOTHING RETURNING id`,
+        [campaignId, kind, article.id, article.title, message.subject, article.excerpt || '', imageUrl, readUrl, JSON.stringify({ publishedAt: article.published_at })]);
+        if (!created.length) { await connection.commit(); continue; }
+        await connection.execute(`INSERT INTO newsletter_audit_log(id,event,campaign_id,details) VALUES(?,'campaign.created',?,?::jsonb)`, [createId(), campaignId, JSON.stringify({ type: kind, articleId: article.id })]);
+        await connection.commit();
+        campaigns++;
+        const page = await fanOutCampaign(campaignId);
+        recipients += page.recipients || 0;
+      } catch (error) {
+        await connection.rollback().catch(() => {});
+        throw error;
+      } finally { connection.release(); }
+    }
+    return { campaigns, recipients };
+  }
+
+  async function queueEmergencyAdvisories({ limit = 10 } = {}) {
+    const portal = await getPortalPool();
+    const cms = await getCmsPool();
+    const [settingRows] = await portal.execute('SELECT enabled,send_emergency_advisories FROM newsletter_settings WHERE id=TRUE');
+    if (settingRows[0]?.enabled === false || settingRows[0]?.send_emergency_advisories === false) return { campaigns: 0, recipients: 0 };
+    const [banners] = await cms.execute(`SELECT id,title,message,severity,action_label,action_destination,starts_at,ends_at
+      FROM emergency_banners WHERE active=TRUE AND (starts_at IS NULL OR starts_at<=NOW())
+      AND (ends_at IS NULL OR ends_at>NOW()) AND severity IN ('advisory','warning','critical')
+      ORDER BY created_at DESC LIMIT ?`, [Math.max(1, Math.min(50, limit))]);
+    const [templates] = await portal.execute('SELECT * FROM newsletter_templates WHERE template_key=\'emergency\'');
+    let campaigns = 0, recipients = 0;
+    const values = context();
+    for (const banner of banners) {
+      const id = createId();
+      const title = `${banner.severity.toUpperCase()}: ${banner.title}`.slice(0, 255);
+      const excerpt = [banner.message, banner.action_label, banner.action_destination].filter(Boolean).join('\n\n').slice(0, 4000);
+      const readUrl = `${values.websiteUrl}/emergency-hotlines`;
+      const message = applyNewsletterTemplate(templates[0], { ...values, title, excerpt, readUrl }) || announcementNewsletterEmail({ ...values, title, excerpt, readUrl });
+      const connection = await portal.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [created] = await connection.execute(`INSERT INTO newsletter_campaigns
+          (id,campaign_type,source_article_id,title,subject,excerpt,source_url,status,metadata)
+          VALUES(?,'emergency',?,?,?,?,?,'queued',?::jsonb) ON CONFLICT(source_article_id) DO NOTHING RETURNING id`,
+        [id, `emergency:${banner.id}`, title, message.subject, excerpt, readUrl, JSON.stringify({ bannerId: banner.id, severity: banner.severity, startsAt: banner.starts_at })]);
+        if (!created.length) { await connection.commit(); continue; }
+        await connection.execute(`INSERT INTO newsletter_audit_log(id,event,campaign_id,details) VALUES(?,'emergency_advisory.queued',?,?::jsonb)`, [createId(), id, JSON.stringify({ bannerId: banner.id, severity: banner.severity })]);
+        await connection.commit();
+        campaigns++;
+        recipients += (await fanOutCampaign(id)).recipients || 0;
+      } catch (error) { await connection.rollback().catch(() => {}); throw error; }
+      finally { connection.release(); }
+    }
+    return { campaigns, recipients };
+  }
+
+  async function fanOutCampaign(campaignId, { pageSize = 250 } = {}) {
+    const portal = await getPortalPool();
+    const connection = await portal.getConnection();
+    const values = context();
+    try {
+      await connection.beginTransaction();
+      const [campaignRows] = await connection.execute('SELECT * FROM newsletter_campaigns WHERE id=? FOR UPDATE', [campaignId]);
+      const campaign = campaignRows[0];
+      if (!campaign || campaign.status === 'cancelled' || campaign.sent_at || campaign.scheduled_at && new Date(campaign.scheduled_at) > now()) {
+        await connection.commit();
+        return { recipients: 0 };
+      }
+      if (campaign.fanout_complete) { await connection.commit(); return { recipients: 0, alreadyQueued: true, complete: true }; }
+      const templateKey = campaign.campaign_type === 'event' ? 'event' : campaign.campaign_type === 'announcement' ? 'announcement' : campaign.campaign_type === 'emergency' ? 'emergency' : 'news';
+      const [templates] = await connection.execute('SELECT * FROM newsletter_templates WHERE template_key=?', [templateKey]);
+      const template = templates[0];
+      const [subscribers] = await connection.execute(`SELECT id,email FROM newsletter_subscriptions WHERE status='active'
+        AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL AND suppressed_at IS NULL
+        AND COALESCE(consent_at,created_at)<=? AND (?::text IS NULL OR id>?) ORDER BY id LIMIT ?`, [campaign.created_at, campaign.fanout_cursor || null, campaign.fanout_cursor || null, Math.max(1, Math.min(500, pageSize))]);
+      for (const subscriber of subscribers) {
+        const unsubscribeToken = crypto.randomBytes(32).toString('base64url');
+        const unsubscribeHash = crypto.createHash('sha256').update(unsubscribeToken).digest('hex');
+        await connection.execute('INSERT INTO newsletter_unsubscribe_tokens(token_hash,subscription_id) VALUES(?,?) ON CONFLICT(token_hash) DO NOTHING', [unsubscribeHash, subscriber.id]);
+        const options = { ...values, title: campaign.title, excerpt: campaign.excerpt, publishedAt: campaign.created_at, imageUrl: campaign.featured_image, readUrl: campaign.source_url || values.websiteUrl, unsubscribeUrl: `${values.websiteUrl}/newsletter/unsubscribe/${encodeURIComponent(unsubscribeToken)}` };
+        const message = applyNewsletterTemplate(template, options) || announcementNewsletterEmail(options);
+        await connection.execute(`INSERT INTO newsletter_deliveries
+          (id,campaign_id,subscription_id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body)
+          VALUES(?,?,?,'campaign',?,?,?,?,?) ON CONFLICT(idempotency_key) DO NOTHING`,
+        [createId(), campaign.id, subscriber.id, `campaign:${campaign.id}:${subscriber.id}`, subscriber.email, message.subject, message.text, message.html]);
+      }
+      const complete = subscribers.length < Math.max(1, Math.min(500, pageSize));
+      const cursor = subscribers.at(-1)?.id || campaign.fanout_cursor || null;
+      await connection.execute(`UPDATE newsletter_campaigns SET status='queued',fanout_cursor=?,fanout_complete=?,updated_at=NOW() WHERE id=?`, [cursor, complete, campaign.id]);
+      if (complete) await connection.execute(`INSERT INTO newsletter_audit_log(id,event,campaign_id,details) VALUES(?,'campaign.queued',?,?::jsonb)`, [createId(), campaign.id, JSON.stringify({ type: campaign.campaign_type })]);
+      await connection.commit();
+      return { recipients: subscribers.length, complete, hasMore: !complete };
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally { connection.release(); }
+  }
+
+  async function queueScheduledCampaigns({ limit = 10 } = {}) {
+    const [rows] = await (await getPortalPool()).execute(`SELECT id FROM newsletter_campaigns
+      WHERE status='scheduled' AND scheduled_at<=NOW() ORDER BY scheduled_at LIMIT ?`, [Math.max(1, Math.min(50, limit))]);
+    let queued = 0;
+    for (const row of rows) queued += (await fanOutCampaign(row.id)).recipients || 0;
+    return { campaigns: rows.length, recipients: queued };
+  }
+
+  async function queueIncompleteCampaigns({ limit = 10 } = {}) {
+    const [rows] = await (await getPortalPool()).execute(`SELECT id FROM newsletter_campaigns
+      WHERE status IN ('queued','sending') AND fanout_complete=FALSE AND (scheduled_at IS NULL OR scheduled_at<=NOW())
+      ORDER BY created_at LIMIT ?`, [Math.max(1, Math.min(50, limit))]);
+    let recipients = 0;
+    for (const row of rows) recipients += (await fanOutCampaign(row.id)).recipients || 0;
+    return { campaigns: rows.length, recipients };
+  }
+
+  async function createManualCampaign(data, actorId) {
+    const values = context();
+    const title = String(data.title || '').trim().slice(0, 255);
+    const excerpt = String(data.excerpt || '').trim().slice(0, 4000);
+    const readUrl = absoluteUrl(data.readUrl || values.websiteUrl, values.websiteUrl);
+    const imageUrl = absoluteUrl(data.imageUrl, values.websiteUrl);
+    if (!title || !excerpt || !readUrl) throw Object.assign(new Error('Enter a title, excerpt and valid read link.'), { status: 422 });
+    const scheduledAt = data.scheduledAt ? new Date(data.scheduledAt) : null;
+    if (scheduledAt && Number.isNaN(scheduledAt.getTime())) throw Object.assign(new Error('Enter a valid scheduled delivery date.'), { status: 422 });
+    const id = createId();
+    const [templateRows] = await (await getPortalPool()).execute('SELECT * FROM newsletter_templates WHERE template_key=\'news\'');
+    const message = applyNewsletterTemplate(templateRows[0], { ...values, title, excerpt, imageUrl, readUrl }) || announcementNewsletterEmail({ ...values, title, excerpt, imageUrl, readUrl });
+    const status = scheduledAt && scheduledAt > now() ? 'scheduled' : 'queued';
+    await (await getPortalPool()).execute(`INSERT INTO newsletter_campaigns
+      (id,campaign_type,title,subject,excerpt,featured_image,source_url,scheduled_at,status,created_by)
+      VALUES(?,'manual',?,?,?,?,?,?,?,?)`, [id, title, message.subject, excerpt, imageUrl, readUrl, scheduledAt, status, actorId]);
+    if (status === 'queued') await fanOutCampaign(id);
+    return { id, status };
+  }
+
+  async function claimBatch(limit = 40) {
+    const pool = await getPortalPool();
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(`SELECT d.*,c.campaign_type,c.source_article_id FROM newsletter_deliveries d CROSS JOIN newsletter_settings s
+        LEFT JOIN newsletter_campaigns c ON c.id=d.campaign_id
+        WHERE (s.enabled OR d.delivery_kind IN ('test','unsubscribe'))
+          AND (d.delivery_kind<>'welcome' OR s.send_welcome)
+          AND (d.delivery_kind<>'campaign' OR c.campaign_type='manual'
+            OR (c.campaign_type='announcement' AND s.send_announcements)
+            OR (c.campaign_type='news' AND s.send_news)
+            OR (c.campaign_type='event' AND s.send_events)
+            OR (c.campaign_type='emergency' AND s.send_emergency_advisories))
+          AND ((d.status='queued' AND d.available_at<=NOW()) OR (d.status='sending' AND d.lease_until<NOW()))
+          AND d.attempts<5
+        ORDER BY d.available_at,d.queued_at LIMIT ? FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, limit))]);
+      for (const row of rows) await connection.execute(`UPDATE newsletter_deliveries SET status='sending',attempts=attempts+1,
+        lease_until=NOW()+INTERVAL '2 minutes',updated_at=NOW() WHERE id=?`, [row.id]);
+      await connection.commit();
+      return rows.map(row => ({ ...row, attempts: Number(row.attempts || 0) + 1 }));
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally { connection.release(); }
+  }
+
+  async function processDeliveries({ limit = 40, budgetMs = 40000 } = {}) {
+    if (emailHealth().status !== 'healthy') return { sent: 0, failed: 0, paused: true };
+    const [settingsRows] = await (await getPortalPool()).execute('SELECT enabled,batch_size FROM newsletter_settings WHERE id=TRUE');
+    if (!settingsRows.length) return { sent: 0, failed: 0, paused: true };
+    const batchSize = Math.min(limit, positive(settingsRows[0]?.batch_size, 40), 100);
+    const batch = await claimBatch(batchSize);
+    const pool = await getPortalPool();
+    const deadline = Date.now() + budgetMs;
+    let sent = 0, failed = 0, suppressed = 0;
+    for (const delivery of batch) {
+      if (Date.now() >= deadline) {
+        await pool.execute(`UPDATE newsletter_deliveries SET status='queued',attempts=GREATEST(attempts-1,0),lease_until=NULL,updated_at=NOW() WHERE id=? AND status='sending'`, [delivery.id]);
+        continue;
+      }
+      if (delivery.subscription_id && ['welcome', 'campaign'].includes(delivery.delivery_kind)) {
+        const [active] = await pool.execute(`SELECT id FROM newsletter_subscriptions WHERE id=? AND status='active'
+          AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL AND suppressed_at IS NULL`, [delivery.subscription_id]);
+        if (!active.length) {
+          await pool.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='SUBSCRIPTION_INACTIVE',lease_until=NULL,updated_at=NOW() WHERE id=?`, [delivery.id]);
+          suppressed++;
+          continue;
+        }
+      }
+      if (delivery.delivery_kind === 'confirmation' && delivery.subscription_id) {
+        const hash = delivery.idempotency_key.split(':').at(-1);
+        const [active] = await pool.execute(`SELECT id FROM newsletter_subscriptions WHERE id=? AND status='pending'
+          AND confirmation_token_hash=? AND confirmation_expires_at>NOW() AND unsubscribed_at IS NULL`, [delivery.subscription_id, hash]);
+        if (!active.length) {
+          await pool.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='CONFIRMATION_EXPIRED',lease_until=NULL,updated_at=NOW() WHERE id=?`, [delivery.id]);
+          suppressed++;
+          continue;
+        }
+      }
+      if (delivery.campaign_type === 'emergency' && delivery.source_article_id) {
+        const bannerId = String(delivery.source_article_id).replace(/^emergency:/, '');
+        const [activeBanner] = await (await getCmsPool()).execute(`SELECT id FROM emergency_banners WHERE id=? AND active=TRUE
+          AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW())`, [bannerId]);
+        if (!activeBanner.length) {
+          await pool.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='ADVISORY_INACTIVE',lease_until=NULL,updated_at=NOW() WHERE campaign_id=? AND status IN ('queued','sending')`, [delivery.campaign_id]);
+          await pool.execute(`UPDATE newsletter_campaigns SET status='cancelled',updated_at=NOW() WHERE id=?`, [delivery.campaign_id]);
+          suppressed++;
+          continue;
+        }
+      }
+      if (['announcement', 'news', 'event'].includes(delivery.campaign_type) && delivery.source_article_id) {
+        const [publishedArticle] = await (await getCmsPool()).execute(`SELECT id FROM news WHERE id=? AND status='published'
+          AND published_at IS NOT NULL AND published_at<=NOW() AND send_to_newsletter=TRUE AND content_type<>'resolution'`, [delivery.source_article_id]);
+        if (!publishedArticle.length) {
+          await pool.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='ARTICLE_NOT_PUBLIC',lease_until=NULL,updated_at=NOW() WHERE campaign_id=? AND status IN ('queued','sending')`, [delivery.campaign_id]);
+          await pool.execute(`UPDATE newsletter_campaigns SET status='cancelled',updated_at=NOW() WHERE id=?`, [delivery.campaign_id]);
+          suppressed++;
+          continue;
+        }
+      }
+      try {
+        const result = await sendEmail(delivery.recipient_email, delivery.subject, delivery.text_body, undefined, config.values, [], delivery.html_body);
+        await pool.execute(`UPDATE newsletter_deliveries SET status='sent',sent_at=NOW(),lease_until=NULL,error_code=NULL,
+          provider_message_id=?,updated_at=NOW() WHERE id=?`, [String(result?.messageId || '').slice(0, 500) || null, delivery.id]);
+        if (delivery.delivery_kind === 'welcome' && delivery.subscription_id) await pool.execute('UPDATE newsletter_subscriptions SET welcome_sent_at=COALESCE(welcome_sent_at,NOW()) WHERE id=?', [delivery.subscription_id]);
+        if (delivery.campaign_id) await pool.execute(`UPDATE newsletter_campaigns SET status='sending',updated_at=NOW() WHERE id=? AND status IN ('queued','scheduled')`, [delivery.campaign_id]);
+        sent++;
+      } catch (error) {
+        const terminal = delivery.attempts >= 5;
+        const delayMinutes = Math.min(1440, 2 ** delivery.attempts);
+        const errorCode = String(error?.code || error?.name || 'EMAIL_DELIVERY_FAILED').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || 'EMAIL_DELIVERY_FAILED';
+        await pool.execute(`UPDATE newsletter_deliveries SET status=?,available_at=NOW()+(INTERVAL '1 minute' * ?),
+          lease_until=NULL,error_code=?,updated_at=NOW() WHERE id=?`, [terminal ? 'failed' : 'queued', delayMinutes, errorCode, delivery.id]);
+        failed++;
+      }
+    }
+    await pool.execute(`UPDATE newsletter_campaigns c SET status=CASE
+      WHEN c.fanout_complete=FALSE THEN 'sending'
+      WHEN EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.status IN ('queued','sending')) THEN 'sending'
+      WHEN EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.status='failed') THEN 'failed'
+      ELSE 'sent' END,
+      sent_at=CASE WHEN c.fanout_complete AND NOT EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.status IN ('queued','sending')) THEN COALESCE(c.sent_at,NOW()) ELSE c.sent_at END,
+      updated_at=NOW() WHERE c.status IN ('queued','sending','failed')`);
+    return { sent, failed, suppressed, remaining: batch.length - sent - failed - suppressed };
+  }
+
+  async function run({ campaignLimit = 20, deliveryLimit = 40, budgetMs = 40000 } = {}) {
+    const [scheduled, queued, continuing, emergency] = await Promise.all([
+      queueScheduledCampaigns({ limit: 10 }),
+      queuePublishedAnnouncements({ limit: campaignLimit }),
+      queueIncompleteCampaigns({ limit: 10 }),
+      queueEmergencyAdvisories({ limit: 10 }),
+    ]);
+    const deliveries = await processDeliveries({ limit: deliveryLimit, budgetMs });
+    return { campaigns: queued.campaigns + scheduled.campaigns + continuing.campaigns + emergency.campaigns, recipients: queued.recipients + scheduled.recipients + continuing.recipients + emergency.recipients, ...deliveries };
+  }
+
+  async function previewCampaign(values) {
+    const defaults = context();
+    const readUrl = absoluteUrl(values.readUrl || defaults.websiteUrl, defaults.websiteUrl);
+    const input = { ...defaults, ...values, readUrl, imageUrl: absoluteUrl(values.imageUrl, defaults.websiteUrl) };
+    const key = ['announcement', 'news', 'event', 'emergency', 'welcome', 'unsubscribe'].includes(values.templateKey) ? values.templateKey : 'news';
+    const [templates] = await (await getPortalPool()).execute('SELECT * FROM newsletter_templates WHERE template_key=?', [key]);
+    let template = templates[0];
+    const custom = ['subject', 'heading', 'body'].some(field => values[field] !== undefined);
+    if (custom) {
+      if (!['subject', 'heading', 'body'].every(field => typeof values[field] === 'string') || values.subject.length > 255 || values.heading.length > 255 || values.body.length > 4000) {
+        throw Object.assign(new Error('Enter a valid subject, heading and message for this preview.'), { status: 422 });
+      }
+      template = { ...template, subject_template: values.subject, heading_template: values.heading, body_template: values.body };
+    }
+    if (template) return applyNewsletterTemplate(template, input);
+    return newsletterPreviewEmail(input);
+  }
+
+  return { queuePublishedAnnouncements, queueEmergencyAdvisories, queueScheduledCampaigns, queueIncompleteCampaigns, fanOutCampaign, createManualCampaign, processDeliveries, run, previewCampaign };
+}
+
+export async function runNewsletterDeliveryJob(options = {}) {
+  const [{ getPortalPool, getCmsPool }, email] = await Promise.all([
+    import('./database.js'),
+    import('./email.js'),
+  ]);
+  const delivery = createNewsletterDelivery({
+    getPortalPool,
+    getCmsPool,
+    sendEmail: email.sendEmail,
+    emailHealth: email.emailHealth,
+    getPublicOrigin: () => {
+      const configured = config.get('general.url') || process.env.PUBLIC_SITE_URL;
+      if (!configured) return null;
+      try {
+        const url = new URL(configured);
+        if (process.env.NODE_ENV === 'production' && url.protocol !== 'https:') return null;
+        if (!['http:', 'https:'].includes(url.protocol) || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return null;
+        return url.origin;
+      } catch { return null; }
+    },
+    getPortalName: () => config.get('general.name') || 'Municipality of Getafe',
+    getLogoUrl: () => config.get('general.logo'),
+    getContactEmail: () => config.get('contact.email') || config.get('general.supportEmail'),
+  });
+  return delivery.run(options);
+}

@@ -3,7 +3,7 @@ import { recoveryJobsAllowed } from '../database/workerRecovery.js';
 import { retainBackgroundTask } from './backgroundTask.js';
 import crypto from 'node:crypto';
 
-let pending, nextAttemptAt = 0, pendingEmail, nextEmailAttemptAt = 0, pendingKnowledge, nextKnowledgeAttemptAt = 0;
+let pending, nextAttemptAt = 0, pendingEmail, nextEmailAttemptAt = 0, pendingKnowledge, nextKnowledgeAttemptAt = 0, pendingNewsletter, nextNewsletterAttemptAt = 0;
 export function kickNotificationJobs() {
   if (process.env.VERCEL !== '1' || pending || Date.now() < nextAttemptAt) return pending;
   nextAttemptAt = Date.now() + 15000;
@@ -22,10 +22,16 @@ export function kickKnowledgeJobs() {
   pendingKnowledge = runServerlessJob('knowledge').finally(() => { pendingKnowledge = null; });
   return retainBackgroundTask(pendingKnowledge);
 }
+export function kickNewsletterJobs() {
+  if (process.env.VERCEL !== '1' || pendingNewsletter || Date.now() < nextNewsletterAttemptAt) return pendingNewsletter;
+  nextNewsletterAttemptAt = Date.now() + 5000;
+  pendingNewsletter = runServerlessJob('newsletter').finally(() => { pendingNewsletter = null; });
+  return retainBackgroundTask(pendingNewsletter);
+}
 export async function runServerlessJob(name, dependencies = {}) {
   if (!await (dependencies.recovery || recoveryJobsAllowed)()) return { paused: true };
   const lockName = name === 'email' ? 'notifications' : name;
-  const lockDuration = ['notifications', 'email'].includes(name) ? 150000 : 55000;
+  const lockDuration = ['notifications', 'email'].includes(name) ? 150000 : name === 'newsletter' ? 170000 : 55000;
   const locked = await (dependencies.lock || withRedisLock)(`bounded-job:${lockName}`, lockDuration, async () => {
     if (name === 'notifications') {
       const { drainEserviceOutbox } = await import('./eserviceRoutes.js');
@@ -65,6 +71,10 @@ export async function runServerlessJob(name, dependencies = {}) {
         await delivery.markNotificationDeliveryFailed(message.deliveryId, error);
       }, { limit: 50, budgetMs: 40000 });
       return { sent };
+    }
+    if (name === 'newsletter') {
+      const { runNewsletterDeliveryJob } = await import('./newsletterDelivery.js');
+      return runNewsletterDeliveryJob({ campaignLimit: 20, deliveryLimit: 40, budgetMs: 40000 });
     }
     if (name === 'knowledge') {
       const { isAiOperationEnabled } = await (dependencies.importModule || (path => import(path)))('./aiManagement.js');

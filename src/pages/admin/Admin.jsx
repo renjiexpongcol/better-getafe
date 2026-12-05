@@ -20,6 +20,7 @@ const AdminEmergencyManagement = lazy(() => import('../../components/AdminEmerge
 const AdminAiManagement = lazy(() => import('../../components/AdminAiManagement'));
 const AiContentStudio = lazy(() => import('../../components/AiContentStudio'));
 const WebsiteAnalytics = lazy(() => import('../../components/WebsiteAnalytics'));
+const AdminNewsletter = lazy(() => import('../../components/AdminNewsletter'));
 const AdminAccessManagement = lazy(() => import('../../components/AdminAccessManagement'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import "../../citizen.css";
@@ -246,6 +247,7 @@ const blank = {
   show_in_upcoming: false,
   show_in_events: false,
   show_on_homepage: true,
+  send_to_newsletter: true,
   is_important: false,
   published_at: "",
   ai_generation_id: "",
@@ -1035,7 +1037,7 @@ export default function Admin() {
   if (!["admin", "super_admin", "staff", "it_support", "content_manager"].includes(user.role))
     return <Navigate to="/" replace />;
   const addContent = (type = 'news') => {
-    const next = { ...blank, content_type: type, ...(type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false } : {}) };
+    const next = { ...blank, content_type: type, ...(type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, send_to_newsletter: false } : {}) };
     skipDraftRestoreRef.current = true;
     formRef.current = next; setForm(next); editingRef.current = null; setEditing(null); setAutosaveState(''); navigate(ROUTES.admin.editor);
   };
@@ -1043,7 +1045,7 @@ export default function Admin() {
   if (!routeAuthorized) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleAccessDeniedPage /></main>;
   const published = articleCounts.published;
   const navigationGroups = [
-    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
+    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
     ["E-Services", [["service-catalog", "Service Catalog"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
     ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"], ["emergency", "Emergency Management"]]],
@@ -1124,6 +1126,7 @@ export default function Admin() {
           </div>
         )}
         {tab === "public-content" && <AdminPublicContent />}
+        {tab === "newsletter" && <AdminNewsletter canManageEmail={can('system.settings.manage')} />}
         {tab === "departments" && <AdminDepartments canManageMedia={can("content.media.manage")} />}
         {tab === "service-catalog" && <AdminEservices />}
         {(tab === "search" || tab === "website-analytics") && <WebsiteAnalytics canManageSearch={can('search.manage')} canViewAnalytics={can('analytics.view')} initialView={tab === 'search' ? 'search-topics' : undefined} />}
@@ -1282,7 +1285,7 @@ export default function Admin() {
             <div className="cms-row">
               <label>
                 Content type
-                <select value={form.content_type} onChange={(e) => { const content_type = e.target.value; setForm({ ...form, content_type, ...(content_type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, event_start_at: '', event_end_at: '' } : editing ? {} : content_type === 'news' ? { show_in_news: true, show_in_upcoming: false, show_in_events: false } : { show_in_news: false, show_in_upcoming: true, show_in_events: true }) }); }}>
+                <select value={form.content_type} onChange={(e) => { const content_type = e.target.value; setForm({ ...form, content_type, ...(content_type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, send_to_newsletter: false, event_start_at: '', event_end_at: '' } : editing ? {} : content_type === 'news' ? { show_in_news: true, show_in_upcoming: false, show_in_events: false } : { show_in_news: false, show_in_upcoming: true, show_in_events: true }) }); }}>
                   <option value="news">News</option>
                   <option value="event">Event</option>
                   <option value="meeting">Meeting</option><option value="resolution">SB Resolution</option>
@@ -1359,6 +1362,10 @@ export default function Admin() {
                   removes the status from any previous important announcement. Uncheck this option to leave none active.
                 </small>
               </span>
+            </label>}
+            {form.content_type !== 'resolution' && <label className="cms-important-control">
+              <input type="checkbox" checked={Boolean(form.send_to_newsletter)} onChange={event => setForm({ ...form, send_to_newsletter: event.target.checked })} />
+              <span>Send to newsletter subscribers<small>Queue one email for each active, verified subscriber when this item becomes publicly available. Drafts are never delivered.</small></span>
             </label>}
             </fieldset>
             {form.content_type !== 'resolution' && <fieldset className="cms-form-section">

@@ -41,6 +41,7 @@ export const permissionCatalog = [
   ['documents.process', 'Documents', 'Process documents', 'Upload and process municipal documents.'],
   ['documents.approve', 'Documents', 'Approve documents', 'Approve documents for release.'],
   ['content.news.manage', 'Content', 'Manage news', 'Create, edit, and publish news.'],
+  ['newsletter.manage', 'Governance', 'Manage newsletter subscribers and campaigns', 'Access subscriber personal data and administer newsletter campaigns, settings, and delivery records.', true],
   ['content.events.manage', 'Content', 'Manage events', 'Create, edit, and publish events.'],
   ['content.categories.manage', 'Content', 'Manage categories', 'Create and organize public content categories.'],
   ['content.media.manage', 'Content', 'Manage media', 'Upload and maintain public media assets.'],
