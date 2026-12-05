@@ -3,7 +3,7 @@ import { apiFetch } from '../../services/apiTransport.js'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import {
-  Mail, Lock, Eye, EyeOff,
+  ArrowLeft, Mail, Lock, Eye, EyeOff,
   Loader2,
   User, Info,
 } from 'lucide-react'
@@ -398,6 +398,7 @@ export default function Login() {
 
   if (challenge || renewal) return (
     <main className="login-page login-challenge-page">
+      {!renewal && <button className="reset-back" type="button" disabled={loading} onClick={returnToSignIn}><ArrowLeft size={16} aria-hidden="true" /> Back to sign in</button>}
       <section className="login-main">
         <form className={`login-card ${renewal ? 'password-renewal-card' : 'email-code-card'}`} onSubmit={completeChallenge}>
           {renewal && <img className="renewal-logo" src="/assets/getafe-seal.png" alt="Municipality of Getafe" />}
@@ -415,7 +416,6 @@ export default function Login() {
           {!renewal && <>
             <p className="email-resend-prompt">Didn't receive the code?</p>
             <button className="email-resend-button" type="button" onClick={resendVerificationCode} disabled={loading || resendCooldown > 0}>{pendingAction === 'resend' ? 'Sending…' : resendCooldown > 0 ? `Resend code in ${formatCooldown(resendCooldown)}` : 'Resend code'}</button>
-            <button className="login-tertiary-link" type="button" disabled={loading} onClick={returnToSignIn}>← Back to sign in</button>
           </>}
           {renewal && <button className="renewal-cancel" type="button" disabled={loading} onClick={returnToSignIn}>Return to sign in</button>}
         </form>

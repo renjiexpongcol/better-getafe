@@ -94,9 +94,10 @@ export default function ResidentAiAssistant() {
   if (!config?.enabled) return null
 
   const updateMessage = (id, updater) => setMessages(current => current.map(item => item.id === id ? updater(item) : item))
-  const submit = async (value, { existingUser } = {}) => {
+  const submit = async (value, { historyOverride, existingUser } = {}) => {
     const question = String(value ?? message).trim()
     if (!question || streaming) return
+    const history = (historyOverride || messages).slice(-16).map(item => ({ role: item.role, content: item.text }))
     setMessage(''); setError(''); setOpen(true)
     const userMessage = existingUser || { id: crypto.randomUUID(), role: 'user', text: question, createdAt: new Date().toISOString() }
     const assistantMessage = { id: crypto.randomUUID(), role: 'assistant', text: '', sources: [], requestId: null, rating: null, createdAt: new Date().toISOString() }
@@ -105,7 +106,7 @@ export default function ResidentAiAssistant() {
     const controller = new AbortController(); abortRef.current = controller
     let attemptFailed = false
     try {
-      const response = await apiFetch('/api/ai/assistant/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ question, language }), signal: controller.signal, timeoutMs: 60000 })
+      const response = await apiFetch('/api/ai/assistant/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ question, language, history }), signal: controller.signal, timeoutMs: 60000 })
       if (!response.ok) {
         const body = await response.json().catch(() => ({}))
         throw new Error(body.error || labels.unavailable)
@@ -153,7 +154,7 @@ export default function ResidentAiAssistant() {
   const retry = item => {
     const index = messages.findIndex(messageItem => messageItem.id === item.id)
     const userItem = [...messages.slice(0, index)].reverse().find(messageItem => messageItem.role === 'user')
-    if (userItem && !streaming) submit(userItem.text, { existingUser: userItem })
+    if (userItem && !streaming) submit(userItem.text, { historyOverride: messages.slice(0, index), existingUser: userItem })
   }
   const toggleSpeech = item => {
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return
