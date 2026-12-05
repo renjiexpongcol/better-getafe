@@ -80,10 +80,12 @@ export async function entry(db, action, session, account, input) {
     return { id };
   }
   fields(input, 'token');
-  const token = value(input.token, 'Invitation code', 64);
-  if (!/^[a-f0-9]{64}$/.test(token)) throw missing();
+  const token = typeof input.token === 'string' ? input.token.trim().toLowerCase() : '';
+  if (!/^[a-f0-9]{64}$/.test(token)) throw fail(422, 'Paste the full 64-character invitation code.');
   const invite = await first(db, "SELECT i.id,i.account_id,a.email FROM school_invitations i JOIN school_accounts a ON a.id=i.account_id WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.expires_at>clock_timestamp() AND a.status='pending' AND a.identity_id IS NULL", [hash(token)]);
-  if (!invite || email(account.email) !== invite.email) throw missing();
+  if (!invite || email(account.email) !== invite.email) {
+    throw fail(404, 'This invitation could not be accepted. Check the code and sign-in email, or ask your school administrator for a new invitation.');
+  }
   if ((await rolesFor(db, invite.account_id)).some(role => role.entity === 'administrator') && !mfa(session, account)) throw fail(403, 'Use an authenticator-verified sign-in to accept this invitation.');
   await db.execute("UPDATE school_accounts SET identity_kind=?,identity_id=?,status='active' WHERE id=?", [session.kind,session.id,invite.account_id]);
   await db.execute('UPDATE school_invitations SET accepted_at=clock_timestamp() WHERE id=?', [invite.id]);

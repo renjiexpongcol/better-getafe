@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { ArrowLeft, GraduationCap } from 'lucide-react'
+import { ArrowLeft, GraduationCap, Mail } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { Accounts, Activity, Departments, Roles, System } from '../../components/school/SchoolAdmin.jsx'
 import { Catalog, Grading, Learner, Records, Requests, SchoolNotices, Teacher } from '../../components/school/SchoolAcademic.jsx'
 import { Documents, StaffRecords, staffPermissions } from '../../components/school/SchoolStaff.jsx'
-import { Field, Load, Panel, SchoolForm } from '../../components/school/SchoolUI.jsx'
+import { Load, Panel, SchoolForm } from '../../components/school/SchoolUI.jsx'
 import { label, schoolApi, useSchoolData } from '../../components/school/schoolData.js'
 import './School.css'
 
@@ -84,6 +84,54 @@ function Workspace({ workspace,roleId,setRoleId,change,revision }) {
   </>
 }
 
+function SchoolInvitation({ email, accept }) {
+  const [error, setError] = useState(null)
+  const [pending, setPending] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    if (pending) return
+    const field = event.currentTarget.elements.namedItem('token')
+    const token = field.value.trim().toLowerCase()
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      setError({ field: true, message: 'Paste the full 64-character invitation code.' })
+      field.focus()
+      return
+    }
+    setError(null)
+    setPending(true)
+    try {
+      await accept(token)
+    } catch (failure) {
+      const rejectedCode = failure.status === 404 || failure.status === 422
+      setError({ field: rejectedCode, message: failure.message })
+      if (rejectedCode) field.focus()
+      setPending(false)
+    }
+  }
+
+  return <section className="school-panel school-invitation" aria-labelledby="school-invitation-title">
+    <span className="school-invitation-icon"><Mail size={23} aria-hidden="true" /></span>
+    <h2 id="school-invitation-title">Accept a school invitation</h2>
+    <p className="school-muted">Use the code from your school administrator to link your Better Getafe account to the school portal.</p>
+    <p className="school-invitation-account"><span>Signed in as</span><strong>{email}</strong></p>
+    <form className="school-invitation-form" onSubmit={submit} noValidate>
+      <label className="school-field" htmlFor="school-invitation-code">Invitation code
+        <input id="school-invitation-code" name="token" type="text" required readOnly={pending}
+          placeholder="Paste your invitation code" autoComplete="off" autoCapitalize="none" spellCheck={false}
+          aria-invalid={error?.field || undefined} aria-describedby={error?.field ? 'school-invitation-error' : 'school-invitation-hint'}
+          onChange={() => { if (error) setError(null) }} />
+      </label>
+      {!error?.field && <p id="school-invitation-hint" className="school-invitation-hint">Use the full 64-character code from your invitation.</p>}
+      {error && <p id="school-invitation-error" role="alert" className="school-invitation-error">{error.message}</p>}
+      <button type="submit" className="ui-button ui-button--primary" disabled={pending}>
+        {pending ? 'Accepting invitation…' : 'Accept invitation'}
+      </button>
+    </form>
+    <p className="school-invitation-help">Need a new code? Ask your school administrator.</p>
+  </section>
+}
+
 export default function School() {
   const { user,logout } = useAuth()
   const [revision,setRevision] = useState(0)
@@ -100,11 +148,13 @@ export default function School() {
   }
   return <main className="school-page">
     <header className="school-header">
-      {(surface === 'all' || (surface === 'resident' && signedInPath === '/app') || (surface === 'admin' && signedInPath === '/admin')) &&
-        <Link to={signedInPath}><ArrowLeft size={17} aria-hidden="true"/> Better Getafe</Link>}
-      <div><GraduationCap size={36} aria-hidden="true"/><h1>School Management</h1></div>
-      {canNavigateToAccount && <Link to={accountSettings}>Account settings</Link>}
-      <button type="button" className="school-signout" onClick={() => void logout()}>Sign out</button>
+      <div className="school-heading"><GraduationCap size={30} aria-hidden="true"/><h1>School Management</h1></div>
+      <nav className="school-header-links" aria-label="Account navigation">
+        {(surface === 'all' || (surface === 'resident' && signedInPath === '/app') || (surface === 'admin' && signedInPath === '/admin')) &&
+          <Link to={signedInPath}><ArrowLeft size={17} aria-hidden="true"/> Better Getafe</Link>}
+        {canNavigateToAccount && <Link to={accountSettings}>Account settings</Link>}
+        <button type="button" className="school-signout" onClick={() => void logout()}>Sign out</button>
+      </nav>
     </header>
     <div className="school-main">
       {state.error ? <Panel title="School access">
@@ -114,17 +164,12 @@ export default function School() {
       </Panel> : <Load state={state}>{workspace => workspace.role
         ? <div className="school-workspace"><Workspace key={workspace.role.id} workspace={workspace} roleId={roleId} setRoleId={setRoleId}
           change={(resource,body) => change(resource,body,workspace.role.id)} revision={revision}/></div>
-        : <div className="school-stack">
+        : <div className="school-stack school-entry">
           {workspace.bootstrap && <Panel title="Set up school administration">
             <p>Use a municipal super administrator account with authenticator MFA to create the first school administrator.</p>
             <SchoolForm button="Set up school administration" submit={() => change('bootstrap',{})}/>
           </Panel>}
-          {workspace.activationAvailable && <Panel title="Accept a school invitation">
-            <p>Sign in with the email on your invitation, then enter the one-time code issued by your school administrator.</p>
-            <SchoolForm button="Accept invitation" submit={body => change('activate',body)}>
-              <Field name="token" title="Invitation code"/>
-            </SchoolForm>
-          </Panel>}
+          {workspace.activationAvailable && <SchoolInvitation email={user.email} accept={token => change('activate',{token})} />}
         </div>}</Load>}
     </div>
   </main>

@@ -6,7 +6,7 @@ import express from 'express'
 import { chromium } from 'playwright'
 import { schoolHarness, schoolScenario } from './school-test-harness.mjs'
 
-test('teacher submits a grade, registrar publishes it, and only the learner sees it', { timeout:60000 }, async t => {
+test('school sign-in, grade publication, and invitation acceptance work end to end', { timeout:60000 }, async t => {
   const harness = await schoolHarness()
   t.after(() => harness.close())
   const scenario = await schoolScenario(harness)
@@ -85,6 +85,38 @@ test('teacher submits a grade, registrar publishes it, and only the learner sees
   const other = await signInAs(scenario.anotherLearner)
   await other.getByRole('button',{name:'My grades'}).click()
   await other.getByText('No records to display.').waitFor()
+
+  const invitedUser = harness.identity('invited-learner')
+  const { roles } = await scenario.asAdmin('roles')
+  const { invitation } = await scenario.asAdmin('accounts',{
+    entity:'learner',name:'Invited Learner',email:'invited-learner@example.test',
+    roleId:roles.find(role => role.key === 'learner').id,studentId:'STU-INVITED',
+  })
+  const desktop = await signInAs({user:invitedUser})
+  await desktop.getByRole('heading',{name:'Accept a school invitation'}).waitFor()
+  if (process.env.GETAFE_INVITATION_DESKTOP_SCREENSHOT) await desktop.screenshot({path:process.env.GETAFE_INVITATION_DESKTOP_SCREENSHOT})
+  await desktop.close()
+
+  const invitationPage = await signInAs({user:invitedUser},375)
+  const code = invitationPage.getByRole('textbox',{name:'Invitation code'})
+  const accept = invitationPage.getByRole('button',{name:'Accept invitation',exact:true})
+  let attempts = 0
+  invitationPage.on('request',request => { if (request.url().endsWith('/api/school/activate')) attempts++ })
+  await invitationPage.getByText('invited-learner@example.test').waitFor()
+  await code.fill('2345675')
+  await accept.click()
+  await invitationPage.getByRole('alert').getByText('Paste the full 64-character invitation code.').waitFor()
+  assert.equal(attempts,0)
+  assert.equal(await code.getAttribute('aria-invalid'),'true')
+  assert.ok(await invitationPage.locator('html').evaluate(element => element.scrollWidth <= element.clientWidth))
+  if (process.env.GETAFE_INVITATION_MOBILE_SCREENSHOT) await invitationPage.screenshot({path:process.env.GETAFE_INVITATION_MOBILE_SCREENSHOT})
+  await code.fill('a'.repeat(64))
+  await accept.click()
+  await invitationPage.getByRole('alert').getByText(/Check the code and sign-in email/).waitFor()
+  assert.equal(await code.inputValue(),'a'.repeat(64))
+  await code.fill(invitation.token.toUpperCase())
+  await accept.click()
+  await invitationPage.getByRole('button',{name:'My grades',exact:true}).waitFor()
   assert.deepEqual(errors,[])
   if (process.env.GETAFE_SCHOOL_SCREENSHOT) await learner.screenshot({path:process.env.GETAFE_SCHOOL_SCREENSHOT})
 })

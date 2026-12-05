@@ -8,32 +8,36 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem 2rem;
-  padding: 1.25rem max(1rem, calc((100% - 84rem) / 2));
+  justify-content: space-between;
+  gap: .5rem 1.5rem;
+  padding: .85rem max(1rem, calc((100% - 82rem) / 2));
   background: var(--color-brand-strong);
   color: var(--color-on-brand);
 }
 
-.school-header > div, .school-header a {
+.school-heading, .school-header a, .school-header-links {
   display: flex;
   align-items: center;
   gap: .65rem;
 }
 
+.school-heading svg, .school-header a svg { flex: none; }
+.school-header-links { flex-wrap: wrap; gap: .15rem 1.125rem; }
+
 .school-header h1 {
   margin: 0;
-  font-size: clamp(1.4rem, 3vw, 2.125rem);
+  font-size: clamp(1.35rem, 2.75vw, 1.625rem);
   line-height: 1.15;
 }
 
 .school-header a, .school-signout {
   color: inherit;
   font-weight: 600;
+  font-size: .875rem;
   min-height: 44px;
 }
 
 .school-signout {
-  margin-inline-start: auto;
   padding: .5rem .8rem;
   border: 1px solid currentColor;
   border-radius: .4rem;
@@ -99,6 +103,53 @@
 .school-muted { color: var(--color-text-secondary); }
 .school-error { color: var(--color-danger, #b42318); }
 
+.school-entry {
+  width: min(100%, 34rem);
+  margin: clamp(.5rem, 6vh, 3.5rem) auto 0;
+  gap: 1rem;
+}
+
+.school-invitation {
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  box-shadow: var(--shadow-raised);
+}
+
+.school-invitation-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 1.125rem;
+  border-radius: .625rem;
+  background: var(--color-brand-muted);
+  color: var(--color-brand-primary);
+}
+
+.school-invitation > h2 { font-size: clamp(1.45rem, 4vw, 1.8rem); line-height: 1.2; }
+.school-invitation > .school-muted { line-height: 1.55; }
+
+.school-invitation > .school-invitation-account {
+  display: grid;
+  gap: .2rem;
+  margin-block: 1.25rem;
+  padding: .75rem 1rem;
+  border-radius: .4rem;
+  background: var(--color-bg-subtle);
+  overflow-wrap: anywhere;
+}
+
+.school-invitation-account span, .school-invitation-hint, .school-invitation-help {
+  font-size: .875rem;
+  color: var(--color-text-secondary);
+}
+
+.school-invitation-form { display: grid; gap: .5rem; }
+.school-invitation-form .ui-button { justify-content: center; min-height: 46px; margin-top: .5rem; }
+.school-invitation-form input[aria-invalid='true'] { border-color: var(--color-danger); }
+.school-invitation-form :is(.school-invitation-hint, .school-invitation-error) { margin: 0; line-height: 1.45; }
+.school-invitation-error { color: var(--color-danger); font-size: .875rem; }
+.school-invitation > .school-invitation-help { margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid var(--color-border); }
+
 .school-form { margin-block-start: .75rem; }
 .school-form-fields {
   display: grid;
@@ -149,6 +200,12 @@
   .school-report .school-table tr { padding: .35rem 0; border-block-start: 1px solid var(--color-border); }
   .school-report .school-table td { display: grid; grid-template-columns: minmax(6.5rem, 1fr) 1.25fr; gap: .5rem; border: 0; padding: .275rem 0; }
   .school-report .school-table td::before { content: attr(data-label) / ''; font-weight: 600; }
+}
+
+@media (max-width: 600px) {
+  .school-header-links { width: 100%; gap: .25rem .65rem; }
+  .school-signout { margin-inline-start: auto; padding-inline: .58rem; }
+  .school-entry { margin-block-start: .75rem; }
 }
 
 @media print {
