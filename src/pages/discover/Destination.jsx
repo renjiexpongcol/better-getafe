@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { useDestinations } from '../../services/destinations'
 import { ResourceNotFound } from '../../components/RouteStatusPages'
 import OpenStreetMap from '../../components/OpenStreetMap'
+import ImageLightbox from '../../components/ImageLightbox'
 import './Destination.css'
 
 export default function Destination({ legacyKey } = {}) {
@@ -11,6 +12,8 @@ export default function Destination({ legacyKey } = {}) {
   const { data, loading, error, retry } = useDestinations(legacyKey ? `/api/discover/legacy/${encodeURIComponent(legacyKey)}` : `/api/discover/${encodeURIComponent(slug)}`)
   const suggestionsState = useDestinations('/api/discover?offset=0')
   const [selectedPhoto, setSelectedPhoto] = useState(0)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const openImageButton = useRef(null)
   const [loadingExpired, setLoadingExpired] = useState(false)
   const [retrySequence, setRetrySequence] = useState(0)
   useEffect(() => {
@@ -33,6 +36,7 @@ export default function Destination({ legacyKey } = {}) {
   }, [data])
   const activeIndex = selectedPhoto < photos.length ? selectedPhoto : 0
   const activePhoto = photos[activeIndex]
+  const movePhoto = offset => setSelectedPhoto(current => (current + offset + photos.length) % photos.length)
   const suggestions = (suggestionsState.data?.items || [])
     .filter(item => item.slug !== data?.slug)
     .sort((left, right) => Number(Boolean(data?.category) && right.category === data.category) - Number(Boolean(data?.category) && left.category === data.category))
@@ -55,22 +59,17 @@ export default function Destination({ legacyKey } = {}) {
         </div>
       </header>
 
-      {activePhoto && <section className="container destination-wiki-gallery" aria-label={`${data.title} photos`}>
-        <figure>
-          <img src={activePhoto.url} alt={activePhoto.alt} width="1200" height="675" />
-          {activePhoto.caption && <figcaption>{activePhoto.caption}</figcaption>}
-        </figure>
-        {photos.length > 1 && <div className="destination-wiki-thumbnails" role="group" aria-label="Choose destination photo">
-          {photos.map((photo, index) => <button type="button" key={`${photo.url}-${index}`} aria-label={`Show photo ${index + 1} of ${photos.length}${photo.caption ? `: ${photo.caption}` : ''}`} aria-pressed={activeIndex === index} onClick={() => setSelectedPhoto(index)}>
-            <img src={photo.url} alt="" loading="lazy" />
-          </button>)}
-        </div>}
-      </section>}
-
       <div className="container destination-wiki-layout">
         <article className="destination-wiki-article">
           <section aria-labelledby="destination-overview-title">
             <h2 id="destination-overview-title">Overview</h2>
+            {activePhoto && <figure className="destination-wiki-inline-image">
+              <button ref={openImageButton} type="button" aria-label={`View larger image of ${data.title}`} aria-haspopup="dialog" onClick={() => setLightboxOpen(true)}>
+                <img src={activePhoto.url} alt={activePhoto.alt} width="1200" height="675" loading="eager" />
+                <span>View larger</span>
+              </button>
+              <figcaption>{activePhoto.caption || data.title}{photos.length > 1 ? ` · ${photos.length} photos` : ''}</figcaption>
+            </figure>}
             <p>{data.shortDescription}</p>
           </section>
           {data.fullDescription && <section className="destination-wiki-context" aria-labelledby="destination-about-title">
@@ -117,6 +116,16 @@ export default function Destination({ legacyKey } = {}) {
           </article>)}
         </div>
       </section>}
+      {lightboxOpen && <ImageLightbox
+        images={photos}
+        currentIndex={activeIndex}
+        articleTitle={data.title}
+        contextLabel="Destination photos"
+        onClose={() => setLightboxOpen(false)}
+        onPrevious={() => movePhoto(-1)}
+        onNext={() => movePhoto(1)}
+        returnFocusTo={openImageButton.current}
+      />}
     </main>
   )
 }

@@ -58,13 +58,12 @@
   line-height: 1.55;
 }
 
-.destination-wiki-gallery { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 316px); gap: 0 32px; max-width: 1280px; padding-top: 20px; }
-.destination-wiki-gallery figure,.destination-wiki-gallery .destination-wiki-thumbnails { grid-column: 1; min-width: 0; }
-.destination-wiki-gallery figure { margin: 0; overflow: hidden; border: 1px solid #c8ccd1; border-radius: 5px; background: #f8f9fa; }
-.destination-wiki-gallery figure > img { display: block; width: 100%; max-height: 500px; aspect-ratio: 16 / 7; background: #eef1f4; object-fit: cover; }
-.destination-wiki-gallery figcaption { padding: 8px 12px; border-top: 1px solid #d5dbe1; color: #54595d; font-size: .8rem; }
-.destination-wiki-gallery .destination-wiki-thumbnails { display: flex; gap: 9px; overflow-x: auto; padding: 12px 2px 2px; scrollbar-width: thin; }
-.destination-wiki-gallery .destination-wiki-thumbnails button { flex: 0 0 96px; }
+.destination-wiki-inline-image { float: left; width: min(240px, 42%); margin: 0 22px 14px 0; padding: 4px; border: 1px solid #c8ccd1; background: #f8f9fa; }
+.destination-wiki-inline-image button { position: relative; display: block; width: 100%; padding: 0; border: 0; background: #eaecf0; cursor: zoom-in; }
+.destination-wiki-inline-image button:focus-visible { outline: 3px solid #36c; outline-offset: 3px; }
+.destination-wiki-inline-image img { display: block; width: 100%; max-height: 205px; aspect-ratio: 4 / 3; object-fit: cover; }
+.destination-wiki-inline-image button span { position: absolute; right: 6px; bottom: 6px; padding: 4px 7px; border-radius: 3px; background: rgb(32 33 34 / 82%); color: #fff; font-size: .68rem; line-height: 1.2; }
+.destination-wiki-inline-image figcaption { padding: 5px 2px 1px; color: #54595d; font-size: .76rem; line-height: 1.4; }
 
 .destination-wiki-layout {
   display: grid;
@@ -189,8 +188,6 @@
   .destination-wiki-loading-layout aside { display: none; }
   .destination-wiki-loading-heading span:nth-child(3) { height: 190px; }
   .destination-wiki-header-inner { padding: 22px 20px; }
-  .destination-wiki-gallery { grid-template-columns: minmax(0, 1fr); padding: 16px 20px 0; }
-  .destination-wiki-gallery figure > img { max-height: none; aspect-ratio: 4 / 3; }
   .destination-wiki-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 24px 20px 48px; }
   .destination-wiki-summary { grid-row: 1; width: min(100%, 420px); }
   .destination-wiki-article { grid-row: 2; }
@@ -204,6 +201,7 @@
 
 @media (max-width: 480px) {
   .destination-wiki-header h1 { font-size: 2rem; }
+  .destination-wiki-inline-image { width: min(190px, 46%); margin-right: 14px; }
   .destination-wiki-layout { padding-inline: 16px; }
   .destination-wiki-summary dl > div { grid-template-columns: minmax(78px, 0.8fr) minmax(0, 1.2fr); }
   .destination-wiki-thumbnails { grid-template-columns: repeat(4, minmax(0, 1fr)); }

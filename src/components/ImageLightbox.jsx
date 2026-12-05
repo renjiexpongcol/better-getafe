@@ -11,7 +11,7 @@ function readableMetadata(value) {
   return text && !FILENAME_PATTERN.test(text) ? text : ''
 }
 
-export default function ImageLightbox({ images, currentIndex, articleTitle, onClose, onPrevious, onNext, returnFocusTo }) {
+export default function ImageLightbox({ images, currentIndex, articleTitle, contextLabel = 'News & Updates', onClose, onPrevious, onNext, returnFocusTo }) {
   const titleId = useId()
   const captionId = useId()
   const image = images[currentIndex] || images[0]
@@ -54,7 +54,7 @@ export default function ImageLightbox({ images, currentIndex, articleTitle, onCl
     >
       <header className="article-gallery-lightbox-header">
         <div className="article-gallery-lightbox-context">
-          <p>News &amp; Updates</p>
+          <p>{contextLabel}</p>
           {articleTitle && <h2 id={titleId}>{articleTitle}</h2>}
         </div>
       </header>
