@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import redis, { closeRedis, connectRedis, isRedisReady, redisConfig, redisHealth } from '../infrastructure/redis/redisClient.js';
 import { redisKeys } from '../infrastructure/redis/redisKeys.js';
+import { onResponseComplete } from './responseCompletion.js';
 
 const MAX_CLIENTS = 50_000;
 const integer = (key, fallback, min = 0) => {
@@ -529,16 +530,11 @@ export class AdaptiveTrafficProtector {
     }
     this.active++;
     this.clients.set(key, current + 1);
-    let released = false;
-    const release = () => {
-      if (released) return;
-      released = true;
+    onResponseComplete(res, () => {
       this.active--;
       const count = (this.clients.get(key) || 1) - 1;
       count ? this.clients.set(key, count) : this.clients.delete(key);
-    };
-    res.once('finish', release);
-    res.once('close', release);
+    });
     next();
   }
 }

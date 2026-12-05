@@ -20669,13 +20669,6 @@
       {
         "schema": "public",
         "table": "school_accounts",
-        "name": "school_accounts_access_after_not_null",
-        "type": "n",
-        "definition": "NOT NULL access_after"
-      },
-      {
-        "schema": "public",
-        "table": "school_accounts",
         "name": "school_accounts_check",
         "type": "c",
         "definition": "CHECK ((identity_kind IS NULL) = (identity_id IS NULL))"
@@ -20683,44 +20676,9 @@
       {
         "schema": "public",
         "table": "school_accounts",
-        "name": "school_accounts_created_at_not_null",
-        "type": "n",
-        "definition": "NOT NULL created_at"
-      },
-      {
-        "schema": "public",
-        "table": "school_accounts",
-        "name": "school_accounts_email_not_null",
-        "type": "n",
-        "definition": "NOT NULL email"
-      },
-      {
-        "schema": "public",
-        "table": "school_accounts",
         "name": "school_accounts_entity_check",
         "type": "c",
         "definition": "CHECK (entity = ANY (ARRAY['administrator'::text, 'staff'::text, 'teacher'::text, 'learner'::text]))"
-      },
-      {
-        "schema": "public",
-        "table": "school_accounts",
-        "name": "school_accounts_entity_not_null",
-        "type": "n",
-        "definition": "NOT NULL entity"
-      },
-      {
-        "schema": "public",
-        "table": "school_accounts",
-        "name": "school_accounts_full_name_not_null",
-        "type": "n",
-        "definition": "NOT NULL full_name"
-      },
-      {
-        "schema": "public",
-        "table": "school_accounts",
-        "name": "school_accounts_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
       },
       {
         "schema": "public",
@@ -20752,24 +20710,10 @@
       },
       {
         "schema": "public",
-        "table": "school_accounts",
-        "name": "school_accounts_status_not_null",
-        "type": "n",
-        "definition": "NOT NULL status"
-      },
-      {
-        "schema": "public",
         "table": "school_admin_profiles",
         "name": "school_admin_profiles_account_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_admin_profiles",
-        "name": "school_admin_profiles_account_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL account_id"
       },
       {
         "schema": "public",
@@ -20795,13 +20739,6 @@
       {
         "schema": "public",
         "table": "school_attendance",
-        "name": "school_attendance_attended_on_not_null",
-        "type": "n",
-        "definition": "NOT NULL attended_on"
-      },
-      {
-        "schema": "public",
-        "table": "school_attendance",
         "name": "school_attendance_class_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (class_id) REFERENCES school_classes(id)"
@@ -20809,23 +20746,9 @@
       {
         "schema": "public",
         "table": "school_attendance",
-        "name": "school_attendance_class_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL class_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_attendance",
         "name": "school_attendance_learner_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_attendance",
-        "name": "school_attendance_learner_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL learner_id"
       },
       {
         "schema": "public",
@@ -20843,45 +20766,10 @@
       },
       {
         "schema": "public",
-        "table": "school_attendance",
-        "name": "school_attendance_status_not_null",
-        "type": "n",
-        "definition": "NOT NULL status"
-      },
-      {
-        "schema": "public",
-        "table": "school_audit",
-        "name": "school_audit_action_not_null",
-        "type": "n",
-        "definition": "NOT NULL action"
-      },
-      {
-        "schema": "public",
         "table": "school_audit",
         "name": "school_audit_actor_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (actor_id) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_audit",
-        "name": "school_audit_actor_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL actor_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_audit",
-        "name": "school_audit_created_at_not_null",
-        "type": "n",
-        "definition": "NOT NULL created_at"
-      },
-      {
-        "schema": "public",
-        "table": "school_audit",
-        "name": "school_audit_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
       },
       {
         "schema": "public",
@@ -20900,30 +20788,9 @@
       {
         "schema": "public",
         "table": "school_classes",
-        "name": "school_classes_grading_policy_not_null",
-        "type": "n",
-        "definition": "NOT NULL grading_policy"
-      },
-      {
-        "schema": "public",
-        "table": "school_classes",
-        "name": "school_classes_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_classes",
         "name": "school_classes_pkey",
         "type": "p",
         "definition": "PRIMARY KEY (id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_classes",
-        "name": "school_classes_schedule_not_null",
-        "type": "n",
-        "definition": "NOT NULL schedule"
       },
       {
         "schema": "public",
@@ -20935,23 +20802,9 @@
       {
         "schema": "public",
         "table": "school_classes",
-        "name": "school_classes_section_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL section_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_classes",
         "name": "school_classes_subject_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (subject_id) REFERENCES school_subjects(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_classes",
-        "name": "school_classes_subject_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL subject_id"
       },
       {
         "schema": "public",
@@ -20963,23 +20816,9 @@
       {
         "schema": "public",
         "table": "school_classes",
-        "name": "school_classes_term_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL term_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_classes",
         "name": "school_classes_term_id_section_id_subject_id_key",
         "type": "u",
         "definition": "UNIQUE (term_id, section_id, subject_id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_departments",
-        "name": "school_departments_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
       },
       {
         "schema": "public",
@@ -20991,30 +20830,9 @@
       {
         "schema": "public",
         "table": "school_departments",
-        "name": "school_departments_name_not_null",
-        "type": "n",
-        "definition": "NOT NULL name"
-      },
-      {
-        "schema": "public",
-        "table": "school_departments",
         "name": "school_departments_pkey",
         "type": "p",
         "definition": "PRIMARY KEY (id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_grade_corrections",
-        "name": "school_grade_corrections_components_not_null",
-        "type": "n",
-        "definition": "NOT NULL components"
-      },
-      {
-        "schema": "public",
-        "table": "school_grade_corrections",
-        "name": "school_grade_corrections_created_at_not_null",
-        "type": "n",
-        "definition": "NOT NULL created_at"
       },
       {
         "schema": "public",
@@ -21040,27 +20858,6 @@
       {
         "schema": "public",
         "table": "school_grade_corrections",
-        "name": "school_grade_corrections_grade_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL grade_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_grade_corrections",
-        "name": "school_grade_corrections_grade_not_null",
-        "type": "n",
-        "definition": "NOT NULL grade"
-      },
-      {
-        "schema": "public",
-        "table": "school_grade_corrections",
-        "name": "school_grade_corrections_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_grade_corrections",
         "name": "school_grade_corrections_pkey",
         "type": "p",
         "definition": "PRIMARY KEY (id)"
@@ -21068,23 +20865,9 @@
       {
         "schema": "public",
         "table": "school_grade_corrections",
-        "name": "school_grade_corrections_reason_not_null",
-        "type": "n",
-        "definition": "NOT NULL reason"
-      },
-      {
-        "schema": "public",
-        "table": "school_grade_corrections",
         "name": "school_grade_corrections_requested_by_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (requested_by) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_grade_corrections",
-        "name": "school_grade_corrections_requested_by_not_null",
-        "type": "n",
-        "definition": "NOT NULL requested_by"
       },
       {
         "schema": "public",
@@ -21103,20 +20886,6 @@
       {
         "schema": "public",
         "table": "school_grades",
-        "name": "school_grades_class_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL class_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
-        "name": "school_grades_components_not_null",
-        "type": "n",
-        "definition": "NOT NULL components"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
         "name": "school_grades_grade_check",
         "type": "c",
         "definition": "CHECK (grade >= 0::numeric AND grade <= 100::numeric)"
@@ -21124,37 +20893,9 @@
       {
         "schema": "public",
         "table": "school_grades",
-        "name": "school_grades_grade_not_null",
-        "type": "n",
-        "definition": "NOT NULL grade"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
-        "name": "school_grades_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
         "name": "school_grades_learner_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
-        "name": "school_grades_learner_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL learner_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
-        "name": "school_grades_period_not_null",
-        "type": "n",
-        "definition": "NOT NULL period"
       },
       {
         "schema": "public",
@@ -21173,23 +20914,9 @@
       {
         "schema": "public",
         "table": "school_grades",
-        "name": "school_grades_status_not_null",
-        "type": "n",
-        "definition": "NOT NULL status"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
         "name": "school_grades_submitted_by_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (submitted_by) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_grades",
-        "name": "school_grades_version_not_null",
-        "type": "n",
-        "definition": "NOT NULL version"
       },
       {
         "schema": "public",
@@ -21208,27 +20935,6 @@
       {
         "schema": "public",
         "table": "school_invitations",
-        "name": "school_invitations_account_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL account_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_invitations",
-        "name": "school_invitations_expires_at_not_null",
-        "type": "n",
-        "definition": "NOT NULL expires_at"
-      },
-      {
-        "schema": "public",
-        "table": "school_invitations",
-        "name": "school_invitations_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_invitations",
         "name": "school_invitations_pkey",
         "type": "p",
         "definition": "PRIMARY KEY (id)"
@@ -21242,31 +20948,10 @@
       },
       {
         "schema": "public",
-        "table": "school_invitations",
-        "name": "school_invitations_token_hash_not_null",
-        "type": "n",
-        "definition": "NOT NULL token_hash"
-      },
-      {
-        "schema": "public",
-        "table": "school_learner_enrollments",
-        "name": "school_learner_enrollments_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
         "table": "school_learner_enrollments",
         "name": "school_learner_enrollments_learner_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_learner_enrollments",
-        "name": "school_learner_enrollments_learner_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL learner_id"
       },
       {
         "schema": "public",
@@ -21292,23 +20977,9 @@
       {
         "schema": "public",
         "table": "school_learner_enrollments",
-        "name": "school_learner_enrollments_section_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL section_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_learner_enrollments",
         "name": "school_learner_enrollments_status_check",
         "type": "c",
         "definition": "CHECK (status = ANY (ARRAY['enrolled'::text, 'withdrawn'::text, 'transferred'::text, 'promoted'::text, 'graduated'::text]))"
-      },
-      {
-        "schema": "public",
-        "table": "school_learner_enrollments",
-        "name": "school_learner_enrollments_status_not_null",
-        "type": "n",
-        "definition": "NOT NULL status"
       },
       {
         "schema": "public",
@@ -21319,24 +20990,10 @@
       },
       {
         "schema": "public",
-        "table": "school_learner_enrollments",
-        "name": "school_learner_enrollments_term_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL term_id"
-      },
-      {
-        "schema": "public",
         "table": "school_learner_profiles",
         "name": "school_learner_profiles_account_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_learner_profiles",
-        "name": "school_learner_profiles_account_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL account_id"
       },
       {
         "schema": "public",
@@ -21368,31 +21025,10 @@
       },
       {
         "schema": "public",
-        "table": "school_learner_profiles",
-        "name": "school_learner_profiles_student_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL student_id"
-      },
-      {
-        "schema": "public",
         "table": "school_notices",
         "name": "school_notices_author_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (author_id) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_notices",
-        "name": "school_notices_author_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL author_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_notices",
-        "name": "school_notices_body_not_null",
-        "type": "n",
-        "definition": "NOT NULL body"
       },
       {
         "schema": "public",
@@ -21404,23 +21040,9 @@
       {
         "schema": "public",
         "table": "school_notices",
-        "name": "school_notices_created_at_not_null",
-        "type": "n",
-        "definition": "NOT NULL created_at"
-      },
-      {
-        "schema": "public",
-        "table": "school_notices",
         "name": "school_notices_department_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_notices",
-        "name": "school_notices_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
       },
       {
         "schema": "public",
@@ -21432,30 +21054,9 @@
       {
         "schema": "public",
         "table": "school_notices",
-        "name": "school_notices_kind_not_null",
-        "type": "n",
-        "definition": "NOT NULL kind"
-      },
-      {
-        "schema": "public",
-        "table": "school_notices",
         "name": "school_notices_pkey",
         "type": "p",
         "definition": "PRIMARY KEY (id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_notices",
-        "name": "school_notices_title_not_null",
-        "type": "n",
-        "definition": "NOT NULL title"
-      },
-      {
-        "schema": "public",
-        "table": "school_permissions",
-        "name": "school_permissions_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
       },
       {
         "schema": "public",
@@ -21467,30 +21068,9 @@
       {
         "schema": "public",
         "table": "school_requests",
-        "name": "school_requests_created_at_not_null",
-        "type": "n",
-        "definition": "NOT NULL created_at"
-      },
-      {
-        "schema": "public",
-        "table": "school_requests",
         "name": "school_requests_department_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_requests",
-        "name": "school_requests_details_not_null",
-        "type": "n",
-        "definition": "NOT NULL details"
-      },
-      {
-        "schema": "public",
-        "table": "school_requests",
-        "name": "school_requests_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
       },
       {
         "schema": "public",
@@ -21502,23 +21082,9 @@
       {
         "schema": "public",
         "table": "school_requests",
-        "name": "school_requests_kind_not_null",
-        "type": "n",
-        "definition": "NOT NULL kind"
-      },
-      {
-        "schema": "public",
-        "table": "school_requests",
         "name": "school_requests_learner_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_requests",
-        "name": "school_requests_learner_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL learner_id"
       },
       {
         "schema": "public",
@@ -21536,31 +21102,10 @@
       },
       {
         "schema": "public",
-        "table": "school_requests",
-        "name": "school_requests_status_not_null",
-        "type": "n",
-        "definition": "NOT NULL status"
-      },
-      {
-        "schema": "public",
-        "table": "school_requests",
-        "name": "school_requests_subject_not_null",
-        "type": "n",
-        "definition": "NOT NULL subject"
-      },
-      {
-        "schema": "public",
         "table": "school_role_permissions",
         "name": "school_role_permissions_permission_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (permission_id) REFERENCES school_permissions(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_role_permissions",
-        "name": "school_role_permissions_permission_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL permission_id"
       },
       {
         "schema": "public",
@@ -21575,13 +21120,6 @@
         "name": "school_role_permissions_role_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (role_id) REFERENCES school_roles(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_role_permissions",
-        "name": "school_role_permissions_role_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL role_id"
       },
       {
         "schema": "public",
@@ -21600,20 +21138,6 @@
       {
         "schema": "public",
         "table": "school_roles",
-        "name": "school_roles_entity_not_null",
-        "type": "n",
-        "definition": "NOT NULL entity"
-      },
-      {
-        "schema": "public",
-        "table": "school_roles",
-        "name": "school_roles_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_roles",
         "name": "school_roles_key_key",
         "type": "u",
         "definition": "UNIQUE (key)"
@@ -21624,13 +21148,6 @@
         "name": "school_roles_name_department_id_key",
         "type": "u",
         "definition": "UNIQUE NULLS NOT DISTINCT (name, department_id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_roles",
-        "name": "school_roles_name_not_null",
-        "type": "n",
-        "definition": "NOT NULL name"
       },
       {
         "schema": "public",
@@ -21656,34 +21173,6 @@
       {
         "schema": "public",
         "table": "school_sections",
-        "name": "school_sections_department_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL department_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_sections",
-        "name": "school_sections_grade_level_not_null",
-        "type": "n",
-        "definition": "NOT NULL grade_level"
-      },
-      {
-        "schema": "public",
-        "table": "school_sections",
-        "name": "school_sections_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_sections",
-        "name": "school_sections_name_not_null",
-        "type": "n",
-        "definition": "NOT NULL name"
-      },
-      {
-        "schema": "public",
-        "table": "school_sections",
         "name": "school_sections_pkey",
         "type": "p",
         "definition": "PRIMARY KEY (id)"
@@ -21691,30 +21180,9 @@
       {
         "schema": "public",
         "table": "school_settings",
-        "name": "school_settings_key_not_null",
-        "type": "n",
-        "definition": "NOT NULL key"
-      },
-      {
-        "schema": "public",
-        "table": "school_settings",
         "name": "school_settings_pkey",
         "type": "p",
         "definition": "PRIMARY KEY (key)"
-      },
-      {
-        "schema": "public",
-        "table": "school_settings",
-        "name": "school_settings_value_not_null",
-        "type": "n",
-        "definition": "NOT NULL value"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_profiles",
-        "name": "school_admin_profiles_account_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL account_id"
       },
       {
         "schema": "public",
@@ -21761,44 +21229,9 @@
       {
         "schema": "public",
         "table": "school_staff_records",
-        "name": "school_staff_records_author_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL author_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
-        "name": "school_staff_records_created_at_not_null",
-        "type": "n",
-        "definition": "NOT NULL created_at"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
         "name": "school_staff_records_department_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
-        "name": "school_staff_records_department_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL department_id"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
-        "name": "school_staff_records_details_not_null",
-        "type": "n",
-        "definition": "NOT NULL details"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
-        "name": "school_staff_records_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
       },
       {
         "schema": "public",
@@ -21810,23 +21243,9 @@
       {
         "schema": "public",
         "table": "school_staff_records",
-        "name": "school_staff_records_kind_not_null",
-        "type": "n",
-        "definition": "NOT NULL kind"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
         "name": "school_staff_records_learner_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
-        "name": "school_staff_records_learner_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL learner_id"
       },
       {
         "schema": "public",
@@ -21844,45 +21263,10 @@
       },
       {
         "schema": "public",
-        "table": "school_staff_records",
-        "name": "school_staff_records_status_not_null",
-        "type": "n",
-        "definition": "NOT NULL status"
-      },
-      {
-        "schema": "public",
-        "table": "school_staff_records",
-        "name": "school_staff_records_title_not_null",
-        "type": "n",
-        "definition": "NOT NULL title"
-      },
-      {
-        "schema": "public",
         "table": "school_subjects",
         "name": "school_subjects_code_key",
         "type": "u",
         "definition": "UNIQUE (code)"
-      },
-      {
-        "schema": "public",
-        "table": "school_subjects",
-        "name": "school_subjects_code_not_null",
-        "type": "n",
-        "definition": "NOT NULL code"
-      },
-      {
-        "schema": "public",
-        "table": "school_subjects",
-        "name": "school_subjects_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_subjects",
-        "name": "school_subjects_name_not_null",
-        "type": "n",
-        "definition": "NOT NULL name"
       },
       {
         "schema": "public",
@@ -21894,23 +21278,9 @@
       {
         "schema": "public",
         "table": "school_teacher_assignments",
-        "name": "school_teacher_assignments_advisory_not_null",
-        "type": "n",
-        "definition": "NOT NULL advisory"
-      },
-      {
-        "schema": "public",
-        "table": "school_teacher_assignments",
         "name": "school_teacher_assignments_class_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (class_id) REFERENCES school_classes(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_teacher_assignments",
-        "name": "school_teacher_assignments_class_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL class_id"
       },
       {
         "schema": "public",
@@ -21928,24 +21298,10 @@
       },
       {
         "schema": "public",
-        "table": "school_teacher_assignments",
-        "name": "school_teacher_assignments_teacher_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL teacher_id"
-      },
-      {
-        "schema": "public",
         "table": "school_teacher_profiles",
         "name": "school_teacher_profiles_account_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_teacher_profiles",
-        "name": "school_teacher_profiles_account_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL account_id"
       },
       {
         "schema": "public",
@@ -21978,37 +21334,9 @@
       {
         "schema": "public",
         "table": "school_terms",
-        "name": "school_terms_academic_year_not_null",
-        "type": "n",
-        "definition": "NOT NULL academic_year"
-      },
-      {
-        "schema": "public",
-        "table": "school_terms",
         "name": "school_terms_check",
         "type": "c",
         "definition": "CHECK (ends_on >= starts_on)"
-      },
-      {
-        "schema": "public",
-        "table": "school_terms",
-        "name": "school_terms_ends_on_not_null",
-        "type": "n",
-        "definition": "NOT NULL ends_on"
-      },
-      {
-        "schema": "public",
-        "table": "school_terms",
-        "name": "school_terms_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL id"
-      },
-      {
-        "schema": "public",
-        "table": "school_terms",
-        "name": "school_terms_name_not_null",
-        "type": "n",
-        "definition": "NOT NULL name"
       },
       {
         "schema": "public",
@@ -22019,24 +21347,10 @@
       },
       {
         "schema": "public",
-        "table": "school_terms",
-        "name": "school_terms_starts_on_not_null",
-        "type": "n",
-        "definition": "NOT NULL starts_on"
-      },
-      {
-        "schema": "public",
         "table": "school_user_roles",
         "name": "school_user_roles_account_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_user_roles",
-        "name": "school_user_roles_account_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL account_id"
       },
       {
         "schema": "public",
@@ -22051,13 +21365,6 @@
         "name": "school_user_roles_role_id_fkey",
         "type": "f",
         "definition": "FOREIGN KEY (role_id) REFERENCES school_roles(id)"
-      },
-      {
-        "schema": "public",
-        "table": "school_user_roles",
-        "name": "school_user_roles_role_id_not_null",
-        "type": "n",
-        "definition": "NOT NULL role_id"
       }
     ],
     "indexes": [

@@ -1,15 +1,14 @@
+import { performance } from 'node:perf_hooks';
+import { onResponseComplete } from './responseCompletion.js';
+
 const observedAt = new Date().toISOString();
 let requests = 0, active = 0, peakActive = 0, completed = 0, durationMs = 0;
 export function observeInvocation(res) {
   requests++; active++; peakActive = Math.max(peakActive, active);
   const start = performance.now();
-  let finished = false;
-  const finish = () => {
-    if (finished) return;
-    finished = true; active--; completed++; durationMs += performance.now() - start;
-  };
-  res.once?.('finish', finish);
-  res.once?.('close', finish);
+  onResponseComplete(res, () => {
+    active--; completed++; durationMs += performance.now() - start;
+  });
 }
 export function resourceStatus(pools = null) {
   const memory = process.memoryUsage(), cpu = process.cpuUsage();
@@ -28,5 +27,4 @@ export function resourceStatus(pools = null) {
     ],
   };
 }
-import { performance } from 'node:perf_hooks';
 

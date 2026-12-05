@@ -12,8 +12,10 @@ export async function readCatalog(client) {
     a.attnotnull AS not_null,pg_get_expr(d.adbin,d.adrelid) AS "default",a.attidentity AS identity,a.attgenerated AS generated,a.attnum AS ordinal
     FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
     WHERE n.nspname='public' AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped ORDER BY 1,2,a.attnum`);
+  // PostgreSQL 18 adds table NOT NULL entries to pg_constraint. The column
+  // inventory already records the same restriction on both server versions.
   const constraints = await rows(`SELECT n.nspname AS schema,c.relname AS table,k.conname AS name,k.contype AS type,pg_get_constraintdef(k.oid,true) AS definition
-    FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' ORDER BY 1,2,3`);
+    FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND k.contype<>'n' ORDER BY 1,2,3`);
   const indexes = await rows(`SELECT schemaname AS schema,tablename AS table,indexname AS name,indexdef AS definition FROM pg_indexes WHERE schemaname='public' ORDER BY 1,2,3`);
   const functions = await rows(`SELECT n.nspname AS schema,p.proname AS name,pg_get_function_identity_arguments(p.oid) AS arguments,pg_get_functiondef(p.oid) AS definition
     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','portal_api') AND p.prokind IN ('f','p')

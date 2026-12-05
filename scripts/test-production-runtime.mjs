@@ -1,10 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 // Keep workstation credentials out of this serverless contract test process.
 process.env.NODE_ENV = 'production';
 process.env.PORTAL_SERVERLESS = 'true';
 const { deploymentConfiguration } = await import('../server/src/config/deployment.js');
+
+test('serverless metrics and traffic protection share response cleanup and release once', async () => {
+  const { observeInvocation, resourceStatus } = await import('../server/src/services/resourceStatus.js');
+  const { AdaptiveTrafficProtector, policies } = await import('../server/src/services/trafficProtection.js');
+  const protect = new AdaptiveTrafficProtector();
+  const baselineActive = resourceStatus().measurements.active;
+  for (const firstEvent of ['finish', 'close']) {
+    const response = new EventEmitter();
+    // Reproduce a response whose platform and middleware already use nine slots.
+    for (let listener = 0; listener < 9; listener++) response.on('close', () => {});
+    observeInvocation(response);
+    protect.enter({}, response, () => {}, { value: 'fixture' }, 'public', policies.public);
+    assert.equal(response.listenerCount('close'), 10);
+    assert.equal(protect.active, 1);
+    response.emit(firstEvent);
+    response.emit(firstEvent === 'finish' ? 'close' : 'finish');
+    assert.equal(response.listenerCount('close'), 9);
+    assert.equal(protect.active, 0);
+    assert.equal(resourceStatus().measurements.active, baselineActive);
+  }
+});
 
 test('Vercel uses production cookie semantics despite a legacy development variable',()=>{
   const result=spawnSync(process.execPath,['--input-type=module','-e',"await import('./api/index.js');if(process.env.NODE_ENV!=='production')process.exit(1);"],{encoding:'utf8',timeout:20000,windowsHide:true,env:{SystemRoot:process.env.SystemRoot,NODE_ENV:'development',VERCEL:'1',VERCEL_ENV:'preview'}});

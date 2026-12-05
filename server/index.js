@@ -75,6 +75,7 @@ import { installContactRoutes } from './src/services/contactRoutes.js';
 import { cacheService } from './src/services/cacheService.js';
 import { publicCacheHeaders } from './src/services/publicCache.js';
 import { withRequestScope } from './src/services/requestScope.js';
+import { onResponseComplete } from './src/services/responseCompletion.js';
 import { retainBackgroundTask } from './src/services/backgroundTask.js';
 import redis, { isRedisReady } from './src/infrastructure/redis/redisClient.js';
 import { redisKeys } from './src/infrastructure/redis/redisKeys.js';
@@ -192,7 +193,7 @@ app.use((req, res, next) => {
   if (deployment.serverless && ['POST','PUT','PATCH','DELETE'].includes(req.method)
     && /^\/api\/(?:citizen|staff|admin|eservices|requests|billing|payments|appointments)(?:\/|$)/.test(req.path)
     && !/\/(?:renew|csrf)$/.test(req.path)) {
-    const finished = new Promise(resolve => { res.once('finish', resolve); res.once('close', resolve); });
+    const finished = new Promise(resolve => onResponseComplete(res, resolve));
     retainBackgroundTask(finished.then(async () => {
       if (res.writableFinished && res.statusCode < 400 && (req.admin?.id || req.resident?.id)) {
         await (await import('./src/services/serverlessJobs.js')).kickNotificationJobs();
