@@ -25,7 +25,7 @@ const SERVICE_PAGE_LINKS = {
   ],
 }
 
-export default function PublishedPage({ contentKey, title, legalKey }) {
+export default function PublishedPage({ contentKey, title, legalKey, children, fallback }) {
   const analyticsRoot = useRef(null)
   const resource = usePublishedContent(contentKey)
   const location = useLocation()
@@ -53,7 +53,21 @@ export default function PublishedPage({ contentKey, title, legalKey }) {
     observer.observe(target)
     return () => observer.disconnect()
   }, [analyticsServiceId, resource.loading, content])
-  if (!resource.loading && !resource.error && content?.service) return <ServicePageLayout {...content.service} analyticsServiceId={analyticsServiceId} services={content.service.services || []} steps={content.service.steps || []} office={content.service.office || {}} contact={content.service.contact || {}} />
+  if (!resource.loading && !resource.error && content?.service) {
+    const { services, steps, office, contact } = content.service
+    return (
+      <ServicePageLayout
+        {...content.service}
+        analyticsServiceId={analyticsServiceId}
+        services={services || []}
+        steps={steps || []}
+        office={office || {}}
+        contact={contact || {}}
+      >
+        {children}
+      </ServicePageLayout>
+    )
+  }
   const trackServiceLink = event => {
     if (!analyticsServiceId) return
     const link = event.target.closest?.('a[href]')
@@ -73,7 +87,8 @@ export default function PublishedPage({ contentKey, title, legalKey }) {
           </div>
         </div>
       </div>
-      <div className={`content-page container${!resource.loading && !resource.error && !content && !legal ? ' content-page--empty' : ''}`}>
+      <div className={`content-page container${!resource.loading && !resource.error && !content && !legal && !children && !fallback ? ' content-page--empty' : ''}`}>
+        {children}
         {resource.loading ? <LoadingState label="Loading published information…" />
           : resource.error ? <ErrorState message={resource.error} onRetry={resource.reload} />
             : content ? <article>
@@ -86,7 +101,7 @@ export default function PublishedPage({ contentKey, title, legalKey }) {
               ))}
             </article>
               : legal ? <article>{String(legal).split(/\r?\n/).filter(Boolean).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</article>
-                : <EmptyState
+                : fallback ?? <EmptyState
                   title={serviceLinks.length ? 'Find current services' : 'Information is not available yet'}
                   description={serviceLinks.length
                     ? 'This page’s detailed guidance has not been published. Use these current municipal directories to find available services and the responsible office.'

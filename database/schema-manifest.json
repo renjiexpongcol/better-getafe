@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "78defa72f68ca186f5f8b13d357f0865e1ea49e4284af726fc07ae01ab7e513c",
+  "migrationDigest": "729fcec2eebf2f768d76124c980422a0708db7c237dd051a5badc179395e7faa",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -281,6 +281,10 @@
     {
       "version": "068_newsletter_delivery.sql",
       "checksum": "d07339bb51531acb251b36c6ce5dfd7f2c27295b72014dabed0e40db3ed9457c"
+    },
+    {
+      "version": "069_school_management.sql",
+      "checksum": "fadea3a1f536df9e66b5436c436a6f41b10489ad447501ea0e45ff6d772d88c0"
     }
   ],
   "catalog": {
@@ -1261,6 +1265,156 @@
         "rls": true,
         "name": "newsletter_unsubscribe_tokens",
         "schema": "public",
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_accounts",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_admin_profiles",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_attendance",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_audit",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_classes",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_departments",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_grade_corrections",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_grades",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_invitations",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_learner_enrollments",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_learner_profiles",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_notices",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_permissions",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_requests",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_role_permissions",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_roles",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_sections",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_settings",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_staff_profiles",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_staff_records",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_subjects",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_teacher_assignments",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_teacher_profiles",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_terms",
+        "rls": true,
+        "force_rls": false
+      },
+      {
+        "schema": "public",
+        "name": "school_user_roles",
+        "rls": true,
         "force_rls": false
       }
     ],
@@ -15674,6 +15828,1425 @@
         "identity": "",
         "not_null": false,
         "generated": ""
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "identity_kind",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "identity_id",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "entity",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "email",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "full_name",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'pending'::text",
+        "identity": "",
+        "generated": "",
+        "ordinal": 7
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "access_after",
+        "type": "bigint",
+        "not_null": true,
+        "default": "0",
+        "identity": "",
+        "generated": "",
+        "ordinal": 8
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 9
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "account_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "employee_id",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "contact",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "class_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "learner_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "attended_on",
+        "type": "date",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "actor_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "role_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "action",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "record_id",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "term_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "section_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "subject_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "schedule",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "grading_policy",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "grade_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "requested_by",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "components",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "grade",
+        "type": "numeric(5,2)",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "reason",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "decision",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 7
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "remarks",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 8
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 9
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "class_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "learner_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "period",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "components",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "grade",
+        "type": "numeric(5,2)",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 7
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "submitted_by",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 8
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "remarks",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 9
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1",
+        "identity": "",
+        "generated": "",
+        "ordinal": 10
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "account_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "token_hash",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "accepted_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "learner_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "term_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "section_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "account_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "student_id",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "lrn",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "guardian",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "contact",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "class_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "author_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "kind",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "body",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 7
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "event_on",
+        "type": "date",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 8
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 9
+      },
+      {
+        "schema": "public",
+        "table": "school_permissions",
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "learner_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "kind",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "subject",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "details",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'submitted'::text",
+        "identity": "",
+        "generated": "",
+        "ordinal": 7
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "response",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 8
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 9
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "role_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "permission_id",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "key",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "entity",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "grade_level",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_settings",
+        "name": "key",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_settings",
+        "name": "value",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "account_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "employee_id",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "contact",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "learner_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "author_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "kind",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 6
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "details",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 7
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "amount",
+        "type": "numeric(12,2)",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 8
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'open'::text",
+        "identity": "",
+        "generated": "",
+        "ordinal": 9
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 10
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "code",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "class_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "teacher_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "advisory",
+        "type": "boolean",
+        "not_null": true,
+        "default": "false",
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "account_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "employee_id",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "department_id",
+        "type": "uuid",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "employment_status",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "contact",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "id",
+        "type": "uuid",
+        "not_null": true,
+        "default": "gen_random_uuid()",
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "academic_year",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "starts_on",
+        "type": "date",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 4
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "ends_on",
+        "type": "date",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 5
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "account_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "role_id",
+        "type": "uuid",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
       }
     ],
     "constraints": [
@@ -19092,6 +20665,1399 @@
         "table": "newsletter_unsubscribe_tokens",
         "schema": "public",
         "definition": "FOREIGN KEY (subscription_id) REFERENCES newsletter_subscriptions(id) ON DELETE CASCADE"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_access_after_not_null",
+        "type": "n",
+        "definition": "NOT NULL access_after"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_check",
+        "type": "c",
+        "definition": "CHECK ((identity_kind IS NULL) = (identity_id IS NULL))"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_created_at_not_null",
+        "type": "n",
+        "definition": "NOT NULL created_at"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_email_not_null",
+        "type": "n",
+        "definition": "NOT NULL email"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_entity_check",
+        "type": "c",
+        "definition": "CHECK (entity = ANY (ARRAY['administrator'::text, 'staff'::text, 'teacher'::text, 'learner'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_entity_not_null",
+        "type": "n",
+        "definition": "NOT NULL entity"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_full_name_not_null",
+        "type": "n",
+        "definition": "NOT NULL full_name"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_identity_kind_check",
+        "type": "c",
+        "definition": "CHECK (identity_kind = ANY (ARRAY['cms'::text, 'portal'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_identity_kind_identity_id_key",
+        "type": "u",
+        "definition": "UNIQUE (identity_kind, identity_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_status_check",
+        "type": "c",
+        "definition": "CHECK (status = ANY (ARRAY['pending'::text, 'active'::text, 'suspended'::text, 'inactive'::text, 'archived'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_status_not_null",
+        "type": "n",
+        "definition": "NOT NULL status"
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "school_admin_profiles_account_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "school_admin_profiles_account_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL account_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "school_admin_profiles_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "school_admin_profiles_employee_id_key",
+        "type": "u",
+        "definition": "UNIQUE (employee_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "school_admin_profiles_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_attended_on_not_null",
+        "type": "n",
+        "definition": "NOT NULL attended_on"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_class_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (class_id) REFERENCES school_classes(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_class_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL class_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_learner_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_learner_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL learner_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (class_id, learner_id, attended_on)"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_status_check",
+        "type": "c",
+        "definition": "CHECK (status = ANY (ARRAY['present'::text, 'absent'::text, 'late'::text, 'excused'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_status_not_null",
+        "type": "n",
+        "definition": "NOT NULL status"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_action_not_null",
+        "type": "n",
+        "definition": "NOT NULL action"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_actor_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (actor_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_actor_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL actor_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_created_at_not_null",
+        "type": "n",
+        "definition": "NOT NULL created_at"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_role_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (role_id) REFERENCES school_roles(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_grading_policy_not_null",
+        "type": "n",
+        "definition": "NOT NULL grading_policy"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_schedule_not_null",
+        "type": "n",
+        "definition": "NOT NULL schedule"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_section_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (section_id) REFERENCES school_sections(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_section_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL section_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_subject_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (subject_id) REFERENCES school_subjects(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_subject_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL subject_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_term_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (term_id) REFERENCES school_terms(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_term_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL term_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_term_id_section_id_subject_id_key",
+        "type": "u",
+        "definition": "UNIQUE (term_id, section_id, subject_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "school_departments_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "school_departments_name_key",
+        "type": "u",
+        "definition": "UNIQUE (name)"
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "school_departments_name_not_null",
+        "type": "n",
+        "definition": "NOT NULL name"
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "school_departments_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_components_not_null",
+        "type": "n",
+        "definition": "NOT NULL components"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_created_at_not_null",
+        "type": "n",
+        "definition": "NOT NULL created_at"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_decision_check",
+        "type": "c",
+        "definition": "CHECK (decision = ANY (ARRAY['approved'::text, 'rejected'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_grade_check",
+        "type": "c",
+        "definition": "CHECK (grade >= 0::numeric AND grade <= 100::numeric)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_grade_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (grade_id) REFERENCES school_grades(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_grade_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL grade_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_grade_not_null",
+        "type": "n",
+        "definition": "NOT NULL grade"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_reason_not_null",
+        "type": "n",
+        "definition": "NOT NULL reason"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_requested_by_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (requested_by) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_requested_by_not_null",
+        "type": "n",
+        "definition": "NOT NULL requested_by"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_class_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (class_id) REFERENCES school_classes(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_class_id_learner_id_period_key",
+        "type": "u",
+        "definition": "UNIQUE (class_id, learner_id, period)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_class_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL class_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_components_not_null",
+        "type": "n",
+        "definition": "NOT NULL components"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_grade_check",
+        "type": "c",
+        "definition": "CHECK (grade >= 0::numeric AND grade <= 100::numeric)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_grade_not_null",
+        "type": "n",
+        "definition": "NOT NULL grade"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_learner_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_learner_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL learner_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_period_not_null",
+        "type": "n",
+        "definition": "NOT NULL period"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_status_check",
+        "type": "c",
+        "definition": "CHECK (status = ANY (ARRAY['draft'::text, 'submitted'::text, 'returned'::text, 'finalized'::text, 'published'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_status_not_null",
+        "type": "n",
+        "definition": "NOT NULL status"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_submitted_by_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (submitted_by) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_version_not_null",
+        "type": "n",
+        "definition": "NOT NULL version"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_account_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_account_id_key",
+        "type": "u",
+        "definition": "UNIQUE (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_account_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL account_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_expires_at_not_null",
+        "type": "n",
+        "definition": "NOT NULL expires_at"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_token_hash_key",
+        "type": "u",
+        "definition": "UNIQUE (token_hash)"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_token_hash_not_null",
+        "type": "n",
+        "definition": "NOT NULL token_hash"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_learner_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_learner_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL learner_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_learner_id_term_id_section_id_key",
+        "type": "u",
+        "definition": "UNIQUE (learner_id, term_id, section_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_section_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (section_id) REFERENCES school_sections(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_section_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL section_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_status_check",
+        "type": "c",
+        "definition": "CHECK (status = ANY (ARRAY['enrolled'::text, 'withdrawn'::text, 'transferred'::text, 'promoted'::text, 'graduated'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_status_not_null",
+        "type": "n",
+        "definition": "NOT NULL status"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_term_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (term_id) REFERENCES school_terms(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_term_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL term_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_account_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_account_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL account_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_lrn_check",
+        "type": "c",
+        "definition": "CHECK (lrn ~ '^[0-9]{12}$'::text)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_lrn_key",
+        "type": "u",
+        "definition": "UNIQUE (lrn)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_student_id_key",
+        "type": "u",
+        "definition": "UNIQUE (student_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_student_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL student_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_author_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (author_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_author_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL author_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_body_not_null",
+        "type": "n",
+        "definition": "NOT NULL body"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_class_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (class_id) REFERENCES school_classes(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_created_at_not_null",
+        "type": "n",
+        "definition": "NOT NULL created_at"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_kind_check",
+        "type": "c",
+        "definition": "CHECK (kind = ANY (ARRAY['announcement'::text, 'learning_material'::text, 'calendar'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_kind_not_null",
+        "type": "n",
+        "definition": "NOT NULL kind"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_title_not_null",
+        "type": "n",
+        "definition": "NOT NULL title"
+      },
+      {
+        "schema": "public",
+        "table": "school_permissions",
+        "name": "school_permissions_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_permissions",
+        "name": "school_permissions_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_created_at_not_null",
+        "type": "n",
+        "definition": "NOT NULL created_at"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_details_not_null",
+        "type": "n",
+        "definition": "NOT NULL details"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_kind_check",
+        "type": "c",
+        "definition": "CHECK (kind = ANY (ARRAY['document'::text, 'support'::text, 'admission'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_kind_not_null",
+        "type": "n",
+        "definition": "NOT NULL kind"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_learner_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_learner_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL learner_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_status_check",
+        "type": "c",
+        "definition": "CHECK (status = ANY (ARRAY['submitted'::text, 'in_progress'::text, 'completed'::text, 'declined'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_status_not_null",
+        "type": "n",
+        "definition": "NOT NULL status"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_subject_not_null",
+        "type": "n",
+        "definition": "NOT NULL subject"
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "school_role_permissions_permission_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (permission_id) REFERENCES school_permissions(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "school_role_permissions_permission_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL permission_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "school_role_permissions_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (role_id, permission_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "school_role_permissions_role_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (role_id) REFERENCES school_roles(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "school_role_permissions_role_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL role_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_entity_check",
+        "type": "c",
+        "definition": "CHECK (entity = ANY (ARRAY['administrator'::text, 'staff'::text, 'teacher'::text, 'learner'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_entity_not_null",
+        "type": "n",
+        "definition": "NOT NULL entity"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_key_key",
+        "type": "u",
+        "definition": "UNIQUE (key)"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_name_department_id_key",
+        "type": "u",
+        "definition": "UNIQUE NULLS NOT DISTINCT (name, department_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_name_not_null",
+        "type": "n",
+        "definition": "NOT NULL name"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_department_id_grade_level_name_key",
+        "type": "u",
+        "definition": "UNIQUE (department_id, grade_level, name)"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_department_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL department_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_grade_level_not_null",
+        "type": "n",
+        "definition": "NOT NULL grade_level"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_name_not_null",
+        "type": "n",
+        "definition": "NOT NULL name"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_settings",
+        "name": "school_settings_key_not_null",
+        "type": "n",
+        "definition": "NOT NULL key"
+      },
+      {
+        "schema": "public",
+        "table": "school_settings",
+        "name": "school_settings_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (key)"
+      },
+      {
+        "schema": "public",
+        "table": "school_settings",
+        "name": "school_settings_value_not_null",
+        "type": "n",
+        "definition": "NOT NULL value"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "school_admin_profiles_account_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL account_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "school_staff_profiles_account_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "school_staff_profiles_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "school_staff_profiles_employee_id_key",
+        "type": "u",
+        "definition": "UNIQUE (employee_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "school_staff_profiles_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_amount_check",
+        "type": "c",
+        "definition": "CHECK (amount >= 0::numeric)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_author_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (author_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_author_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL author_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_created_at_not_null",
+        "type": "n",
+        "definition": "NOT NULL created_at"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_department_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL department_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_details_not_null",
+        "type": "n",
+        "definition": "NOT NULL details"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_kind_check",
+        "type": "c",
+        "definition": "CHECK (kind = ANY (ARRAY['accounting'::text, 'guidance'::text, 'library'::text, 'health'::text, 'operations'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_kind_not_null",
+        "type": "n",
+        "definition": "NOT NULL kind"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_learner_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (learner_id) REFERENCES school_learner_profiles(account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_learner_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL learner_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_status_check",
+        "type": "c",
+        "definition": "CHECK (status = ANY (ARRAY['open'::text, 'resolved'::text]))"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_status_not_null",
+        "type": "n",
+        "definition": "NOT NULL status"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_title_not_null",
+        "type": "n",
+        "definition": "NOT NULL title"
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "school_subjects_code_key",
+        "type": "u",
+        "definition": "UNIQUE (code)"
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "school_subjects_code_not_null",
+        "type": "n",
+        "definition": "NOT NULL code"
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "school_subjects_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "school_subjects_name_not_null",
+        "type": "n",
+        "definition": "NOT NULL name"
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "school_subjects_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_advisory_not_null",
+        "type": "n",
+        "definition": "NOT NULL advisory"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_class_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (class_id) REFERENCES school_classes(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_class_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL class_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (class_id, teacher_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_teacher_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (teacher_id) REFERENCES school_teacher_profiles(account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_teacher_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL teacher_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "school_teacher_profiles_account_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "school_teacher_profiles_account_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL account_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "school_teacher_profiles_department_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (department_id) REFERENCES school_departments(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "school_teacher_profiles_employee_id_key",
+        "type": "u",
+        "definition": "UNIQUE (employee_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "school_teacher_profiles_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_academic_year_name_key",
+        "type": "u",
+        "definition": "UNIQUE (academic_year, name)"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_academic_year_not_null",
+        "type": "n",
+        "definition": "NOT NULL academic_year"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_check",
+        "type": "c",
+        "definition": "CHECK (ends_on >= starts_on)"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_ends_on_not_null",
+        "type": "n",
+        "definition": "NOT NULL ends_on"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL id"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_name_not_null",
+        "type": "n",
+        "definition": "NOT NULL name"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_starts_on_not_null",
+        "type": "n",
+        "definition": "NOT NULL starts_on"
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "school_user_roles_account_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (account_id) REFERENCES school_accounts(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "school_user_roles_account_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL account_id"
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "school_user_roles_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (account_id, role_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "school_user_roles_role_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (role_id) REFERENCES school_roles(id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "school_user_roles_role_id_not_null",
+        "type": "n",
+        "definition": "NOT NULL role_id"
       }
     ],
     "indexes": [
@@ -21002,6 +23968,324 @@
         "table": "newsletter_unsubscribe_tokens",
         "schema": "public",
         "definition": "CREATE INDEX newsletter_unsubscribe_tokens_subscription_idx ON public.newsletter_unsubscribe_tokens USING btree (subscription_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_email_idx",
+        "definition": "CREATE UNIQUE INDEX school_accounts_email_idx ON public.school_accounts USING btree (lower(email))"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_identity_kind_identity_id_key",
+        "definition": "CREATE UNIQUE INDEX school_accounts_identity_kind_identity_id_key ON public.school_accounts USING btree (identity_kind, identity_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_accounts",
+        "name": "school_accounts_pkey",
+        "definition": "CREATE UNIQUE INDEX school_accounts_pkey ON public.school_accounts USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "school_admin_profiles_employee_id_key",
+        "definition": "CREATE UNIQUE INDEX school_admin_profiles_employee_id_key ON public.school_admin_profiles USING btree (employee_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_admin_profiles",
+        "name": "school_admin_profiles_pkey",
+        "definition": "CREATE UNIQUE INDEX school_admin_profiles_pkey ON public.school_admin_profiles USING btree (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_learner_idx",
+        "definition": "CREATE INDEX school_attendance_learner_idx ON public.school_attendance USING btree (learner_id, attended_on)"
+      },
+      {
+        "schema": "public",
+        "table": "school_attendance",
+        "name": "school_attendance_pkey",
+        "definition": "CREATE UNIQUE INDEX school_attendance_pkey ON public.school_attendance USING btree (class_id, learner_id, attended_on)"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_pkey",
+        "definition": "CREATE UNIQUE INDEX school_audit_pkey ON public.school_audit USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_audit",
+        "name": "school_audit_time_idx",
+        "definition": "CREATE INDEX school_audit_time_idx ON public.school_audit USING btree (created_at DESC)"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_pkey",
+        "definition": "CREATE UNIQUE INDEX school_classes_pkey ON public.school_classes USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_classes",
+        "name": "school_classes_term_id_section_id_subject_id_key",
+        "definition": "CREATE UNIQUE INDEX school_classes_term_id_section_id_subject_id_key ON public.school_classes USING btree (term_id, section_id, subject_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "school_departments_name_key",
+        "definition": "CREATE UNIQUE INDEX school_departments_name_key ON public.school_departments USING btree (name)"
+      },
+      {
+        "schema": "public",
+        "table": "school_departments",
+        "name": "school_departments_pkey",
+        "definition": "CREATE UNIQUE INDEX school_departments_pkey ON public.school_departments USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_grade_corrections_pkey",
+        "definition": "CREATE UNIQUE INDEX school_grade_corrections_pkey ON public.school_grade_corrections USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grade_corrections",
+        "name": "school_pending_correction_idx",
+        "definition": "CREATE UNIQUE INDEX school_pending_correction_idx ON public.school_grade_corrections USING btree (grade_id) WHERE (decision IS NULL)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_class_id_learner_id_period_key",
+        "definition": "CREATE UNIQUE INDEX school_grades_class_id_learner_id_period_key ON public.school_grades USING btree (class_id, learner_id, period)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_learner_idx",
+        "definition": "CREATE INDEX school_grades_learner_idx ON public.school_grades USING btree (learner_id, status)"
+      },
+      {
+        "schema": "public",
+        "table": "school_grades",
+        "name": "school_grades_pkey",
+        "definition": "CREATE UNIQUE INDEX school_grades_pkey ON public.school_grades USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_account_id_key",
+        "definition": "CREATE UNIQUE INDEX school_invitations_account_id_key ON public.school_invitations USING btree (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_pkey",
+        "definition": "CREATE UNIQUE INDEX school_invitations_pkey ON public.school_invitations USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_invitations",
+        "name": "school_invitations_token_hash_key",
+        "definition": "CREATE UNIQUE INDEX school_invitations_token_hash_key ON public.school_invitations USING btree (token_hash)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_active_enrollment_idx",
+        "definition": "CREATE UNIQUE INDEX school_active_enrollment_idx ON public.school_learner_enrollments USING btree (learner_id, term_id) WHERE (status = 'enrolled'::text)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_enrollments_class_idx",
+        "definition": "CREATE INDEX school_enrollments_class_idx ON public.school_learner_enrollments USING btree (term_id, section_id, learner_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_learner_id_term_id_section_id_key",
+        "definition": "CREATE UNIQUE INDEX school_learner_enrollments_learner_id_term_id_section_id_key ON public.school_learner_enrollments USING btree (learner_id, term_id, section_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_pkey",
+        "definition": "CREATE UNIQUE INDEX school_learner_enrollments_pkey ON public.school_learner_enrollments USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_lrn_key",
+        "definition": "CREATE UNIQUE INDEX school_learner_profiles_lrn_key ON public.school_learner_profiles USING btree (lrn)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_pkey",
+        "definition": "CREATE UNIQUE INDEX school_learner_profiles_pkey ON public.school_learner_profiles USING btree (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_profiles",
+        "name": "school_learner_profiles_student_id_key",
+        "definition": "CREATE UNIQUE INDEX school_learner_profiles_student_id_key ON public.school_learner_profiles USING btree (student_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_notices",
+        "name": "school_notices_pkey",
+        "definition": "CREATE UNIQUE INDEX school_notices_pkey ON public.school_notices USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_permissions",
+        "name": "school_permissions_pkey",
+        "definition": "CREATE UNIQUE INDEX school_permissions_pkey ON public.school_permissions USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_learner_idx",
+        "definition": "CREATE INDEX school_requests_learner_idx ON public.school_requests USING btree (learner_id, created_at)"
+      },
+      {
+        "schema": "public",
+        "table": "school_requests",
+        "name": "school_requests_pkey",
+        "definition": "CREATE UNIQUE INDEX school_requests_pkey ON public.school_requests USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_role_permissions",
+        "name": "school_role_permissions_pkey",
+        "definition": "CREATE UNIQUE INDEX school_role_permissions_pkey ON public.school_role_permissions USING btree (role_id, permission_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_key_key",
+        "definition": "CREATE UNIQUE INDEX school_roles_key_key ON public.school_roles USING btree (key)"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_name_department_id_key",
+        "definition": "CREATE UNIQUE INDEX school_roles_name_department_id_key ON public.school_roles USING btree (name, department_id) NULLS NOT DISTINCT"
+      },
+      {
+        "schema": "public",
+        "table": "school_roles",
+        "name": "school_roles_pkey",
+        "definition": "CREATE UNIQUE INDEX school_roles_pkey ON public.school_roles USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_department_id_grade_level_name_key",
+        "definition": "CREATE UNIQUE INDEX school_sections_department_id_grade_level_name_key ON public.school_sections USING btree (department_id, grade_level, name)"
+      },
+      {
+        "schema": "public",
+        "table": "school_sections",
+        "name": "school_sections_pkey",
+        "definition": "CREATE UNIQUE INDEX school_sections_pkey ON public.school_sections USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_settings",
+        "name": "school_settings_pkey",
+        "definition": "CREATE UNIQUE INDEX school_settings_pkey ON public.school_settings USING btree (key)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "school_staff_profiles_employee_id_key",
+        "definition": "CREATE UNIQUE INDEX school_staff_profiles_employee_id_key ON public.school_staff_profiles USING btree (employee_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_profiles",
+        "name": "school_staff_profiles_pkey",
+        "definition": "CREATE UNIQUE INDEX school_staff_profiles_pkey ON public.school_staff_profiles USING btree (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_access_idx",
+        "definition": "CREATE INDEX school_staff_records_access_idx ON public.school_staff_records USING btree (department_id, kind, created_at DESC)"
+      },
+      {
+        "schema": "public",
+        "table": "school_staff_records",
+        "name": "school_staff_records_pkey",
+        "definition": "CREATE UNIQUE INDEX school_staff_records_pkey ON public.school_staff_records USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "school_subjects_code_key",
+        "definition": "CREATE UNIQUE INDEX school_subjects_code_key ON public.school_subjects USING btree (code)"
+      },
+      {
+        "schema": "public",
+        "table": "school_subjects",
+        "name": "school_subjects_pkey",
+        "definition": "CREATE UNIQUE INDEX school_subjects_pkey ON public.school_subjects USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_pkey",
+        "definition": "CREATE UNIQUE INDEX school_teacher_assignments_pkey ON public.school_teacher_assignments USING btree (class_id, teacher_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_assignments",
+        "name": "school_teacher_assignments_teacher_idx",
+        "definition": "CREATE INDEX school_teacher_assignments_teacher_idx ON public.school_teacher_assignments USING btree (teacher_id, class_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "school_teacher_profiles_employee_id_key",
+        "definition": "CREATE UNIQUE INDEX school_teacher_profiles_employee_id_key ON public.school_teacher_profiles USING btree (employee_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_teacher_profiles",
+        "name": "school_teacher_profiles_pkey",
+        "definition": "CREATE UNIQUE INDEX school_teacher_profiles_pkey ON public.school_teacher_profiles USING btree (account_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_academic_year_name_key",
+        "definition": "CREATE UNIQUE INDEX school_terms_academic_year_name_key ON public.school_terms USING btree (academic_year, name)"
+      },
+      {
+        "schema": "public",
+        "table": "school_terms",
+        "name": "school_terms_pkey",
+        "definition": "CREATE UNIQUE INDEX school_terms_pkey ON public.school_terms USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "school_user_roles_pkey",
+        "definition": "CREATE UNIQUE INDEX school_user_roles_pkey ON public.school_user_roles USING btree (account_id, role_id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_user_roles",
+        "name": "school_user_roles_role_idx",
+        "definition": "CREATE INDEX school_user_roles_role_idx ON public.school_user_roles USING btree (role_id, account_id)"
       }
     ],
     "functions": [

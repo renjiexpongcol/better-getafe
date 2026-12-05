@@ -37,6 +37,7 @@ export function authorizedReturnPath(value, user) {
   if (!safe) return null;
   const target = new URL(safe, 'https://getafe.invalid');
   const pathname = target.pathname;
+  if (pathname === '/app/school') return user && registeredDestination(pathname) ? safe : null;
   if (pathname === ROUTES.admin.settings) {
     const canonical = canonicalSettingsTarget(target.search, target.hash);
     return canonical ? authorizedReturnPath(canonical, user) : null;

@@ -1,7 +1,7 @@
 import { useDataRevision } from '../../hooks/usePublicResource'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Building2, FileCheck2, Info } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { SearchInput } from '../../components/ui/Primitives'
 import { publicApi } from '../../services/apiClient'
 import { matchesDirectory } from '../../services/directorySearch'
@@ -50,6 +50,8 @@ export default function Directory() {
   })).filter(item => !publicServiceNames.has(normalizedName(item.name)) && matchesDirectory(`${item.name} ${item.description} ${item.department_name || ''}`, query)), [catalog, query])
   const results = offices.filter(office => matchesDirectory(`${office.name} ${office.shortDescription || ''} ${office.slug}`, query))
   const heading = service?.name || PUBLIC_SERVICE_CATEGORIES.find(item => item.id === categoryFilter)?.label || 'Services & offices'
+
+  if (service?.id === 'education-scholarships') return <Navigate replace to={service.href} />
 
   return <main className="service-directory-page"><div className="page-header"><div className="container page-header-inner"><div><h1 className="page-title">{heading}</h1><p className="page-subtitle">Find municipal service information and the responsible office.</p></div></div></div>
     <section className="service-directory-content section"><div className="container">

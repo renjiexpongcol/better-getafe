@@ -1,6 +1,7 @@
 import { accessState } from '@getafe/auth-client'
 
 export const routeOverrides = {
+  './pages/app/School.jsx': '/app/school',
   './pages/search/Search.jsx': '/search',
   './pages/newsletter/Subscribe.jsx': '/newsletter/subscribe/:token',
   './pages/newsletter/Unsubscribe.jsx': '/newsletter/unsubscribe/:token',

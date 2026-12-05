@@ -56,6 +56,7 @@ import { installMunicipalDataRoutes } from './src/services/municipalDataRoutes.j
 import { installAdminUsersRoutes } from './src/services/adminUsersRoutes.js';
 import { installStaffRoutes } from './src/services/staffRoutes.js';
 import { installAccessManagementRoutes } from './src/services/accessManagementRoutes.js';
+import { installSchoolRoutes } from './src/services/schoolRoutes.js';
 import { effectiveAccessFor, hasAccess, requireAccess, audit } from './src/services/authorizationService.js';
 import { loginThrottle, passwordResetEmailThrottle, issueCode, resendCode, verifyCode, actionThrottle, verificationCodeDigest } from './src/services/authSecurity.js';
 import { enrichWithPsgc, getLocalGetafePsgc, normalizeName as normalizePsgcName, syncGetafePsgc } from './src/services/psgcSyncService.js';
@@ -473,9 +474,9 @@ const sessionUpdatedAt = user => {
   return value instanceof Date ? value.toISOString() : value;
 };
 
-const makeToken = (user, kind, remember = false, sessionId = crypto.randomUUID()) => {
+const makeToken = (user, kind, remember = false, sessionId = crypto.randomUUID(), authenticatorVerified = false) => {
   const issuedAt = Date.now();
-  const payload = Buffer.from(JSON.stringify({ id: user.id, role: user.role, kind, sid: sessionId, updatedAt: sessionUpdatedAt(user), iat: issuedAt, remember, exp: issuedAt + (remember ? config.get('authentication.rememberDays') * 86400000 : config.get('authentication.sessionMinutes') * 60000) })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ id: user.id, role: user.role, kind, sid: sessionId, updatedAt: sessionUpdatedAt(user), iat: issuedAt, remember, authenticatorVerified, exp: issuedAt + (remember ? config.get('authentication.rememberDays') * 86400000 : config.get('authentication.sessionMinutes') * 60000) })).toString("base64url");
   return `${payload}.${crypto.createHmac("sha256", secret).update(payload).digest("base64url")}`;
 };
 
@@ -1185,7 +1186,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     if (!completedChallenge) return restart('This MFA challenge has expired. Sign in again.');
     const sessionUser = recoveryValid ? await (kind === 'cms' ? getCmsUserById : getPortalUserById)(user.id) : user;
     if (!sessionUser) return res.status(503).json({ error: 'MFA verification is temporarily unavailable.' });
-    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember), completedChallenge.remember);
+    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, undefined, true), completedChallenge.remember);
     res.json({ user: safeUser(sessionUser), admin: kind === 'cms', recoveryCodeUsed: recoveryValid });
   } catch (error) {
     console.error('MFA verification failed:', error.code || error.name || 'Error');
@@ -1871,6 +1872,7 @@ installAiRoutes(app, admin);
 installAdminUsersRoutes(app, admin);
 installStaffRoutes(app, admin);
 installAccessManagementRoutes(app, admin);
+installSchoolRoutes(app, getCmsPool);
 installErrorCenterRoutes(app, admin);
 installCitizenRoutes(app, resident, safeUser, { rotateSession: async (req, res) => {
   const updated = await getPortalUserById(req.resident.id), session = authenticated(req);

@@ -1,0 +1,337 @@
+import { audit, choice, fail, fields, first, has, missing, requireSchool, rows, uuid, value } from './schoolAccess.js';
+
+const classFields = 'c.id,c.term_id,c.section_id,c.subject_id,c.schedule,c.grading_policy,t.name AS term,t.academic_year,s.name AS section,s.grade_level,b.name AS subject';
+const classJoins = ' FROM school_classes c JOIN school_terms t ON t.id=c.term_id JOIN school_sections s ON s.id=c.section_id JOIN school_subjects b ON b.id=c.subject_id';
+const scope = '(?::uuid IS NULL OR s.department_id=?)';
+const scoped = actor => [actor.departmentId,actor.departmentId];
+const requestKinds = ['document','support','admission'];
+const periods = ['Quarter 1','Quarter 2','Quarter 3','Quarter 4','Semester 1','Semester 2','Final'];
+const attendanceStatuses = ['present','absent','late','excused'];
+
+function date(input, label, required = true) {
+  const result = value(input,label,10,required);
+  if (result && (!/^\d{4}-\d{2}-\d{2}$/.test(result) || Number.isNaN(Date.parse(result)) || new Date(result).toISOString().slice(0,10) !== result)) throw fail(422,'Enter a valid date.');
+  return result;
+}
+
+function namedNumbers(input, label, max = 100) {
+  if (!input || Array.isArray(input) || typeof input !== 'object') throw fail(422,'Enter valid ' + label + '.');
+  const entries = Object.entries(input);
+  if (!entries.length || entries.length > 12 || entries.some(([key,number]) => !/^[a-z][a-z0-9 _-]{0,39}$/i.test(key)
+    || !Number.isFinite(number) || number < 0 || number > max)) throw fail(422,'Enter valid ' + label + '.');
+  return entries;
+}
+
+export function calculateGrade(policy, scores) {
+  const components = namedNumbers(scores,'scores');
+  if (components.length !== Object.keys(policy).length || components.some(([key]) => !Object.hasOwn(policy,key))) {
+    throw fail(422,'Enter scores for each grading component in this class.');
+  }
+  return Math.round(components.reduce((grade,[key,score]) => grade + score * policy[key],0)) / 100;
+}
+
+async function classFor(db, actor, classId, teacher = false) {
+  const extra = teacher ? ' AND EXISTS(SELECT 1 FROM school_teacher_assignments a WHERE a.class_id=c.id AND a.teacher_id=?)' : '';
+  const row = await first(db,'SELECT ' + classFields + ',s.department_id' + classJoins + ' WHERE c.id=? AND ' + scope + extra,
+    [uuid(classId),...scoped(actor),...(teacher ? [actor.id] : [])]);
+  if (!row) throw missing();
+  return row;
+}
+
+async function enrolled(db, schoolClass, learnerId) {
+  const learner = await first(db, "SELECT id FROM school_learner_enrollments WHERE term_id=? AND section_id=? AND learner_id=? AND status='enrolled'", [schoolClass.term_id,schoolClass.section_id,uuid(learnerId)]);
+  if (!learner) throw missing();
+}
+
+async function assignedClasses(db, actor) {
+  requireSchool(actor,'classes.assigned');
+  return rows(db,'SELECT ' + classFields + ',a.advisory' + classJoins + ' JOIN school_teacher_assignments a ON a.class_id=c.id WHERE a.teacher_id=? AND ' + scope + ' ORDER BY t.starts_on DESC,b.name LIMIT 200',[actor.id,...scoped(actor)]);
+}
+
+async function classRecord(db, actor, query) {
+  fields(query,'classId');
+  const teacher = has(actor,'classes.assigned');
+  if (!teacher) requireSchool(actor,'records.read');
+  const schoolClass = await classFor(db,actor,query.classId,teacher);
+  await audit(db,actor,'class.records.read',schoolClass.id);
+  const [learners, grades, attendance] = await Promise.all([
+    rows(db,"SELECT l.account_id AS id,a.full_name,l.student_id FROM school_learner_enrollments e JOIN school_learner_profiles l ON l.account_id=e.learner_id JOIN school_accounts a ON a.id=e.learner_id WHERE e.term_id=? AND e.section_id=? AND e.status='enrolled' ORDER BY a.full_name LIMIT 200",[schoolClass.term_id,schoolClass.section_id]),
+    rows(db,"SELECT id,learner_id,period,components,grade,status,remarks,version FROM school_grades WHERE class_id=? AND (? OR status NOT IN ('draft','returned')) ORDER BY period,learner_id LIMIT 1000",[schoolClass.id,teacher]),
+    rows(db,'SELECT learner_id,attended_on,status FROM school_attendance WHERE class_id=? AND ? ORDER BY attended_on DESC LIMIT 1000',[schoolClass.id,teacher || has(actor,'attendance.read')]),
+  ]);
+  return { schoolClass, learners, grades, attendance };
+}
+
+async function catalog(db, actor) {
+  if (!has(actor,'catalog.manage')) requireSchool(actor,'records.read');
+  const [terms,sections,subjects,classes,teachers,assignments] = await Promise.all([
+    rows(db,'SELECT * FROM school_terms ORDER BY starts_on DESC LIMIT 100'),
+    rows(db,'SELECT s.* FROM school_sections s WHERE ' + scope + ' ORDER BY name LIMIT 200',scoped(actor)),
+    rows(db,'SELECT * FROM school_subjects ORDER BY name LIMIT 200'),
+    rows(db,'SELECT ' + classFields + classJoins + ' WHERE ' + scope + ' ORDER BY t.starts_on DESC,b.name LIMIT 200',scoped(actor)),
+    rows(db,"SELECT a.id,a.full_name FROM school_teacher_profiles p JOIN school_accounts a ON a.id=p.account_id WHERE a.status IN ('active','pending') AND (?::uuid IS NULL OR p.department_id=?) ORDER BY a.full_name LIMIT 200",scoped(actor)),
+    rows(db,'SELECT ta.class_id,ta.teacher_id,ta.advisory,a.full_name FROM school_teacher_assignments ta JOIN school_accounts a ON a.id=ta.teacher_id JOIN school_classes c ON c.id=ta.class_id JOIN school_sections s ON s.id=c.section_id WHERE ' + scope + ' ORDER BY a.full_name LIMIT 500',scoped(actor)),
+  ]);
+  return { terms,sections,subjects,classes,teachers,assignments };
+}
+
+async function saveCatalog(db, actor, input) {
+  requireSchool(actor,'catalog.manage');
+  const type = choice(input?.type,['term','section','subject','class','assignment'],'catalog record');
+  const id = uuid(input.id,false);
+  let record;
+  if (type === 'term') {
+    if (actor.departmentId) throw fail(403,'Academic terms require school-wide catalog access.');
+    fields(input,'id','type','academicYear','name','startsOn','endsOn');
+    const starts = date(input.startsOn,'Start date'), ends = date(input.endsOn,'End date');
+    if (starts > ends) throw fail(422,'The end date must follow the start date.');
+    const params = [value(input.academicYear,'Academic year'),value(input.name,'Term'),starts,ends];
+    record = id ? await first(db,'UPDATE school_terms SET academic_year=?,name=?,starts_on=?,ends_on=? WHERE id=? RETURNING id',[...params,id])
+      : await first(db,'INSERT INTO school_terms(academic_year,name,starts_on,ends_on) VALUES (?,?,?,?) RETURNING id',params);
+  } else if (type === 'section') {
+    fields(input,'id','type','departmentId','gradeLevel','name');
+    const department = uuid(input.departmentId);
+    if (actor.departmentId && actor.departmentId !== department) throw missing();
+    const params = [value(input.gradeLevel,'Grade level'),value(input.name,'Section')];
+    record = id ? await first(db,'UPDATE school_sections SET grade_level=?,name=? WHERE id=? AND department_id=? RETURNING id',[...params,id,department])
+      : await first(db,'INSERT INTO school_sections(department_id,grade_level,name) VALUES (?,?,?) RETURNING id',[department,...params]);
+  } else if (type === 'subject') {
+    if (actor.departmentId) throw fail(403,'Subjects require school-wide catalog access.');
+    fields(input,'id','type','code','name');
+    const params = [value(input.code,'Subject code'),value(input.name,'Subject')];
+    record = id ? await first(db,'UPDATE school_subjects SET code=?,name=? WHERE id=? RETURNING id',[...params,id])
+      : await first(db,'INSERT INTO school_subjects(code,name) VALUES (?,?) RETURNING id',params);
+  } else if (type === 'class') {
+    fields(input,'id','type','termId','sectionId','subjectId','schedule','gradingPolicy');
+    const section = uuid(input.sectionId);
+    if (!(await first(db,'SELECT s.id FROM school_sections s WHERE s.id=? AND ' + scope,[section,...scoped(actor)]))) throw missing();
+    const weights = namedNumbers(input.gradingPolicy,'grading weights');
+    if (weights.some(([,weight]) => Number(weight.toFixed(2)) !== weight) || Math.round(weights.reduce((sum,[,weight]) => sum + weight,0) * 100) !== 10000) {
+      throw fail(422,'Grading weights must total 100% and use at most two decimal places.');
+    }
+    const params = [uuid(input.termId),section,uuid(input.subjectId),value(input.schedule,'Schedule',300),JSON.stringify(input.gradingPolicy)];
+    if (id) {
+      await classFor(db,actor,id);
+      record = await first(db,'UPDATE school_classes SET schedule=?,grading_policy=?::jsonb WHERE id=? AND term_id=? AND section_id=? AND subject_id=? AND (grading_policy=?::jsonb OR NOT EXISTS (SELECT 1 FROM school_grades WHERE class_id=?)) RETURNING id',
+        [params[3],params[4],id,...params.slice(0,3),params[4],id]);
+      if (!record) throw fail(409,'The class identity and grading weights are locked once grades exist.');
+    } else record = await first(db,'INSERT INTO school_classes(term_id,section_id,subject_id,schedule,grading_policy) VALUES (?,?,?,?,?::jsonb) RETURNING id',params);
+  } else {
+    fields(input,'type','classId','teacherId','advisory','remove');
+    const schoolClass = await classFor(db,actor,input.classId);
+    const teacher = uuid(input.teacherId);
+    if (actor.departmentId && !(await first(db,'SELECT 1 FROM school_teacher_profiles WHERE account_id=? AND department_id=?',[teacher,actor.departmentId]))) throw missing();
+    if (input.remove === true) {
+      const removed = await first(db,'DELETE FROM school_teacher_assignments WHERE class_id=? AND teacher_id=? RETURNING teacher_id',[schoolClass.id,teacher]);
+      if (removed) await db.execute('UPDATE school_accounts SET access_after=floor(extract(epoch FROM clock_timestamp())*1000) WHERE id=?',[teacher]);
+    }
+    else await db.execute('INSERT INTO school_teacher_assignments(class_id,teacher_id,advisory) VALUES (?,?,?) ON CONFLICT(class_id,teacher_id) DO UPDATE SET advisory=excluded.advisory',[schoolClass.id,teacher,input.advisory === true]);
+    record = { id: schoolClass.id };
+  }
+  if (!record) throw missing();
+  await audit(db,actor,'catalog.' + type + '.save',record.id);
+  return record;
+}
+
+async function enrollment(db, actor, input) {
+  requireSchool(actor,'enrollment.manage');
+  fields(input,'learnerId','termId','sectionId','status','previousSectionId');
+  const learner = uuid(input.learnerId), term = uuid(input.termId), section = uuid(input.sectionId);
+  const status = choice(input.status,['enrolled','withdrawn','transferred','promoted','graduated'],'enrollment status');
+  const previous = uuid(input.previousSectionId,false);
+  if (!(await first(db,'SELECT s.id FROM school_sections s WHERE s.id=? AND ' + scope,[section,...scoped(actor)]))) throw missing();
+  if (previous) {
+    if (previous === section || status !== 'enrolled') throw fail(422,'Choose a different section for the transfer.');
+    const transfer = await first(db,"UPDATE school_learner_enrollments e SET status='transferred' FROM school_sections s WHERE s.id=e.section_id AND e.learner_id=? AND e.term_id=? AND e.section_id=? AND e.status='enrolled' AND " + scope + ' RETURNING e.id',[learner,term,previous,...scoped(actor)]);
+    if (!transfer) throw missing();
+    await audit(db,actor,'enrollment.transfer',transfer.id);
+  }
+  const updated = status === 'enrolled'
+    ? await first(db,'INSERT INTO school_learner_enrollments(learner_id,term_id,section_id,status) VALUES (?,?,?,?) ON CONFLICT(learner_id,term_id,section_id) DO UPDATE SET status=excluded.status RETURNING id',[learner,term,section,status])
+    : await first(db,'UPDATE school_learner_enrollments SET status=? WHERE learner_id=? AND term_id=? AND section_id=? RETURNING id',[status,learner,term,section]);
+  if (!updated) throw missing();
+  await audit(db,actor,'enrollment.' + status,updated.id);
+  return updated;
+}
+
+async function records(db, actor) {
+  requireSchool(actor,'records.read');
+  await audit(db,actor,'learner.records.read');
+  const learners = await rows(db,'SELECT a.id,a.full_name,p.student_id,p.lrn,p.guardian,p.contact FROM school_learner_profiles p JOIN school_accounts a ON a.id=p.account_id WHERE (?::uuid IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=a.id AND s.department_id=?)) ORDER BY a.full_name LIMIT 200',scoped(actor));
+  const enrollments = await rows(db,'SELECT e.*,t.academic_year,t.name AS term,s.name AS section,s.grade_level,a.full_name FROM school_learner_enrollments e JOIN school_terms t ON t.id=e.term_id JOIN school_sections s ON s.id=e.section_id JOIN school_accounts a ON a.id=e.learner_id WHERE ' + scope + ' ORDER BY t.starts_on DESC,a.full_name LIMIT 500',scoped(actor));
+  return { learners,enrollments };
+}
+
+async function updateLearner(db, actor, input) {
+  requireSchool(actor,'records.manage');
+  fields(input,'learnerId','name','studentId','lrn','guardian','contact');
+  const id = uuid(input.learnerId);
+  const lrn = value(input.lrn,'LRN',12,false);
+  if (lrn && !/^[0-9]{12}$/.test(lrn)) throw fail(422,'Enter a 12-digit Learner Reference Number.');
+  const updated = await first(db,'UPDATE school_learner_profiles p SET student_id=?,lrn=?,guardian=?,contact=? WHERE account_id=? AND (?::uuid IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=p.account_id AND e.status=\'enrolled\' AND s.department_id=?)) RETURNING account_id',
+    [value(input.studentId,'Student ID'),lrn,value(input.guardian,'Guardian',300,false),value(input.contact,'Contact',300,false),id,...scoped(actor)]);
+  if (!updated) throw missing();
+  await db.execute('UPDATE school_accounts SET full_name=? WHERE id=?',[value(input.name,'Full name'),id]);
+  await audit(db,actor,'learner.records.update',id);
+  return { id };
+}
+
+async function gradeDraft(db, actor, input) {
+  requireSchool(actor,'grades.encode');
+  fields(input,'classId','learnerId','period','scores','version');
+  const schoolClass = await classFor(db,actor,input.classId,true);
+  await enrolled(db,schoolClass,input.learnerId);
+  const learner = uuid(input.learnerId);
+  const period = choice(input.period,periods,'grading period');
+  const grade = calculateGrade(schoolClass.grading_policy,input.scores);
+  const scores = JSON.stringify(input.scores);
+  const version = input.version;
+  if (version != null && (!Number.isSafeInteger(version) || version < 1)) throw fail(422,'The grade version is invalid.');
+  const result = version
+    ? await first(db,"UPDATE school_grades SET components=?::jsonb,grade=?,version=version+1 WHERE class_id=? AND learner_id=? AND period=? AND version=? AND status IN ('draft','returned') RETURNING id,version,grade,status",[scores,grade,schoolClass.id,learner,period,version])
+    : await first(db,"INSERT INTO school_grades(class_id,learner_id,period,components,grade,status) VALUES (?,?,?,?::jsonb,?,'draft') ON CONFLICT DO NOTHING RETURNING id,version,grade,status",[schoolClass.id,learner,period,scores,grade]);
+  if (!result) throw fail(409,'This grade changed or is locked. Reload the class record.');
+  await audit(db,actor,'grade.draft.save',result.id);
+  return result;
+}
+
+const transitions = {
+  submit: { permission:'grades.submit', from:['draft','returned'], to:'submitted', teacher:true },
+  return: { permission:'grades.review', from:['submitted'], to:'returned' },
+  finalize: { permission:'grades.review', from:['submitted'], to:'finalized' },
+  publish: { permission:'grades.publish', from:['finalized'], to:'published' },
+};
+
+async function gradeTransition(db, actor, input) {
+  fields(input,'gradeId','action','remarks','version');
+  const action = choice(input.action,Object.keys(transitions),'grade action');
+  const step = transitions[action];
+  requireSchool(actor,step.permission);
+  const id = uuid(input.gradeId);
+  const grade = await first(db,'SELECT class_id,learner_id,submitted_by FROM school_grades WHERE id=?',[id]);
+  if (!grade) throw missing();
+  const schoolClass = await classFor(db,actor,grade.class_id,step.teacher);
+  if (step.teacher) await enrolled(db,schoolClass,grade.learner_id);
+  else if (grade.submitted_by === actor.id) throw fail(403,'A different registrar must review or publish your submission.');
+  if (!Number.isSafeInteger(input.version) || input.version < 1) throw fail(422,'The grade version is invalid.');
+  const result = await first(db,'UPDATE school_grades SET status=?,remarks=?,submitted_by=COALESCE(?::uuid,submitted_by),version=version+1 WHERE id=? AND version=? AND status=ANY(?::text[]) RETURNING id,status,version',
+    [step.to,value(input.remarks,'Correction remarks',1000,action === 'return'),step.teacher ? actor.id : null,id,input.version,step.from]);
+  if (!result) throw fail(409,'This grade is no longer available for that action.');
+  await audit(db,actor,'grade.' + action,id);
+  return result;
+}
+
+async function gradeCorrection(db, actor, input) {
+  fields(input,'gradeId','correctionId','scores','reason','decision','remarks');
+  const review = Boolean(input.correctionId);
+  requireSchool(actor,review ? 'grades.correct' : 'grades.request_correction');
+  const correction = review ? await first(db,'SELECT * FROM school_grade_corrections WHERE id=? FOR UPDATE',[uuid(input.correctionId)]) : null;
+  if (review && !correction) throw missing();
+  const grade = await first(db,'SELECT id,class_id,learner_id,status FROM school_grades WHERE id=? FOR UPDATE',[correction?.grade_id ?? uuid(input.gradeId)]);
+  if (!grade) throw missing();
+  const schoolClass = await classFor(db,actor,grade.class_id,!review);
+  if (!['finalized','published'].includes(grade.status)) throw fail(409,'Only finalized or published grades can be corrected.');
+  if (!review) {
+    const result = await first(db,'INSERT INTO school_grade_corrections(grade_id,requested_by,components,grade,reason) VALUES (?,?,?::jsonb,?,?) RETURNING id',
+      [grade.id,actor.id,JSON.stringify(input.scores),calculateGrade(schoolClass.grading_policy,input.scores),value(input.reason,'Correction reason',1000)]);
+    await audit(db,actor,'grade.correction.request',result.id);
+    return result;
+  }
+  if (correction.requested_by === actor.id || correction.decision) throw fail(409,'Another registrar must review this pending correction.');
+  const decision = choice(input.decision,['approved','rejected'],'decision');
+  if (decision === 'approved') {
+    await db.execute("UPDATE school_grades SET components=?::jsonb,grade=?,version=version+1 WHERE id=?",
+      [JSON.stringify(correction.components),correction.grade,grade.id]);
+  }
+  await db.execute('UPDATE school_grade_corrections SET decision=?,remarks=? WHERE id=?',[decision,value(input.remarks,'Review remarks',1000,true),correction.id]);
+  await audit(db,actor,'grade.correction.' + decision,correction.id);
+  return { id:correction.id };
+}
+
+async function gradingQueue(db, actor) {
+  if (!has(actor,'grades.review') && !has(actor,'grades.publish') && !has(actor,'grades.correct')) throw fail(403,'School permission required.');
+  await audit(db,actor,'grades.review.read');
+  const join = ' JOIN school_classes c ON c.id=g.class_id JOIN school_sections s ON s.id=c.section_id JOIN school_subjects b ON b.id=c.subject_id JOIN school_accounts a ON a.id=g.learner_id';
+  const [grades,corrections] = await Promise.all([
+    rows(db,"SELECT g.id,g.period,g.grade,g.status,g.version,g.components,a.full_name,b.name AS subject FROM school_grades g" + join + " WHERE " + scope + " AND g.status IN ('submitted','finalized') ORDER BY g.status,a.full_name LIMIT 200",scoped(actor)),
+    rows(db,'SELECT k.id,k.reason,k.grade,k.components,g.grade AS current_grade,g.period,a.full_name,b.name AS subject FROM school_grade_corrections k JOIN school_grades g ON g.id=k.grade_id' + join + ' WHERE ' + scope + ' AND k.decision IS NULL ORDER BY k.created_at LIMIT 200',scoped(actor)),
+  ]);
+  return { grades,corrections };
+}
+
+async function saveAttendance(db, actor, input) {
+  requireSchool(actor,'attendance.record');
+  fields(input,'classId','learnerId','attendedOn','status');
+  const schoolClass = await classFor(db,actor,input.classId,true);
+  await enrolled(db,schoolClass,input.learnerId);
+  const learner = uuid(input.learnerId);
+  await db.execute('INSERT INTO school_attendance(class_id,learner_id,attended_on,status) VALUES (?,?,?,?) ON CONFLICT(class_id,learner_id,attended_on) DO UPDATE SET status=excluded.status',
+    [schoolClass.id,learner,date(input.attendedOn,'Attendance date'),choice(input.status,attendanceStatuses,'attendance status')]);
+  await audit(db,actor,'attendance.save',learner);
+  return { id:schoolClass.id };
+}
+
+async function publishNotice(db, actor, input) {
+  fields(input,'classId','kind','title','body','eventOn');
+  const classId = uuid(input.classId,false);
+  requireSchool(actor,classId ? 'class.publish' : 'school.publish');
+  if (classId) await classFor(db,actor,classId,true);
+  const kind = choice(input.kind,classId ? ['announcement','learning_material','calendar'] : ['announcement','calendar'],'notice type');
+  const item = await first(db,'INSERT INTO school_notices(class_id,department_id,author_id,kind,title,body,event_on) VALUES (?,?,?,?,?,?,?) RETURNING id',
+    [classId,classId ? null : actor.departmentId,actor.id,kind,value(input.title,'Title',180),value(input.body,'Details',5000),date(input.eventOn,'Event date',kind === 'calendar')]);
+  await audit(db,actor,'notice.publish',item.id);
+  return item;
+}
+
+async function learnerHome(db, actor) {
+  requireSchool(actor,'learner.own');
+  await audit(db,actor,'learner.own.read',actor.id);
+  const eligibleClass = " EXISTS (SELECT 1 FROM school_learner_enrollments e WHERE e.learner_id=? AND e.term_id=c.term_id AND e.section_id=c.section_id AND e.status='enrolled')";
+  const [profile,enrollments,classes,grades,attendance,notices] = await Promise.all([
+    first(db,'SELECT a.full_name,a.email,l.student_id,l.lrn,l.guardian,l.contact FROM school_learner_profiles l JOIN school_accounts a ON a.id=l.account_id WHERE l.account_id=?',[actor.id]),
+    rows(db,'SELECT e.status,t.name AS term,t.academic_year,s.name AS section,s.grade_level FROM school_learner_enrollments e JOIN school_terms t ON t.id=e.term_id JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=? ORDER BY t.starts_on DESC LIMIT 200',[actor.id]),
+    rows(db,'SELECT ' + classFields + ',ARRAY(SELECT a.full_name FROM school_teacher_assignments ta JOIN school_accounts a ON a.id=ta.teacher_id WHERE ta.class_id=c.id ORDER BY a.full_name) AS teachers' + classJoins + ' WHERE' + eligibleClass + ' ORDER BY t.starts_on DESC,b.name LIMIT 200',[actor.id]),
+    rows(db,"SELECT g.id,g.period,g.grade,b.name AS subject,t.name AS term,t.academic_year FROM school_grades g JOIN school_classes c ON c.id=g.class_id JOIN school_subjects b ON b.id=c.subject_id JOIN school_terms t ON t.id=c.term_id WHERE g.learner_id=? AND g.status='published' ORDER BY t.starts_on DESC,b.name,g.period LIMIT 500",[actor.id]),
+    rows(db,'SELECT a.attended_on,a.status,b.name AS subject FROM school_attendance a JOIN school_classes c ON c.id=a.class_id JOIN school_subjects b ON b.id=c.subject_id WHERE a.learner_id=? ORDER BY a.attended_on DESC LIMIT 500',[actor.id]),
+    rows(db,"SELECT n.id,n.kind,n.title,n.body,n.event_on,n.created_at FROM school_notices n LEFT JOIN school_classes c ON c.id=n.class_id WHERE (n.class_id IS NULL AND (n.department_id IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=? AND e.status='enrolled' AND s.department_id=n.department_id))) OR" + eligibleClass + ' ORDER BY n.created_at DESC LIMIT 200',[actor.id,actor.id]),
+  ]);
+  return { profile,enrollments,classes,grades,attendance,notices };
+}
+
+async function requests(db, actor) {
+  if (has(actor,'requests.own')) return rows(db,'SELECT * FROM school_requests WHERE learner_id=? ORDER BY created_at DESC LIMIT 200',[actor.id]);
+  const kinds = requestKinds.filter(kind => has(actor,'requests.' + kind));
+  if (!kinds.length) throw fail(403,'School permission required.');
+  await audit(db,actor,'requests.read');
+  return rows(db,'SELECT r.*,a.full_name FROM school_requests r JOIN school_accounts a ON a.id=r.learner_id WHERE r.kind=ANY(?::text[]) AND (?::uuid IS NULL OR r.department_id=?) ORDER BY r.created_at DESC LIMIT 200',[kinds,...scoped(actor)]);
+}
+
+async function requestWrite(db, actor, input) {
+  if (!input?.id) {
+    requireSchool(actor,'requests.own');
+    fields(input,'kind','subject','details','departmentId');
+    const kind = choice(input.kind,requestKinds,'request type');
+    const record = await first(db,"INSERT INTO school_requests(learner_id,department_id,kind,subject,details) VALUES (?,COALESCE(?::uuid,(SELECT s.department_id FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id JOIN school_terms t ON t.id=e.term_id WHERE e.learner_id=? AND e.status='enrolled' ORDER BY t.starts_on DESC LIMIT 1)),?,?,?) RETURNING id",
+      [actor.id,uuid(input.departmentId,false),actor.id,kind,value(input.subject,'Subject',180),value(input.details,'Details',2000)]);
+    await audit(db,actor,'request.create',record.id);
+    return record;
+  }
+  fields(input,'id','status','response');
+  const id = uuid(input.id);
+  const record = await first(db,'SELECT kind FROM school_requests WHERE id=? AND (?::uuid IS NULL OR department_id=?)',[id,...scoped(actor)]);
+  if (!record) throw missing();
+  requireSchool(actor,'requests.' + record.kind);
+  const status = choice(input.status,['in_progress','completed','declined'],'request status');
+  await db.execute('UPDATE school_requests SET status=?,response=? WHERE id=?',[status,value(input.response,'Response',2000,status !== 'in_progress'),id]);
+  await audit(db,actor,'request.' + status,id);
+  return { id };
+}
+
+export const academicReads = {
+  catalog, records, classes:assignedClasses, 'class-record':classRecord, grading:gradingQueue, learner:learnerHome, requests,
+};
+export const academicWrites = {
+  catalog:saveCatalog, records:updateLearner,
+  enrollment, grades:gradeDraft, 'grade-transition':gradeTransition, 'grade-correction':gradeCorrection,
+  attendance:saveAttendance, notices:publishNotice, requests:requestWrite,
+};

@@ -54,6 +54,8 @@
     "worker:integrations": "node server/integration-worker.js",
     "integrations:rotate-vault": "node server/integration-worker.js --rotate-vault",
     "test:header-navigation": "node --test scripts/test-header-navigation.mjs",
+    "test:school": "node --test scripts/test-school.mjs",
+    "test:school:e2e": "npm run build --workspace @getafe/resident-app && node --test scripts/test-school-e2e.mjs",
     "test:stabilization": "node --experimental-test-module-mocks --test scripts/test-session-endpoint.mjs scripts/test-storage-selection.mjs scripts/test-storage-runtime.mjs scripts/test-readiness-probe.mjs scripts/test-dev-lifecycle.mjs scripts/test-supabase-setup.mjs scripts/test-start-runner-preflight.mjs scripts/test-psgc-startup-cache.mjs",
     "test:session-timeout-ui": "node scripts/test-session-timeout-ui.mjs",
     "test:session-registry": "node --test scripts/test-session-renewal-race.mjs scripts/test-session-endpoint.mjs scripts/test-session-deadline.mjs",
@@ -138,6 +140,7 @@
     "shpjs": "6.2.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",

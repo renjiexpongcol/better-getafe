@@ -21,6 +21,7 @@ export default function ServicePageLayout({
   stepsTitle = 'How to apply',
   variant = '',
   analyticsServiceId = '',
+  children,
 }) {
   const requirementsRef = useRef(null)
   useEffect(() => { if (analyticsServiceId) trackServiceJourneyStep(analyticsServiceId, 'service_viewed') }, [analyticsServiceId])
@@ -46,6 +47,7 @@ export default function ServicePageLayout({
       </div>
 
       <div className="content-page container">
+        {children}
         <p className="service-intro">{intro}</p>
 
         <div className="service-detail-grid">

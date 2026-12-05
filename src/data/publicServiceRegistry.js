@@ -2,9 +2,9 @@
 // online transaction records and admin enablement flags. Descriptions are
 // discovery guidance only; do not infer fees, eligibility, or requirements.
 const informationOnly = 'Information guide; confirm current details with the responsible office.'
-const service = (id, name, description, icon) => ({
+const service = (id, name, description, icon, href = `/services/directory?service=${encodeURIComponent(id)}`) => ({
   id, name, description, icon, availability: 'information-only', availabilityLabel: informationOnly,
-  href: id === 'emergency-hotlines' ? '/emergency-hotlines' : `/services/directory?service=${encodeURIComponent(id)}`,
+  href,
 })
 
 export const PUBLIC_SERVICE_CATEGORIES = Object.freeze([
@@ -13,7 +13,7 @@ export const PUBLIC_SERVICE_CATEGORIES = Object.freeze([
       service('certificates-ids', 'Certificates & IDs', 'Civil registry and identification service information.', 'FileCheck2'),
       service('social-welfare', 'Social welfare', 'Assistance and community program information.', 'HeartHandshake'),
       service('health-services', 'Health services', 'Healthcare and medical assistance information.', 'HeartHandshake'),
-      service('education-scholarships', 'Education & scholarships', 'Educational assistance and program information.', 'BookOpen'),
+      service('education-scholarships', 'Education & scholarships', 'College courses and scholarship assistance.', 'BookOpen', '/services/education'),
       service('barangay-services', 'Barangay services', 'Community-level services and barangay directory.', 'Map'),
     ],
   },
@@ -28,7 +28,7 @@ export const PUBLIC_SERVICE_CATEGORIES = Object.freeze([
   },
   {
     id: 'community', label: 'Community & public safety', items: [
-      service('emergency-hotlines', 'Emergency hotlines', 'Published emergency contact information.', 'Siren'),
+      service('emergency-hotlines', 'Emergency hotlines', 'Published emergency contact information.', 'Siren', '/emergency-hotlines'),
       service('disaster-preparedness', 'Disaster preparedness', 'Safety information and public advisories.', 'CloudSun'),
       service('environment-sanitation', 'Environment & sanitation', 'Environmental and sanitation service information.', 'Map'),
       service('agriculture-fisheries', 'Agriculture & fisheries', 'Support information for farmers and fisherfolk.', 'Landmark'),

@@ -116,7 +116,7 @@ export function createApiCorsMiddleware({ configuredOrigin, isTrustedProxy }) {
     res.set('Vary', 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
     if (req.method === 'OPTIONS') {
       res.set('Access-Control-Allow-Methods', policy.methods.join(', '));
-      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-CSRF-Token, X-Requested-With, Idempotency-Key, X-Filename, X-Requirement-Id, X-Replaces-Id, X-Request-Version');
+      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-CSRF-Token, X-Requested-With, Idempotency-Key, X-Filename, X-Requirement-Id, X-Replaces-Id, X-Request-Version, X-School-Role');
       return res.status(204).end();
     }
     next();

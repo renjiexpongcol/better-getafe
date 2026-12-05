@@ -120,4 +120,5 @@ export async function ensureRuntimePrivileges(client,role,providedTables) {
   const ownerIdentifier=identifier(owner);
   await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerIdentifier} IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO ${quoted};ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerIdentifier} IN SCHEMA public GRANT USAGE,SELECT ON SEQUENCES TO ${quoted};ALTER DEFAULT PRIVILEGES FOR ROLE ${ownerIdentifier} IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO ${quoted}`);
   await client.query(`ALTER POLICY getafe_backend ON getafe_database_operations WITH CHECK(state='requested' AND operation IN ('repair','seed','rebuild-derived','reconcile','migrate'))`);
+  if(tables.some(({tablename})=>tablename==='school_audit'))await client.query(`REVOKE UPDATE,DELETE ON school_audit FROM ${quoted}`);
 }

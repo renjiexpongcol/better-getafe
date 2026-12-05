@@ -83,6 +83,12 @@ test('static service registry permanently backs all four public navigation group
   for (const category of PUBLIC_SERVICE_CATEGORIES) assert.equal(category.items.length, 5)
   assert.deepEqual(sections.slice(0, 4).map(section => section.key), ['residents', 'business', 'community', 'online'])
   assert.ok(sections.flatMap(section => section.items).some(entry => entry.name === 'Citizen\'s Charter'))
-  assert.ok(PUBLIC_SERVICE_REGISTRY.every(entry => entry.href.startsWith('/services/directory?service=')))
+  const standaloneServices = {
+    'education-scholarships': '/services/education',
+    'emergency-hotlines': '/emergency-hotlines',
+  }
+  for (const entry of PUBLIC_SERVICE_REGISTRY) {
+    assert.equal(entry.href, standaloneServices[entry.id] ?? `/services/directory?service=${entry.id}`)
+  }
   assert.ok(PUBLIC_SERVICE_REGISTRY.every(entry => entry.availability === 'information-only'))
 })

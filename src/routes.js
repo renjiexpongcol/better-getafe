@@ -44,6 +44,7 @@ const residentPageModules = import.meta.glob([
   './pages/app/Notifications.jsx',
   './pages/app/Payments.jsx',
   './pages/app/Requests.jsx',
+  './pages/app/School.jsx',
   './pages/app/Services.jsx',
   './pages/app/Settings.jsx',
   './pages/app/Setup.jsx',
@@ -56,6 +57,7 @@ const adminPageModules = import.meta.glob([
   './pages/admin/**/*.jsx',
   './pages/auth/**/*.jsx',
   './pages/app/StaffSysparm.jsx',
+  './pages/app/School.jsx',
 ])
 
 const surface = import.meta.env.VITE_APP_SURFACE || 'all'
@@ -137,6 +139,7 @@ export const routeTitles = {
   '/dashboard': 'Citizen Dashboard',
   '/app/dashboard': 'Citizen Dashboard',
   '/app': 'Resident Portal',
+  '/app/school': 'School Management',
   '/app/profile': 'My Profile',
   '/app/setup': 'Set Up Account',
   '/app/services': 'Municipal Services',

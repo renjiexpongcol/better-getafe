@@ -260,7 +260,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
               </>
             })()}
             {pageRoutes.filter(({ path }) => !['/admin', '/app/dashboard', '/app/staff'].includes(path)).map(({ path, Component }) => (
-              <Route key={path} path={path} element={path.startsWith('/app/') ? <ProtectedRoute citizen><CanonicalRoute scope="app"><Component /></CanonicalRoute></ProtectedRoute> : <Component />} />
+              <Route key={path} path={path} element={path === '/app/school' ? <ProtectedRoute><Component /></ProtectedRoute> : path.startsWith('/app/') ? <ProtectedRoute citizen><CanonicalRoute scope="app"><Component /></CanonicalRoute></ProtectedRoute> : <Component />} />
             ))}
             {LEGACY_REDIRECTS.map(([from, to]) => (
               <Route key={from} path={from} element={<LegacyRedirect to={to} />} />
