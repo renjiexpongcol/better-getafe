@@ -1,7 +1,118 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import express from 'express';
+import { registerNewsletterAdminRoutes } from '../server/src/services/newsletterAdminRoutes.js';
+import { createNewsletterDelivery } from '../server/src/services/newsletterDelivery.js';
 import { createNewsletterHandlers } from '../server/src/services/newsletterRoutes.js';
+import { createPostgresResource } from '../server/src/services/postgres.js';
+
+async function newsletterDatabase(t) {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    CREATE TABLE news (id TEXT PRIMARY KEY);
+    CREATE TABLE getafe_database_identity (id UUID, singleton BOOLEAN);
+    CREATE TABLE auth_permissions (id TEXT PRIMARY KEY, category TEXT, label TEXT, description TEXT, sensitive BOOLEAN);
+    CREATE TABLE auth_groups (id TEXT PRIMARY KEY, name TEXT, system_group BOOLEAN);
+    CREATE TABLE auth_group_permissions (group_id TEXT, permission_id TEXT, created_at TIMESTAMPTZ, created_by TEXT);
+  `);
+  for (const migration of ['032_newsletter_subscriptions', '033_newsletter_confirmation', '068_newsletter_delivery']) {
+    await db.exec(await readFile(new URL(`../database/migrations/postgresql/${migration}.sql`, import.meta.url), 'utf8'));
+  }
+  const previousUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgresql://fixture:fixture@fixture.pooler.supabase.com/postgres?sslmode=require';
+  let resource;
+  try { resource = createPostgresResource({}, 'portalDatabase'); }
+  finally {
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+  }
+  t.after(() => resource.pool.end());
+  t.mock.method(resource.pool, 'query', ({ text, values }) => db.query(text, values));
+  t.mock.method(resource.pool, 'connect', async () => ({
+    query: (statement, values) => typeof statement === 'string'
+      ? db.query(statement, values)
+      : db.query(statement.text, statement.values),
+    release() {},
+  }));
+  return { db, resource };
+}
+
+test('subscriber listing uses the PostgreSQL adapter for pagination and optional filters', async t => {
+  const { db, resource } = await newsletterDatabase(t);
+  await db.exec(`
+    INSERT INTO newsletter_subscriptions(id,email,status,created_at) VALUES
+      ('newest','active_percent%_tag@example.test','active','2026-11-03'),
+      ('next','active_percentXXtag@example.test','active','2026-11-02'),
+      ('oldest','pending@example.test','pending','2026-11-01');
+  `);
+  const app = express();
+  const next = (_req, _res, proceed) => proceed();
+  registerNewsletterAdminRoutes(app, { admin: next, permission: () => next, getPortalPool: async () => resource });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}/api/admin/newsletter/subscribers`;
+  async function list(query) {
+    const result = await fetch(url + '?' + new URLSearchParams(query));
+    assert.equal(result.status, 200, 'Subscriber listing should return HTTP 200');
+    return result.json();
+  }
+  const all = await list({ limit: 50, offset: 0, search: '', status: '' });
+  assert.equal(all.total, 3);
+  assert.deepEqual(all.items.map(item => item.id), ['newest', 'next', 'oldest']);
+  const page = await list({ limit: 1, offset: 1, status: 'active' });
+  assert.deepEqual([page.total, page.limit, page.offset, page.items[0].id], [2, 1, 1, 'next']);
+  const search = await list({ search: '%_tag', status: 'active' });
+  assert.deepEqual([search.total, search.items[0].id], [1, 'newest']);
+  assert.equal((await list({ offset: '1.5' })).offset, 1);
+});
+
+test('newsletter worker sends queued test and unsubscribe deliveries without a campaign', async t => {
+  const { db, resource } = await newsletterDatabase(t);
+  await db.exec(`
+    UPDATE newsletter_settings SET enabled = FALSE;
+    INSERT INTO newsletter_deliveries(id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body) VALUES
+      ('test','test','test:one','editor@example.test','Test email','Test','<p>Test</p>'),
+      ('unsubscribe','unsubscribe','unsubscribe:one','resident@example.test','Unsubscribed','Unsubscribed','<p>Unsubscribed</p>'),
+      ('welcome','welcome','welcome:one','resident@example.test','Welcome','Welcome','<p>Welcome</p>');
+  `);
+  const sent = [];
+  const delivery = createNewsletterDelivery({
+    getPortalPool: async () => resource,
+    sendEmail: async (_recipient, subject) => { sent.push(subject); return { messageId: 'fixture-message' }; },
+  });
+  assert.equal((await delivery.processDeliveries()).sent, 2);
+  assert.equal((await delivery.processDeliveries()).sent, 0);
+  assert.deepEqual(sent.sort(), ['Test email', 'Unsubscribed']);
+  const { rows } = await db.query('SELECT id,status,attempts FROM newsletter_deliveries ORDER BY id');
+  assert.deepEqual(rows, [
+    { id: 'test', status: 'sent', attempts: 1 },
+    { id: 'unsubscribe', status: 'sent', attempts: 1 },
+    { id: 'welcome', status: 'queued', attempts: 0 },
+  ]);
+});
+
+test('newsletter worker creates one campaign per article or emergency advisory', async t => {
+  const { db, resource } = await newsletterDatabase(t);
+  const article = { id: 'news-1', title: 'Municipal update', slug: 'municipal-update', content_type: 'news', show_in_news: true };
+  const banner = { id: 'banner-1', title: 'Municipal advisory', message: 'Advisory text', severity: 'advisory' };
+  const delivery = createNewsletterDelivery({
+    getPortalPool: async () => resource,
+    getCmsPool: async () => ({ execute: async sql => [[sql.includes('FROM news ') ? article : banner]] }),
+    getPublicOrigin: () => 'https://example.test',
+  });
+  assert.equal((await delivery.queuePublishedAnnouncements()).campaigns, 1);
+  assert.equal((await delivery.queuePublishedAnnouncements()).campaigns, 0);
+  assert.equal((await delivery.queueEmergencyAdvisories()).campaigns, 1);
+  assert.equal((await delivery.queueEmergencyAdvisories()).campaigns, 0);
+  const { rows } = await db.query('SELECT source_article_id FROM newsletter_campaigns ORDER BY source_article_id');
+  assert.deepEqual(rows.map(row => row.source_article_id), ['emergency:banner-1', 'news-1']);
+});
 
 function makeHarness({ captchaValid = true } = {}) {
   const templates = {

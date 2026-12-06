@@ -78,7 +78,8 @@ export function createNewsletterDelivery({
         if (exists.length) { await connection.commit(); continue; }
         const [created] = await connection.execute(`INSERT INTO newsletter_campaigns
           (id,campaign_type,source_article_id,title,subject,excerpt,featured_image,source_url,status,created_by,metadata)
-          VALUES(?,?,?,?,?,?,?,?, 'queued',NULL,?::jsonb) ON CONFLICT(source_article_id) DO NOTHING RETURNING id`,
+          VALUES(?,?,?,?,?,?,?,?, 'queued',NULL,?::jsonb)
+          ON CONFLICT(source_article_id) WHERE source_article_id IS NOT NULL DO NOTHING RETURNING id`,
         [campaignId, kind, article.id, article.title, message.subject, article.excerpt || '', imageUrl, readUrl, JSON.stringify({ publishedAt: article.published_at })]);
         if (!created.length) { await connection.commit(); continue; }
         await connection.execute(`INSERT INTO newsletter_audit_log(id,event,campaign_id,details) VALUES(?,'campaign.created',?,?::jsonb)`, [createId(), campaignId, JSON.stringify({ type: kind, articleId: article.id })]);
@@ -117,7 +118,8 @@ export function createNewsletterDelivery({
         await connection.beginTransaction();
         const [created] = await connection.execute(`INSERT INTO newsletter_campaigns
           (id,campaign_type,source_article_id,title,subject,excerpt,source_url,status,metadata)
-          VALUES(?,'emergency',?,?,?,?,?,'queued',?::jsonb) ON CONFLICT(source_article_id) DO NOTHING RETURNING id`,
+          VALUES(?,'emergency',?,?,?,?,?,'queued',?::jsonb)
+          ON CONFLICT(source_article_id) WHERE source_article_id IS NOT NULL DO NOTHING RETURNING id`,
         [id, `emergency:${banner.id}`, title, message.subject, excerpt, readUrl, JSON.stringify({ bannerId: banner.id, severity: banner.severity, startsAt: banner.starts_at })]);
         if (!created.length) { await connection.commit(); continue; }
         await connection.execute(`INSERT INTO newsletter_audit_log(id,event,campaign_id,details) VALUES(?,'emergency_advisory.queued',?,?::jsonb)`, [createId(), id, JSON.stringify({ bannerId: banner.id, severity: banner.severity })]);
@@ -225,7 +227,7 @@ export function createNewsletterDelivery({
             OR (c.campaign_type='emergency' AND s.send_emergency_advisories))
           AND ((d.status='queued' AND d.available_at<=NOW()) OR (d.status='sending' AND d.lease_until<NOW()))
           AND d.attempts<5
-        ORDER BY d.available_at,d.queued_at LIMIT ? FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(100, limit))]);
+        ORDER BY d.available_at,d.queued_at LIMIT ? FOR UPDATE OF d SKIP LOCKED`, [Math.max(1, Math.min(100, limit))]);
       for (const row of rows) await connection.execute(`UPDATE newsletter_deliveries SET status='sending',attempts=attempts+1,
         lease_until=NOW()+INTERVAL '2 minutes',updated_at=NOW() WHERE id=?`, [row.id]);
       await connection.commit();

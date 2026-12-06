@@ -31,18 +31,17 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
   app.get('/api/admin/newsletter/subscribers', ...guard, handle(async (req, res) => {
     const pool = await getPortalPool();
     const limit = bounded(req.query.limit, 50, 100);
-    const offset = Math.max(0, Math.min(1000000, Number(req.query.offset) || 0));
+    const offset = Math.max(0, Math.min(1000000, Math.trunc(Number(req.query.offset) || 0)));
     const search = String(req.query.search || '').trim().slice(0, 254);
     const status = ['active', 'pending', 'unsubscribed', 'suppressed'].includes(req.query.status) ? req.query.status : '';
     const conditions = [], values = [];
-    if (search) { values.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`); conditions.push(`email ILIKE $${values.length} ESCAPE '\\'`); }
+    if (search) { values.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`); conditions.push("email ILIKE ? ESCAPE '\\'"); }
     if (status === 'suppressed') conditions.push('suppressed_at IS NOT NULL');
-    else if (status) { values.push(status); conditions.push(`status=$${values.length}`); }
+    else if (status) { values.push(status); conditions.push('status=?'); }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    values.push(limit, offset);
     const [items] = await pool.execute(`SELECT id,email,status,created_at,confirmed_at,unsubscribed_at,suppressed_at,suppression_reason,consent_at,source
-      FROM newsletter_subscriptions ${where} ORDER BY created_at DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
-    const [counts] = await pool.execute(`SELECT COUNT(*)::int AS total FROM newsletter_subscriptions ${where}`, values.slice(0, -2));
+      FROM newsletter_subscriptions ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`, [...values, limit, offset]);
+    const [counts] = await pool.execute(`SELECT COUNT(*)::int AS total FROM newsletter_subscriptions ${where}`, values);
     res.json({ items, total: counts[0]?.total || 0, limit, offset });
   }));
 

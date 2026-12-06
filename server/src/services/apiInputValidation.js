@@ -123,6 +123,8 @@ export function validateApiInput(req, policy) {
     if (details && (typeof details !== 'object' || Array.isArray(details) || Object.keys(details).some(key => !['purpose', 'attachment'].includes(key)))) return 'Unexpected application field.';
   }
   for (const [key, value] of Object.entries(req.body)) {
+    // Managed content is structured JSON. Its route validates the document schema.
+    if (key === 'content' && policy.path === '/api/admin/public-content/:key') continue;
     if (['email', 'password', 'currentPassword', 'newPassword', 'name', 'title', 'excerpt', 'content', 'challengeId', 'code', 'recoveryCode'].includes(key) && typeof value !== 'string') return 'Invalid text field.';
     if (policy.path === '/api/newsletter/subscriptions' && key === 'email' && (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))) return 'Enter a valid email address.';
     if (policy.path === '/api/newsletter/subscriptions' && key === 'captchaToken' && (typeof value !== 'string' || value.length > 8192)) return 'Invalid verification token.';
