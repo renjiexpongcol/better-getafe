@@ -100,7 +100,9 @@ export function AuthProvider({ children }) {
       // the session in recovery state; only a session 401 is definitive sign-out.
       let response, body
       try {
-          body = await requestJson(AUTH_ENDPOINTS.session, { signal: controller.signal, credentials: 'include', cache: 'no-store' })
+          body = await requestJson(AUTH_ENDPOINTS.session, {
+            signal: controller.signal, credentials: 'include', cache: 'no-store', publishSessionDeadline: false,
+          })
           response = { ok: true, status: 200 }
       } catch (error) {
           // Focus, visibility, logout, and provider teardown can cancel an
@@ -362,10 +364,9 @@ export function AuthProvider({ children }) {
   const renewSession = useCallback(() => {
     if (renewalRef.current) return renewalRef.current
     const epoch = sessionEpochRef.current
-    // Discard a session read that began before this activity renewal. Its
-    // potentially stale response must not replace the live account state.
+    // Supersede the earlier read without aborting its fetch. Only the current
+    // request may apply an account or its session deadlines.
     ++requestRef.current
-    sessionControllerRef.current?.abort()
     sessionRef.current.promise = null
     setRenewalPending(true)
     const pending = (async () => { try {

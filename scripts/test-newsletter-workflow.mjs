@@ -72,6 +72,32 @@ test('subscriber listing uses the PostgreSQL adapter for pagination and optional
   assert.equal((await list({ offset: '1.5' })).offset, 1);
 });
 
+test('newsletter settings save via the PostgreSQL adapter and record the editor', async t => {
+  const { db, resource } = await newsletterDatabase(t);
+  const app = express();
+  app.use(express.json());
+  registerNewsletterAdminRoutes(app, {
+    admin: (req, _res, next) => { req.admin = { id: 'editor-fixture' }; next(); },
+    permission: () => (_req, _res, next) => next(),
+    getPortalPool: async () => resource,
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}/api/admin/newsletter/settings`;
+  const changes = { batch_size: 25, send_news: false };
+  const saved = await fetch(url, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+  });
+  assert.equal(saved.status, 200);
+  const { settings } = await (await fetch(url)).json();
+  assert.equal(settings.batch_size, 25);
+  assert.equal(settings.send_news, false);
+  assert.equal(settings.send_announcements, true);
+  const { rows } = await db.query("SELECT actor_id, details FROM newsletter_audit_log WHERE event='settings.updated'");
+  assert.deepEqual(rows, [{ actor_id: 'editor-fixture', details: changes }]);
+});
+
 test('newsletter worker sends queued test and unsubscribe deliveries without a campaign', async t => {
   const { db, resource } = await newsletterDatabase(t);
   await db.exec(`

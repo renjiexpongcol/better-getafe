@@ -17,12 +17,13 @@ const fields = keys.map(key => ['authentication.' + key, {}]);
 function Demo() {
  const auth = useAuth();
  const [patch, setPatch] = useState({});
+ const [checks, setChecks] = useState(0);
  const values = { 'authentication.sessionIdleEnabled': true, 'authentication.sessionIdleMinutes': 30, 'authentication.sessionWarningMinutes': 5, ...patch };
  return <><header className="fixture-header"><strong>Better Getafe</strong><span>Administration / Authentication</span></header>
  <main className="fixture-main"><h1>Authentication</h1><p className="fixture-description">Manage how people sign in and keep their accounts secure.</p>
  <section className="settings-panel fixture-card"><h2>Session timeout</h2><p className="fixture-description">Choose when inactive accounts are logged out.</p>
  <SessionTimeoutSettings fields={fields} values={values} patch={patch} busy={false} canEdit={() => true} onChange={(key, value) => setPatch(current => ({ ...current, [key]: value }))} onUndo={key => setPatch(current => { const next={...current}; delete next[key]; return next; })} />
- </section><p data-testid="session-state">{auth.loading ? 'Loading' : auth.user ? 'Signed in' : 'Signed out'}</p><button type="button" onClick={() => auth.validateSession(true)}>Check session</button></main></>;
+ </section><p data-testid="session-state" data-account={auth.user?.id} data-deadline={auth.sessionExpiresAt} data-session-checks={checks}>{auth.loading ? 'Loading' : auth.user ? 'Signed in' : 'Signed out'}</p><button type="button" onClick={async () => { await auth.validateSession(true); setChecks(count => count + 1); }}>Check session</button></main></>;
 }
 createRoot(document.getElementById('root')).render(<AuthProvider><Demo /></AuthProvider>);
 `
@@ -174,16 +175,28 @@ try {
   const heldCheck = new Promise(resolve => { releaseCheck = resolve })
   await page.route('**/api/auth/me', async route => {
     await heldCheck
-    await route.abort().catch(() => {})
+    const staleDeadline = deadline + 60 * 60000
+    await route.fulfill({
+      headers: { 'X-Session-Expires-At': String(staleDeadline) },
+      json: { user: { id: 'stale-account' }, session: { expiresAt: staleDeadline } },
+    }).catch(() => {})
   }, { times: 1 })
   try {
-    await page.evaluate(() => window.dispatchEvent(new Event('auth-session-policy-changed')))
+    await page.getByRole('button', { name: 'Check session' }).evaluate(button => button.click())
     const request = await sessionCheck
-    const canceled = page.waitForEvent('requestfailed', failed => failed === request)
+    const completion = Promise.race([
+      page.waitForEvent('requestfailed', failed => failed === request).then(() => 'canceled'),
+      page.waitForEvent('requestfinished', finished => finished === request).then(() => 'finished'),
+    ])
     const renewed = page.waitForResponse(response => response.url().endsWith('/api/auth/renew') && response.ok())
     await page.mouse.move(30, 30)
-    await Promise.all([canceled, renewed])
-    assert.equal(await page.getByTestId('session-state').textContent(), 'Signed in')
+    await renewed
+    releaseCheck()
+    assert.equal(await completion, 'finished', 'Renewal should supersede the read without aborting it')
+    const state = page.getByTestId('session-state')
+    await state.and(page.locator('[data-session-checks="1"]')).waitFor()
+    assert.equal(await state.getAttribute('data-account'), 'session-fixture')
+    assert.equal(await state.getAttribute('data-deadline'), String(deadline))
   } finally {
     releaseCheck()
   }

@@ -162,9 +162,10 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
     if (!Object.keys(patch).length || Object.entries(patch).some(([key, value]) => !settingKeys.includes(key) || (key === 'batch_size' ? !Number.isInteger(value) || value < 1 || value > 100 : typeof value !== 'boolean'))) return res.status(422).json({ error: 'Choose valid newsletter settings. Delivery batch size must be an integer from 1 to 100.' });
     const keys = Object.keys(patch);
     const values = keys.map(key => patch[key]);
-    const assignments = keys.map((key, index) => `${key}=$${index + 1}`).join(',');
-    const [rows] = await (await getPortalPool()).execute(`UPDATE newsletter_settings SET ${assignments},updated_by=$${keys.length + 1},updated_at=NOW() WHERE id=TRUE RETURNING *`, [...values, req.admin.id]);
-    await (await getPortalPool()).execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,details) VALUES(?,?,'settings.updated',?::jsonb)`, [crypto.randomUUID(), req.admin.id, JSON.stringify(patch)]);
+    const assignments = keys.map(key => `${key}=?`).join(',');
+    const pool = await getPortalPool();
+    const [rows] = await pool.execute(`UPDATE newsletter_settings SET ${assignments},updated_by=?,updated_at=NOW() WHERE id=TRUE RETURNING *`, [...values, req.admin.id]);
+    await pool.execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,details) VALUES(?,?,'settings.updated',?::jsonb)`, [crypto.randomUUID(), req.admin.id, JSON.stringify(patch)]);
     res.json({ settings: rows[0] });
   }));
 

@@ -28,7 +28,7 @@ export class ApiRequestError extends Error {
   }
 }
 export async function apiFetch(path, options = {}) {
-  const { timeoutMs = 15000, startupSensitive = false, ...rest } = options
+  const { timeoutMs = 15000, startupSensitive = false, publishSessionDeadline = true, ...rest } = options
   const readOnly = ['GET', 'HEAD'].includes(String(rest.method || 'GET').toUpperCase())
   const attempts = readOnly ? (startupSensitive ? 4 : 3) : 1
   const publicRequest = isPublicApiRequest(apiPath(path), rest.method || 'GET')
@@ -55,7 +55,7 @@ export async function apiFetch(path, options = {}) {
       if (failure) throw failure
       const sessionExpiry = Number(response.headers.get('X-Session-Expires-At'))
       const absoluteExpiry = Number(response.headers.get('X-Session-Absolute-Expires-At'))
-      if ((Number.isFinite(sessionExpiry) && sessionExpiry > 0 || Number.isFinite(absoluteExpiry) && absoluteExpiry > 0) && typeof window !== 'undefined') {
+      if (publishSessionDeadline && (Number.isFinite(sessionExpiry) && sessionExpiry > 0 || Number.isFinite(absoluteExpiry) && absoluteExpiry > 0) && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('auth-session-deadline', { detail: {
           ...(Number.isFinite(sessionExpiry) && sessionExpiry > 0 ? { expiresAt: sessionExpiry } : {}),
           ...(Number.isFinite(absoluteExpiry) && absoluteExpiry > 0 ? { absoluteExpiresAt: absoluteExpiry } : {}),
