@@ -1075,7 +1075,7 @@ export default function Admin() {
           </div>
         </header>
         <div className="cms-main citizen-content" id="admin-content">
-        {accountOpen && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
+        {accountOpen && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} themeClass="cms admin-portal" onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
           <header className="admin-account-header">
             <div className="profile-photo"><SecureAdminAvatar src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} alt={`${user.name || 'Administrator'} profile`} onFailure={() => setAvatarBroken(true)} /></div>
             <div className="admin-account-header-copy">
