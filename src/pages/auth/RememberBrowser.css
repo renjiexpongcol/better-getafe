@@ -7,15 +7,6 @@
 
 .remember-browser-card .auth-branding { margin: 0 0 .625rem; }
 
-.remember-browser-status {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  color: var(--color-brand-primary);
-  font-size: .875rem;
-  font-weight: 600;
-}
-
 .login-challenge-page .remember-browser-card h1 {
   margin: 0;
   font-size: clamp(1.4rem, 4vw, 1.75rem);
@@ -40,3 +31,14 @@
 }
 
 .remember-browser-actions .ui-button { justify-content: center; min-height: 44px; }
+
+.remember-browser-preference label {
+  display: inline-flex;
+  align-items: center;
+  gap: .625rem;
+  min-height: 44px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.remember-browser-preference input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--color-brand-primary); }

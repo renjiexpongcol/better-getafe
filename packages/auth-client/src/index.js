@@ -129,14 +129,14 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
         return { ok: false, error: 'MFA verification is temporarily unavailable.' }
       }
     },
-    async chooseMfaBrowser(offerId, remember) {
+    async chooseMfaBrowser(offerId, remember, suppressPrompt = false) {
       try {
         const { response, body } = await requestJson(AUTH_ENDPOINTS.mfaBrowser, {
           method: 'POST', credentials: 'include', timeoutMs: 5000,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ offerId, remember }),
+          body: JSON.stringify({ offerId, remember, suppressPrompt }),
         })
-        return response.ok && body.remembered === remember
+        return response.ok && body.remembered === remember && (!suppressPrompt || body.promptSuppressed === true)
       } catch {
         return false
       }

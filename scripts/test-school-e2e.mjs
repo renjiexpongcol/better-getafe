@@ -28,6 +28,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
     page.setDefaultTimeout(7000)
     page.on('pageerror',error => errors.push(error.message))
     let signedIn = !throughLogin
+    let suppressBrowserPrompt = false
     const user = {id:actor.user,name:actor.user,email:actor.user + '@example.test',role:actor.municipalRole || 'resident'}
     await page.route('**/api/**',async route => {
       const path = new URL(route.request().url()).pathname
@@ -51,11 +52,12 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
         assert.equal(route.request().postDataJSON().offerTrustedBrowser,true)
         harness.identity(actor.user,'cms',true)
         signedIn = true
-        return route.fulfill({json:{user,browserOffer:'fixture-browser-offer'}})
+        return route.fulfill({json:{user,browserOffer:suppressBrowserPrompt ? null : 'fixture-browser-offer'}})
       }
       if (path === '/api/auth/mfa/browser') {
-        assert.deepEqual(route.request().postDataJSON(),{offerId:'fixture-browser-offer',remember:true})
-        return route.fulfill({json:{remembered:true}})
+        assert.deepEqual(route.request().postDataJSON(),{offerId:'fixture-browser-offer',remember:false,suppressPrompt:true})
+        suppressBrowserPrompt = true
+        return route.fulfill({json:{remembered:false,promptSuppressed:true}})
       }
       if (path === '/api/auth/logout') {
         signedIn = false
@@ -101,7 +103,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await unverified.getByRole('button',{name:'Sign in',exact:true}).click()
   await unverified.getByLabel('Authenticator or recovery code').fill('123456')
   await unverified.getByRole('button',{name:'Verify and sign in'}).click()
-  await unverified.getByRole('heading',{name:'Remember this browser?'}).waitFor()
+  await unverified.getByRole('heading',{name:'Stay signed in?'}).waitFor()
   assert.ok(unverified.url().includes('/auth/login'))
   if (process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT) {
     await unverified.screenshot({path:process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT,animations:'disabled'})
@@ -109,9 +111,20 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
     await unverified.screenshot({path:process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT.replace(/\.png$/,'-mobile.png'),animations:'disabled'})
     await unverified.setViewportSize({width:1280,height:900})
   }
-  await unverified.getByRole('button',{name:'Yes, remember'}).click()
+  await unverified.getByRole('checkbox',{name:"Don't show this again"}).check()
+  await unverified.getByRole('button',{name:'No',exact:true}).click()
   await unverified.waitForURL('**/app/school')
   await unverified.getByRole('button',{name:'Set up school administration'}).waitFor()
+  await unverified.getByRole('button',{name:'Sign out',exact:true}).click()
+  await unverified.waitForURL('**/auth/login')
+  await unverified.goto(url)
+  await unverified.waitForURL('**/auth/login?returnUrl=%2Fapp%2Fschool')
+  await unverified.getByLabel('Email address').fill(unverifiedUser + '@example.test')
+  await unverified.getByLabel('Password',{exact:true}).fill('school-fixture-password')
+  await unverified.getByRole('button',{name:'Sign in',exact:true}).click()
+  await unverified.getByLabel('Authenticator or recovery code').fill('123456')
+  await unverified.getByRole('button',{name:'Verify and sign in'}).click()
+  await unverified.waitForURL('**/app/school')
   await unverified.close()
 
   const scenario = await schoolScenario(harness)

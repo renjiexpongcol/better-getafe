@@ -40,7 +40,7 @@ const bodyFields = {
   '/api/portal-auth/login': ['email', 'password', 'remember', 'rememberMe', 'accountType'],
   '/api/portal-auth/register': ['name', 'email', 'password', 'captcha', 'captchaToken'],
   '/api/auth/mfa/verify': ['challengeId', 'code', 'recoveryCode', 'offerTrustedBrowser'],
-  '/api/auth/mfa/browser': ['offerId', 'remember'],
+  '/api/auth/mfa/browser': ['offerId', 'remember', 'suppressPrompt'],
   '/api/auth/verify-code': ['challengeId', 'code'],
   '/api/auth/resend-code': ['challengeId'],
   '/api/auth/forgot-password': ['email'],

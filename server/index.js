@@ -1206,7 +1206,10 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     let browserOffer = null;
     if (!recoveryValid && req.body.offerTrustedBrowser === true) {
       try {
-        browserOffer = await trustedMfaBrowser.offer({ user: sessionUser, kind, sessionId, userAgent: req.get('User-Agent') });
+        const browser = { user: sessionUser, kind, userAgent: req.get('User-Agent') };
+        if (!await trustedMfaBrowser.isPromptSuppressed({ ...browser, token: browserTrustToken(req) })) {
+          browserOffer = await trustedMfaBrowser.offer({ ...browser, sessionId });
+        }
       } catch (error) {
         console.warn('Trusted browser offer unavailable:', error.code || error.name || 'Error');
       }
@@ -1220,17 +1223,18 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
 });
 
 app.post('/api/auth/mfa/browser', async (req, res) => {
-  if (typeof req.body.remember !== 'boolean' || typeof req.body.offerId !== 'string') {
+  const { offerId, remember, suppressPrompt = false } = req.body;
+  if (typeof remember !== 'boolean' || typeof suppressPrompt !== 'boolean' || typeof offerId !== 'string') {
     return res.status(422).json({ error: 'Choose whether to remember this browser.' });
   }
   try {
     const result = await trustedMfaBrowser.choose({
       user: req.apiAccount, session: req.apiSession, userAgent: req.get('User-Agent'),
-      offerId: req.body.offerId, remember: req.body.remember, previousToken: browserTrustToken(req),
+      offerId, remember, suppressPrompt, previousToken: browserTrustToken(req),
     });
     if (!result) return res.status(409).json({ error: 'This browser trust prompt has expired.' });
     if (result.token) res.append('Set-Cookie', trustedBrowserCookie(result.token));
-    return res.json({ remembered: Boolean(result.token) });
+    return res.json({ remembered: remember, promptSuppressed: suppressPrompt });
   } catch (error) {
     console.warn('Trusted browser choice unavailable:', error.code || error.name || 'Error');
     return res.status(503).json({ error: 'This browser could not be remembered.' });

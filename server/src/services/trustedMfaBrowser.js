@@ -42,7 +42,7 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
     return id;
   }
 
-  async function choose({ user, session, userAgent, offerId, remember, previousToken = '' }) {
+  async function choose({ user, session, userAgent, offerId, remember, suppressPrompt = false, previousToken = '' }) {
     if (!enabled(user) || !session?.sid || session.authenticatorVerified !== true || !validToken(offerId)) return null;
     const { kind } = session;
     const account = accountProof(user, kind);
@@ -57,20 +57,30 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
       if (index < 0) return update(value, null);
       value.offers.splice(index, 1);
       value.grants = value.grants.filter(grant => grant.token !== previousDigest);
-      if (!remember) return update(value, { token: null });
+      if (!remember && !suppressPrompt) return update(value, { token: null });
       const token = crypto.randomBytes(32).toString('base64url');
-      value.grants.push({ token: digest(token), account, agent, expires: timestamp + TRUSTED_BROWSER_DURATION });
+      value.grants.push({ token: digest(token), account, agent, remember, suppressPrompt, expires: timestamp + TRUSTED_BROWSER_DURATION });
       return update(value, { token });
     });
   }
 
-  async function matches({ user, kind, userAgent, token }) {
-    if (!enabled(user) || !validToken(token)) return false;
+  async function findGrant({ user, kind, userAgent, token }) {
+    if (!enabled(user) || !validToken(token)) return null;
     const tokenHash = digest(token);
     const account = accountProof(user, kind);
     const agent = fingerprint(userAgent);
     const current = await read(accountKey(user, kind));
-    return current?.grants.some(grant => grant.token === tokenHash && grant.account === account && grant.agent === agent && grant.expires > now()) === true;
+    return current?.grants.find(grant => grant.token === tokenHash && grant.account === account && grant.agent === agent && grant.expires > now()) || null;
+  }
+
+  async function matches(context) {
+    const grant = await findGrant(context);
+    // Earlier records only existed for browsers that were remembered.
+    return Boolean(grant && grant.remember !== false);
+  }
+
+  async function isPromptSuppressed(context) {
+    return (await findGrant(context))?.suppressPrompt === true;
   }
 
   async function revoke({ user, kind, keepToken = '', keepSessionId = null }) {
@@ -83,5 +93,5 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
     });
   }
 
-  return { offer, choose, matches, revoke };
+  return { offer, choose, matches, isPromptSuppressed, revoke };
 }

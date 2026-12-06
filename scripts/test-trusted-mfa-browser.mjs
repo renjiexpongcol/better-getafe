@@ -69,3 +69,30 @@ test('remembering a browser requires a protected session endpoint', () => {
   assert.equal(policy.csrf, 'cookie token + origin');
   assert.equal(resolveApiRoutePolicy('GET', '/api/auth/mfa/browser').methodAllowed, false);
 });
+
+test('server suppresses the prompt for exactly 24 hours without remembering MFA when No was selected', async () => {
+  const { service, browser, session, advance } = harness();
+  const offerId = await service.offer({ ...browser, sessionId: session.sid });
+  const { token } = await service.choose({ ...browser, session, offerId, remember: false, suppressPrompt: true });
+  const context = { ...browser, token };
+  assert.equal(await service.matches(context), false);
+  assert.equal(await service.isPromptSuppressed(context), true);
+  assert.equal(await service.isPromptSuppressed(browser), false);
+  assert.equal(await service.isPromptSuppressed({ ...context, userAgent: 'Fixture browser B' }), false);
+  advance(TRUSTED_BROWSER_DURATION - 1);
+  assert.equal(await service.isPromptSuppressed(context), true);
+  advance(1);
+  assert.equal(await service.isPromptSuppressed(context), false);
+});
+
+test('Yes with prompt suppression expires on the same schedule as MFA trust', async () => {
+  const { service, browser, session, advance } = harness();
+  const offerId = await service.offer({ ...browser, sessionId: session.sid });
+  const { token } = await service.choose({ ...browser, session, offerId, remember: true, suppressPrompt: true });
+  const context = { ...browser, token };
+  assert.equal(await service.matches(context), true);
+  assert.equal(await service.isPromptSuppressed(context), true);
+  advance(TRUSTED_BROWSER_DURATION);
+  assert.equal(await service.matches(context), false);
+  assert.equal(await service.isPromptSuppressed(context), false);
+});

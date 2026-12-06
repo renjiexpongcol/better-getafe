@@ -5,7 +5,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, Mail, Lock, Eye, EyeOff,
   Loader2,
-  User, Info, ShieldCheck,
+  User, Info,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { usePublicConfig } from '../../context/PublicConfig'
@@ -58,6 +58,7 @@ export default function Login() {
   const [challenge, setChallenge] = useState(storedChallenge?.challengeId || null)
   const [mfaChallenge, setMfaChallenge] = useState(null)
   const [browserOffer, setBrowserOffer] = useState(null)
+  const [hideBrowserPrompt, setHideBrowserPrompt] = useState(false)
   const [mfaRestartRequired, setMfaRestartRequired] = useState(false)
   const [code, setCode] = useState('')
   const [resendUntil, setResendUntil] = useState(storedChallenge?.nextResendAt || 0)
@@ -73,7 +74,7 @@ export default function Login() {
   const codeRef = useRef(null)
   const formHeadingRef = useRef(null)
   useEffect(() => {
-    const title = browserOffer ? 'Remember this browser?' : mfaChallenge ? 'Two-factor authentication' : renewal ? 'Update your password' : challenge ? 'Check your email' : mode === 'register' ? 'Create your account' : 'Sign in'
+    const title = browserOffer ? 'Stay signed in?' : mfaChallenge ? 'Two-factor authentication' : renewal ? 'Update your password' : challenge ? 'Check your email' : mode === 'register' ? 'Create your account' : 'Sign in'
     document.title = `${settings['general.name'] || 'Getafe'} | ${title}`
     if (browserOffer || mfaChallenge || challenge || renewal) {
       const heading = document.querySelector('.login-challenge-page h1')
@@ -191,9 +192,11 @@ export default function Login() {
     setPendingAction(remember ? 'remember-browser' : 'skip-browser')
     setError('')
     try {
-      const saved = await chooseMfaBrowser(browserOffer, remember)
-      if (remember && !saved) {
-        setError('This browser couldn’t be remembered. You can continue signing in.')
+      const saved = await chooseMfaBrowser(browserOffer, remember, hideBrowserPrompt)
+      if (!saved && (remember || hideBrowserPrompt)) {
+        setError(hideBrowserPrompt
+          ? 'Your choice couldn’t be saved. Clear the checkbox and select No to continue.'
+          : 'This browser couldn’t be remembered. Select No to continue.')
         return
       }
       setBrowserOffer(null)
@@ -403,18 +406,23 @@ export default function Login() {
       <section className="login-main">
         <section className="login-card remember-browser-card" aria-labelledby="remember-browser-title">
           <AuthBranding />
-          <div className="remember-browser-status"><ShieldCheck size={18} aria-hidden="true" /> Authenticator verified</div>
-          <h1 id="remember-browser-title">Remember this browser?</h1>
-          <p>Skip the authenticator code on this browser for 24 hours. Other browsers and devices will still ask for a code.</p>
-          <p>Choose this only on a device you control.</p>
+          <h1 id="remember-browser-title">Stay signed in?</h1>
+          <p>Do this to reduce the number of times you are asked to sign in.</p>
+          <p>Yes remembers your MFA verification on this browser for 24 hours.</p>
           {error && <p className="login-error" role="alert">{error}</p>}
           <div className="remember-browser-actions">
             <button className="ui-button ui-button--outline" type="button" disabled={loading} onClick={() => void finishBrowserChoice(false)}>
-              {pendingAction === 'skip-browser' ? 'Continuing…' : 'No, continue'}
+              {pendingAction === 'skip-browser' ? 'Continuing…' : 'No'}
             </button>
             <button className="ui-button ui-button--primary" type="button" disabled={loading} onClick={() => void finishBrowserChoice(true)}>
-              {pendingAction === 'remember-browser' ? 'Saving…' : 'Yes, remember'}
+              {pendingAction === 'remember-browser' ? 'Saving…' : 'Yes'}
             </button>
+          </div>
+          <div className="remember-browser-preference">
+            <label>
+              <input type="checkbox" checked={hideBrowserPrompt} disabled={loading} onChange={event => setHideBrowserPrompt(event.target.checked)} />
+              Don&apos;t show this again
+            </label>
           </div>
         </section>
       </section>
