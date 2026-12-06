@@ -104,6 +104,9 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await unverified.getByLabel('Authenticator or recovery code').fill('123456')
   await unverified.getByRole('button',{name:'Verify and sign in'}).click()
   await unverified.getByRole('heading',{name:'Stay signed in?'}).waitFor()
+  const staySignedIn = unverified.getByRole('region',{name:'Stay signed in?'})
+  await staySignedIn.getByRole('img',{name:'Municipality of Getafe'}).waitFor()
+  await staySignedIn.getByText(unverifiedUser + '@example.test',{exact:true}).waitFor()
   assert.ok(unverified.url().includes('/auth/login'))
   if (process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT) {
     await unverified.screenshot({path:process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT,animations:'disabled'})

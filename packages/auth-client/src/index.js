@@ -136,7 +136,9 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ offerId, remember, suppressPrompt }),
         })
-        return response.ok && body.remembered === remember && (!suppressPrompt || body.promptSuppressed === true)
+        if (!response.ok || body.remembered !== remember || (suppressPrompt && body.promptSuppressed !== true)) return false
+        if (remember) await refreshAfterMutation()
+        return true
       } catch {
         return false
       }

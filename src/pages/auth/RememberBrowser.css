@@ -5,7 +5,28 @@
   text-align: start;
 }
 
-.remember-browser-card .auth-branding { margin: 0 0 .625rem; }
+.remember-browser-logo {
+  justify-self: start;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.remember-browser-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-width: 0;
+  padding: .625rem .75rem;
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-primary);
+  font-size: .875rem;
+}
+
+.remember-browser-account span { min-width: 0; overflow-wrap: anywhere; }
+.remember-browser-account svg { flex: none; color: var(--color-text-secondary); }
 
 .login-challenge-page .remember-browser-card h1 {
   margin: 0;

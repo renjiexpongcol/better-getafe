@@ -1,7 +1,7 @@
 import { createSessionEndpoint } from './src/services/sessionEndpoint.js';
 import { deployment } from './src/config/deployment.js';
 import { runtimeDatabaseInspection,missingEndpointTables } from './src/database/runtime.js';
-import { verifySessionToken } from './src/services/sessionToken.js';
+import { persistentMfaSession, signSessionToken, verifySessionToken } from './src/services/sessionToken.js';
 import { saveCmsMfa, consumeCmsRecoveryCode } from './src/services/cmsMfa.js';
 import { pipeline } from 'node:stream/promises';
 import { activeAzureImageKey, openAzureArticleImage, activateStorage } from './src/services/storage.js';
@@ -478,8 +478,7 @@ const sessionUpdatedAt = user => {
 
 const makeToken = (user, kind, remember = false, sessionId = crypto.randomUUID(), authenticatorVerified = false) => {
   const issuedAt = Date.now();
-  const payload = Buffer.from(JSON.stringify({ id: user.id, role: user.role, kind, sid: sessionId, updatedAt: sessionUpdatedAt(user), iat: issuedAt, remember, authenticatorVerified, exp: issuedAt + (remember ? config.get('authentication.rememberDays') * 86400000 : config.get('authentication.sessionMinutes') * 60000) })).toString("base64url");
-  return `${payload}.${crypto.createHmac("sha256", secret).update(payload).digest("base64url")}`;
+  return signSessionToken({ id: user.id, role: user.role, kind, sid: sessionId, updatedAt: sessionUpdatedAt(user), iat: issuedAt, remember, authenticatorVerified, exp: issuedAt + (remember ? config.get('authentication.rememberDays') * 86400000 : config.get('authentication.sessionMinutes') * 60000) }, secret);
 };
 
 const readCookies = (header = '') => Object.fromEntries(header.split(';').map(part => {
@@ -510,7 +509,7 @@ function authenticated(req) {
 // Development remains usable without Redis, with server-side idle enforcement.
 // Production still requires the shared Redis registry.
 const developmentSessions = new Map();
-const { tokenIsRevoked, registerSession } = createSessionRegistry({
+const { tokenIsRevoked, registerSession, persistSession } = createSessionRegistry({
   redis, redisKeys, isRedisReady, config, readState, putState, stateKey, developmentSessions,
 });
 
@@ -606,16 +605,20 @@ const setSessionCookie = async (res, token, remember, recordLogin = false) => {
   const metadata = { userId: payload.id, kind: payload.kind, role: payload.role, updatedAt: payload.updatedAt, createdAt: payload.iat, lastActivityAt: payload.iat, expiresAt: payload.exp, idleTimeoutEnabled: config.get('authentication.sessionIdleEnabled') !== false };
   await registerSession(payload, metadata, res.getHeader('X-Request-Id'));
   if (recordLogin && payload.kind === 'cms') await (await getCmsPool()).execute('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?', [payload.id]);
+  writeSessionCookie(res, token, remember ? config.get('authentication.rememberDays') * 86400 : undefined);
+  console.info(JSON.stringify({ event: 'session_created', request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind }));
+};
+
+function writeSessionCookie(res, token, maxAge) {
   const attributes = ['HttpOnly', 'Path=/api', 'SameSite=Lax'];
   if (process.env.NODE_ENV === 'production') attributes.push('Secure');
-  if (remember) attributes.push(`Max-Age=${config.get('authentication.rememberDays') * 86400}`);
+  if (maxAge !== undefined) attributes.push(`Max-Age=${maxAge}`);
   // Migrate the previous root cookie without destroying a valid session on a
   // public visit. New login/renewal replaces it with the API-scoped cookie.
   res.append('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
   res.append('Set-Cookie', `${SESSION_COOKIE}=${encodeURIComponent(token)}; ${attributes.join('; ')}`);
   res.append('Set-Cookie', clearAnonymousCsrfCookie({ secure: process.env.NODE_ENV === 'production' }));
-  console.info(JSON.stringify({ event: 'session_created', request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind }));
-};
+}
 
 const clearSessionCookie = (res) => {
   for (const cookiePath of ['/', '/api']) res.append('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Path=${cookiePath}; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
@@ -1233,6 +1236,13 @@ app.post('/api/auth/mfa/browser', async (req, res) => {
       offerId, remember, suppressPrompt, previousToken: browserTrustToken(req),
     });
     if (!result) return res.status(409).json({ error: 'This browser trust prompt has expired.' });
+    if (remember) {
+      const persistent = persistentMfaSession(req.apiSession);
+      if (!await persistSession(req.apiSession, persistent.exp)) {
+        return res.status(409).json({ error: 'This session could not be extended.' });
+      }
+      writeSessionCookie(res, signSessionToken(persistent, secret), Math.max(1, Math.ceil((persistent.exp - Date.now()) / 1000)));
+    }
     if (result.token) res.append('Set-Cookie', trustedBrowserCookie(result.token));
     return res.json({ remembered: remember, promptSuppressed: suppressPrompt });
   } catch (error) {

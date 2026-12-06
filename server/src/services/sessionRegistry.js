@@ -45,6 +45,8 @@ local raw=redis.call('GET',KEYS[1])
 if not raw then return {0,0} end
 local metadata=cjson.decode(raw)
 local now=tonumber(ARGV[1])
+local absoluteExpiry=tonumber(metadata.expiresAt)
+if absoluteExpiry and now>=absoluteExpiry then return {0,0} end
 local enabled=ARGV[2]=='1'
 local idleMinutes=tonumber(ARGV[3])
 local touch=ARGV[4]=='1'
@@ -65,10 +67,11 @@ if touch then lastActivityAt=now end
 metadata.lastActivityAt=lastActivityAt
 metadata.idleTimeoutEnabled=enabled
 if touch or policyChanged or not previousEnabled or recoveredActivity then
-  redis.call('SET',KEYS[1],cjson.encode(metadata),'EX',tonumber(ARGV[7]))
+  local ttl=absoluteExpiry and math.ceil((absoluteExpiry-now)/1000) or tonumber(ARGV[7])
+  redis.call('SET',KEYS[1],cjson.encode(metadata),'EX',ttl)
 end
 local expiresAt=enabled and lastActivityAt+idleMinutes*60000 or 0
-return {1,tostring(expiresAt),tostring(lastActivityAt)}
+return {1,tostring(expiresAt),tostring(lastActivityAt),tostring(absoluteExpiry or 0)}
 `
 
 const registerRedisSessionScript = `
@@ -93,6 +96,24 @@ if indexTtl<ttl then redis.call('EXPIRE',KEYS[2],ttl) end
 local keyMapTtl=redis.call('TTL',KEYS[3])
 if keyMapTtl<ttl then redis.call('EXPIRE',KEYS[3],ttl) end
 return revoked
+`
+
+const persistRedisSessionScript = `
+local raw=redis.call('GET',KEYS[1])
+if not raw then return 0 end
+local metadata=cjson.decode(raw)
+local now=tonumber(ARGV[1])
+local previousExpiry=tonumber(ARGV[2])
+if tonumber(metadata.expiresAt)~=previousExpiry or previousExpiry<=now then return 0 end
+local expiresAt=tonumber(ARGV[3])
+local ttl=math.ceil((expiresAt-now)/1000)
+metadata.expiresAt=expiresAt
+redis.call('SET',KEYS[1],cjson.encode(metadata),'EX',ttl)
+for i=2,3 do
+  local existing=redis.call('TTL',KEYS[i])
+  if existing>=0 and existing<ttl then redis.call('EXPIRE',KEYS[i],ttl) end
+end
+return 1
 `
 
 export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, readState, putState, stateKey, developmentSessions = new Map(), environment = process.env.NODE_ENV, now = Date.now }) {
@@ -141,6 +162,17 @@ export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, 
       failure.code = 'AUTH_SESSION_REGISTRY_UNAVAILABLE'
       throw failure
     }
+  }
+
+  const persistSession = async (session, expiresAt) => {
+    const timestamp = now()
+    if (expiresAt <= timestamp || (session.idleExpiresAt != null && session.idleExpiresAt <= timestamp)) return false
+    assertSessionRegistryAvailable(isRedisReady())
+    const result = await redis.eval(persistRedisSessionScript, {
+      keys: [redisKeys.session(session.sid), redisKeys.userSessions(session.kind, session.id), redisKeys.userSessionKeys(session.kind, session.id)],
+      arguments: [String(timestamp), String(session.exp), String(expiresAt)],
+    })
+    return Number(result) === 1
   }
 
   const tokenIsRevoked = async (session, { touch = false, requestId } = {}) => {
@@ -197,6 +229,8 @@ export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, 
         return true
       }
       const expiresAt = Number(result[1])
+      const registryExpiry = Number(result[3])
+      if (registryExpiry > 0) session.exp = Math.min(session.exp, registryExpiry)
       session.idleExpiresAt = Number.isFinite(expiresAt) && expiresAt > 0 ? expiresAt : null
       if (environment !== 'production') {
         const lastActivityAt = Number(result[2])
@@ -222,5 +256,5 @@ export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, 
     }
   }
 
-  return { tokenIsRevoked, rememberDevelopmentSession, registerSession }
+  return { tokenIsRevoked, rememberDevelopmentSession, registerSession, persistSession }
 }

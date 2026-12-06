@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 import { createSessionEndpoint } from '../server/src/services/sessionEndpoint.js';
-import { verifySessionToken } from '../server/src/services/sessionToken.js';
+import { persistentMfaSession, signSessionToken, verifySessionToken } from '../server/src/services/sessionToken.js';
 import { requestJson } from '../src/services/apiTransport.js';
 
 const secret = 'session-test-secret';
@@ -35,6 +35,19 @@ test('a session check without credentials returns a cache-private signed-out res
   assert.equal(response.headers.Vary, 'Cookie');
   assert.equal(response.lookups, 0);
   assert.equal(response.cleared, undefined);
+});
+test('MFA stay-signed-in tokens preserve the registered session ID and expire at 24 hours', () => {
+  const now = Date.now();
+  const policy = { sessionMinutes: 30, rememberDays: 30 };
+  const original = verifySessionToken(signed({ authenticatorVerified: true }), secret, policy, now);
+  const persistent = persistentMfaSession(original, now);
+  const token = signSessionToken(persistent, secret);
+  const expires = now + 86_400_000;
+  assert.equal(persistent.sid, original.sid);
+  assert.equal(persistent.exp, expires);
+  assert.equal(verifySessionToken(token, secret, policy, expires - 1)?.authenticatorVerified, true);
+  assert.equal(verifySessionToken(token, secret, policy, expires), null);
+  assert.equal(verifySessionToken('', secret, policy, now), null);
 });
 test('malformed, forged and expired sessions return 401 without an account lookup', async () => {
   for (const token of ['invalid', signed() + 'forged', signed({ exp: Date.now() - 1 }), signed({ iat: Date.now() - 3600001 })]) {

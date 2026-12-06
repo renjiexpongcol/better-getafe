@@ -405,10 +405,14 @@ export default function Login() {
     <main className="login-page login-challenge-page">
       <section className="login-main">
         <section className="login-card remember-browser-card" aria-labelledby="remember-browser-title">
-          <AuthBranding />
+          <img className="remember-browser-logo" src={settings['general.logo'] || '/assets/getafe-seal.png'}
+            alt={settings['general.company'] || settings['general.name'] || 'Municipality of Getafe'} width="48" height="48" />
+          {user?.email && <div className="remember-browser-account">
+            <span>{user.email}</span>
+            <User size={17} aria-hidden="true" />
+          </div>}
           <h1 id="remember-browser-title">Stay signed in?</h1>
           <p>Do this to reduce the number of times you are asked to sign in.</p>
-          <p>Yes remembers your MFA verification on this browser for 24 hours.</p>
           {error && <p className="login-error" role="alert">{error}</p>}
           <div className="remember-browser-actions">
             <button className="ui-button ui-button--outline" type="button" disabled={loading} onClick={() => void finishBrowserChoice(false)}>

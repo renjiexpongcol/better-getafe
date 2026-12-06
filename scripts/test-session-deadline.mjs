@@ -4,7 +4,7 @@ import { sessionDeadline, sessionWarningMinutes, sessionWarningStartsAt, formatS
 import { validate } from '../server/src/config/defaults.js'
 import { resolveApiRoutePolicy } from '../server/src/services/apiRoutePolicy.js'
 import { ConfigService } from '../server/src/config/ConfigService.js'
-import { sessionIdleDeadline, evaluateSessionIdlePolicy } from '../server/src/services/sessionRegistry.js'
+import { createSessionRegistry, sessionIdleDeadline, evaluateSessionIdlePolicy } from '../server/src/services/sessionRegistry.js'
 import { sessionWarningVisible, sessionMaximumWarningVisible, shouldSendActivityUpdate, nextSessionDeadline } from '../packages/auth-client/src/sessionDeadlineState.js'
 
 test('session warning defaults to five minutes and is capped below the idle timeout', () => {
@@ -89,6 +89,30 @@ test('session renewal is an authenticated, CSRF protected mutation', () => {
   assert.equal(policy.access, 'SESSION')
   assert.equal(policy.csrf, 'cookie token + origin')
   assert.equal(resolveApiRoutePolicy('GET', '/api/auth/renew').methodAllowed, false)
+})
+
+test('staying signed in updates the existing Redis session and fails if it disappeared', async () => {
+  const now = 1000
+  const session = { id: 'account', kind: 'portal', sid: 'session', exp: now + 600_000, idleExpiresAt: now + 300_000 }
+  const expiresAt = now + 86_400_000
+  let result = 1
+  let writes = 0
+  const { persistSession } = createSessionRegistry({
+    now: () => now,
+    isRedisReady: () => true,
+    redisKeys: { session: id => `session:${id}`, userSessions: () => 'sessions', userSessionKeys: () => 'session-index' },
+    redis: { eval: async (_script, { keys, arguments: args }) => {
+      writes++
+      assert.deepEqual(keys, ['session:session', 'sessions', 'session-index'])
+      assert.deepEqual(args, [String(now), String(session.exp), String(expiresAt)])
+      return result
+    } },
+  })
+  assert.equal(await persistSession(session, expiresAt), true)
+  result = 0
+  assert.equal(await persistSession(session, expiresAt), false)
+  assert.equal(await persistSession({ ...session, idleExpiresAt: now }, expiresAt), false)
+  assert.equal(writes, 2)
 })
 
 test('warning follows the authoritative deadline and opens at the configured lead time', () => {
