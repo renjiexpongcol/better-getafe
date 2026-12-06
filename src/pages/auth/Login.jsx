@@ -5,7 +5,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, Mail, Lock, Eye, EyeOff,
   Loader2,
-  User, Info,
+  User, Info, ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { usePublicConfig } from '../../context/PublicConfig'
@@ -13,6 +13,7 @@ import { safeReturnPath, setPendingReturnUrl, getPendingReturnUrl, clearPendingR
 import { passwordPassesPolicy } from '../../passwordPolicy'
 import { validatePasswordLogin } from '../../services/loginValidation'
 import AuthBranding from '../../components/AuthBranding'
+import './RememberBrowser.css'
 
 const loginChallengeStorageKey = 'getafe:login:email-challenge'
 const postChallenge = (endpoint, body) => apiFetch(endpoint, {
@@ -39,7 +40,7 @@ const readStoredLoginChallenge = () => {
 }
 
 export default function Login() {
-  const { user, loading: authLoading, login, completeMfa, register, refreshUser } = useAuth()
+  const { user, loading: authLoading, login, completeMfa, chooseMfaBrowser, register, refreshUser } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [mode, setMode] = useState('signin') // 'signin' | 'register'
@@ -56,6 +57,7 @@ export default function Login() {
   const storedChallenge = readStoredLoginChallenge()
   const [challenge, setChallenge] = useState(storedChallenge?.challengeId || null)
   const [mfaChallenge, setMfaChallenge] = useState(null)
+  const [browserOffer, setBrowserOffer] = useState(null)
   const [mfaRestartRequired, setMfaRestartRequired] = useState(false)
   const [code, setCode] = useState('')
   const [resendUntil, setResendUntil] = useState(storedChallenge?.nextResendAt || 0)
@@ -71,13 +73,13 @@ export default function Login() {
   const codeRef = useRef(null)
   const formHeadingRef = useRef(null)
   useEffect(() => {
-    const title = mfaChallenge ? 'Two-factor authentication' : renewal ? 'Update your password' : challenge ? 'Check your email' : mode === 'register' ? 'Create your account' : 'Sign in'
+    const title = browserOffer ? 'Remember this browser?' : mfaChallenge ? 'Two-factor authentication' : renewal ? 'Update your password' : challenge ? 'Check your email' : mode === 'register' ? 'Create your account' : 'Sign in'
     document.title = `${settings['general.name'] || 'Getafe'} | ${title}`
-    if (mfaChallenge || challenge || renewal) {
+    if (browserOffer || mfaChallenge || challenge || renewal) {
       const heading = document.querySelector('.login-challenge-page h1')
       focusContentTarget(heading)
     }
-  }, [mfaChallenge, challenge, renewal, mode, settings['general.name']])
+  }, [browserOffer, mfaChallenge, challenge, renewal, mode, settings['general.name']])
   const returnUrl = safeReturnPath(searchParams.get('returnUrl'))
   const hasReturnUrl = searchParams.has('returnUrl')
   const recoveryReturnUrl = hasReturnUrl ? returnUrl : getPendingReturnUrl()
@@ -176,8 +178,29 @@ export default function Login() {
       if (!result.ok) {
         setMfaRestartRequired(result.restartRequired === true)
         if (!applyRateLimit(result)) setError(result.error)
+      } else {
+        setBrowserOffer(result.browserOffer)
+        setMfaChallenge(null)
+        setCode('')
       }
     } catch { setError('Verification is temporarily unavailable.') } finally { setPendingAction(null); actionInFlight.current = false }
+  }
+  const finishBrowserChoice = async remember => {
+    if (actionInFlight.current) return
+    actionInFlight.current = true
+    setPendingAction(remember ? 'remember-browser' : 'skip-browser')
+    setError('')
+    try {
+      const saved = await chooseMfaBrowser(browserOffer, remember)
+      if (remember && !saved) {
+        setError('This browser couldn’t be remembered. You can continue signing in.')
+        return
+      }
+      setBrowserOffer(null)
+    } finally {
+      setPendingAction(null)
+      actionInFlight.current = false
+    }
   }
   const completeChallenge = async event => {
     event.preventDefault(); if (actionInFlight.current || loading || cooldown > 0) return; actionInFlight.current = true; setPendingAction('verify'); setError('')
@@ -261,12 +284,12 @@ export default function Login() {
 
   // Keep the login page from being used as an authenticated landing page.
   useEffect(() => {
-    if (!authLoading && user && !redirectStarted.current) {
+    if (!authLoading && user && !mfaChallenge && !browserOffer && !redirectStarted.current) {
       redirectStarted.current = true
       const target = consumePostAuthDestination(user, hasReturnUrl ? returnUrl : undefined)
       navigate(target, { replace: true, state: { authDestination: target } })
     }
-  }, [user, authLoading, navigate, returnUrl, hasReturnUrl])
+  }, [user, authLoading, mfaChallenge, browserOffer, navigate, returnUrl, hasReturnUrl])
 
   useEffect(() => {
     if (mode !== 'register' || settings['security.registrationCaptcha'] !== true || !settings['security.recaptchaSiteKey']) return
@@ -374,6 +397,29 @@ export default function Login() {
     'aria-invalid': invalidField === field || undefined,
     'aria-describedby': invalidField === field ? 'login-form-error' : undefined,
   })
+
+  if (browserOffer) return (
+    <main className="login-page login-challenge-page">
+      <section className="login-main">
+        <section className="login-card remember-browser-card" aria-labelledby="remember-browser-title">
+          <AuthBranding />
+          <div className="remember-browser-status"><ShieldCheck size={18} aria-hidden="true" /> Authenticator verified</div>
+          <h1 id="remember-browser-title">Remember this browser?</h1>
+          <p>Skip the authenticator code on this browser for 24 hours. Other browsers and devices will still ask for a code.</p>
+          <p>Choose this only on a device you control.</p>
+          {error && <p className="login-error" role="alert">{error}</p>}
+          <div className="remember-browser-actions">
+            <button className="ui-button ui-button--outline" type="button" disabled={loading} onClick={() => void finishBrowserChoice(false)}>
+              {pendingAction === 'skip-browser' ? 'Continuing…' : 'No, continue'}
+            </button>
+            <button className="ui-button ui-button--primary" type="button" disabled={loading} onClick={() => void finishBrowserChoice(true)}>
+              {pendingAction === 'remember-browser' ? 'Saving…' : 'Yes, remember'}
+            </button>
+          </div>
+        </section>
+      </section>
+    </main>
+  )
 
   if (mfaChallenge) return (
     <main className="login-page login-challenge-page">

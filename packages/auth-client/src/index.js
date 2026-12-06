@@ -9,6 +9,7 @@ export const AUTH_ENDPOINTS = Object.freeze({
   register: '/api/portal-auth/register',
   logout: '/api/auth/logout',
   mfaVerify: '/api/auth/mfa/verify',
+  mfaBrowser: '/api/auth/mfa/browser',
 })
 
 export const privilegedRoles = Object.freeze(['admin', 'super_admin', 'staff', 'it_support', 'content_manager'])
@@ -112,7 +113,7 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
         const { response, body } = await requestJson(AUTH_ENDPOINTS.mfaVerify, {
           method: 'POST', credentials: 'include',
           headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' },
-          body: JSON.stringify({ challengeId, code }),
+          body: JSON.stringify({ challengeId, code, offerTrustedBrowser: true }),
         })
         if (response.status === 401) {
           if (body.code === 'mfa_restart_required') return {
@@ -123,9 +124,21 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
         if (!response.ok) return publicAuthError(response, body, 'MFA verification failed.')
         const current = await refreshAfterMutation()
         if (!current) return { ok: false, error: 'The sign-in session could not be established. Please try again.' }
-        return { ok: true, recoveryCodeUsed: body.recoveryCodeUsed === true }
+        return { ok: true, recoveryCodeUsed: body.recoveryCodeUsed === true, browserOffer: body.browserOffer || null }
       } catch {
         return { ok: false, error: 'MFA verification is temporarily unavailable.' }
+      }
+    },
+    async chooseMfaBrowser(offerId, remember) {
+      try {
+        const { response, body } = await requestJson(AUTH_ENDPOINTS.mfaBrowser, {
+          method: 'POST', credentials: 'include', timeoutMs: 5000,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ offerId, remember }),
+        })
+        return response.ok && body.remembered === remember
+      } catch {
+        return false
       }
     },
     async logout() {

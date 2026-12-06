@@ -8,7 +8,11 @@ import { schoolHarness, schoolScenario } from './school-test-harness.mjs'
 
 test('school sign-in, grade publication, and invitation acceptance work end to end', { timeout:60000 }, async t => {
   const harness = await schoolHarness()
-  t.after(() => harness.close())
+  let browser
+  t.after(async () => {
+    try { await browser?.close() }
+    finally { await harness.close() }
+  })
   const app = express()
   const dist = fileURLToPath(new URL('../dist/apps/resident-app/',import.meta.url))
   app.use(express.static(dist))
@@ -17,8 +21,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await once(site,'listening')
   t.after(() => new Promise(resolve => site.close(resolve)))
   const url = 'http://127.0.0.1:' + site.address().port + '/app/school'
-  const browser = await chromium.launch()
-  t.after(() => browser.close())
+  browser = await chromium.launch()
   const errors = []
   async function signInAs(actor,width = 1280,throughLogin = false) {
     const page = await browser.newPage({viewport:{width,height:900}})
@@ -45,9 +48,14 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
         return route.fulfill({json:{user}})
       }
       if (path === '/api/auth/mfa/verify') {
+        assert.equal(route.request().postDataJSON().offerTrustedBrowser,true)
         harness.identity(actor.user,'cms',true)
         signedIn = true
-        return route.fulfill({json:{user}})
+        return route.fulfill({json:{user,browserOffer:'fixture-browser-offer'}})
+      }
+      if (path === '/api/auth/mfa/browser') {
+        assert.deepEqual(route.request().postDataJSON(),{offerId:'fixture-browser-offer',remember:true})
+        return route.fulfill({json:{remembered:true}})
       }
       if (path === '/api/auth/logout') {
         signedIn = false
@@ -93,6 +101,15 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await unverified.getByRole('button',{name:'Sign in',exact:true}).click()
   await unverified.getByLabel('Authenticator or recovery code').fill('123456')
   await unverified.getByRole('button',{name:'Verify and sign in'}).click()
+  await unverified.getByRole('heading',{name:'Remember this browser?'}).waitFor()
+  assert.ok(unverified.url().includes('/auth/login'))
+  if (process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT) {
+    await unverified.screenshot({path:process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT,animations:'disabled'})
+    await unverified.setViewportSize({width:375,height:812})
+    await unverified.screenshot({path:process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT.replace(/\.png$/,'-mobile.png'),animations:'disabled'})
+    await unverified.setViewportSize({width:1280,height:900})
+  }
+  await unverified.getByRole('button',{name:'Yes, remember'}).click()
   await unverified.waitForURL('**/app/school')
   await unverified.getByRole('button',{name:'Set up school administration'}).waitFor()
   await unverified.close()

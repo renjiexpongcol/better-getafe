@@ -1,0 +1,42 @@
+.login-challenge-page .remember-browser-card {
+  display: grid;
+  gap: .875rem;
+  padding: clamp(1.25rem, 5vw, 2rem);
+  text-align: start;
+}
+
+.remember-browser-card .auth-branding { margin: 0 0 .625rem; }
+
+.remember-browser-status {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--color-brand-primary);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.login-challenge-page .remember-browser-card h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 4vw, 1.75rem);
+  line-height: 1.2;
+  text-align: start;
+  text-wrap: balance;
+}
+
+.login-challenge-page .remember-browser-card > p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  text-align: start;
+}
+
+.login-challenge-page .remember-browser-card > .login-error { color: var(--color-danger); }
+
+.remember-browser-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .625rem;
+  margin-block-start: .5rem;
+}
+
+.remember-browser-actions .ui-button { justify-content: center; min-height: 44px; }

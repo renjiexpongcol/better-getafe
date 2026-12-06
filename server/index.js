@@ -108,6 +108,7 @@ import { cleanupExpiredPendingUploads, deleteMediaAsset, mediaErrorPayload } fro
 import { getCmsUsers, getCmsUserById, getCmsUserByEmail, saveCmsAvatar } from "./src/repositories/cmsUserRepository.js";
 import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUserMfa, consumePortalRecoveryCode } from "./src/repositories/portalUserRepository.js";
 import { generateTotpSecret, verifyTotp, encryptMfaSecret, decryptMfaSecret, generateRecoveryCodes, hashRecoveryCode, recoveryCodeMatches } from './src/services/mfa.js';
+import { createTrustedMfaBrowser, trustedBrowserCookie, trustedBrowserCookieName } from './src/services/trustedMfaBrowser.js';
 import { getOfficials, saveOfficials } from "./src/repositories/officialsRepository.js";
 import { getAdminBarangays, getBarangays, patchBarangay, publishBarangayBoundaryDrafts, saveBarangayBoundaryDrafts, saveBarangays } from "./src/repositories/barangaysRepository.js";
 import { decorateLegacyOfficials, getOfficialDirectory, syncLegacyOfficials, syncBarangayTerms, findElectionMatches, connectElectionRecord, disconnectElectionRecord, rejectElectionRecord, refreshElectionRecord, officialsDataQuality, getOfficeholder, createHistoricalOfficeAssignment } from './src/repositories/governmentOfficialsRepository.js';
@@ -1044,6 +1045,15 @@ app.post('/api/feedback/article', async (req, res) => {
 });
 const visitorIdentity = req => resolveClient(req).value;
 const logAuthentication = (action, result, details = {}) => console.info(JSON.stringify({ event: 'authentication', action, result, ...details }));
+const trustedMfaBrowser = createTrustedMfaBrowser(secret);
+const browserTrustToken = req => readCookies(req.headers.cookie)[trustedBrowserCookieName()] || '';
+const hasTrustedMfaBrowser = async (req, user, kind) => {
+  try {
+    return await trustedMfaBrowser.matches({ user, kind, userAgent: req.get('User-Agent'), token: browserTrustToken(req) });
+  } catch {
+    return false;
+  }
+};
 
 // -- Auth Routes --
 const loginUser = async (req, res) => {
@@ -1108,6 +1118,11 @@ const loginUser = async (req, res) => {
       catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
     }
     if (user.mfa_enabled === true || user.mfa_enabled === 1) {
+      if (await hasTrustedMfaBrowser(req, user, kind)) {
+        await setSessionCookie(res, makeToken(user, kind, remember, undefined, true), remember, true);
+        loginDecision('login', 'trusted_browser', { kind, account_id: accountIdentity.slice(0, 12) });
+        return res.json({ user: safeUser(user), admin: kind === 'cms' });
+      }
       loginDecision('login', 'mfa_challenge', { kind, account_id: accountIdentity.slice(0, 12) });
       const challengeId = crypto.randomBytes(32).toString('hex');
       await putState(stateKey('mfa-login', challengeId), { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, attempts: 0, expiresAt: Date.now() + 5 * 60 * 1000 }, 5 * 60 * 1000);
@@ -1187,11 +1202,38 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     if (!completedChallenge) return restart('This MFA challenge has expired. Sign in again.');
     const sessionUser = recoveryValid ? await (kind === 'cms' ? getCmsUserById : getPortalUserById)(user.id) : user;
     if (!sessionUser) return res.status(503).json({ error: 'MFA verification is temporarily unavailable.' });
-    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, undefined, true), completedChallenge.remember);
-    res.json({ user: safeUser(sessionUser), admin: kind === 'cms', recoveryCodeUsed: recoveryValid });
+    const sessionId = crypto.randomUUID();
+    let browserOffer = null;
+    if (!recoveryValid && req.body.offerTrustedBrowser === true) {
+      try {
+        browserOffer = await trustedMfaBrowser.offer({ user: sessionUser, kind, sessionId, userAgent: req.get('User-Agent') });
+      } catch (error) {
+        console.warn('Trusted browser offer unavailable:', error.code || error.name || 'Error');
+      }
+    }
+    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, sessionId, true), completedChallenge.remember);
+    res.json({ user: safeUser(sessionUser), admin: kind === 'cms', recoveryCodeUsed: recoveryValid, browserOffer });
   } catch (error) {
     console.error('MFA verification failed:', error.code || error.name || 'Error');
     res.status(503).json({ error: 'MFA verification is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/auth/mfa/browser', async (req, res) => {
+  if (typeof req.body.remember !== 'boolean' || typeof req.body.offerId !== 'string') {
+    return res.status(422).json({ error: 'Choose whether to remember this browser.' });
+  }
+  try {
+    const result = await trustedMfaBrowser.choose({
+      user: req.apiAccount, session: req.apiSession, userAgent: req.get('User-Agent'),
+      offerId: req.body.offerId, remember: req.body.remember, previousToken: browserTrustToken(req),
+    });
+    if (!result) return res.status(409).json({ error: 'This browser trust prompt has expired.' });
+    if (result.token) res.append('Set-Cookie', trustedBrowserCookie(result.token));
+    return res.json({ remembered: Boolean(result.token) });
+  } catch (error) {
+    console.warn('Trusted browser choice unavailable:', error.code || error.name || 'Error');
+    return res.status(503).json({ error: 'This browser could not be remembered.' });
   }
 });
 
@@ -1674,6 +1716,10 @@ app.delete('/api/auth/sessions', async (req, res) => {
     const index = redisKeys.userSessions(context.session.kind, context.session.id);
     const ids = await redis.sMembers(index);
     const keepCurrent = req.body?.keepCurrent === true;
+    await trustedMfaBrowser.revoke({
+      user: context.user, kind: context.session.kind, keepToken: keepCurrent ? browserTrustToken(req) : '',
+      keepSessionId: keepCurrent ? context.session.sid : null,
+    });
     for (const id of ids) {
       if (keepCurrent && id === context.session.sid) continue;
       const key = redisKeys.session(id);
@@ -1685,7 +1731,10 @@ app.delete('/api/auth/sessions', async (req, res) => {
       await redis.hDel(redisKeys.userSessionKeys(context.session.kind, context.session.id), id);
       console.info(JSON.stringify({ event: 'session_revoked', request_id: req.requestId || null, session_kind: context.session.kind, reason: 'user_revoked_sessions' }));
     }
-    if (!keepCurrent) clearSessionCookie(res);
+    if (!keepCurrent) {
+      clearSessionCookie(res);
+      res.append('Set-Cookie', trustedBrowserCookie(''));
+    }
     res.json({ ok: true, revoked: ids.length - (keepCurrent && ids.includes(context.session.sid) ? 1 : 0) });
   } catch { res.status(503).json({ error: 'Sessions could not be revoked.' }); }
 });
@@ -1709,6 +1758,10 @@ app.post('/api/auth/verify-code', async (req, res) => {
     if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return ended();
     if (payload.googleMailbox && user.email !== payload.googleMailbox) return ended();
     if (payload.googleMailbox && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
+      if (await hasTrustedMfaBrowser(req, user, payload.kind)) {
+        await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, undefined, true), payload.remember, true);
+        return res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
+      }
       const mfaChallengeId = crypto.randomBytes(32).toString('hex');
       const expiresAt = Date.now() + 5 * 60 * 1000;
       await putState(stateKey('mfa-login', mfaChallengeId), { id: user.id, kind: payload.kind, updatedAt: sessionUpdatedAt(user), remember: payload.remember, attempts: 0, expiresAt }, 5 * 60 * 1000);
