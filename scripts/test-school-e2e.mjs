@@ -25,7 +25,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
     page.setDefaultTimeout(7000)
     page.on('pageerror',error => errors.push(error.message))
     let signedIn = !throughLogin
-    const user = {id:actor.user,name:actor.user,email:actor.user + '@example.test',role:actor.role || 'resident'}
+    const user = {id:actor.user,name:actor.user,email:actor.user + '@example.test',role:actor.municipalRole || 'resident'}
     await page.route('**/api/**',async route => {
       const path = new URL(route.request().url()).pathname
       if (path.startsWith('/api/school/')) {
@@ -73,7 +73,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   }
 
   const unenrolledUser = harness.identity('unenrolled-admin','cms')
-  const unenrolled = await signInAs({user:unenrolledUser,role:'super_admin'})
+  const unenrolled = await signInAs({user:unenrolledUser,municipalRole:'super_admin'})
   await unenrolled.getByRole('heading',{name:'Set up your authenticator'}).waitFor()
   assert.equal(await unenrolled.getByRole('button',{name:'Set up school administration'}).count(),0)
   await unenrolled.getByRole('button',{name:'Open account security'}).click()
@@ -83,7 +83,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await unenrolled.close()
 
   const unverifiedUser = harness.identity('unverified-admin','cms',false,Date.now(),{mfaEnabled:true})
-  const unverified = await signInAs({user:unverifiedUser,role:'super_admin',requireMfa:true})
+  const unverified = await signInAs({user:unverifiedUser,municipalRole:'super_admin',requireMfa:true})
   await unverified.getByRole('heading',{name:'Verify your sign-in'}).waitFor()
   assert.equal(await unverified.getByRole('button',{name:'Set up school administration'}).count(),0)
   await unverified.getByRole('button',{name:'Sign in again'}).click()
@@ -108,6 +108,13 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await teacher.getByRole('button',{name:'Submit for validation'}).click()
   await teacher.getByRole('cell',{name:'Submitted',exact:true}).waitFor()
   const learner = await signInAs(scenario.learner,375)
+  const mobileAccount = learner.getByRole('button',{name:'Account options for learner',exact:true})
+  await mobileAccount.press('Enter')
+  await learner.getByRole('link',{name:'Better Getafe',exact:true}).waitFor()
+  await learner.keyboard.press('Tab')
+  await learner.getByRole('link',{name:'Better Getafe',exact:true}).and(learner.locator(':focus')).waitFor()
+  await learner.keyboard.press('Escape')
+  await mobileAccount.and(learner.locator(':focus')).waitFor()
   const menu = learner.getByRole('button',{name:'Open school navigation'})
   const drawer = learner.getByRole('dialog',{name:'School navigation'})
   await menu.click()
@@ -142,7 +149,14 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   assert.equal(await gradesLink.getAttribute('aria-current'),'page')
   assert.equal(await sidebar.getByRole('button',{name:'Dashboard',exact:true}).getAttribute('aria-current'),null)
   await other.getByText('No records to display.').waitFor()
+  assert.equal(await other.getByRole('link',{name:'Better Getafe',exact:true}).getAttribute('href'),'/app')
+  await other.getByRole('button',{name:'Account options for another-learner',exact:true}).click()
+  const settings = other.getByRole('link',{name:'Account settings',exact:true})
+  await settings.waitFor()
+  assert.equal(await settings.getAttribute('href'),'/app/settings')
   if (process.env.GETAFE_SCHOOL_DESKTOP_SCREENSHOT) await other.screenshot({path:process.env.GETAFE_SCHOOL_DESKTOP_SCREENSHOT})
+  await other.getByRole('button',{name:'Sign out',exact:true}).click()
+  await other.waitForURL('**/auth/login')
 
   const invitedUser = harness.identity('invited-learner')
   const { roles } = await scenario.asAdmin('roles')

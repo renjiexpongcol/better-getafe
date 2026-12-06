@@ -53,3 +53,19 @@
   .managed-content-item > span { grid-column: 1; grid-row: 2; }
   .managed-content-item > .ui-button { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+.handbook-admin {
+  display: grid;
+  gap: .75rem;
+  margin-block: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.handbook-admin p { margin: 0; overflow-wrap: anywhere; }
+.handbook-admin form { width: min(100%, 28rem); }
+.handbook-admin input[type="file"] { max-width: 100%; }
+.handbook-admin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block-start: .75rem; }
+.handbook-admin-actions [role="alert"] { color: var(--color-danger); }

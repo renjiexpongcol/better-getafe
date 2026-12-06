@@ -1045,7 +1045,7 @@ export default function Admin() {
   if (!routeAuthorized) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleAccessDeniedPage /></main>;
   const published = articleCounts.published;
   const navigationGroups = [
-    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
+    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["public-content", "Public content"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
     ["E-Services", [["service-catalog", "Service Catalog"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
     ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"], ["emergency", "Emergency Management"]]],

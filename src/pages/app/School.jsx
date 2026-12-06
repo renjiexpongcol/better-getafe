@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from 'react'
 import {
-  Activity as ActivityIcon, Archive, ArrowLeft, Bell, BookOpen, Building2, CalendarDays, ClipboardCheck,
-  ClipboardList, FileText, GraduationCap, LayoutDashboard, Mail, Menu, Presentation, ShieldCheck,
+  Activity as ActivityIcon, Archive, ArrowLeft, Bell, BookOpen, Building2, CalendarDays, ChevronDown, ClipboardCheck,
+  ClipboardList, FileText, GraduationCap, LayoutDashboard, LogOut, Mail, Menu, Presentation, Settings, ShieldCheck,
   UserCog, UserRound, Users,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ModalDialog from '../../components/ModalDialog.jsx'
+import StableAvatar from '../../components/StableAvatar.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { Accounts, Activity, Departments, Roles, System } from '../../components/school/SchoolAdmin.jsx'
 import { Catalog, Grading, Learner, Records, Requests, SchoolNotices, Teacher } from '../../components/school/SchoolAcademic.jsx'
@@ -90,7 +91,45 @@ function SchoolNavigation({ groups,tab,onSelect }) {
   </>
 }
 
-function Workspace({ workspace,roleId,setRoleId,change,revision,accountNavigation }) {
+function WorkspaceAccount({ user,roleName,backPath,settingsPath,logout }) {
+  const [pending,setPending] = useState(false)
+  const [error,setError] = useState('')
+  const name = user.name?.trim() || user.email || 'Account'
+  const initials = name.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase()
+
+  async function signOut() {
+    setPending(true)
+    setError('')
+    const result = await logout()
+    if (!result.ok) {
+      setError(result.error)
+      setPending(false)
+    }
+  }
+
+  return <>
+    <button type="button" className="school-account-trigger" popoverTarget="school-account-actions" data-icon-button="ghost"
+      aria-label={`Account options for ${name}`}>
+      <span className="school-account-avatar" aria-hidden="true"><StableAvatar src={user.avatar_url} initials={initials} /></span>
+      <span className="school-account-name">{name}</span>
+      <ChevronDown size={15} aria-hidden="true" />
+    </button>
+    <div className="school-account-popover" id="school-account-actions" popover="auto">
+      <div className="school-account-identity">
+        <strong>{name}</strong>
+        <span>{roleName}</span>
+      </div>
+      {backPath && <Link className="school-account-back" to={backPath}><ArrowLeft size={17} aria-hidden="true" />Better Getafe</Link>}
+      {settingsPath && <Link to={settingsPath}><Settings size={17} aria-hidden="true" />Account settings</Link>}
+      <button type="button" onClick={signOut} disabled={pending}>
+        <LogOut size={17} aria-hidden="true" />{pending ? 'Signing out…' : 'Sign out'}
+      </button>
+      {error && <p role="alert" className="school-error">{error}</p>}
+    </div>
+  </>
+}
+
+function Workspace({ workspace,roleId,setRoleId,change,revision,backPath,accountControls }) {
   const [tab,setTab] = useState('overview')
   const [invitation,setInvitation] = useState(null)
   const [navigationOpen,setNavigationOpen] = useState(false)
@@ -113,11 +152,17 @@ function Workspace({ workspace,roleId,setRoleId,change,revision,accountNavigatio
       <SchoolNavigation groups={groups} tab={activeTab} onSelect={selectSection} />
     </aside>
     <div className="school-workspace-main">
-      <header className="school-header school-workspace-header">
-        <button type="button" className="school-menu-toggle" aria-label="Open school navigation" aria-haspopup="dialog" aria-expanded={navigationOpen}
-          onClick={() => setNavigationOpen(true)}><Menu size={22} aria-hidden="true" /></button>
-        <div className="school-heading"><h1>School Management</h1></div>
-        {accountNavigation}
+      <header className="school-workspace-header">
+        <div className="school-toolbar-title">
+          <button type="button" className="school-menu-toggle" aria-label="Open school navigation" aria-haspopup="dialog" aria-expanded={navigationOpen}
+            onClick={() => setNavigationOpen(true)}><Menu size={21} aria-hidden="true" /></button>
+          {backPath && <Link className="school-toolbar-back" to={backPath}><ArrowLeft size={16} aria-hidden="true" />Better Getafe</Link>}
+          <div className="school-toolbar-heading">
+            <span aria-hidden="true"><GraduationCap size={21} /></span>
+            <h1>School Management</h1>
+          </div>
+        </div>
+        {accountControls}
       </header>
       <div className="school-workspace-content">
         <div className="school-workspace-heading">
@@ -142,7 +187,6 @@ function Workspace({ workspace,roleId,setRoleId,change,revision,accountNavigatio
       guardUnsavedChanges={false} onClose={() => setNavigationOpen(false)}>
       <div className="school-sidebar school-sidebar-drawer">
         <SchoolNavigation groups={groups} tab={activeTab} onSelect={selectSection} />
-        {accountNavigation}
       </div>
     </ModalDialog>}
   </div>
@@ -206,8 +250,10 @@ export default function School() {
   const state = useSchoolData('workspace',roleId,revision)
   const surface = import.meta.env.VITE_APP_SURFACE || 'all'
   const signedInPath = user.role === 'resident' ? '/app' : ['admin','super_admin'].includes(user.role) ? '/admin' : '/app/staff'
-  const accountSettings = user.role === 'resident' ? '/app/settings' : '/app/staff/security'
-  const canNavigateToAccount = surface === 'all' || (surface === 'resident' && user.role === 'resident')
+  const backPath = surface === 'all' || (surface === 'resident' && signedInPath === '/app') || (surface === 'admin' && signedInPath === '/admin') ? signedInPath : null
+  const settingsPath = surface === 'all' || (surface === 'resident' && user.role === 'resident')
+    ? user.role === 'resident' ? '/app/settings' : '/app/staff/security'
+    : null
   async function change(resource, body, activeRole) {
     const result = await schoolApi(resource,activeRole,body)
     setRevision(current => current + 1)
@@ -223,21 +269,20 @@ export default function School() {
       setSigningOut(false)
     }
   }
-  const accountNavigation = <nav className="school-header-links" aria-label="Account navigation">
-    {(surface === 'all' || (surface === 'resident' && signedInPath === '/app') || (surface === 'admin' && signedInPath === '/admin')) &&
-      <Link to={signedInPath}><ArrowLeft size={17} aria-hidden="true"/> Better Getafe</Link>}
-    {canNavigateToAccount && <Link to={accountSettings}>Account settings</Link>}
-    <button type="button" className="school-signout" onClick={() => void logout()}>Sign out</button>
-  </nav>
   const workspace = state.data
   if (!showSecurity && workspace?.role) return <main className="school-page">
-    <Workspace key={workspace.role.id} workspace={workspace} roleId={roleId} setRoleId={setRoleId} accountNavigation={accountNavigation}
-      change={(resource,body) => change(resource,body,workspace.role.id)} revision={revision}/>
+    <Workspace key={workspace.role.id} workspace={workspace} roleId={roleId} setRoleId={setRoleId} backPath={backPath}
+      change={(resource,body) => change(resource,body,workspace.role.id)} revision={revision}
+      accountControls={<WorkspaceAccount user={user} roleName={workspace.role.name} backPath={backPath} settingsPath={settingsPath} logout={logout} />}/>
   </main>
   return <main className="school-page">
     <header className="school-header">
       <div className="school-heading"><GraduationCap size={30} aria-hidden="true"/><h1>School Management</h1></div>
-      {accountNavigation}
+      <nav className="school-header-links" aria-label="Account navigation">
+        {backPath && <Link to={backPath}><ArrowLeft size={17} aria-hidden="true" />Better Getafe</Link>}
+        {settingsPath && <Link to={settingsPath}>Account settings</Link>}
+        <button type="button" className="school-signout" onClick={() => void logout()}>Sign out</button>
+      </nav>
     </header>
     <div className="school-main">
       {showSecurity ? <div className="school-entry school-stack">

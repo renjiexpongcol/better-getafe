@@ -158,16 +158,115 @@
 
 .school-workspace-main { min-width: 0; }
 .school-workspace-header {
+  --school-toolbar-height: 66px;
+  --school-toolbar-inset: clamp(1rem, 3vw, 2rem);
   position: sticky;
   top: 0;
   z-index: 10;
-  min-height: 66px;
-  padding: .5rem clamp(1rem, 3vw, 2rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-height: var(--school-toolbar-height);
+  padding: .5rem var(--school-toolbar-inset);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-primary);
 }
-.school-workspace-header h1 { font-size: 1.125rem; }
+
+.school-toolbar-title, .school-toolbar-heading, .school-toolbar-back, .school-account-trigger {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+}
+.school-toolbar-title { min-width: 0; }
+.school-toolbar-heading h1 { margin: 0; font-size: 1.125rem; line-height: 1.2; }
+.school-toolbar-heading > span, .school-account-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  background: var(--color-brand-muted);
+  color: var(--color-brand-primary);
+}
+.school-toolbar-heading > span { border-radius: var(--radius-control); }
+.school-toolbar-back {
+  min-height: 44px;
+  padding-inline-end: .875rem;
+  border-inline-end: 1px solid var(--color-border);
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.school-toolbar-back:hover { color: var(--color-brand-primary); text-decoration: underline; }
+
+.school-account-trigger {
+  min-width: 0;
+  max-width: 15rem;
+  padding: .25rem .625rem .25rem .25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.school-account-trigger:is(:hover,:has(+ .school-account-popover:popover-open)) { background: var(--color-bg-subtle); }
+.school-account-trigger > svg { flex: none; color: var(--color-text-secondary); }
+.school-account-avatar { overflow: hidden; border-radius: 50%; font-size: .75rem; }
+.school-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.school-account-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.school-account-popover {
+  position: fixed;
+  inset: var(--school-toolbar-height) var(--school-toolbar-inset) auto auto;
+  width: min(16rem, calc(100vw - var(--school-toolbar-inset) * 2));
+  max-height: calc(100dvh - var(--school-toolbar-height) - 1rem);
+  overflow: auto;
+  margin: 0;
+  padding: .375rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-raised);
+}
+.school-account-identity {
+  display: grid;
+  gap: .125rem;
+  margin-block-end: .25rem;
+  padding: .625rem .75rem;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+.school-account-identity span { color: var(--color-text-secondary); font-size: .8125rem; }
+.school-account-popover :is(a,button) {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  width: 100%;
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  font: inherit;
+  font-size: .875rem;
+  text-align: start;
+  text-decoration: none;
+}
+.school-account-popover :is(a,button):hover { background: var(--color-bg-subtle); }
+.school-account-popover :is(a,button):focus-visible { outline-offset: -2px; }
+.school-account-popover .school-account-back { display: none; }
+.school-account-popover .school-error { margin: .25rem .75rem .5rem; font-size: .8125rem; }
+
 .school-workspace-content {
   width: min(100%, 100rem);
   margin-inline: auto;
@@ -196,15 +295,6 @@ dialog.modal-layer.school-drawer-layer { position: fixed; inset: 0; padding: 0; 
 .school-sidebar-drawer .school-sidebar-brand { padding-inline-end: 2.75rem; }
 .modal-theme dialog.school-drawer-layer .modal-dialog-close,
 .modal-theme dialog.school-drawer-layer .modal-dialog-close:hover:not(:disabled) { color: #fff; }
-.school-sidebar-drawer .school-header-links {
-  align-items: start;
-  flex-direction: column;
-  gap: .25rem;
-  padding-block-start: .75rem;
-  border-top: 1px solid rgb(255 255 255 / 12%);
-}
-.school-sidebar-drawer .school-signout { margin-inline-start: 0; }
-
 .school-workspace-heading {
   display: flex;
   flex-wrap: wrap;
@@ -308,9 +398,9 @@ dialog.modal-layer.school-drawer-layer { position: fixed; inset: 0; padding: 0; 
 
 @media (max-width: 760px) {
   .school-workspace { grid-template-columns: minmax(0,1fr); }
-  .school-sidebar-desktop, .school-workspace-header .school-header-links { display: none; }
-  .school-workspace-header { justify-content: flex-start; gap: .75rem; }
+  .school-sidebar-desktop, .school-toolbar-back, .school-account-name { display: none; }
   .school-menu-toggle { display: grid; }
+  .school-account-popover .school-account-back { display: flex; }
   .school-table { min-width: 31rem; }
   .school-report .school-table { display: block; min-width: 0; }
   .school-report .school-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -326,8 +416,14 @@ dialog.modal-layer.school-drawer-layer { position: fixed; inset: 0; padding: 0; 
   .school-entry { margin-block-start: .75rem; }
 }
 
+@media (max-width: 460px) {
+  .school-workspace-header { --school-toolbar-inset: .75rem; gap: .5rem; }
+  .school-toolbar-heading > span { display: none; }
+  .school-toolbar-heading h1 { font-size: 1rem; }
+}
+
 @media print {
-  .school-page :is(.school-header,.school-sidebar,.school-workspace-heading,.school-print), .school-drawer-layer { display: none; }
+  .school-page :is(.school-header,.school-workspace-header,.school-sidebar,.school-workspace-heading,.school-print), .school-drawer-layer { display: none; }
   .school-workspace { display: block; }
   .school-workspace-content { padding: 0; }
 }
