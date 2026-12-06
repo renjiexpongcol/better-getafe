@@ -78,6 +78,16 @@ test('revoked, idle-expired, missing-account and changed-account sessions return
     { getCmsUserById: async () => ({ ...user, updated_at: 'changed' }) },
   ]) assert.equal((await request(signed(), overrides)).statusCode, 401);
 });
+
+test('a password change rejects both existing session cookies while a freshly issued session works', async () => {
+  const current = { ...user, updated_at: 'new-password-version' };
+  const overrides = { getCmsUserById: async () => current };
+  const prior = signed({ sid: 'first-device', remember: true });
+  const other = signed({ sid: 'second-device' });
+  assert.equal((await request(prior, overrides)).statusCode, 401);
+  assert.equal((await request(other, overrides)).statusCode, 401);
+  assert.equal((await request(signed({ sid: 'new-session', updatedAt: current.updated_at }), overrides)).statusCode, 200);
+});
 test('session registry outages remain 503 rather than signing out a valid account', async () => {
   const response = await request(signed(), { tokenIsRevoked: async () => { throw Error('private dependency detail'); } });
   assert.equal(response.statusCode, 503);

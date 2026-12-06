@@ -63,6 +63,16 @@ test('decline, expired consent, and revocation cannot create a trusted browser',
   assert.equal(await service.matches({ ...browser, token }), false);
 });
 
+test('signing out a rotated session revokes its browser credential without its cookie', async () => {
+  const { service, browser, session } = harness();
+  const offerId = await service.offer({ ...browser, sessionId: session.sid });
+  const { token } = await service.choose({ ...browser, session, offerId, remember: true });
+  const rotated = await service.rotate({ ...browser, token, sessionId: 'new-session' });
+  assert.equal(await service.forget({ ...browser, sessionId: session.sid }), null);
+  assert.deepEqual(await service.forget({ ...browser, sessionId: 'new-session' }), { current: false });
+  assert.equal(await service.rotate({ ...browser, token: rotated.token }), null);
+});
+
 test('remembering a browser requires a protected session endpoint', () => {
   const policy = resolveApiRoutePolicy('POST', '/api/auth/mfa/browser');
   assert.equal(policy.access, 'SESSION');
@@ -95,4 +105,44 @@ test('Yes with prompt suppression expires on the same schedule as MFA trust', as
   advance(TRUSTED_BROWSER_DURATION);
   assert.equal(await service.matches(context), false);
   assert.equal(await service.isPromptSuppressed(context), false);
+});
+
+test('a trusted credential rotates once, keeps its original expiration, and rejects replay', async () => {
+  const { service, store, browser, session, advance } = harness();
+  const offerId = await service.offer({ ...browser, sessionId: session.sid });
+  const original = await service.choose({ ...browser, session, offerId, remember: true });
+  const [listedBefore] = await service.list({ ...browser, token: original.token });
+  advance(1000);
+  const attempts = await Promise.all([
+    service.rotate({ ...browser, token: original.token }),
+    service.rotate({ ...browser, token: original.token }),
+  ]);
+  const [rotated] = attempts.filter(Boolean);
+  assert.equal(attempts.filter(Boolean).length, 1);
+  assert.equal(await service.matches({ ...browser, token: original.token }), false);
+  assert.ok(!JSON.stringify([...store.values()]).includes(rotated.token));
+  assert.equal(rotated.expiresAt, listedBefore.expiresAt);
+  assert.equal((await service.list({ ...browser, token: rotated.token }))[0].id, listedBefore.id);
+  advance(TRUSTED_BROWSER_DURATION - 1000);
+  assert.equal(await service.rotate({ ...browser, token: rotated.token }), null);
+});
+
+test('device revocation is account-scoped and sign-out consumes pending consent', async () => {
+  const { service, browser, session } = harness();
+  const newOffer = () => service.offer({ ...browser, sessionId: session.sid });
+  const choose = async offerId => service.choose({ ...browser, session, offerId, remember: true });
+  const { token } = await choose(await newOffer());
+  const [device] = await service.list({ ...browser, token });
+  assert.equal(device.current, true);
+  assert.equal(await service.forget({ ...browser, user: { ...browser.user, id: 'another-account' }, id: device.id }), null);
+  assert.equal(await service.rotate({ ...browser, token: 'x'.repeat(43) }), null);
+  assert.equal(await service.rotate({ ...browser, user: { ...browser.user, password: 'new-hash' }, token }), null);
+  const pending = await newOffer();
+  assert.deepEqual(await service.forget({ ...browser, token, sessionId: session.sid }), { current: true });
+  assert.deepEqual(await service.list({ ...browser, token }), []);
+  assert.equal(await service.rotate({ ...browser, token }), null);
+  assert.equal(await choose(pending), null);
+  const policy = resolveApiRoutePolicy('DELETE', '/api/auth/remembered-browsers/fixture');
+  assert.equal(policy.access, 'SESSION');
+  assert.equal(policy.csrf, 'cookie token + origin');
 });

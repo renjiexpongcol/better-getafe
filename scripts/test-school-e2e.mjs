@@ -55,6 +55,10 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
         return route.fulfill({json:{user,browserOffer:suppressBrowserPrompt ? null : 'fixture-browser-offer'}})
       }
       if (path === '/api/auth/mfa/browser') {
+        if (actor.loseSessionAtChoice) {
+          signedIn = false
+          return route.fulfill({status:401,json:{error:'Authentication required.'}})
+        }
         assert.deepEqual(route.request().postDataJSON(),{offerId:'fixture-browser-offer',remember:false,suppressPrompt:true})
         suppressBrowserPrompt = true
         return route.fulfill({json:{remembered:false,promptSuppressed:true}})
@@ -105,7 +109,7 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await unverified.getByRole('button',{name:'Verify and sign in'}).click()
   await unverified.getByRole('heading',{name:'Stay signed in?'}).waitFor()
   const staySignedIn = unverified.getByRole('region',{name:'Stay signed in?'})
-  await staySignedIn.getByRole('img',{name:'Municipality of Getafe'}).waitFor()
+  await staySignedIn.getByText('Municipality of Getafe',{exact:true}).waitFor()
   await staySignedIn.getByText(unverifiedUser + '@example.test',{exact:true}).waitFor()
   assert.ok(unverified.url().includes('/auth/login'))
   if (process.env.GETAFE_BROWSER_PROMPT_SCREENSHOT) {
@@ -129,6 +133,21 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
   await unverified.getByRole('button',{name:'Verify and sign in'}).click()
   await unverified.waitForURL('**/app/school')
   await unverified.close()
+
+  const lostSessionUser = harness.identity('closed-session-admin','cms',false,Date.now(),{mfaEnabled:true})
+  const lostSession = await signInAs({user:lostSessionUser,municipalRole:'super_admin',requireMfa:true,loseSessionAtChoice:true})
+  await lostSession.getByRole('button',{name:'Sign in again'}).click()
+  await lostSession.waitForURL('**/auth/login?returnUrl=%2Fapp%2Fschool')
+  await lostSession.getByLabel('Email address').fill(lostSessionUser + '@example.test')
+  await lostSession.getByLabel('Password',{exact:true}).fill('school-fixture-password')
+  await lostSession.getByRole('button',{name:'Sign in',exact:true}).click()
+  await lostSession.getByLabel('Authenticator or recovery code').fill('123456')
+  await lostSession.getByRole('button',{name:'Verify and sign in'}).click()
+  await lostSession.getByRole('button',{name:'Yes',exact:true}).click()
+  await lostSession.getByRole('alert').getByText(/This browser could not be verified/).waitFor()
+  await lostSession.goto(url)
+  await lostSession.waitForURL('**/auth/login?returnUrl=%2Fapp%2Fschool')
+  await lostSession.close()
 
   const scenario = await schoolScenario(harness)
   const teacher = await signInAs(scenario.teacher,1280,true)

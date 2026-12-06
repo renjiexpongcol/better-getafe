@@ -193,7 +193,14 @@ export default function Login() {
     setError('')
     try {
       const saved = await chooseMfaBrowser(browserOffer, remember, hideBrowserPrompt)
-      if (!saved && (remember || hideBrowserPrompt)) {
+      if (saved.reauthenticate) {
+        window.dispatchEvent(new Event('auth-session-expired'))
+        setBrowserOffer(null)
+        returnToSignIn()
+        setError('This browser could not be verified. Your cookies or site data may have been cleared. Please sign in again.')
+        return
+      }
+      if (!saved.ok && (remember || hideBrowserPrompt)) {
         setError(hideBrowserPrompt
           ? 'Your choice couldn’t be saved. Clear the checkbox and select No to continue.'
           : 'This browser couldn’t be remembered. Select No to continue.')
@@ -405,12 +412,12 @@ export default function Login() {
     <main className="login-page login-challenge-page">
       <section className="login-main">
         <section className="login-card remember-browser-card" aria-labelledby="remember-browser-title">
-          <img className="remember-browser-logo" src={settings['general.logo'] || '/assets/getafe-seal.png'}
-            alt={settings['general.company'] || settings['general.name'] || 'Municipality of Getafe'} width="48" height="48" />
-          {user?.email && <div className="remember-browser-account">
-            <span>{user.email}</span>
-            <User size={17} aria-hidden="true" />
-          </div>}
+          <div className="remember-browser-brand">
+            <img className="remember-browser-logo" src={settings['general.logo'] || '/assets/getafe-seal.png'}
+              alt="" width="48" height="48" />
+            <strong>Municipality of Getafe</strong>
+          </div>
+          {user?.email && <div className="remember-browser-account">{user.email}</div>}
           <h1 id="remember-browser-title">Stay signed in?</h1>
           <p>Do this to reduce the number of times you are asked to sign in.</p>
           {error && <p className="login-error" role="alert">{error}</p>}
@@ -418,8 +425,9 @@ export default function Login() {
             <button className="ui-button ui-button--outline" type="button" disabled={loading} onClick={() => void finishBrowserChoice(false)}>
               {pendingAction === 'skip-browser' ? 'Continuing…' : 'No'}
             </button>
-            <button className="ui-button ui-button--primary" type="button" disabled={loading} onClick={() => void finishBrowserChoice(true)}>
-              {pendingAction === 'remember-browser' ? 'Saving…' : 'Yes'}
+            <button className="ui-button ui-button--primary" type="button" disabled={loading} aria-label="Yes"
+              aria-busy={pendingAction === 'remember-browser'} onClick={() => void finishBrowserChoice(true)}>
+              {pendingAction === 'remember-browser' ? <Loader2 size={18} className="ui-button-spinner" aria-hidden="true" /> : 'Yes'}
             </button>
           </div>
           <div className="remember-browser-preference">

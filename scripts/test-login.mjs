@@ -29,6 +29,46 @@ test('password reset proof is bound to the account and stored credential', async
   assert.notEqual(proof, passwordResetProof(account, 'cms', 'fixture-key'))
 })
 
+test('a remember choice with a missing authenticated session asks for fresh sign-in', async () => {
+  let refreshes = 0
+  const client = createAuthClient({
+    request: async () => Response.json({ error: 'Authentication required.' }, { status: 401 }),
+    refreshSession: async () => { refreshes++; return { id: 'fixture' } },
+  })
+  assert.deepEqual(await client.chooseMfaBrowser('fixture', true), { ok: false, reauthenticate: true })
+  assert.equal(refreshes, 0)
+})
+
+test('repeated failed sign-ins reach the account limit even when the client address changes', async () => {
+  const attempts = new Map()
+  const state = mock.module('../server/src/services/authState.js', { namedExports: {
+    stateKey: (scope, identity) => `${scope}:${identity}`,
+    stateTransaction: async (key, work) => {
+      const result = await work(attempts.get(key))
+      if (result.value === null) attempts.delete(key)
+      else attempts.set(key, result.value)
+      return result.result
+    },
+    putState: async () => {},
+    readState: async () => null,
+  } })
+  const configuration = mock.module('../server/src/config/index.js', { namedExports: {
+    config: { get: key => ({ 'authentication.failedLoginLimit': 3, 'authentication.lockoutMinutes': 10 })[key] },
+  } })
+  try {
+    const { loginThrottle } = await import('../server/src/services/authSecurity.js?login-limit-test')
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await loginThrottle({ ip: `client-${attempt}`, account: 'fixture-account' }, true)
+    }
+    const result = await loginThrottle({ ip: 'new-client', account: 'fixture-account' })
+    assert.equal(result.allowed, false)
+    assert.ok(result.retryAfter > 0)
+  } finally {
+    configuration.restore()
+    state.restore()
+  }
+})
+
 test('password replacement checks the prior credential in the same database write', async () => {
   const calls = []
   let rows = []

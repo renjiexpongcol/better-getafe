@@ -1050,11 +1050,11 @@ const visitorIdentity = req => resolveClient(req).value;
 const logAuthentication = (action, result, details = {}) => console.info(JSON.stringify({ event: 'authentication', action, result, ...details }));
 const trustedMfaBrowser = createTrustedMfaBrowser(secret);
 const browserTrustToken = req => readCookies(req.headers.cookie)[trustedBrowserCookieName()] || '';
-const hasTrustedMfaBrowser = async (req, user, kind) => {
+const rotateTrustedMfaBrowser = async (req, user, kind, sessionId) => {
   try {
-    return await trustedMfaBrowser.matches({ user, kind, userAgent: req.get('User-Agent'), token: browserTrustToken(req) });
+    return await trustedMfaBrowser.rotate({ user, kind, userAgent: req.get('User-Agent'), token: browserTrustToken(req), sessionId });
   } catch {
-    return false;
+    return null;
   }
 };
 
@@ -1121,8 +1121,11 @@ const loginUser = async (req, res) => {
       catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
     }
     if (user.mfa_enabled === true || user.mfa_enabled === 1) {
-      if (await hasTrustedMfaBrowser(req, user, kind)) {
-        await setSessionCookie(res, makeToken(user, kind, remember, undefined, true), remember, true);
+      const sessionId = crypto.randomUUID();
+      const trustedBrowser = await rotateTrustedMfaBrowser(req, user, kind, sessionId);
+      if (trustedBrowser) {
+        await setSessionCookie(res, makeToken(user, kind, remember, sessionId, true), remember, true);
+        res.append('Set-Cookie', trustedBrowserCookie(trustedBrowser.token, undefined, trustedBrowser.expiresAt));
         loginDecision('login', 'trusted_browser', { kind, account_id: accountIdentity.slice(0, 12) });
         return res.json({ user: safeUser(user), admin: kind === 'cms' });
       }
@@ -1404,13 +1407,18 @@ app.patch('/api/account/password', admin, async (req, res) => {
     if (newPassword === currentPassword) return res.status(422).json({ error: 'Your new password must be different from your current password.' });
 
     const session = authenticated(req);
-    await replacePassword(account.id, 'cms', newPassword);
+    if (!session) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+    if (!await replacePassword(account.id, 'cms', newPassword, { expectedAccount: account })) {
+      return res.status(409).json({ error: 'Your credentials changed. Sign in again before changing your password.' });
+    }
     const updatedAccount = await getCmsUserById(account.id);
-    if (!session || !updatedAccount) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+    if (!updatedAccount) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
     // replacePassword updates updated_at, so rotate the current cookie after a
     // successful change. Other sessions carrying the previous timestamp stop
     // authenticating while this session stays active.
-    await setSessionCookie(res, makeToken(updatedAccount, 'cms', session.remember), session.remember);
+    const remember = session.remember === true && session.persistence !== 'mfa-24h';
+    await setSessionCookie(res, makeToken(updatedAccount, 'cms', remember), remember);
+    res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
   } catch (error) {
     console.error(JSON.stringify({ event: 'cms_password_change_failed', error: error?.name || 'Error' }));
@@ -1554,11 +1562,16 @@ app.post('/api/auth/change-password', resident, async (req, res) => {
     if (!(await verifyPassword(currentPassword, req.resident.password, await DUMMY_LOGIN_PASSWORD_HASH)).valid) return res.status(401).json({ error: 'Current password is incorrect.' });
     if (!passwordIsStrong(password) || password.length < config.get('authentication.passwordMinLength')) return res.status(422).json({ error: 'Choose a stronger password with uppercase and lowercase letters, a number, and a special character.' });
     if (password === currentPassword) return res.status(422).json({ error: 'Choose a different password.' });
-    await replacePassword(req.resident.id, 'portal', password);
-    const updated = await getPortalUserById(req.resident.id);
     const session = authenticated(req);
-    if (!updated || !session) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
-    await setSessionCookie(res, makeToken(updated, 'portal', session.remember === true), session.remember === true);
+    if (!session) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+    if (!await replacePassword(req.resident.id, 'portal', password, { expectedAccount: req.resident })) {
+      return res.status(409).json({ error: 'Your credentials changed. Sign in again before changing your password.' });
+    }
+    const updated = await getPortalUserById(req.resident.id);
+    if (!updated) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+    const remember = session.remember === true && session.persistence !== 'mfa-24h';
+    await setSessionCookie(res, makeToken(updated, 'portal', remember), remember);
+    res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
   } catch (error) { console.error(JSON.stringify({ event: 'password_change_failed', error: error?.name || 'Error' })); res.status(503).json({ error: 'Password could not be changed.' }); }
 });
@@ -1626,13 +1639,12 @@ app.post('/api/auth/mfa/disable/confirm', resident, async (req, res) => {
 
 app.post("/api/auth/logout", async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  clearSessionCookie(res);
-  res.append('Set-Cookie', `google_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${req.secure ? '; Secure' : ''}`);
   const cookieSession = authenticated({ headers: { cookie: req.headers.cookie } });
   const bearerSession = req.headers.authorization?.startsWith('Bearer ') ? authenticated({ headers: { authorization: req.headers.authorization } }) : null;
   for (const session of [cookieSession, bearerSession].filter((value, index, sessions) => value && sessions.findIndex(item => item?.signature === value.signature) === index)) {
     const remaining = Math.max(1, session.exp - Date.now());
     try {
+      await trustedMfaBrowser.forget({ user: { id: session.id }, kind: session.kind, token: browserTrustToken(req), sessionId: session.sid });
       await putState(stateKey('revoked-token', session.signature), true, remaining);
       if (session.sid) {
         await putState(stateKey('revoked-session', session.sid), true, remaining);
@@ -1649,6 +1661,9 @@ app.post("/api/auth/logout", async (req, res) => {
       return res.status(503).json({ error: 'Sign out could not be completed.' });
     }
   }
+  clearSessionCookie(res);
+  res.append('Set-Cookie', trustedBrowserCookie(''));
+  res.append('Set-Cookie', `google_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${req.secure ? '; Secure' : ''}`);
   console.info(JSON.stringify({ event: 'explicit_logout', request_id: res.getHeader('X-Request-Id') || null, session_kind: cookieSession?.kind || bearerSession?.kind || null }));
   res.status(200).json({ ok: true });
 });
@@ -1667,6 +1682,7 @@ app.get('/api/auth/sessions', async (req, res) => {
   try {
     const context = await ownedSessionContext(req);
     if (!context) return res.status(401).json({ error: 'Authentication required.' });
+    const rememberedBrowsers = await trustedMfaBrowser.list({ user: context.user, kind: context.session.kind, token: browserTrustToken(req) });
     if (!isRedisReady()) return res.json({ sessions: context.session.sid ? [{ id: context.session.sid, current: true, createdAt: context.session.iat, lastActivityAt: null, expiresAt: context.session.exp }] : [] });
     const index = redisKeys.userSessions(context.session.kind, context.session.id);
     const ids = await redis.sMembers(index);
@@ -1679,6 +1695,7 @@ app.get('/api/auth/sessions', async (req, res) => {
         continue;
       }
       const metadata = JSON.parse(raw);
+      if (metadata.userId !== context.session.id || metadata.kind !== context.session.kind) continue;
       if (Number(metadata.expiresAt) <= Date.now()) {
         await redis.del(redisKeys.session(id));
         await redis.sRem(index, id);
@@ -1694,8 +1711,21 @@ app.get('/api/auth/sessions', async (req, res) => {
       }
       sessions.push({ id, current: id === context.session.sid, createdAt: metadata.createdAt, lastActivityAt: metadata.lastActivityAt, expiresAt: metadata.expiresAt });
     }
-    res.json({ sessions });
+    res.json({ sessions, rememberedBrowsers });
   } catch { res.status(503).json({ error: 'Session management is temporarily unavailable.' }); }
+});
+
+app.delete('/api/auth/remembered-browsers/:id', async (req, res) => {
+  try {
+    const result = await trustedMfaBrowser.forget({
+      user: req.apiAccount, kind: req.apiSession.kind, id: req.params.id, token: browserTrustToken(req),
+    });
+    if (!result) return res.status(404).json({ error: 'Remembered browser not found.' });
+    if (result.current) res.append('Set-Cookie', trustedBrowserCookie(''));
+    return res.json({ ok: true });
+  } catch {
+    return res.status(503).json({ error: 'The remembered browser could not be revoked.' });
+  }
 });
 
 app.delete('/api/auth/sessions/:sessionId', async (req, res) => {
@@ -1711,12 +1741,16 @@ app.delete('/api/auth/sessions/:sessionId', async (req, res) => {
     if (!raw) return res.status(404).json({ error: 'Session not found.' });
     const metadata = JSON.parse(raw);
     if (metadata.userId !== context.session.id || metadata.kind !== context.session.kind) return res.status(404).json({ error: 'Session not found.' });
+    const forgotten = await trustedMfaBrowser.forget({ user: context.user, kind: context.session.kind, sessionId: req.params.sessionId });
     await putState(stateKey('revoked-session', req.params.sessionId), true, Math.max(1, metadata.expiresAt - Date.now()));
     await redis.del(key);
     await redis.sRem(index, req.params.sessionId);
     await redis.hDel(redisKeys.userSessionKeys(context.session.kind, context.session.id), req.params.sessionId);
     console.info(JSON.stringify({ event: 'session_revoked', request_id: req.requestId || null, session_kind: context.session.kind, reason: 'user_revoked_session' }));
-    if (req.params.sessionId === context.session.sid) clearSessionCookie(res);
+    if (req.params.sessionId === context.session.sid) {
+      clearSessionCookie(res);
+      if (forgotten) res.append('Set-Cookie', trustedBrowserCookie(''));
+    }
     res.json({ ok: true });
   } catch { res.status(503).json({ error: 'Session could not be revoked.' }); }
 });
@@ -1772,8 +1806,11 @@ app.post('/api/auth/verify-code', async (req, res) => {
     if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return ended();
     if (payload.googleMailbox && user.email !== payload.googleMailbox) return ended();
     if (payload.googleMailbox && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
-      if (await hasTrustedMfaBrowser(req, user, payload.kind)) {
-        await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, undefined, true), payload.remember, true);
+      const sessionId = crypto.randomUUID();
+      const trustedBrowser = await rotateTrustedMfaBrowser(req, user, payload.kind, sessionId);
+      if (trustedBrowser) {
+        await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, sessionId, true), payload.remember, true);
+        res.append('Set-Cookie', trustedBrowserCookie(trustedBrowser.token, undefined, trustedBrowser.expiresAt));
         return res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
       }
       const mfaChallengeId = crypto.randomBytes(32).toString('hex');

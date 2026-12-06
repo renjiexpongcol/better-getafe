@@ -46,6 +46,19 @@ function StaffSecurity() {
       {recovery.length>0&&<div role="status"><h3>Save these recovery codes</h3><p>Each code works once. They are displayed only after setup.</p><ul>{recovery.map(value=><li key={value}><code>{value}</code></li>)}</ul><Button variant="outline" onClick={()=>setRecovery([])}>I have saved my codes</Button></div>}
     </section>
     <section className="staff-panel"><h2>Active sessions</h2><Feedback loading={sessions.loading} error={sessions.error}/><Button variant="outline" onClick={sessions.refresh} disabled={sessions.loading}>Refresh sessions</Button><ul className="staff-history">{sessions.data?.sessions?.map(session=><li key={session.id}><div><strong>{session.current?'This session':'Other signed-in session'}</strong><p>Session {session.id.slice(0,8)}</p>{!session.current&&<Button variant="outline" busy={busy} onClick={()=>action(async()=>{await esApi(`/auth/sessions/${encodeURIComponent(session.id)}`,'DELETE',{});await sessions.refresh();setNotice('Session signed out.')})}>Sign out session</Button>}</div></li>)}</ul></section>
+    <section className="staff-panel"><h2>Remembered browsers</h2>
+      {sessions.data?.rememberedBrowsers?.length ? <ul className="staff-history">
+        {sessions.data.rememberedBrowsers.map(browser => <li key={browser.id}><div>
+          <strong>{browser.current ? 'This browser' : 'Remembered browser'}</strong>
+          <p>Expires {new Date(browser.expiresAt).toLocaleString()}</p>
+          <Button variant="outline" disabled={busy} onClick={() => action(async () => {
+            await esApi(`/auth/remembered-browsers/${encodeURIComponent(browser.id)}`, 'DELETE', {})
+            await sessions.refresh()
+            setNotice('Remembered browser removed.')
+          })}>Forget browser</Button>
+        </div></li>)}
+      </ul> : !sessions.loading && !sessions.error && <p>No remembered browsers.</p>}
+    </section>
     {passwordOpen&&<PasswordChangeModal onClose={()=>{setPasswordOpen(false);sessions.refresh()}} returnFocusRef={passwordButton}/>}
   </div>
 }

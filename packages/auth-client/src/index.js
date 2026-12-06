@@ -136,11 +136,13 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ offerId, remember, suppressPrompt }),
         })
-        if (!response.ok || body.remembered !== remember || (suppressPrompt && body.promptSuppressed !== true)) return false
+        if (!response.ok || body.remembered !== remember || (suppressPrompt && body.promptSuppressed !== true)) {
+          return { ok: false, reauthenticate: response.status === 401 }
+        }
         if (remember) await refreshAfterMutation()
-        return true
+        return { ok: true }
       } catch {
-        return false
+        return { ok: false }
       }
     },
     async logout() {

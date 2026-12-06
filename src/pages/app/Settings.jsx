@@ -6,6 +6,7 @@ import { Bell, ChevronRight, CircleHelp, Download, ExternalLink, Globe2, LockKey
 import { useAuth } from "../../context/AuthContext";
 import { useCitizen } from "../../context/CitizenContext";
 import { citizenApi, dateLabel, notificationPreferencesApi, notificationPreferencesError } from "../../services/citizenData";
+import { requestJson } from "../../services/apiTransport.js";
 import { Link, Navigate } from "react-router-dom";
 import { ROUTES } from "../../routeRegistry";
 import MobileVerification from '../../components/MobileVerification';
@@ -293,22 +294,19 @@ function AccountInformation({ user, data }) {
 
 function ActiveSessions() {
   const [sessions, setSessions] = useState([]), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const headers = { 'X-Requested-With': 'GetafeCitizenPortal', 'Content-Type': 'application/json' }
+  const [rememberedBrowsers, setRememberedBrowsers] = useState([])
   const load = async () => {
     try {
-      const response = await fetch('/api/auth/sessions', { credentials: 'include', headers })
-      const body = await response.json()
-      if (!response.ok) throw new Error(body.error || 'Could not load active sessions.')
+      const body = await requestJson('/api/auth/sessions')
       setSessions(body.sessions || [])
+      setRememberedBrowsers(body.rememberedBrowsers || [])
     } catch (cause) { setError(cause.message) } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
   const revoke = async (path, body) => {
     setBusy(true); setError('')
     try {
-      const response = await fetch(path, { method: 'DELETE', credentials: 'include', headers, body: body ? JSON.stringify(body) : undefined })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Could not revoke sessions.')
+      await requestJson(path, { method: 'DELETE', body: JSON.stringify(body || {}) })
       await load()
     } catch (cause) { setError(cause.message) } finally { setBusy(false) }
   }
@@ -328,6 +326,19 @@ function ActiveSessions() {
       </div>)}
     </div>}
     {hasOtherSessions && <button className="settings-inline-action settings-signout-other" type="button" disabled={busy} onClick={() => revoke('/api/auth/sessions', { keepCurrent: true })}>Sign out other sessions</button>}
+    {!loading && <div className="settings-session-list" aria-label="Remembered browsers">
+      <p className="settings-notification-label">Remembered browsers</p>
+      {rememberedBrowsers.length === 0 && <small>No remembered browsers.</small>}
+      {rememberedBrowsers.map(browser => <div className="settings-session-row" key={browser.id}>
+        <div className="settings-session-details">
+          <strong>{browser.current ? 'This browser' : 'Remembered browser'}</strong>
+          <small>Remembered: {sessionDateLabel(browser.createdAt)}</small>
+          <small>Expires: {sessionDateLabel(browser.expiresAt)}</small>
+        </div>
+        <button className="settings-inline-action settings-session-signout" type="button" disabled={busy}
+          onClick={() => revoke(`/api/auth/remembered-browsers/${encodeURIComponent(browser.id)}`)}>Forget browser</button>
+      </div>)}
+    </div>}
     {error && <p className="portal-error" role="alert">{error}</p>}
   </div>
 }

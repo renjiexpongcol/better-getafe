@@ -12,8 +12,8 @@ export function trustedBrowserCookieName(secure = process.env.NODE_ENV === 'prod
   return secure ? '__Host-getafe_mfa_browser' : 'getafe_mfa_browser_dev';
 }
 
-export function trustedBrowserCookie(token, secure = process.env.NODE_ENV === 'production') {
-  const maxAge = token ? TRUSTED_BROWSER_DURATION / 1000 : 0;
+export function trustedBrowserCookie(token, secure = process.env.NODE_ENV === 'production', expiresAt = Date.now() + TRUSTED_BROWSER_DURATION) {
+  const maxAge = token ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)) : 0;
   return `${trustedBrowserCookieName(secure)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 }
 
@@ -22,6 +22,7 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
   const fingerprint = userAgent => proof(['mfa-browser-agent', String(userAgent || '').trim().slice(0, 512)]);
   const accountProof = (user, kind) => proof(['mfa-browser-account', kind, user.id, user.role, user.updated_at ?? user.updatedAt, user.password, user.mfa_secret_encrypted]);
   const accountKey = (user, kind) => stateKey('mfa-browsers', JSON.stringify([kind, user.id]));
+  const browserId = grant => grant.id || proof(['mfa-browser-public-id', grant.token]);
   const active = (current, timestamp) => ({
     offers: (current?.offers || []).filter(offer => offer.expires > timestamp),
     grants: (current?.grants || []).filter(grant => grant.expires > timestamp),
@@ -59,7 +60,8 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
       value.grants = value.grants.filter(grant => grant.token !== previousDigest);
       if (!remember && !suppressPrompt) return update(value, { token: null });
       const token = crypto.randomBytes(32).toString('base64url');
-      value.grants.push({ token: digest(token), account, agent, remember, suppressPrompt, expires: timestamp + TRUSTED_BROWSER_DURATION });
+      value.grants.push({ id: crypto.randomUUID(), token: digest(token), account, agent, remember, suppressPrompt, sessionId: session.sid,
+        createdAt: timestamp, expires: timestamp + TRUSTED_BROWSER_DURATION });
       return update(value, { token });
     });
   }
@@ -83,6 +85,49 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
     return (await findGrant(context))?.suppressPrompt === true;
   }
 
+  async function rotate({ user, kind, userAgent, token, sessionId }) {
+    if (!enabled(user) || !validToken(token)) return null;
+    const tokenHash = digest(token);
+    const account = accountProof(user, kind);
+    const agent = fingerprint(userAgent);
+    return transact(accountKey(user, kind), current => {
+      const timestamp = now();
+      const value = active(current, timestamp);
+      const grant = value.grants.find(entry => entry.token === tokenHash && entry.account === account && entry.agent === agent && entry.remember !== false);
+      if (!grant) return update(value, null);
+      const replacement = crypto.randomBytes(32).toString('base64url');
+      grant.id = browserId(grant);
+      grant.token = digest(replacement);
+      grant.lastUsedAt = timestamp;
+      grant.sessionId = sessionId || grant.sessionId;
+      return update(value, { token: replacement, expiresAt: grant.expires });
+    });
+  }
+
+  async function list({ user, kind, token }) {
+    if (!enabled(user)) return [];
+    const account = accountProof(user, kind);
+    const currentToken = validToken(token) ? digest(token) : null;
+    return active(await read(accountKey(user, kind)), now()).grants
+      .filter(grant => grant.account === account && grant.remember !== false)
+      .map(grant => ({ id: browserId(grant), current: grant.token === currentToken,
+        createdAt: grant.createdAt || grant.expires - TRUSTED_BROWSER_DURATION,
+        lastUsedAt: grant.lastUsedAt || null, expiresAt: grant.expires }));
+  }
+
+  async function forget({ user, kind, id, token, sessionId }) {
+    const tokenHash = validToken(token) ? digest(token) : null;
+    if (!id && !tokenHash && !sessionId) return false;
+    return transact(accountKey(user, kind), current => {
+      const value = active(current, now());
+      const shouldRevoke = entry => id ? browserId(entry) === id : tokenHash === entry.token || (sessionId && sessionId === entry.sessionId);
+      const revoked = value.grants.filter(shouldRevoke);
+      value.grants = value.grants.filter(entry => !shouldRevoke(entry));
+      if (sessionId) value.offers = value.offers.filter(offer => offer.sessionId !== sessionId);
+      return update(value, revoked.length ? { current: revoked.some(entry => entry.token === tokenHash) } : null);
+    });
+  }
+
   async function revoke({ user, kind, keepToken = '', keepSessionId = null }) {
     const keepDigest = validToken(keepToken) ? digest(keepToken) : null;
     await transact(accountKey(user, kind), current => {
@@ -93,5 +138,5 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
     });
   }
 
-  return { offer, choose, matches, isPromptSuppressed, revoke };
+  return { offer, choose, matches, isPromptSuppressed, rotate, list, forget, revoke };
 }
