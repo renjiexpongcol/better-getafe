@@ -4,7 +4,7 @@ import { createAuthClient } from '../packages/auth-client/src/index.js'
 
 test('MFA errors give code-specific feedback while password errors stay generic', async () => {
   let body = { error: 'Internal error details' }
-  const client = createAuthClient({ request: async () => Response.json(body, { status: 401 }) })
+  const client = createAuthClient({ request: async () => Response.json(body, { status: 401 }), getProofKey: async () => ({ kty: 'EC', crv: 'P-256', x: 'fixture', y: 'fixture' }) })
 
   assert.equal((await client.login('resident@example.com', 'password')).error,
     'Unable to sign in. Check your email and password and try again.')
@@ -15,6 +15,18 @@ test('MFA errors give code-specific feedback while password errors stay generic'
   assert.deepEqual(await client.completeMfa('fixture', '000000'), {
     ok: false, error: 'This verification attempt has ended. Return to sign in to try again.', restartRequired: true,
   })
+})
+
+test('normal sign-in sends the browser public proof key and validates the new session', async () => {
+  const proofKey = { kty: 'EC', crv: 'P-256', x: 'device-public-x', y: 'device-public-y' }
+  let submitted
+  const client = createAuthClient({
+    request: async (_path, options) => { submitted = JSON.parse(options.body); return Response.json({ ok: true }) },
+    getProofKey: async () => proofKey,
+    refreshSession: async () => ({ id: 'resident', role: 'resident' }),
+  })
+  assert.deepEqual(await client.login('resident@example.test', 'test-password'), { ok: true, admin: false })
+  assert.deepEqual(submitted.proofKey, proofKey)
 })
 
 test('password reset proof is bound to the account and stored credential', async () => {

@@ -2,6 +2,7 @@ import { createSessionEndpoint } from './src/services/sessionEndpoint.js';
 import { deployment } from './src/config/deployment.js';
 import { runtimeDatabaseInspection,missingEndpointTables } from './src/database/runtime.js';
 import { persistentMfaSession, signSessionToken, verifySessionToken } from './src/services/sessionToken.js';
+import { normalizeProofPublicKey, proofKeyThumbprint, verifySessionProof } from './src/services/sessionProof.js';
 import { saveCmsMfa, consumeCmsRecoveryCode } from './src/services/cmsMfa.js';
 import { pipeline } from 'node:stream/promises';
 import { activeAzureImageKey, openAzureArticleImage, activateStorage } from './src/services/storage.js';
@@ -476,9 +477,17 @@ const sessionUpdatedAt = user => {
   return value instanceof Date ? value.toISOString() : value;
 };
 
-const makeToken = (user, kind, remember = false, sessionId = crypto.randomUUID(), authenticatorVerified = false) => {
+const makeToken = (user, kind, remember = false, sessionId = crypto.randomUUID(), authenticatorVerified = false, proofKey) => {
+  const publicKey = normalizeProofPublicKey(proofKey);
+  if (!publicKey) throw new Error('A browser proof-of-possession key is required.');
   const issuedAt = Date.now();
-  return signSessionToken({ id: user.id, role: user.role, kind, sid: sessionId, updatedAt: sessionUpdatedAt(user), iat: issuedAt, remember, authenticatorVerified, exp: issuedAt + (remember ? config.get('authentication.rememberDays') * 86400000 : config.get('authentication.sessionMinutes') * 60000) }, secret);
+  return signSessionToken({ id: user.id, role: user.role, kind, sid: sessionId, updatedAt: sessionUpdatedAt(user), iat: issuedAt, remember, authenticatorVerified, proofKey: publicKey, proofJkt: proofKeyThumbprint(publicKey), exp: issuedAt + (remember ? config.get('authentication.rememberDays') * 86400000 : config.get('authentication.sessionMinutes') * 60000) }, secret);
+};
+
+const verifyBrowserProof = (req, publicKey, target = req.originalUrl || req.url || '') => {
+  const normalized = normalizeProofPublicKey(publicKey);
+  if (!normalized) return null;
+  return verifySessionProof({ proofKey: normalized, proofJkt: proofKeyThumbprint(normalized) }, req.headers['x-getafe-proof'], req.method, target);
 };
 
 const readCookies = (header = '') => Object.fromEntries(header.split(';').map(part => {
@@ -497,10 +506,20 @@ function authenticated(req) {
     if (req.headers.authorization && !/^Bearer \S+$/i.test(req.headers.authorization)) return null;
     const authorization = req.headers.authorization ? req.headers.authorization.slice(7) : '';
     const token = authorization || readCookies(req.headers.cookie)[SESSION_COOKIE] || '';
-    return verifySessionToken(token, secret, {
+    const session = verifySessionToken(token, secret, {
       sessionMinutes: config.get('authentication.sessionMinutes'),
       rememberDays: config.get('authentication.rememberDays'),
     });
+    if (!session) return null;
+    const proof = verifySessionProof(session, req.headers['x-getafe-proof'], req.method, req.originalUrl || req.url || '');
+    if (!proof) {
+      req.authProofFailure = 'missing_or_invalid';
+      const accountRef = crypto.createHmac('sha256', secret).update(`${session.kind}:${session.id}`).digest('hex').slice(0, 16);
+      console.warn(JSON.stringify({ event: 'session_proof_rejected', request_id: req.requestId || null, session_kind: session.kind, account_ref: accountRef, reason: 'missing_or_invalid_proof' }));
+      return null;
+    }
+    req.sessionProof = proof;
+    return session;
   } catch {
     return null;
   }
@@ -515,9 +534,9 @@ const { tokenIsRevoked, registerSession, persistSession } = createSessionRegistr
 
 const admin = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, private');
-  req.admin = authenticated(req);
+  req.admin = req.apiSession || authenticated(req);
   try {
-    if (await tokenIsRevoked(req.admin) || req.admin?.kind !== 'cms' || !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(req.admin.role)) return res.status(401).json({ error: "Administrator authentication required." });
+    if ((!req.apiSession && await tokenIsRevoked(req.admin, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) || req.admin?.kind !== 'cms' || !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(req.admin.role)) return res.status(401).json({ error: "Administrator authentication required." });
     if (req.admin.idleExpiresAt) res.setHeader('X-Session-Expires-At', String(req.admin.idleExpiresAt));
     const user = await getCmsUserById(req.admin.id);
     if (!user || !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role) || req.admin.role !== user.role || (req.admin.updatedAt && req.admin.updatedAt !== sessionUpdatedAt(user))) return res.status(401).json({ error: "Administrator authentication required." });
@@ -577,9 +596,9 @@ const logApiFailure = (req, operation, error, status) => {
 
 const resident = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, private');
-  const session = authenticated(req);
+  const session = req.apiSession || authenticated(req);
   try {
-    if (!session || await tokenIsRevoked(session) || session.kind !== 'portal' || session.role !== 'resident') return res.status(401).json({ error: 'Resident authentication required.' });
+    if (!session || (!req.apiSession && await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) || session.kind !== 'portal' || session.role !== 'resident') return res.status(401).json({ error: 'Resident authentication required.' });
     if (session.idleExpiresAt) res.setHeader('X-Session-Expires-At', String(session.idleExpiresAt));
     if (session.exp) res.setHeader('X-Session-Absolute-Expires-At', String(session.exp));
     req.resident = await getPortalUserById(session.id);
@@ -1065,6 +1084,9 @@ const loginUser = async (req, res) => {
     logAuthentication(action, result, details);
   };
   try {
+    const proofKey = normalizeProofPublicKey(req.body?.proofKey);
+    if (!proofKey) return res.status(422).json({ error: 'This browser could not establish a secure sign-in. Enable site storage and try again.' });
+    if (!verifyBrowserProof(req, proofKey)) return res.status(401).json({ error: 'This browser proof could not be verified. Refresh the page and try again.' });
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const validation = validatePasswordLogin(email, password);
@@ -1112,7 +1134,7 @@ const loginUser = async (req, res) => {
     if (age && Date.now() - (passwordChanged || Date.parse(user.created_at || '1970-01-01')) > age * 86400000) {
       loginDecision('login', 'password_reset_required', { kind, account_id: accountIdentity.slice(0, 12) });
       const token = crypto.randomBytes(32).toString('hex');
-      await putState(stateKey('passwordReset', token), { id: user.id, kind, proof: passwordResetProof(user, kind, secret) }, 600000);
+      await putState(stateKey('passwordReset', token), { id: user.id, kind, proof: passwordResetProof(user, kind, secret), proofKey }, 600000);
       setPasswordResetCookie(res, token);
       return res.json({ passwordExpired: true });
     }
@@ -1124,21 +1146,21 @@ const loginUser = async (req, res) => {
       const sessionId = crypto.randomUUID();
       const trustedBrowser = await rotateTrustedMfaBrowser(req, user, kind, sessionId);
       if (trustedBrowser) {
-        await setSessionCookie(res, makeToken(user, kind, remember, sessionId, true), remember, true);
+        await setSessionCookie(res, makeToken(user, kind, remember, sessionId, true, proofKey), remember, true);
         res.append('Set-Cookie', trustedBrowserCookie(trustedBrowser.token, undefined, trustedBrowser.expiresAt));
         loginDecision('login', 'trusted_browser', { kind, account_id: accountIdentity.slice(0, 12) });
         return res.json({ user: safeUser(user), admin: kind === 'cms' });
       }
       loginDecision('login', 'mfa_challenge', { kind, account_id: accountIdentity.slice(0, 12) });
       const challengeId = crypto.randomBytes(32).toString('hex');
-      await putState(stateKey('mfa-login', challengeId), { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, attempts: 0, expiresAt: Date.now() + 5 * 60 * 1000 }, 5 * 60 * 1000);
+      await putState(stateKey('mfa-login', challengeId), { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, proofKey, attempts: 0, expiresAt: Date.now() + 5 * 60 * 1000 }, 5 * 60 * 1000);
       return res.json({ mfaRequired: true, mfaChallengeId: challengeId });
     }
     const verified = await stateTransaction(stateKey('verified', user.id), async value => ({ value, expires: 3250368000000000, result: value }));
     const emailCodeRequired = config.get('authentication.mfaEnabled') || (config.get('authentication.requireEmailVerification') && !verified);
     if (emailCodeRequired) {
       try {
-        const challengeId = await issueCode(user.email, 'login', { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember });
+        const challengeId = await issueCode(user.email, 'login', { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, proofKey });
         const challenge = await readState(stateKey('challenge', challengeId));
         loginDecision('login', 'email_challenge', { kind, account_id: accountIdentity.slice(0, 12) });
         return res.json({ challengeId, verificationRequired: true, nextResendAt: challenge?.nextResendAt, retryAfter: Math.max(1, Math.ceil(((challenge?.nextResendAt || Date.now() + 30000) - Date.now()) / 1000)) });
@@ -1147,7 +1169,7 @@ const loginUser = async (req, res) => {
         return res.status(503).json({ error: 'We could not send the sign-in code. Please check the email service configuration and try again.' });
       }
     }
-    await setSessionCookie(res, makeToken(user, kind, remember), remember, true);
+    await setSessionCookie(res, makeToken(user, kind, remember, undefined, false, proofKey), remember, true);
     loginDecision('login', 'success', { kind, account_id: accountIdentity.slice(0, 12) });
     res.json({ user: safeUser(user), admin: kind === 'cms' });
   } catch (error) {
@@ -1169,6 +1191,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     const key = stateKey('mfa-login', challengeId);
     const challenge = await readState(key);
     if (!challenge) return restart('This MFA challenge has expired. Sign in again.');
+    if (!verifyBrowserProof(req, challenge.proofKey)) return restart('This MFA challenge must continue in the browser where sign-in started.');
     const kind = challenge.kind === 'cms' ? 'cms' : 'portal';
     const user = kind === 'cms' ? await getCmsUserById(challenge.id) : await getPortalUserById(challenge.id);
     if (!user || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return restart('MFA is unavailable for this account.');
@@ -1220,7 +1243,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
         console.warn('Trusted browser offer unavailable:', error.code || error.name || 'Error');
       }
     }
-    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, sessionId, true), completedChallenge.remember);
+    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, sessionId, true, completedChallenge.proofKey), completedChallenge.remember);
     res.json({ user: safeUser(sessionUser), admin: kind === 'cms', recoveryCodeUsed: recoveryValid, browserOffer });
   } catch (error) {
     console.error('MFA verification failed:', error.code || error.name || 'Error');
@@ -1244,6 +1267,7 @@ app.post('/api/auth/mfa/browser', async (req, res) => {
       if (!await persistSession(req.apiSession, persistent.exp)) {
         return res.status(409).json({ error: 'This session could not be extended.' });
       }
+      await putState(stateKey('revoked-token', req.apiSession.signature), true, Math.max(1, req.apiSession.exp - Date.now()));
       writeSessionCookie(res, signSessionToken(persistent, secret), Math.max(1, Math.ceil((persistent.exp - Date.now()) / 1000)));
     }
     if (result.token) res.append('Set-Cookie', trustedBrowserCookie(result.token));
@@ -1270,6 +1294,13 @@ app.get('/api/auth/google', async (req, res) => {
   const { clientId, clientSecret, redirectUri } = googleCredentialsFor();
   if (!clientId || !clientSecret) return unavailable();
   const intent = req.query.intent === 'signup' ? 'signup' : 'signin';
+  let proofKey = null;
+  try { proofKey = normalizeProofPublicKey(JSON.parse(String(req.query.proofKey || ''))); } catch { /* invalid key is rejected below */ }
+  if (!proofKey) return unavailable();
+  const proofTargetUrl = new URL(req.originalUrl || req.url, 'https://localhost');
+  proofTargetUrl.searchParams.delete('proof');
+  proofTargetUrl.searchParams.sort();
+  if (!verifyBrowserProof(req, proofKey, `${proofTargetUrl.pathname}${proofTargetUrl.search}`)) return unavailable();
   const state = crypto.randomBytes(24).toString('hex');
   const pkce = createPkcePair();
   const remember = intent === 'signup' ? true : req.query.remember === 'true';
@@ -1281,7 +1312,7 @@ app.get('/api/auth/google', async (req, res) => {
       host: req.get('host'),
       production: process.env.NODE_ENV === 'production',
     });
-    await putState(stateKey('google-oauth-state', state), { intent, codeVerifier: pkce.verifier, redirectUri: redirect, clientId, returnUrl: intended, remember }, 10 * 60 * 1000);
+    await putState(stateKey('google-oauth-state', state), { intent, codeVerifier: pkce.verifier, redirectUri: redirect, clientId, returnUrl: intended, remember, proofKey }, 10 * 60 * 1000);
     setGoogleOAuthStateCookie(res, `${state}.${intent}`, req.secure);
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account', code_challenge: pkce.challenge, code_challenge_method: 'S256' });
@@ -1351,18 +1382,18 @@ app.get('/api/auth/google/callback', async (req, res) => {
       if (cmsUser && intent === 'signup') return res.redirect(loginDestination(intended, { google: 'existing' }));
       const throttle = await actionThrottle('google-login-email', `${kind}:${existing.id}`, 3, 15 * 60 * 1000);
       if (!throttle.allowed) return res.redirect(loginDestination(intended, { google: 'verification_limited' }));
-      const challengeId = await issueCode(existing.email, 'login', { id: existing.id, kind, updatedAt: sessionUpdatedAt(existing), remember, googleMailbox: existing.email });
+      const challengeId = await issueCode(existing.email, 'login', { id: existing.id, kind, updatedAt: sessionUpdatedAt(existing), remember, googleMailbox: existing.email, proofKey: oauthState.proofKey });
       return res.redirect(`${loginDestination(intended)}#email-verification=${encodeURIComponent(challengeId)}`);
     }
     if (action !== 'create') return res.redirect(loginDestination(intended, { google: action }));
     const user = await createPortalUser(profile.name || profile.email, profile.email, crypto.randomBytes(32).toString('hex'));
     await rememberGoogleProfile(user, profile);
     if (config.get('authentication.mfaEnabled')) {
-      const challengeId = await issueCode(user.email, 'login', { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, googleMailbox: user.email });
+      const challengeId = await issueCode(user.email, 'login', { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, googleMailbox: user.email, proofKey: oauthState.proofKey });
       return res.redirect(`${loginDestination(intended)}#email-verification=${encodeURIComponent(challengeId)}`);
     }
     const onboarding = await googleOnboarding(user);
-    await setSessionCookie(res, makeToken(user, kind, remember), remember);
+    await setSessionCookie(res, makeToken(user, kind, remember, undefined, false, oauthState.proofKey), remember);
     res.redirect(resolvePostAuthDestination({ ...user, ...onboarding }, intended));
   } catch (error) { console.error('Google OAuth callback failed:', stage, error.code || error.name); res.redirect(loginDestination(intended, { google: stage === 'token_exchange' || stage === 'profile' ? 'provider' : 'unavailable' })); }
 });
@@ -1417,7 +1448,7 @@ app.patch('/api/account/password', admin, async (req, res) => {
     // successful change. Other sessions carrying the previous timestamp stop
     // authenticating while this session stays active.
     const remember = session.remember === true && session.persistence !== 'mfa-24h';
-    await setSessionCookie(res, makeToken(updatedAccount, 'cms', remember), remember);
+    await setSessionCookie(res, makeToken(updatedAccount, 'cms', remember, undefined, false, session.proofKey), remember);
     res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
   } catch (error) {
@@ -1527,7 +1558,7 @@ app.post('/api/account/mfa/activate',admin,async(req,res)=>{
     const recoveryCodes=generateRecoveryCodes();
     await saveCmsMfa(account.id,{enabled:true,secret:result.secret,recoveryCodes:recoveryCodes.map(code=>hashRecoveryCode(code)),verifiedAt:new Date().toISOString(),expectedUpdatedAt:account.updated_at});
     const updated=await getCmsUserById(account.id),session=authenticated(req);
-    await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true),session?.remember===true);
+    await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
     res.json({enabled:true,recoveryCodes});
   }catch{res.status(503).json({error:'Authenticator verification could not be enabled.'});}
 });
@@ -1541,7 +1572,7 @@ app.post('/api/account/mfa/disable',admin,async(req,res)=>{
     if(!verifyTotp(decryptMfaSecret(account.mfa_secret_encrypted),code)&&!await consumeCmsRecoveryCode(account.id,code,recoveryCodeMatches))return res.status(401).json({error:'Invalid authenticator or recovery code.'});
     await saveCmsMfa(account.id,{enabled:false,secret:null,recoveryCodes:[],verifiedAt:null,expectedUpdatedAt:account.updated_at});
     const updated=await getCmsUserById(account.id),session=authenticated(req);
-    await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true),session?.remember===true);
+    await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
     res.json({enabled:false});
   }catch{res.status(503).json({error:'Authenticator verification could not be disabled.'});}
 });
@@ -1570,7 +1601,7 @@ app.post('/api/auth/change-password', resident, async (req, res) => {
     const updated = await getPortalUserById(req.resident.id);
     if (!updated) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
     const remember = session.remember === true && session.persistence !== 'mfa-24h';
-    await setSessionCookie(res, makeToken(updated, 'portal', remember), remember);
+    await setSessionCookie(res, makeToken(updated, 'portal', remember, undefined, false, session.proofKey), remember);
     res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
   } catch (error) { console.error(JSON.stringify({ event: 'password_change_failed', error: error?.name || 'Error' })); res.status(503).json({ error: 'Password could not be changed.' }); }
@@ -1610,7 +1641,7 @@ app.post('/api/auth/mfa/activate', resident, async (req, res) => {
     await consumeState(key);
     const updated = await getPortalUserById(req.resident.id);
     const currentSession = authenticated(req);
-    await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true), currentSession?.remember === true);
+    await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true, undefined, false, currentSession?.proofKey), currentSession?.remember === true);
     res.json({ enabled: true, recoveryCodes });
   } catch (error) { console.error('MFA activation failed:', error.message); res.status(503).json({ error: 'MFA could not be activated.' }); }
 });
@@ -1632,18 +1663,18 @@ app.post('/api/auth/mfa/disable/confirm', resident, async (req, res) => {
     await savePortalUserMfa(req.resident.id, { enabled: false, secret: null, recoveryCodes: [], verifiedAt: null });
     const updated = await getPortalUserById(req.resident.id);
     const currentSession = authenticated(req);
-    await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true), currentSession?.remember === true);
+    await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true, undefined, false, currentSession?.proofKey), currentSession?.remember === true);
     res.json({ enabled: false });
   } catch (error) { console.error('MFA disable failed:', error.message); res.status(503).json({ error: 'MFA could not be disabled.' }); }
 });
 
 app.post("/api/auth/logout", async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const cookieSession = authenticated({ headers: { cookie: req.headers.cookie } });
-  const bearerSession = req.headers.authorization?.startsWith('Bearer ') ? authenticated({ headers: { authorization: req.headers.authorization } }) : null;
-  for (const session of [cookieSession, bearerSession].filter((value, index, sessions) => value && sessions.findIndex(item => item?.signature === value.signature) === index)) {
+  const cookieSession = authenticated(req);
+  for (const session of [cookieSession].filter(Boolean)) {
     const remaining = Math.max(1, session.exp - Date.now());
     try {
+      if (await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) return res.status(401).json({ error: 'Authentication required.' });
       await trustedMfaBrowser.forget({ user: { id: session.id }, kind: session.kind, token: browserTrustToken(req), sessionId: session.sid });
       await putState(stateKey('revoked-token', session.signature), true, remaining);
       if (session.sid) {
@@ -1664,13 +1695,13 @@ app.post("/api/auth/logout", async (req, res) => {
   clearSessionCookie(res);
   res.append('Set-Cookie', trustedBrowserCookie(''));
   res.append('Set-Cookie', `google_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${req.secure ? '; Secure' : ''}`);
-  console.info(JSON.stringify({ event: 'explicit_logout', request_id: res.getHeader('X-Request-Id') || null, session_kind: cookieSession?.kind || bearerSession?.kind || null }));
+  console.info(JSON.stringify({ event: 'explicit_logout', request_id: res.getHeader('X-Request-Id') || null, session_kind: cookieSession?.kind || null }));
   res.status(200).json({ ok: true });
 });
 
 async function ownedSessionContext(req) {
-  const session = authenticated(req);
-  if (!session || await tokenIsRevoked(session)) return null;
+  const session = req.apiSession || authenticated(req);
+  if (!session || (!req.apiSession && await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId }))) return null;
   if (!['cms', 'portal'].includes(session.kind)) return null;
   const user = session.kind === 'cms' ? await getCmsUserById(session.id) : await getPortalUserById(session.id);
   if (!user || session.role !== user.role || (session.kind === 'portal' && user.role !== 'resident') || (session.kind === 'cms' && !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role)) || (session.updatedAt && session.updatedAt !== sessionUpdatedAt(user))) return null;
@@ -1798,6 +1829,9 @@ app.post('/api/auth/verify-code', async (req, res) => {
     if (challenge.expiresAt && challenge.expiresAt <= Date.now()) return res.status(401).json({ error: 'This code has expired. Request a new code.', code: 'email_code_expired' });
     const payload = await verifyCode(challengeId, typeof code === 'string' ? code : '', 'login');
     if (!payload) return res.status(401).json({ error: 'The verification code is incorrect.' });
+    const requestProofKey = normalizeProofPublicKey(req.body?.proofKey);
+    if (!requestProofKey || proofKeyThumbprint(requestProofKey) !== proofKeyThumbprint(payload.proofKey)
+      || !verifyBrowserProof(req, payload.proofKey)) return res.status(401).json({ error: 'This verification must continue in the browser where sign-in started.' });
     if (!['cms', 'portal'].includes(payload.kind)) return ended();
     const user = payload.kind === 'cms' ? await getCmsUserById(payload.id) : await getPortalUserById(payload.id);
     const eligible = payload.kind === 'cms'
@@ -1809,18 +1843,18 @@ app.post('/api/auth/verify-code', async (req, res) => {
       const sessionId = crypto.randomUUID();
       const trustedBrowser = await rotateTrustedMfaBrowser(req, user, payload.kind, sessionId);
       if (trustedBrowser) {
-        await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, sessionId, true), payload.remember, true);
+        await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, sessionId, true, payload.proofKey), payload.remember, true);
         res.append('Set-Cookie', trustedBrowserCookie(trustedBrowser.token, undefined, trustedBrowser.expiresAt));
         return res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
       }
       const mfaChallengeId = crypto.randomBytes(32).toString('hex');
       const expiresAt = Date.now() + 5 * 60 * 1000;
-      await putState(stateKey('mfa-login', mfaChallengeId), { id: user.id, kind: payload.kind, updatedAt: sessionUpdatedAt(user), remember: payload.remember, attempts: 0, expiresAt }, 5 * 60 * 1000);
+      await putState(stateKey('mfa-login', mfaChallengeId), { id: user.id, kind: payload.kind, updatedAt: sessionUpdatedAt(user), remember: payload.remember, proofKey: payload.proofKey, attempts: 0, expiresAt }, 5 * 60 * 1000);
       return res.json({ mfaRequired: true, mfaChallengeId });
     }
     await putState(stateKey('verified', user.id), true, 3153600000000);
     if (payload.kind === 'portal') await (await getPortalPool()).execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [user.id]);
-    await setSessionCookie(res, makeToken(user, payload.kind, payload.remember), payload.remember, true);
+    await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, undefined, false, payload.proofKey), payload.remember, true);
     res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
   } catch { res.status(503).json({ error: 'Verification is temporarily unavailable.' }); }
 });
@@ -1833,6 +1867,7 @@ app.post('/api/auth/resend-code', async (req, res) => {
     const challenge = await readState(stateKey('challenge', challengeId));
     const payload = challenge?.purpose === 'login' ? challenge.payload : null;
     if (!challenge || !payload || !['cms', 'portal'].includes(payload.kind) || !payload.id) return res.status(401).json(sameChallengeError);
+    if (!verifyBrowserProof(req, payload.proofKey)) return res.status(401).json(sameChallengeError);
     const user = payload.kind === 'cms' ? await getCmsUserById(payload.id) : await getPortalUserById(payload.id);
     const eligible = payload.kind === 'cms'
       ? ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user?.role)
@@ -1858,6 +1893,8 @@ app.post('/api/auth/resend-code', async (req, res) => {
 });
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {
+    const proofKey = normalizeProofPublicKey(req.body?.proofKey);
+    if (!proofKey || !verifyBrowserProof(req, proofKey)) return res.status(422).json({ error: 'This browser could not establish a secure password reset. Enable site storage and try again.' });
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!isValidEmail(email)) return res.status(422).json({ error: 'Enter a valid email address.' });
     // Apply the same pseudonymized address cooldown whether or not an account
@@ -1872,7 +1909,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     const kind = cmsUser ? 'cms' : 'portal';
     if (user && user.role !== 'disabled') {
       try {
-        const challengeId = await issueCode(user.email, 'password-reset', { id: user.id, kind, proof: passwordResetProof(user, kind, secret) });
+      const challengeId = await issueCode(user.email, 'password-reset', { id: user.id, kind, proof: passwordResetProof(user, kind, secret), proofKey });
         return res.json({ challengeId, retryAfter: throttle.retryAfter });
       } catch (error) {
         // Keep the public response indistinguishable if delivery fails for an
@@ -1896,6 +1933,8 @@ app.post('/api/auth/forgot-password/verify', async (req, res) => {
   try {
     const payload = await verifyCode(String(req.body.challengeId || ''), String(req.body.code || ''), 'password-reset');
     if (!payload) return res.status(401).json({ error: 'Invalid or expired verification code.' });
+    const proofKey = normalizeProofPublicKey(req.body?.proofKey);
+    if (!proofKey || proofKeyThumbprint(proofKey) !== proofKeyThumbprint(payload.proofKey) || !verifyBrowserProof(req, payload.proofKey)) return res.status(401).json({ error: 'This verification must continue in the browser where it started.' });
     const token = crypto.randomBytes(32).toString('hex');
     await putState(stateKey('passwordReset', token), payload, 600000);
     setPasswordResetCookie(res, token);
@@ -1909,7 +1948,9 @@ app.post('/api/auth/renew-password', async (req, res) => {
     const payload = await consumeState(stateKey('passwordReset', readCookies(req.headers.cookie).getafe_password_reset || ''));
     setPasswordResetCookie(res, '', 0);
     const expired = () => res.status(401).json({ error: 'Password renewal expired. Sign in again.' });
-    if (!payload?.proof || !['cms', 'portal'].includes(payload.kind)) return expired();
+    const proofKey = normalizeProofPublicKey(req.body?.proofKey);
+    if (!payload?.proof || !['cms', 'portal'].includes(payload.kind) || !proofKey
+      || proofKeyThumbprint(proofKey) !== proofKeyThumbprint(payload.proofKey) || !verifyBrowserProof(req, payload.proofKey)) return expired();
     const account = await (payload.kind === 'cms' ? getCmsUserById : getPortalUserById)(payload.id);
     if (!account || account.role === 'disabled' || passwordResetProof(account, payload.kind, secret) !== payload.proof) return expired();
     if (!await replacePassword(payload.id, payload.kind, password, { expectedAccount: account })) return expired();
@@ -1920,6 +1961,8 @@ app.post('/api/auth/renew-password', async (req, res) => {
 app.post("/api/portal-auth/register", async (req, res) => {
   try {
     if (!publicRegistrationAllowed(config)) return res.status(403).json({ error: 'Public registration is disabled.' });
+    const proofKey = normalizeProofPublicKey(req.body?.proofKey);
+    if (!proofKey || !verifyBrowserProof(req, proofKey)) return res.status(422).json({ error: 'This browser could not establish a secure sign-in. Enable site storage and try again.' });
     const ipKey = stateKey('registration-attempts', resolveClient(req).value);
     const allowed = await stateTransaction(ipKey, async current => {
       const value = current || { count: 0, expiresAt: Date.now() + 3600000 };
@@ -1952,11 +1995,11 @@ app.post("/api/portal-auth/register", async (req, res) => {
     const user = await createPortalUser(name, email, password);
     await putState(stateKey('passwordAge', user.id), Date.now(), 3153600000000);
     if (config.get('authentication.requireEmailVerification') || config.get('authentication.mfaEnabled')) {
-      const challengeId = await issueCode(user.email, 'login', { id: user.id, kind: 'portal', remember: true });
+      const challengeId = await issueCode(user.email, 'login', { id: user.id, kind: 'portal', remember: true, proofKey });
       const challenge = await readState(stateKey('challenge', challengeId));
       return res.status(201).json({ challengeId, verificationRequired: true, nextResendAt: challenge?.nextResendAt, retryAfter: Math.max(1, Math.ceil(((challenge?.nextResendAt || Date.now() + 30000) - Date.now()) / 1000)) });
     }
-    await setSessionCookie(res, makeToken(user, 'portal', true), true);
+    await setSessionCookie(res, makeToken(user, 'portal', true, undefined, false, proofKey), true);
     res.status(201).json({ user: safeUser(user), admin: false });
   } catch (error) {
     const duplicate = error?.code === "ER_DUP_ENTRY" || error?.code === "23505";
@@ -1981,7 +2024,7 @@ installSchoolRoutes(app, getCmsPool);
 installErrorCenterRoutes(app, admin);
 installCitizenRoutes(app, resident, safeUser, { rotateSession: async (req, res) => {
   const updated = await getPortalUserById(req.resident.id), session = authenticated(req);
-  await setSessionCookie(res, makeToken(updated, 'portal', session?.remember === true), session?.remember === true);
+  await setSessionCookie(res, makeToken(updated, 'portal', session?.remember === true, undefined, false, session?.proofKey), session?.remember === true);
 } });
 installEserviceRoutes(app, { resident, admin, permission });
 let eserviceWorkerBusy = false;
@@ -2135,7 +2178,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
     const session = authenticated(req);
     const requestedPublic = (req.query.public !== undefined && queryValue(req.query.public).toLowerCase() === 'true')
       || queryValue(req.query.media).toLowerCase() === 'portal';
-    const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session)) ? await getCmsUserById(session.id) : null;
+    const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) ? await getCmsUserById(session.id) : null;
     const isAdmin = Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
     const parsed = parseNewsQuery(req.query, { admin: isAdmin });
     if (parsed.error) return res.status(400).json({ error: parsed.error, request_id: req.requestId });
@@ -2336,7 +2379,7 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
     const attachmentRequested = !req.path.startsWith('/api/admin/') && Object.hasOwn(req.query, 'attachment');
     const requestedPublic = imageRequested || attachmentRequested || queryValue(req.query.public).toLowerCase() === 'true'
       || queryValue(req.query.media).toLowerCase() === 'portal';
-    const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session)) ? await getCmsUserById(session.id) : null;
+    const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) ? await getCmsUserById(session.id) : null;
     const isAdmin = Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
     const publicRequest = !isAdmin;
     const loadArticle = async () => {

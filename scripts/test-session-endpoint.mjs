@@ -3,18 +3,34 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import { createSessionEndpoint } from '../server/src/services/sessionEndpoint.js';
 import { persistentMfaSession, signSessionToken, verifySessionToken } from '../server/src/services/sessionToken.js';
+import { proofKeyThumbprint, verifySessionProof } from '../server/src/services/sessionProof.js';
 import { requestJson } from '../src/services/apiTransport.js';
+import { createSessionRegistry } from '../server/src/services/sessionRegistry.js';
 
 const secret = 'session-test-secret';
 const user = { id: 'fixture', name: 'Staff', email: 'staff@example.test', role: 'staff', updated_at: 'version', password: 'NEVER_RETURN', mfa_secret: 'NEVER_RETURN', recovery_codes: ['NEVER_RETURN'] };
+const proofPair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const proofKey = proofPair.publicKey.export({ format: 'jwk' });
+const publicProofKey = { kty: 'EC', crv: 'P-256', x: proofKey.x, y: proofKey.y };
+const signProof = (privateKey, claims) => {
+  const encoded = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const signature = crypto.sign('sha256', Buffer.from(encoded), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  return `${encoded}.${signature}`;
+};
+const makeProof = (privateKey = proofPair.privateKey, jti = crypto.randomBytes(18).toString('base64url'), target = '/api/auth/me') => signProof(privateKey, { htm: 'GET', htu: target, iat: Date.now(), jti });
 function signed(patch = {}) {
-  const payload = Buffer.from(JSON.stringify({ id: user.id, sid: 'fixture-session', kind: 'cms', role: user.role, updatedAt: 'version', iat: Date.now() - 1000, exp: Date.now() + 60000, ...patch })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ id: user.id, sid: 'fixture-session', kind: 'cms', role: user.role, updatedAt: 'version', proofKey: publicProofKey, proofJkt: proofKeyThumbprint(publicProofKey), iat: Date.now() - 1000, exp: Date.now() + 60000, ...patch })).toString('base64url');
   return payload + '.' + crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 }
-async function request(token, overrides = {}, headers = {}) {
+async function request(token, overrides = {}, headers = {}, withProof = true) {
   let lookups = 0;
   const endpoint = createSessionEndpoint({
-    authenticated: () => verifySessionToken(token || '', secret, { sessionMinutes: 60, rememberDays: 30 }),
+    authenticated: req => {
+      const session = verifySessionToken(token || '', secret, { sessionMinutes: 60, rememberDays: 30 });
+      const proof = withProof && verifySessionProof(session, headers['x-getafe-proof'] || makeProof(), req.method, req.originalUrl);
+      req.sessionProof = proof;
+      return proof ? session : null;
+    },
     readCookies: () => token ? { getafe_session: token } : {}, SESSION_COOKIE: 'getafe_session',
     config: { get: key => key === 'authentication.sessionWarningMinutes' ? 5 : false },
     clearSessionCookie: res => { res.cleared = true; }, tokenIsRevoked: async () => false,
@@ -24,7 +40,7 @@ async function request(token, overrides = {}, headers = {}) {
     googleOnboarding: async () => ({ setupRequired: false }), logApiFailure: () => {}, ...overrides,
   });
   const response = { statusCode: 200, headers: {}, setHeader(key, value) { this.headers[key] = value; }, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
-  await endpoint({ headers }, response);
+  await endpoint({ headers, method: 'GET', originalUrl: '/api/auth/me' }, response);
   assert.match(response.headers['Cache-Control'], /no-store/);
   return { ...response, lookups };
 }
@@ -68,6 +84,61 @@ test('valid sessions return only allowlisted account and access fields', async (
   assert.deepEqual(response.body.user.permissions, ['content.read']);
   assert.deepEqual(response.body.user.groups, [{ id: 'support', name: 'Support' }]);
   assert.doesNotMatch(JSON.stringify(response.body), /NEVER_RETURN|password|mfa_secret|recovery_codes/);
+});
+test('a copied session cookie without the browser private-key proof is rejected', async () => {
+  const response = await request(signed(), {}, { cookie: 'getafe_session=copied' }, false);
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.body.user, null);
+  assert.equal(response.lookups, 0);
+  assert.equal(response.cleared, true);
+});
+test('legacy bearer sessions without a bound browser key fail closed', async () => {
+  const response = await request(signed({ proofKey: null, proofJkt: null }));
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.lookups, 0);
+  assert.equal(response.cleared, true);
+});
+test('a proof signed by another device key cannot present a copied session cookie', async () => {
+  const other = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const response = await request(signed(), {}, { cookie: 'getafe_session=copied', 'x-getafe-proof': makeProof(other.privateKey) });
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.lookups, 0);
+});
+test('request proofs are bound to method, exact path, and a short time window', () => {
+  const session = { proofKey: publicProofKey, proofJkt: proofKeyThumbprint(publicProofKey) };
+  const proof = signProof(proofPair.privateKey, { htm: 'GET', htu: '/api/auth/me', iat: Date.now(), jti: 'proof-identifier-that-is-long-enough' });
+  assert.ok(verifySessionProof(session, proof, 'GET', '/api/auth/me'));
+  assert.equal(verifySessionProof(session, proof, 'POST', '/api/auth/me'), null);
+  assert.equal(verifySessionProof(session, proof, 'GET', '/api/admin/users'), null);
+  const expired = signProof(proofPair.privateKey, { htm: 'GET', htu: '/api/auth/me', iat: Date.now() - 61_000, jti: 'expired-proof-identifier-long-enough' });
+  assert.equal(verifySessionProof(session, expired, 'GET', '/api/auth/me'), null);
+});
+test('a separately authenticated device remains valid with its own bound key', async () => {
+  const other = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const exported = other.publicKey.export({ format: 'jwk' });
+  const otherPublicKey = { kty: 'EC', crv: 'P-256', x: exported.x, y: exported.y };
+  const otherToken = signed({ sid: 'other-device-session', proofKey: otherPublicKey, proofJkt: proofKeyThumbprint(otherPublicKey) });
+  const response = await request(otherToken, {}, { cookie: 'getafe_session=other-device', 'x-getafe-proof': makeProof(other.privateKey) });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.user.id, user.id);
+});
+test('a request proof identifier cannot be replayed, while a fresh proof permits another tab', async () => {
+  const used = new Set();
+  const session = { id: 'fixture', sid: 'tab-session', kind: 'cms', role: 'staff', exp: Date.now() + 60_000 };
+  const registry = createSessionRegistry({
+    redis: {
+      set: async key => used.has(key) ? null : (used.add(key), 'OK'),
+      eval: async () => [1, Date.now() + 60_000, Date.now(), Date.now() + 60_000],
+    },
+    redisKeys: { session: id => `session:${id}`, userSessions: () => 'sessions', userSessionKeys: () => 'keys', sessionProof: (sid, jti) => `proof:${sid}:${jti}` },
+    isRedisReady: () => true,
+    config: { get: key => key === 'authentication.sessionIdleEnabled' ? false : 30 },
+    readState: async () => false, putState: async () => {}, stateKey: (...parts) => parts.join(':'),
+    environment: 'production',
+  });
+  assert.equal(await registry.tokenIsRevoked(session, { proofJti: 'shared-proof-id' }), false);
+  assert.equal(await registry.tokenIsRevoked(session, { proofJti: 'shared-proof-id' }), true);
+  assert.equal(await registry.tokenIsRevoked(session, { proofJti: 'fresh-proof-id' }), false);
 });
 test('revoked, idle-expired, missing-account and changed-account sessions return 401', async () => {
   for (const overrides of [

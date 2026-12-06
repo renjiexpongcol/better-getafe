@@ -44,11 +44,15 @@ test('school sign-in, grade publication, and invitation acceptance work end to e
         return route.fulfill({status:response.status,json:await response.json()})
       }
       if (path === '/api/auth/login') {
+        const credentials = route.request().postDataJSON()
+        assert.deepEqual(Object.keys(credentials.proofKey || {}).sort(), ['crv','kty','x','y'])
+        assert.match(route.request().headers()['x-getafe-proof'] || '', /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/)
         if (actor.requireMfa) return route.fulfill({json:{mfaRequired:true,mfaChallengeId:'school-test-challenge'}})
         signedIn = true
         return route.fulfill({json:{user}})
       }
       if (path === '/api/auth/mfa/verify') {
+        assert.match(route.request().headers()['x-getafe-proof'] || '', /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/)
         assert.equal(route.request().postDataJSON().offerTrustedBrowser,true)
         harness.identity(actor.user,'cms',true)
         signedIn = true

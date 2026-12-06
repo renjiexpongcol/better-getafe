@@ -11,6 +11,7 @@ export const redisKeys = Object.freeze({
   userSessions: (kind, userId) => `${prefix}sessions:${safePart(kind)}:${digest(userId)}`,
   userSessionKeys: (kind, userId) => `${prefix}session-keys:${safePart(kind)}:${digest(userId)}`,
   sessionRevoked: sessionId => `${prefix}session-revoked:${digest(sessionId)}`,
+  sessionProof: (sessionId, proofId) => `${prefix}session-proof:${digest(sessionId)}:${digest(proofId)}`,
   rateLimit: (bucket, clientId) => `${prefix}ratelimit:${safePart(bucket)}:${safePart(clientId)}`,
   rateLimitWait: (policy, clientId) => `${prefix}local:wait:${safePart(policy)}:${safePart(clientId)}`,
   rateLimitActive: (policy, clientId) => `${prefix}local:active:${safePart(policy)}:${safePart(clientId)}`,

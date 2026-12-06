@@ -1,5 +1,6 @@
 import { isPublicApiRequest } from './securitySurfaces.js'
 import { publishContentChanged, publishDataChanged, publishLegalContentChanged } from './dataChanges.js'
+import { createDeviceProof } from './deviceProof.js'
 
 // Keep direct callers and shared transport on the same cookie/CSRF contract.
 // Obtain a fresh token for each mutation so login, reset and MFA rotations
@@ -12,6 +13,14 @@ export async function securityFetch(input, options = {}) {
   const headers = new Headers(options.headers)
   if (publicRequest) headers.delete('Authorization')
   const credentials = publicRequest || headers.has('Authorization') ? 'omit' : options.credentials || 'include'
+  if (!publicRequest) {
+    try {
+      const target = typeof input === 'string' ? input : input.url
+      const url = new URL(target, globalThis.location?.origin || 'https://localhost')
+      const proof = await createDeviceProof(method, `${url.pathname}${url.search}`)
+      if (proof) headers.set('X-Getafe-Proof', proof)
+    } catch { /* Unauthenticated and public requests do not have a device key. */ }
+  }
   if (!publicRequest && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && credentials !== 'omit' && !headers.has('Authorization')) {
     const response = await globalThis.fetch('/api/auth/csrf', { credentials, signal: options.signal, cache: 'no-store', headers: { Accept: 'application/json' } })
     if (!response.ok) return response

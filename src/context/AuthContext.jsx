@@ -6,6 +6,7 @@ import { clearPrivateCache } from '../services/requestCache'
 import { normalizePublicError } from '../services/publicError'
 import { pendingReturnUrlKey } from '../authNavigation'
 import { SessionTimeoutWarning } from '../components/SessionTimeoutWarning.jsx'
+import { createAuthTabSync } from '../services/authTabSync.js'
 
 const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
@@ -28,6 +29,7 @@ export function AuthProvider({ children }) {
   const publishedAbsoluteDeadlineRef = useRef(0)
   const sessionEpochRef = useRef(0)
   const sessionControllerRef = useRef(null)
+  const authTabSyncRef = useRef(null)
   const sessionRef = useRef({ promise: null, checkedAt: 0, user: null })
   useEffect(() => () => {
     // Leaving the application drops only its in-memory state, not its cookie.
@@ -125,6 +127,11 @@ export function AuthProvider({ children }) {
         return sessionRef.current.user
       }
       const nextUser = response.ok ? body?.user || null : null
+      const hadAuthenticatedUser = Boolean(sessionRef.current.user)
+      if (hadAuthenticatedUser && !nextUser) {
+        setSignedOut(true)
+        authTabSyncRef.current?.publishLogout()
+      }
       if (nextUser) setSignedOut(false)
       setSessionUnavailable(false)
       if (!nextUser || sessionRef.current.user?.id !== nextUser.id) clearPrivateCache()
@@ -184,6 +191,18 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refreshSessionQuietly()
     const channel = 'BroadcastChannel' in window ? new BroadcastChannel('getafe-auth') : null
+    const authTabSync = createAuthTabSync(() => {
+      ++requestRef.current
+      ++sessionEpochRef.current
+      clearClientAuthState()
+      setSignedOut(true)
+      setUser(null)
+      setSessionExpiresAt(null)
+      setAbsoluteSessionExpiresAt(null)
+      setSessionInitialized(true)
+      setLoading(false)
+    })
+    authTabSyncRef.current = authTabSync
     const onRemoteLogout = event => {
       if (event.data?.type === 'deadline') {
         if (Number.isFinite(Number(event.data.expiresAt))) {
@@ -225,17 +244,6 @@ export function AuthProvider({ children }) {
         if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 30) setWarningMinutes(minutes)
         return
       }
-      if (event.key === 'getafe-auth-logout' || event.data === 'logout') {
-        ++requestRef.current
-        ++sessionEpochRef.current
-        clearClientAuthState()
-        setSignedOut(true)
-        setUser(null)
-        setSessionExpiresAt(null)
-        setAbsoluteSessionExpiresAt(null)
-        setSessionInitialized(true)
-        setLoading(false)
-      }
     }
     const onSessionExpired = () => {
       ++requestRef.current
@@ -250,8 +258,7 @@ export function AuthProvider({ children }) {
       setSessionInitialized(true)
       setSignedOut(true)
       setLoading(false)
-      try { window.localStorage.setItem('getafe-auth-logout', String(Date.now())) } catch {}
-      try { channel?.postMessage('logout') } catch {}
+      authTabSync.publishLogout()
     }
     const onVisibilityChange = () => { if (document.visibilityState === 'visible') refreshSessionQuietly() }
     const onPageShow = () => refreshSessionQuietly()
@@ -300,6 +307,8 @@ export function AuthProvider({ children }) {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       channel?.removeEventListener('message', onRemoteLogout)
       channel?.close()
+      authTabSync.close()
+      if (authTabSyncRef.current === authTabSync) authTabSyncRef.current = null
     }
   }, [clearClientAuthState, refreshSessionQuietly])
 
@@ -342,14 +351,7 @@ export function AuthProvider({ children }) {
     setLoading(false)
     clearClientAuthState()
     setSessionInitialized(true)
-    try { window.localStorage.setItem('getafe-auth-logout', String(Date.now())) } catch {}
-    try {
-      if ('BroadcastChannel' in window) {
-        const channel = new BroadcastChannel('getafe-auth')
-        channel.postMessage('logout')
-        channel.close()
-      }
-    } catch {}
+    authTabSyncRef.current?.publishLogout()
   }, [clearClientAuthState])
 
   const authClient = useMemo(() => createAuthClient({

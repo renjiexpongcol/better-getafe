@@ -25,7 +25,7 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
         return res.status(401).json({ user: null, error: 'Authentication required.' });
       }
       stage = 'check_revocation';
-      if (await tokenIsRevoked(session, { touch: false, requestId: req.requestId })) {
+      if (!req.sessionProof || await tokenIsRevoked(session, { touch: false, requestId: req.requestId, proofJti: req.sessionProof.jti })) {
         clearSessionCookie(res);
         return res.status(401).json({ user: null, error: 'Authentication required.' });
       }

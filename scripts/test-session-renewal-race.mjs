@@ -97,12 +97,12 @@ test('a session check that started before renewal cannot revoke the renewed sess
   app.use(express.json())
   app.use((req, _res, next) => { if (req.body === undefined) req.body = {}; next() })
   app.use('/api', createApiSecurityMiddleware({
-    authenticate: () => ({ ...session }),
+    authenticate: req => { req.sessionProof = {}; return { ...session } },
     isRevoked: tokenIsRevoked,
     validateAccount: async () => true,
   }))
   app.get('/api/auth/me', createSessionEndpoint({
-    authenticated: () => ({ ...session }),
+    authenticated: req => { req.sessionProof = {}; return { ...session } },
     readCookies: () => ({ getafe_session: 'opaque' }),
     SESSION_COOKIE: 'getafe_session',
     config,

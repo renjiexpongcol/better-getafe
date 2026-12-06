@@ -1,3 +1,5 @@
+import crypto from 'node:crypto'
+
 export function sessionTtlSeconds(expiresAt, now = Date.now()) {
   return Math.max(1, Math.ceil((Number(expiresAt) - now) / 1000))
 }
@@ -117,10 +119,12 @@ return 1
 `
 
 export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, readState, putState, stateKey, developmentSessions = new Map(), environment = process.env.NODE_ENV, now = Date.now }) {
+  const usedProofs = new Map()
   const logSessionEvent = (event, requestId, session, reason) => console.info(JSON.stringify({
     event,
     request_id: requestId || null,
     session_kind: session?.kind || null,
+    session_ref: session?.sid ? crypto.createHash('sha256').update(String(session.sid)).digest('hex').slice(0, 16) : null,
     ...(reason ? { reason } : {}),
   }))
   const rememberDevelopmentSession = (sid, metadata) => {
@@ -175,7 +179,7 @@ export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, 
     return Number(result) === 1
   }
 
-  const tokenIsRevoked = async (session, { touch = false, requestId } = {}) => {
+  const tokenIsRevoked = async (session, { touch = false, requestId, proofJti } = {}) => {
     if (!session) return false
     if (!session.sid) {
       if (touch) logSessionEvent('session_renewal_failed', requestId, session, 'missing_session_id')
@@ -189,6 +193,21 @@ export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, 
       throw error
     }
     try {
+      if (proofJti) {
+        const proofKey = redisKeys.sessionProof(session.sid, proofJti)
+        let firstUse
+        if (environment !== 'production' && !registryReady) {
+          for (const [key, expires] of usedProofs) if (expires <= now()) usedProofs.delete(key)
+          firstUse = !usedProofs.has(proofKey)
+          if (firstUse) usedProofs.set(proofKey, now() + 120_000)
+        } else {
+          firstUse = await redis.set(proofKey, '1', { NX: true, EX: 120 }) === 'OK'
+        }
+        if (!firstUse) {
+          logSessionEvent('session_proof_replay', requestId, session, 'proof_id_reused')
+          return true
+        }
+      }
       if (session.signature && await readState(stateKey('revoked-token', session.signature))) {
         logSessionEvent('session_revoked', requestId, session, 'revoked_token')
         if (touch) logSessionEvent('session_renewal_failed', requestId, session, 'revoked')

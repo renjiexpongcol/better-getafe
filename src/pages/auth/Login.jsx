@@ -13,11 +13,12 @@ import { safeReturnPath, setPendingReturnUrl, getPendingReturnUrl, clearPendingR
 import { passwordPassesPolicy } from '../../passwordPolicy'
 import { validatePasswordLogin } from '../../services/loginValidation'
 import AuthBranding from '../../components/AuthBranding'
+import { createDeviceProof, getDeviceProofKey } from '../../services/deviceProof.js'
 import './RememberBrowser.css'
 
 const loginChallengeStorageKey = 'getafe:login:email-challenge'
-const postChallenge = (endpoint, body) => apiFetch(endpoint, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+const postChallenge = async (endpoint, body) => apiFetch(endpoint, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, proofKey: await getDeviceProofKey() }),
   signal: AbortSignal.timeout(15_000),
 })
 const secondsUntil = timestamp => Math.max(0, Math.ceil((Number(timestamp || 0) - Date.now()) / 1000))
@@ -625,14 +626,20 @@ export default function Login() {
           <div className="login-divider"><span>or continue with</span></div>
 
           <div className="login-social-row">
-            <button type="button" disabled={loading} className="login-social" onClick={() => {
+            <button type="button" disabled={loading} className="login-social" onClick={async () => { try {
               const intended = hasReturnUrl ? returnUrl : getPendingReturnUrl()
               if (intended) setPendingReturnUrl(intended)
               const query = new URLSearchParams({ intent: mode === 'register' ? 'signup' : 'signin' })
               if (mode === 'signin') query.set('remember', String(form.remember))
               if (intended) query.set('returnUrl', intended)
+              const proofKey = await getDeviceProofKey()
+              query.set('proofKey', JSON.stringify(proofKey))
+              const proofQuery = new URLSearchParams(query)
+              proofQuery.sort()
+              const target = `/api/auth/google?${proofQuery.toString()}`
+              query.set('proof', await createDeviceProof('GET', target))
               window.location.href = `/api/auth/google?${query}`
-            }}>
+            } catch { setError('Secure sign-in could not access this browser’s protected storage. Enable site storage and try again.') } }}>
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z" />
                 <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z" />

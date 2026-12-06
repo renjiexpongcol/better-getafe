@@ -6,12 +6,13 @@ import { usePublicConfig } from '../../context/PublicConfig'
 import { getPasswordPolicyChecks } from '../../passwordPolicy'
 import { apiFetch } from '../../services/apiTransport'
 import { focusContentTarget } from '../../services/focusManagement'
+import { getDeviceProofKey } from '../../services/deviceProof.js'
 
 const resetRequest = async (endpoint, payload) => {
   const response = await apiFetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, proofKey: await getDeviceProofKey() }),
     signal: AbortSignal.timeout(15_000),
   })
   const data = await response.json().catch(() => null)

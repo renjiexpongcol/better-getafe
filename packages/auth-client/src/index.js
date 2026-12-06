@@ -13,6 +13,7 @@ export const AUTH_ENDPOINTS = Object.freeze({
 })
 
 export const privilegedRoles = Object.freeze(['admin', 'super_admin', 'staff', 'it_support', 'content_manager'])
+import { getDeviceProofKey } from '../../../src/services/deviceProof.js'
 
 export function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase()
@@ -49,7 +50,7 @@ function parseRetryAfter(response, body) {
   return Number.isFinite(retryAfter) ? Math.max(0, retryAfter) : 0
 }
 
-export function createAuthClient({ request, normalizeError, refreshSession, onBeforeRefresh, onSignedOut, recoverSession }) {
+export function createAuthClient({ request, normalizeError, refreshSession, onBeforeRefresh, onSignedOut, recoverSession, getProofKey = getDeviceProofKey }) {
   if (typeof request !== 'function') throw new TypeError('createAuthClient requires a request function')
   const publicAuthError = (response, body, fallback) => {
     if (response.status === 401) return { ok: false, error: 'Unable to sign in. Check your email and password and try again.' }
@@ -76,10 +77,11 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
   return {
     async login(email, password, remember = false) {
       try {
+        const proofKey = await getProofKey()
         const { response, body } = await requestJson(AUTH_ENDPOINTS.login, {
           method: 'POST', credentials: 'include',
           headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' },
-          body: JSON.stringify({ email: normalizeEmail(email), password, remember }),
+          body: JSON.stringify({ email: normalizeEmail(email), password, remember, proofKey }),
         })
         if (!response.ok) return publicAuthError(response, body, 'Invalid email or password.')
         if (body.verificationRequired || body.passwordExpired || body.mfaRequired) return { ok: false, ...body }
@@ -94,10 +96,11 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
     },
     async register(name, email, password, captchaToken) {
       try {
+        const proofKey = await getProofKey()
         const { response, body } = await requestJson(AUTH_ENDPOINTS.register, {
           method: 'POST', credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, email, password, captchaToken }),
+          body: JSON.stringify({ name, email, password, captchaToken, proofKey }),
         })
         if (!response.ok) return publicAuthError(response, body, 'The account could not be created.')
         if (body.verificationRequired) return { ok: false, ...body }

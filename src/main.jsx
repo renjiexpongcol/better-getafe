@@ -9,6 +9,7 @@ import './page-consistency.css'
 import { setupFavicon } from './setupFavicon'
 import { errorContextForPath, normalizePublicError } from './services/publicError'
 import { isPublicApiRequest } from './services/securitySurfaces'
+import { createDeviceProof } from './services/deviceProof.js'
 
 installFocusModality(document);
 setupFavicon();
@@ -53,6 +54,13 @@ window.fetch = (input, init = {}) => {
     credentials: publicRequest ? 'omit' : init.credentials ?? (input instanceof Request ? input.credentials : 'include'),
   }
   const attempt = async () => {
+    if (!publicRequest && !request.headers.has('X-Getafe-Proof')) {
+      try {
+        const target = new URL(requestUrl, window.location.origin)
+        const proof = await createDeviceProof(method, `${target.pathname}${target.search}`)
+        if (proof) request.headers.set('X-Getafe-Proof', proof)
+      } catch { /* The server rejects private requests that lack the browser key proof. */ }
+    }
     // Retry ownership belongs to apiTransport, never to this global wrapper.
     let response = await portalFetch(input, request)
     // Normalize failed API payloads before any feature code can read a raw

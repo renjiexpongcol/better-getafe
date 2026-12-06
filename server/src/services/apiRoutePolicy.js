@@ -140,7 +140,7 @@ export function createApiSecurityMiddleware({ authenticate, isRevoked, validateA
     const shouldAudit = policy.access !== 'PUBLIC' || mutatingMethods.includes(req.method);
     const writeAudit = () => {
       if (!shouldAudit && res.statusCode < 400) return;
-      const session = req.apiSession || authenticate(req);
+      const session = req.apiSession || (req.authProofFailure ? null : authenticate(req));
       const event = {
         event: 'api_security_decision',
         request_id: req.requestId || null,
@@ -166,7 +166,7 @@ export function createApiSecurityMiddleware({ authenticate, isRevoked, validateA
         return privateError(res, 401, 'Authentication required.');
       }
       try {
-        if (await isRevoked(session, { touch: policy.path === '/api/auth/renew', requestId: req.requestId })) return privateError(res, 401, 'Authentication required.');
+        if (await isRevoked(session, { touch: policy.path === '/api/auth/renew', requestId: req.requestId, proofJti: req.sessionProof?.jti })) return privateError(res, 401, 'Authentication required.');
       } catch (error) {
         console.error('API session registry lookup failed:', error.message);
         return privateError(res, 503, 'Authentication service is temporarily unavailable.');

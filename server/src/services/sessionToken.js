@@ -8,8 +8,8 @@ export function signSessionToken(payload, secret) {
 }
 
 export function persistentMfaSession(session, now = Date.now()) {
-  const { id, role, kind, sid, updatedAt, authenticatorVerified } = session;
-  return { id, role, kind, sid, updatedAt, authenticatorVerified, iat: now, remember: true, persistence: 'mfa-24h', exp: now + MFA_SESSION_LIFETIME };
+  const { id, role, kind, sid, updatedAt, authenticatorVerified, proofKey, proofJkt } = session;
+  return { id, role, kind, sid, updatedAt, authenticatorVerified, proofKey, proofJkt, iat: now, remember: true, persistence: 'mfa-24h', exp: now + MFA_SESSION_LIFETIME };
 }
 
 export function verifySessionToken(token, secret, { sessionMinutes, rememberDays }, now = Date.now()) {
