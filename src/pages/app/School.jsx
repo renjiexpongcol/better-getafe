@@ -1,6 +1,11 @@
 import { lazy, Suspense, useState } from 'react'
-import { ArrowLeft, GraduationCap, Mail } from 'lucide-react'
+import {
+  Activity as ActivityIcon, Archive, ArrowLeft, Bell, BookOpen, Building2, CalendarDays, ClipboardCheck,
+  ClipboardList, FileText, GraduationCap, LayoutDashboard, Mail, Menu, Presentation, ShieldCheck,
+  UserCog, UserRound, Users,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
+import ModalDialog from '../../components/ModalDialog.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { Accounts, Activity, Departments, Roles, System } from '../../components/school/SchoolAdmin.jsx'
 import { Catalog, Grading, Learner, Records, Requests, SchoolNotices, Teacher } from '../../components/school/SchoolAcademic.jsx'
@@ -12,31 +17,42 @@ import './School.css'
 
 const StaffAccount = lazy(() => import('../../components/StaffAccount.jsx'))
 
-const tabs = [
-  ['accounts','All users',['accounts.manage'],Accounts],
-  ['administrator','Administrators',['accounts.manage'],Accounts],
-  ['staff','Staff',['accounts.manage'],Accounts],
-  ['teacher','Teachers',['accounts.manage'],Accounts],
-  ['learner','Learners',['accounts.manage'],Accounts],
-  ['departments','Departments',['departments.manage'],Departments],
-  ['roles','Roles and permissions',['roles.manage'],Roles],
-  ['invitations','Account invitations',['accounts.manage'],Activity],
-  ['audit','Account activity',['audit.read'],Activity],
-  ['archived','Archived accounts',['accounts.manage'],Accounts],
-  ['system','System health',['system.health'],System],
-  ['catalog','Academic catalog',['catalog.manage'],Catalog],
-  ['records','Learner records',['records.read'],Records],
-  ['grading','Grade approvals',['grades.review','grades.publish','grades.correct'],Grading],
-  ['documents','Academic documents',['records.read'],Documents],
-  ['staff-records','Department records',staffPermissions,StaffRecords],
-  ['classes','Assigned classes',['classes.assigned'],Teacher],
-  ['my-profile','My profile and schedule',['learner.own'],Learner],
-  ['employee-profile','My school profile',[],EmployeeProfile],
-  ['published','My grades',['learner.own'],Learner],
-  ['attendance','My attendance',['learner.own'],Learner],
-  ['announcements','Announcements and materials',['learner.own'],Learner],
-  ['notices','Publish school notices',['school.publish'],SchoolNotices],
-  ['requests','School requests',['requests.own','requests.support','requests.document','requests.admission'],Requests],
+const navigationGroups = [
+  ['Main', [
+    ['overview','Dashboard',[],null,LayoutDashboard],
+    ['my-profile','My profile and schedule',['learner.own'],Learner,UserRound],
+    ['employee-profile','My school profile',[],EmployeeProfile,UserRound],
+  ]],
+  ['Academics', [
+    ['catalog','Academic catalog',['catalog.manage'],Catalog,BookOpen],
+    ['records','Learner records',['records.read'],Records,GraduationCap],
+    ['grading','Grade approvals',['grades.review','grades.publish','grades.correct'],Grading,ClipboardCheck],
+    ['documents','Academic documents',['records.read','documents.manage'],Documents,FileText],
+    ['staff-records','Department records',staffPermissions,StaffRecords,FileText],
+    ['classes','Assigned classes',['classes.assigned'],Teacher,Presentation],
+    ['published','My grades',['learner.own'],Learner,ClipboardCheck],
+    ['attendance','My attendance',['learner.own'],Learner,CalendarDays],
+  ]],
+  ['School services', [
+    ['announcements','Announcements and materials',['learner.own'],Learner,Bell],
+    ['notices','Publish school notices',['school.publish'],SchoolNotices,Bell],
+    ['requests','School requests',['requests.own','requests.support','requests.document','requests.admission'],Requests,ClipboardList],
+  ]],
+  ['User management', [
+    ['accounts','All users',['accounts.manage'],Accounts,Users],
+    ['administrator','Administrators',['accounts.manage'],Accounts,ShieldCheck],
+    ['staff','Staff',['accounts.manage'],Accounts,UserCog],
+    ['teacher','Teachers',['accounts.manage'],Accounts,Presentation],
+    ['learner','Learners',['accounts.manage'],Accounts,GraduationCap],
+    ['invitations','Account invitations',['accounts.manage'],Activity,Mail],
+    ['archived','Archived accounts',['accounts.manage'],Accounts,Archive],
+  ]],
+  ['Administration', [
+    ['departments','Departments',['departments.manage'],Departments,Building2],
+    ['roles','Roles and permissions',['roles.manage'],Roles,ShieldCheck],
+    ['audit','Account activity',['audit.read'],Activity,ActivityIcon],
+    ['system','System health',['system.health'],System,ActivityIcon],
+  ]],
 ]
 
 function EmployeeProfile({ role,revision }) {
@@ -48,43 +64,88 @@ function EmployeeProfile({ role,revision }) {
   </Panel>}</Load>
 }
 
-function Workspace({ workspace,roleId,setRoleId,change,revision }) {
+function canOpenSection([key, ,permissions],role) {
+  if (key === 'overview') return true
+  if (key === 'employee-profile') return role.entity !== 'learner'
+  if (key === 'documents') return permissions.every(permission => role.permissions.includes(permission))
+  return permissions.some(permission => role.permissions.includes(permission))
+}
+
+function SchoolNavigation({ groups,tab,onSelect }) {
+  return <>
+    <div className="school-sidebar-brand">
+      <img src="/assets/getafe-seal.png" alt="" width="40" height="40" />
+      <div>School Portal<small>Municipality of Getafe</small></div>
+    </div>
+    <nav className="school-nav" aria-label="School workspace">
+      {groups.map(([group,items]) => <div key={group}>
+        <p>{group}</p>
+        <ul>{items.map(([key,title,,,Icon]) => <li key={key}>
+          <button type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => onSelect(key)}>
+            <Icon size={17} aria-hidden="true" />{title}
+          </button>
+        </li>)}</ul>
+      </div>)}
+    </nav>
+  </>
+}
+
+function Workspace({ workspace,roleId,setRoleId,change,revision,accountNavigation }) {
   const [tab,setTab] = useState('overview')
   const [invitation,setInvitation] = useState(null)
+  const [navigationOpen,setNavigationOpen] = useState(false)
   const role = workspace.role
-  const nav = tabs.filter(([key, ,permissions]) => key === 'employee-profile'
-    ? role.entity !== 'learner'
-    : permissions.some(permission => role.permissions.includes(permission)) && (key !== 'documents' || role.permissions.includes('documents.manage')))
-  const selected = nav.find(([key]) => key === tab)
-  const Section = selected?.[3]
+  const groups = navigationGroups.map(([group,items]) => [group,items.filter(item => canOpenSection(item,role))])
+    .filter(([,items]) => items.length)
+  const nav = groups.flatMap(([,items]) => items)
+  const [activeTab,title,,Section] = nav.find(([key]) => key === tab) || nav[0]
   const Dashboard = role.key === 'registrar' ? Grading : role.entity === 'learner' ? Learner : role.entity === 'teacher' ? Teacher
     : role.entity === 'administrator' ? System : nav.some(item => item[0] === 'requests') ? Requests
       : nav.some(item => item[0] === 'staff-records') ? StaffRecords : null
-  return <>
-    <nav className="school-nav" aria-label="School workspace">
-      <button type="button" aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => { setTab('overview'); setInvitation(null) }}>Dashboard</button>
-      {nav.map(([key,title]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined}
-        onClick={() => { setTab(key); setInvitation(null) }}>{title}</button>)}
-    </nav>
-    <div className="school-workspace-content">
-      <div className="school-workspace-heading">
-        <div><p className="school-muted">{role.name}</p><h2>{tab === 'overview' ? 'Dashboard' : selected?.[1]}</h2></div>
-        {workspace.roles.length > 1 && <label className="school-field"><span>Active role</span>
-          <select value={roleId || role.id} onChange={event => setRoleId(event.target.value)}>
-            {workspace.roles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>}
+  function selectSection(key) {
+    setTab(key)
+    setInvitation(null)
+    setNavigationOpen(false)
+    if (key !== activeTab) window.scrollTo(0,0)
+  }
+  return <div className="school-workspace">
+    <aside className="school-sidebar school-sidebar-desktop">
+      <SchoolNavigation groups={groups} tab={activeTab} onSelect={selectSection} />
+    </aside>
+    <div className="school-workspace-main">
+      <header className="school-header school-workspace-header">
+        <button type="button" className="school-menu-toggle" aria-label="Open school navigation" aria-haspopup="dialog" aria-expanded={navigationOpen}
+          onClick={() => setNavigationOpen(true)}><Menu size={22} aria-hidden="true" /></button>
+        <div className="school-heading"><h1>School Management</h1></div>
+        {accountNavigation}
+      </header>
+      <div className="school-workspace-content">
+        <div className="school-workspace-heading">
+          <div><p className="school-muted">{role.name}</p><h2>{title}</h2></div>
+          {workspace.roles.length > 1 && <label className="school-field"><span>Active role</span>
+            <select value={roleId || role.id} onChange={event => setRoleId(event.target.value)}>
+              {workspace.roles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>}
+        </div>
+        {invitation && <Panel title="Invitation code">
+          <p>Share this code privately with the invitee. They must sign in using the invitation email before entering it. This code expires on {new Date(invitation.expires_at).toLocaleDateString('en-PH',{ timeZone:'Asia/Manila' })}.</p>
+          <label className="school-field"><span>One-time code</span><input readOnly value={invitation.token} onFocus={event => event.target.select()}/></label>
+          <button className="ui-button ui-button--outline" type="button" onClick={() => setInvitation(null)}>Close invitation</button>
+        </Panel>}
+        {Section ? <Section key={activeTab} role={role} revision={revision} change={change} view={activeTab} showInvitation={setInvitation}/>
+          : Dashboard ? <Dashboard role={role} revision={revision} change={change} view="overview"/>
+            : <Panel title={role.name}><p>Welcome, {workspace.name}. Choose an available workspace from the navigation.</p></Panel>}
       </div>
-      {invitation && <Panel title="Invitation code">
-        <p>Share this code privately with the invitee. They must sign in using the invitation email before entering it. This code expires on {new Date(invitation.expires_at).toLocaleDateString('en-PH',{ timeZone:'Asia/Manila' })}.</p>
-        <label className="school-field"><span>One-time code</span><input readOnly value={invitation.token} onFocus={event => event.target.select()}/></label>
-        <button className="ui-button ui-button--outline" type="button" onClick={() => setInvitation(null)}>Close invitation</button>
-      </Panel>}
-      {Section ? <Section key={tab} role={role} revision={revision} change={change} view={tab} showInvitation={setInvitation}/>
-        : Dashboard ? <Dashboard role={role} revision={revision} change={change} view="overview"/>
-          : <Panel title={role.name}><p>Welcome, {workspace.name}. Choose an available workspace from the navigation.</p></Panel>}
     </div>
-  </>
+    {navigationOpen && <ModalDialog label="School navigation" backdropClass="school-drawer-layer" surface={false}
+      guardUnsavedChanges={false} onClose={() => setNavigationOpen(false)}>
+      <div className="school-sidebar school-sidebar-drawer">
+        <SchoolNavigation groups={groups} tab={activeTab} onSelect={selectSection} />
+        {accountNavigation}
+      </div>
+    </ModalDialog>}
+  </div>
 }
 
 function SchoolInvitation({ email, accept }) {
@@ -162,15 +223,21 @@ export default function School() {
       setSigningOut(false)
     }
   }
+  const accountNavigation = <nav className="school-header-links" aria-label="Account navigation">
+    {(surface === 'all' || (surface === 'resident' && signedInPath === '/app') || (surface === 'admin' && signedInPath === '/admin')) &&
+      <Link to={signedInPath}><ArrowLeft size={17} aria-hidden="true"/> Better Getafe</Link>}
+    {canNavigateToAccount && <Link to={accountSettings}>Account settings</Link>}
+    <button type="button" className="school-signout" onClick={() => void logout()}>Sign out</button>
+  </nav>
+  const workspace = state.data
+  if (!showSecurity && workspace?.role) return <main className="school-page">
+    <Workspace key={workspace.role.id} workspace={workspace} roleId={roleId} setRoleId={setRoleId} accountNavigation={accountNavigation}
+      change={(resource,body) => change(resource,body,workspace.role.id)} revision={revision}/>
+  </main>
   return <main className="school-page">
     <header className="school-header">
       <div className="school-heading"><GraduationCap size={30} aria-hidden="true"/><h1>School Management</h1></div>
-      <nav className="school-header-links" aria-label="Account navigation">
-        {(surface === 'all' || (surface === 'resident' && signedInPath === '/app') || (surface === 'admin' && signedInPath === '/admin')) &&
-          <Link to={signedInPath}><ArrowLeft size={17} aria-hidden="true"/> Better Getafe</Link>}
-        {canNavigateToAccount && <Link to={accountSettings}>Account settings</Link>}
-        <button type="button" className="school-signout" onClick={() => void logout()}>Sign out</button>
-      </nav>
+      {accountNavigation}
     </header>
     <div className="school-main">
       {showSecurity ? <div className="school-entry school-stack">
@@ -183,10 +250,7 @@ export default function School() {
         <p role="alert" className="school-error">{state.error}</p>
         {roleId && <button type="button" className="ui-button ui-button--outline" onClick={() => setRoleId('')}>Choose an available role</button>}
         <button type="button" className="ui-button ui-button--outline" onClick={() => setRevision(value => value + 1)}>Retry</button>
-      </Panel> : <Load state={state}>{workspace => workspace.role
-        ? <div className="school-workspace"><Workspace key={workspace.role.id} workspace={workspace} roleId={roleId} setRoleId={setRoleId}
-          change={(resource,body) => change(resource,body,workspace.role.id)} revision={revision}/></div>
-        : <div className="school-stack school-entry">
+      </Panel> : <Load state={state}>{workspace => <div className="school-stack school-entry">
           {workspace.accessRequirement === 'enroll-authenticator' && <Panel title="Set up your authenticator">
             <p className="school-muted">School administrators need authenticator verification. Enable it in Account Security and save your recovery codes.</p>
             <div className="school-form-actions">
