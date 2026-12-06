@@ -2074,7 +2074,7 @@ const newsletterDelivery = createNewsletterDelivery({
   getLogoUrl: () => config.get('general.logo'),
   getContactEmail: () => config.get('contact.email') || config.get('general.supportEmail'),
 });
-registerNewsletterAdminRoutes(app, { admin, permission, getPortalPool, delivery: newsletterDelivery, afterQueue: kickNewsletterJobs });
+registerNewsletterAdminRoutes(app, { admin, permission, getPortalPool, delivery: newsletterDelivery, afterQueue: kickNewsletterJobs, deliveryHealth: emailHealth });
 
 app.get('/api/public/config', async (req, res) => {
   // This response contains only intentionally public bootstrap settings. Do

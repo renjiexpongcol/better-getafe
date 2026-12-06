@@ -37,6 +37,7 @@ const bodyFields = {
   '/api/admin/newsletter/settings': ['enabled', 'require_verification', 'send_welcome', 'send_announcements', 'send_news', 'send_events', 'send_emergency_advisories', 'batch_size'],
   '/api/admin/newsletter/campaigns/:id/cancel': [],
   '/api/admin/newsletter/deliveries/:id/retry': [],
+  '/api/admin/newsletter/deliveries/process': [],
   '/api/portal-auth/login': ['email', 'password', 'remember', 'rememberMe', 'accountType'],
   '/api/portal-auth/register': ['name', 'email', 'password', 'captcha', 'captchaToken', 'proofKey'],
   '/api/auth/mfa/verify': ['challengeId', 'code', 'recoveryCode', 'offerTrustedBrowser'],

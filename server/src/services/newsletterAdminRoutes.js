@@ -5,7 +5,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const bounded = (value, fallback, max) => Math.min(max, Math.max(1, Number.isInteger(Number(value)) ? Number(value) : fallback));
 const safeError = error => error?.status ? error.message : 'Newsletter management is temporarily unavailable.';
 
-export function registerNewsletterAdminRoutes(app, { admin, permission, getPortalPool, delivery, afterQueue = () => {} }) {
+export function registerNewsletterAdminRoutes(app, { admin, permission, getPortalPool, delivery, afterQueue = () => {}, deliveryHealth = () => ({ status: 'unknown' }) }) {
   const guard = [admin, permission('newsletter.manage')];
   const handle = work => async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -175,7 +175,11 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
     const [items] = await (await getPortalPool()).execute(`SELECT d.id,d.campaign_id,c.title AS campaign_title,d.delivery_kind,d.recipient_email,d.subject,d.status,d.attempts,d.error_code,d.queued_at,d.sent_at,d.available_at
       FROM newsletter_deliveries d LEFT JOIN newsletter_campaigns c ON c.id=d.campaign_id
       ${status ? 'WHERE d.status=?' : ''} ORDER BY d.queued_at DESC LIMIT ?`, status ? [status, limit] : [limit]);
-    res.json({ items });
+    res.json({ items, worker: { emailStatus: deliveryHealth().status } });
+  }));
+  app.post('/api/admin/newsletter/deliveries/process', ...guard, handle(async (_req, res) => {
+    const result = await afterQueue();
+    res.json({ ok: true, paused: result?.paused === true, sent: Number(result?.sent || 0), failed: Number(result?.failed || 0) });
   }));
   app.post('/api/admin/newsletter/deliveries/:id/retry', ...guard, handle(async (req, res) => {
     const pool = await getPortalPool();

@@ -16,6 +16,14 @@ const automationLabels = {
   send_emergency_advisories: 'Automatically send emergency advisories',
 }
 const stamp = value => value ? new Date(value).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) : '—'
+const manilaDateTimeInput = date => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date).reduce((result, part) => ({ ...result, [part.type]: part.value }), {})
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
+}
+const manilaDateTimeToIso = value => new Date(`${value}:00+08:00`).toISOString()
 
 export default function AdminNewsletter({ canManageEmail = false }) {
   const [tab, setTab] = useState('Overview')
@@ -25,6 +33,7 @@ export default function AdminNewsletter({ canManageEmail = false }) {
   const [campaigns, setCampaigns] = useState([])
   const [templates, setTemplates] = useState([])
   const [deliveries, setDeliveries] = useState([])
+  const [deliveryWorkerStatus, setDeliveryWorkerStatus] = useState('unknown')
   const [filter, setFilter] = useState({ search: '', status: '' })
   const [subscriberOffset, setSubscriberOffset] = useState(0)
   const [campaignForm, setCampaignForm] = useState({ title: '', excerpt: '', imageUrl: '', readUrl: '', scheduledAt: '' })
@@ -58,7 +67,7 @@ export default function AdminNewsletter({ canManageEmail = false }) {
       } else if (tab === 'Email Templates') {
         const result = await requestJson(`${base}/templates`); setTemplates(result.items)
       } else if (tab === 'Delivery Logs') {
-        const result = await requestJson(`${base}/deliveries?limit=100`); setDeliveries(result.items)
+        const result = await requestJson(`${base}/deliveries?limit=100`); setDeliveries(result.items); setDeliveryWorkerStatus(result.worker?.emailStatus || 'unknown')
       }
     } catch (failure) { setError(failure.message || 'Newsletter information could not be loaded.') }
   }, [tab, filter.search, filter.status, subscriberOffset])
@@ -81,8 +90,14 @@ export default function AdminNewsletter({ canManageEmail = false }) {
   })
   const createCampaign = event => {
     event.preventDefault()
+    const scheduledAt = campaignForm.scheduledAt ? manilaDateTimeToIso(campaignForm.scheduledAt) : ''
+    if (scheduledAt && new Date(scheduledAt).getTime() <= Date.now()) {
+      setError('Choose a future delivery time in Philippine time.')
+      setNotice('')
+      return
+    }
     run(async () => {
-      const payload = { ...campaignForm, scheduledAt: campaignForm.scheduledAt ? new Date(campaignForm.scheduledAt).toISOString() : '' }
+      const payload = { ...campaignForm, scheduledAt }
       await requestJson(`${base}/campaigns`, { method: 'POST', body: JSON.stringify(payload) })
       setCampaignForm({ title: '', excerpt: '', imageUrl: '', readUrl: '', scheduledAt: '' })
       setNotice(campaignForm.scheduledAt ? 'Campaign scheduled.' : 'Campaign queued for delivery.')
@@ -96,6 +111,13 @@ export default function AdminNewsletter({ canManageEmail = false }) {
   const sendTest = () => run(async () => {
     await requestJson(`${base}/test-email`, { method: 'POST', body: JSON.stringify({ email: testEmail, templateKey, ...templateForm, title: 'Getafe municipal update', excerpt: 'A sample update from the Municipality of Getafe.', readUrl: window.location.origin + '/news' }) })
     setNotice('Test email queued.')
+  })
+  const processDeliveryQueue = () => run(async () => {
+    const result = await requestJson(`${base}/deliveries/process`, { method: 'POST', body: '{}' })
+    if (result.paused) setNotice('The delivery worker is paused because the email provider is unavailable. Check Admin settings → Email.')
+    else if (result.sent || result.failed) setNotice(`Worker run finished: ${result.sent} sent, ${result.failed} failed.`)
+    else if (deliveryWorkerStatus !== 'healthy') setNotice('The delivery worker is paused because the email provider is not ready. Check Admin settings → Email.')
+    else setNotice('The delivery worker ran. Refresh shortly to see updated delivery statuses.')
   })
 
   return <section className="admin-newsletter">
@@ -128,7 +150,7 @@ export default function AdminNewsletter({ canManageEmail = false }) {
           <label>Short message<textarea required maxLength={4000} value={campaignForm.excerpt} onChange={event => setCampaignForm(value => ({ ...value, excerpt: event.target.value }))} /></label>
           <label>Featured image URL<input type="url" value={campaignForm.imageUrl} onChange={event => setCampaignForm(value => ({ ...value, imageUrl: event.target.value }))} placeholder="Optional HTTPS image URL" /></label>
           <label>Read more link<input type="url" value={campaignForm.readUrl} onChange={event => setCampaignForm(value => ({ ...value, readUrl: event.target.value }))} placeholder="Portal page link (optional)" /></label>
-          <label>Schedule delivery<input type="datetime-local" value={campaignForm.scheduledAt} onChange={event => setCampaignForm(value => ({ ...value, scheduledAt: event.target.value }))} /></label>
+          <label>Schedule delivery (Philippine time)<input type="datetime-local" min={manilaDateTimeInput(new Date())} value={campaignForm.scheduledAt} onChange={event => setCampaignForm(value => ({ ...value, scheduledAt: event.target.value }))} /></label>
           <div className="admin-newsletter-form-actions"><button type="submit" disabled={busy}>Create campaign</button></div>
         </form>
       </section>
@@ -152,7 +174,7 @@ export default function AdminNewsletter({ canManageEmail = false }) {
       </div>
     </section>}
 
-    {tab === 'Delivery Logs' && <section className="admin-newsletter-panel"><h2>Delivery history</h2><div className="admin-newsletter-table-wrap"><table><thead><tr><th>Recipient</th><th>Campaign</th><th>Status</th><th>Attempts</th><th>Queued</th><th>Sent</th><th>Action</th></tr></thead><tbody>{deliveries.map(item => <tr key={item.id}><td>{item.recipient_email}</td><td>{item.campaign_title || item.delivery_kind}</td><td><span className={`newsletter-status ${item.status}`}>{item.status}</span>{item.error_code && <small className="admin-newsletter-error-code">{item.error_code}</small>}</td><td>{item.attempts}</td><td>{stamp(item.queued_at)}</td><td>{stamp(item.sent_at)}</td><td>{item.status === 'failed' && <button type="button" disabled={busy} onClick={() => run(async () => { await requestJson(`${base}/deliveries/${item.id}/retry`, { method: 'POST', body: '{}' }); setNotice('Delivery queued for retry.') })}>Retry</button>}</td></tr>)}</tbody></table>{!deliveries.length && <p className="admin-newsletter-empty">No email deliveries yet.</p>}</div></section>}
+    {tab === 'Delivery Logs' && <section className="admin-newsletter-panel"><div className="admin-newsletter-delivery-heading"><div><h2>Delivery history</h2><p className="admin-newsletter-muted">Email provider: <strong className={`newsletter-provider-status ${deliveryWorkerStatus}`}>{deliveryWorkerStatus}</strong></p></div><button type="button" className="admin-newsletter-process-button" disabled={busy || !deliveries.some(item => item.status === 'queued')} onClick={processDeliveryQueue}>{busy ? 'Processing…' : 'Process queued deliveries'}</button></div>{deliveryWorkerStatus !== 'healthy' && <p className="admin-newsletter-delivery-paused" role="status">Queued deliveries will remain pending until SMTP is configured and available. Check Admin settings → Email.</p>}<div className="admin-newsletter-table-wrap"><table><thead><tr><th>Recipient</th><th>Campaign</th><th>Status</th><th>Attempts</th><th>Queued</th><th>Sent</th><th>Action</th></tr></thead><tbody>{deliveries.map(item => <tr key={item.id}><td>{item.recipient_email}</td><td>{item.campaign_title || item.delivery_kind}</td><td><span className={`newsletter-status ${item.status}`}>{item.status}</span>{item.error_code && <small className="admin-newsletter-error-code">{item.error_code}</small>}</td><td>{item.attempts}</td><td>{stamp(item.queued_at)}</td><td>{stamp(item.sent_at)}</td><td>{item.status === 'failed' && <button type="button" disabled={busy} onClick={() => run(async () => { await requestJson(`${base}/deliveries/${item.id}/retry`, { method: 'POST', body: '{}' }); setNotice('Delivery queued for retry.') })}>Retry</button>}</td></tr>)}</tbody></table>{!deliveries.length && <p className="admin-newsletter-empty">No email deliveries yet.</p>}</div></section>}
   </section>
 }
 

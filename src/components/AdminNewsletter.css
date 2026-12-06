@@ -37,6 +37,15 @@
 .newsletter-status.pending,.newsletter-status.queued,.newsletter-status.scheduled,.newsletter-status.sending { background:#eaf2fb; color:#174a7c; }
 .newsletter-status.failed,.newsletter-status.suppressed,.newsletter-status.cancelled,.newsletter-status.unsubscribed { background:#fff0f0; color:#9c2828; }
 .admin-newsletter-empty { padding:18px; color:#63738c; text-align:center; }
+.admin-newsletter-delivery-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:14px; }
+.admin-newsletter-delivery-heading h2 { margin-bottom:5px; }
+.admin-newsletter-delivery-heading .admin-newsletter-muted { margin:0; font-size:.82rem; }
+.newsletter-provider-status { text-transform:capitalize; }
+.newsletter-provider-status.healthy { color:#17653e; }
+.newsletter-provider-status.disabled,.newsletter-provider-status.degraded { color:#9c2828; }
+.admin-newsletter-process-button { min-height:38px; border:1px solid #174a7c; border-radius:7px; padding:8px 12px; background:#174a7c; color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+.admin-newsletter-process-button:disabled { cursor:not-allowed; opacity:.55; }
+.admin-newsletter-delivery-paused { margin:0 0 12px; padding:10px 12px; border:1px solid #efd4a0; border-radius:8px; background:#fff8e9; color:#765415; font-size:.86rem; }
 .admin-newsletter-template-layout { display:grid; grid-template-columns:minmax(170px,230px) minmax(0,1fr); gap:20px; }
 .admin-newsletter-template-list { display:grid; align-content:start; gap:4px; }
 .admin-newsletter-template-list button { text-align:left; }
@@ -57,6 +66,7 @@
 .admin-newsletter-provider-link { display:inline-flex; gap:8px; align-items:center; margin:4px 0 12px; color:#174a7c; font-weight:700; }
 @media(max-width:760px) {
   .admin-newsletter-panel { padding:14px; }
+  .admin-newsletter-delivery-heading { align-items:flex-start; flex-direction:column; }
   .admin-newsletter-campaign-form,.admin-newsletter-toggles,.admin-newsletter-template-layout { grid-template-columns:1fr; }
   .admin-newsletter-campaign-form label:nth-child(2),.admin-newsletter-form-actions { grid-column:auto; }
   .admin-newsletter-template-list { display:flex; overflow:auto; }
