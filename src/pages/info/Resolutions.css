@@ -36,17 +36,20 @@
 .resolution-document-toolbar { display:flex; width:min(100%,980px); align-items:center; justify-content:space-between; gap:12px; margin:0 auto 16px; }
 .resolution-document-toolbar a,.resolution-document-toolbar button { display:inline-flex; min-height:42px; align-items:center; justify-content:center; gap:8px; padding:0 13px; border:1px solid #c8d5e2; border-radius:7px; background:#fff; color:#173d60; font:inherit; font-weight:650; text-decoration:none; cursor:pointer; }
 .resolution-document-toolbar a:hover,.resolution-document-toolbar button:hover { background:#edf4fb; }
-.resolution-document { width:min(100%,900px); min-height:700px; box-sizing:border-box; margin:0 auto; padding:clamp(28px,6vw,72px); border:1px solid #dce3ea; background:#fff; box-shadow:0 8px 30px rgb(18 43 67 / 8%); color:#202b38; }
-.resolution-document-heading { margin-bottom:34px; text-align:center; }
-.resolution-document-heading p { margin:0 0 5px; color:#31445b; font-size:.9rem; font-weight:650; }
-.resolution-document-heading h1 { margin:26px 0 10px; color:#172b42; font-family:Georgia,'Times New Roman',serif; font-size:clamp(1.35rem,3vw,1.8rem); line-height:1.45; }
-.resolution-document-heading time { color:#617286; font-size:.9rem; }
-.resolution-document-body { color:#202b38; font-family:Georgia,'Times New Roman',serif; font-size:1.04rem; line-height:1.85; overflow-wrap:anywhere; }
+.resolution-document { width:min(100%,816px); min-height:1056px; box-sizing:border-box; margin:0 auto; padding:64px 76px; border:1px solid #dce3ea; background:#fff; box-shadow:0 8px 30px rgb(18 43 67 / 8%); color:#111; }
+.resolution-document-letterhead { display:grid; grid-template-columns:1fr 1fr; align-items:start; min-height:118px; }
+.resolution-document-letterhead img { width:76px; height:76px; object-fit:contain; }
+.resolution-document-jurisdiction { justify-self:end; text-align:center; font-family:Georgia,'Times New Roman',serif; }
+.resolution-document-jurisdiction p { margin:0 0 4px; font-size:.78rem; line-height:1.25; }
+.resolution-document-heading { margin-bottom:32px; text-align:center; }
+.resolution-document-heading h1 { margin:16px 0 9px; color:#111; font-family:Georgia,'Times New Roman',serif; font-size:clamp(1.15rem,2vw,1.4rem); line-height:1.4; }
+.resolution-document-heading time { color:#333; font-family:Georgia,'Times New Roman',serif; font-size:.82rem; }
+.resolution-document-body { color:#111; font-family:Georgia,'Times New Roman',serif; font-size:.92rem; line-height:1.65; overflow-wrap:anywhere; }
 .resolution-document-body p { margin:0 0 1.05em; text-indent:2em; }
-.resolution-document-body h2,.resolution-document-body h3,.resolution-document-body h4 { margin:1.5em 0 .7em; color:#172b42; text-align:center; font-family:Georgia,'Times New Roman',serif; }
+.resolution-document-body h2,.resolution-document-body h3,.resolution-document-body h4 { margin:1.5em 0 .7em; color:#111; text-align:center; font-family:Georgia,'Times New Roman',serif; }
 .resolution-document-body ul,.resolution-document-body ol { padding-left:2em; }
 .resolution-document-body a { color:#075ca7; overflow-wrap:anywhere; }
 .resolution-pdf-frame { display:block; width:100%; height:calc(100vh - 190px); min-height:650px; border:0; background:#f5f6f8; }
 .resolution-document-loading { min-height:60vh; display:grid; place-items:center; color:#627286; }
-@media(max-width:600px) { .resolution-document-page { padding:16px 10px 40px; }.resolution-document-toolbar a,.resolution-document-toolbar button { min-height:40px; padding:0 9px; font-size:.85rem; }.resolution-document { min-height:560px; padding:28px 20px; }.resolution-document-body { font-size:.98rem; }.resolution-pdf-frame { min-height:70vh; height:70vh; } }
+@media(max-width:600px) { .resolution-document-page { padding:16px 10px 40px; }.resolution-document-toolbar a,.resolution-document-toolbar button { min-height:40px; padding:0 9px; font-size:.85rem; }.resolution-document { width:100%; min-height:560px; padding:30px 22px; }.resolution-document-letterhead { min-height:96px; }.resolution-document-letterhead img { width:58px; height:58px; }.resolution-document-jurisdiction p { font-size:.68rem; }.resolution-document-body { font-size:.88rem; }.resolution-pdf-frame { min-height:70vh; height:70vh; } }
 @media print { .resolution-document-page { min-height:0; padding:0; background:#fff; }.resolution-document-toolbar { display:none; }.resolution-document { width:100%; min-height:0; margin:0; padding:0; border:0; box-shadow:none; }.resolution-document-body { color:#000; }.resolution-pdf-frame { height:100vh; min-height:100vh; } }
