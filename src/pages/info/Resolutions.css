@@ -52,4 +52,20 @@
 .resolution-pdf-frame { display:block; width:100%; height:calc(100vh - 190px); min-height:650px; border:0; background:#f5f6f8; }
 .resolution-document-loading { min-height:60vh; display:grid; place-items:center; color:#627286; }
 @media(max-width:600px) { .resolution-document-page { padding:16px 10px 40px; }.resolution-document-toolbar a,.resolution-document-toolbar button { min-height:40px; padding:0 9px; font-size:.85rem; }.resolution-document { width:100%; min-height:560px; padding:30px 22px; }.resolution-document-letterhead { min-height:96px; }.resolution-document-letterhead img { width:58px; height:58px; }.resolution-document-jurisdiction p { font-size:.68rem; }.resolution-document-body { font-size:.88rem; }.resolution-pdf-frame { min-height:70vh; height:70vh; } }
-@media print { .resolution-document-page { min-height:0; padding:0; background:#fff; }.resolution-document-toolbar { display:none; }.resolution-document { width:100%; min-height:0; margin:0; padding:0; border:0; box-shadow:none; }.resolution-document-body { color:#000; }.resolution-pdf-frame { height:100vh; min-height:100vh; } }
+@media print {
+  @page { size:A4 portrait; margin:14mm; }
+  body:has(.resolution-document-page) { margin:0; background:#fff !important; }
+  body:has(.resolution-document-page) .resident-ai-launcher,
+  body:has(.resolution-document-page) .resident-ai-panel,
+  body:has(.resolution-document-page) header,
+  body:has(.resolution-document-page) footer { display:none !important; }
+  .resolution-document-page { display:block !important; width:100%; min-height:0; padding:0; background:#fff; }
+  .resolution-document-toolbar { display:none !important; }
+  .resolution-document { display:block; width:100%; min-height:0; margin:0; padding:0; border:0; box-shadow:none; }
+  .resolution-document-letterhead,.resolution-document-heading,.resolution-document-body { break-inside:avoid-page; }
+  .resolution-document-body { color:#000; }
+  .resolution-document-page:has(.resolution-pdf-frame) .resolution-document-letterhead,
+  .resolution-document-page:has(.resolution-pdf-frame) .resolution-document-heading,
+  .resolution-document-page:has(.resolution-pdf-frame) .resolution-document-body { display:none !important; }
+  .resolution-pdf-frame { display:block; width:100%; height:calc(297mm - 28mm); min-height:0; border:0; background:#fff; }
+}
