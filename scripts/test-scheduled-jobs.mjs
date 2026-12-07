@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { authorizedCron, runScheduledJob } from '../server/src/services/scheduledJobs.js';
 import { readFile } from 'node:fs/promises';
 
-test('newsletter worker runs every minute to pick up due campaigns promptly', async () => {
+test('newsletter delivery is delegated to the external cron worker', async () => {
   const deployment = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  const newsletter = deployment.crons.find(job => job.path === '/api/internal/jobs/newsletter');
-  assert.equal(newsletter?.schedule, '* * * * *');
+  assert.equal(deployment.crons.some(job => job.path === '/api/internal/jobs/newsletter'), false);
 });
 
 test('scheduled endpoints reject missing, malformed and mismatched credentials', () => {

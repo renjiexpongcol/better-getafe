@@ -13,8 +13,7 @@
     { "path": "/api/internal/jobs/civictech-discord", "schedule": "30 16 * * *" },
     { "path": "/api/internal/jobs/notifications", "schedule": "0 17 * * *" },
     { "path": "/api/internal/jobs/knowledge", "schedule": "15 17 * * *" },
-    { "path": "/api/internal/jobs/integrations", "schedule": "30 17 * * *" },
-    { "path": "/api/internal/jobs/newsletter", "schedule": "* * * * *" }
+    { "path": "/api/internal/jobs/integrations", "schedule": "30 17 * * *" }
   ],
   "functions": {
     "api/index.js": { "maxDuration": 180, "includeFiles": "database/**" }
