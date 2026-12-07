@@ -1733,11 +1733,6 @@ function ArticleTable({
   filters,
   onFiltersChange,
 }) {
-  const [typeFilter, setTypeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [timeFilter, setTimeFilter] = useState('');
-  const [locationFilter, setLocationFilter] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
   const locations = (article) => [article.content_type === 'resolution' && 'SB Resolutions', article.show_in_news && 'News', article.show_in_upcoming && 'Upcoming', article.show_in_events && 'Events', article.show_on_homepage && 'Homepage'].filter(Boolean).join(', ') || 'Hidden';
   const updateFilter = (key, value) => {
     const setter = onFiltersChange || (() => {});
@@ -1746,13 +1741,13 @@ function ArticleTable({
   const displayDate = (value) => value ? new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value)) : '—';
   const filteredArticles = articles.filter((article) => {
     const schedule = article.event_start_at ? new Date(article.event_end_at || article.event_start_at) : null;
-    if (typeFilter && article.content_type !== typeFilter) return false;
-    if (statusFilter && article.status !== statusFilter) return false;
-    if (timeFilter === 'upcoming' && (!schedule || schedule < new Date())) return false;
-    if (timeFilter === 'past' && (!schedule || schedule >= new Date())) return false;
-    const locationField = { news: 'show_in_news', upcoming: 'show_in_upcoming', events: 'show_in_events', homepage: 'show_on_homepage' }[locationFilter] || locationFilter;
-    if (locationFilter && (locationFilter === 'resolutions' ? article.content_type !== 'resolution' : !article[locationField])) return false;
-    if (dateFilter && String(article.published_at || '').slice(0, 10) !== dateFilter) return false;
+    if (filters?.type && article.content_type !== filters.type) return false;
+    if (filters?.status && article.status !== filters.status) return false;
+    if (filters?.temporal === 'upcoming' && (!schedule || schedule < new Date())) return false;
+    if (filters?.temporal === 'past' && (!schedule || schedule >= new Date())) return false;
+    const locationField = { news: 'show_in_news', upcoming: 'show_in_upcoming', events: 'show_in_events', homepage: 'show_on_homepage' }[filters?.display] || filters?.display;
+    if (filters?.display && (filters.display === 'resolutions' ? article.content_type !== 'resolution' : !article[locationField])) return false;
+    if (filters?.day && String(article.published_at || '').slice(0, 10) !== filters.day) return false;
     return true;
   });
   const visibleIds = filteredArticles.map((a) => a.id);
@@ -1775,7 +1770,7 @@ function ArticleTable({
   };
   return (
     <div className="cms-table cms-content-table" role="region" aria-label="Municipal content list" tabIndex={0}>
-      <div className="cms-content-filters" aria-label="Filter content"><select aria-label="Filter by content type" value={filters?.type ?? typeFilter} onChange={(e) => { setTypeFilter(e.target.value); updateFilter('type', e.target.value); }}><option value="">All types</option><option value="news">News</option><option value="event">Events</option><option value="meeting">Meetings</option><option value="resolution">SB Resolutions</option></select><select aria-label="Filter by status" value={filters?.status ?? statusFilter} onChange={(e) => { setStatusFilter(e.target.value); updateFilter('status', e.target.value); }}><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option></select><select aria-label="Filter by schedule" value={filters?.temporal ?? timeFilter} onChange={(e) => { setTimeFilter(e.target.value); updateFilter('temporal', e.target.value); }}><option value="">Any date</option><option value="upcoming">Upcoming</option><option value="past">Past</option></select><select aria-label="Filter by display location" value={filters?.display ?? locationFilter} onChange={(e) => { setLocationFilter(e.target.value); updateFilter('display', e.target.value); }}><option value="">All locations</option><option value="news">News page</option><option value="resolutions">SB Resolutions</option><option value="upcoming">Upcoming</option><option value="events">Events page</option><option value="homepage">Homepage</option></select><input aria-label="Filter by published date" type="date" value={filters?.day ?? dateFilter} onChange={(e) => { setDateFilter(e.target.value); updateFilter('day', e.target.value); }} /></div>
+      <div className="cms-content-filters" aria-label="Filter content"><input type="search" aria-label="Search content" maxLength={120} placeholder="Search titles and content" value={filters?.search || ''} onChange={event => updateFilter('search', event.target.value)} /><select aria-label="Filter by content type" value={filters?.type || ''} onChange={e => updateFilter('type', e.target.value)}><option value="">All types</option><option value="news">News</option><option value="event">Events</option><option value="meeting">Meetings</option><option value="resolution">SB Resolutions</option></select><select aria-label="Filter by status" value={filters?.status || ''} onChange={e => updateFilter('status', e.target.value)}><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option></select><select aria-label="Filter by schedule" value={filters?.temporal || ''} onChange={e => updateFilter('temporal', e.target.value)}><option value="">Any date</option><option value="upcoming">Upcoming</option><option value="past">Past</option></select><select aria-label="Filter by display location" value={filters?.display || ''} onChange={e => updateFilter('display', e.target.value)}><option value="">All locations</option><option value="news">News page</option><option value="resolutions">SB Resolutions</option><option value="upcoming">Upcoming</option><option value="events">Events page</option><option value="homepage">Homepage</option></select><input aria-label="Filter by published date" type="date" value={filters?.day || ''} onChange={e => updateFilter('day', e.target.value)} /></div>
       {selectedRows.length > 0 && <div className="bulk-toolbar visible content-bulk-toolbar" role="group" aria-label="Selected content actions">
         <strong role="status">{selectedRows.length} of {visibleIds.length} shown selected</strong>
         <div className="content-bulk-actions">

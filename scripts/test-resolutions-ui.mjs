@@ -96,6 +96,8 @@ try {
       let items = noRecords ? [] : records.filter(record => url.pathname.includes('/admin/') || record.status === 'published')
       const archives = [...new Set(items.filter(item => item.status === 'published').map(item => item.published_at.slice(0, 7)))].sort().reverse().map(month => ({ month, count: items.filter(item => item.status === 'published' && item.published_at.startsWith(month)).length }))
       if (url.searchParams.get('type')) items = items.filter(item => item.content_type === url.searchParams.get('type'))
+      if (url.searchParams.get('status')) items = items.filter(item => item.status === url.searchParams.get('status'))
+      if (url.searchParams.get('search')) items = items.filter(item => item.title.toLowerCase().includes(url.searchParams.get('search').toLowerCase()))
       if (url.searchParams.get('published_month')) items = items.filter(item => item.published_at.startsWith(url.searchParams.get('published_month')))
       if (url.searchParams.get('search')) items = items.filter(item => item.title.toLowerCase().includes(url.searchParams.get('search').toLowerCase()))
       return route.fulfill({ json: { items, archives, total: items.length, page: 1, pages: 1, hasNext: false, hasPrevious: false } })
