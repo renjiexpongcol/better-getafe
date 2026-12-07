@@ -46,8 +46,7 @@
 .resolution-document-body h2,.resolution-document-body h3,.resolution-document-body h4 { margin:1.5em 0 .7em; color:#172b42; text-align:center; font-family:Georgia,'Times New Roman',serif; }
 .resolution-document-body ul,.resolution-document-body ol { padding-left:2em; }
 .resolution-document-body a { color:#075ca7; overflow-wrap:anywhere; }
-.resolution-document-pdf { min-height:calc(100vh - 190px); padding:0; overflow:hidden; }
 .resolution-pdf-frame { display:block; width:100%; height:calc(100vh - 190px); min-height:650px; border:0; background:#f5f6f8; }
 .resolution-document-loading { min-height:60vh; display:grid; place-items:center; color:#627286; }
 @media(max-width:600px) { .resolution-document-page { padding:16px 10px 40px; }.resolution-document-toolbar a,.resolution-document-toolbar button { min-height:40px; padding:0 9px; font-size:.85rem; }.resolution-document { min-height:560px; padding:28px 20px; }.resolution-document-body { font-size:.98rem; }.resolution-pdf-frame { min-height:70vh; height:70vh; } }
-@media print { .resolution-document-page { min-height:0; padding:0; background:#fff; }.resolution-document-toolbar { display:none; }.resolution-document { width:100%; min-height:0; margin:0; padding:0; border:0; box-shadow:none; }.resolution-document-body { color:#000; }.resolution-document-pdf { padding:0; }.resolution-pdf-frame { height:100vh; min-height:100vh; } }
+@media print { .resolution-document-page { min-height:0; padding:0; background:#fff; }.resolution-document-toolbar { display:none; }.resolution-document { width:100%; min-height:0; margin:0; padding:0; border:0; box-shadow:none; }.resolution-document-body { color:#000; }.resolution-pdf-frame { height:100vh; min-height:100vh; } }

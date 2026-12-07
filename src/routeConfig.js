@@ -1,4 +1,5 @@
-import { accessState } from '@getafe/auth-client'
+import { accessState, hasPermission, isPrivilegedRole } from '@getafe/auth-client'
+import { ROUTES } from './routeRegistry.js'
 
 export const routeOverrides = {
   './pages/app/School.jsx': '/app/school',
@@ -81,7 +82,9 @@ export function buildPageRouteManifest(files) {
   return routes
 }
 
-export function getProtectedRouteState({ user, requiredRole }) {
+export function getProtectedRouteState({ user, requiredRole, pathname }) {
+  if (requiredRole === 'admin' && [ROUTES.admin.news, ROUTES.admin.editor].includes(pathname)
+    && isPrivilegedRole(user?.role) && hasPermission(user, 'content.news.manage')) return 'allowed'
   return accessState(user, requiredRole)
 }
 

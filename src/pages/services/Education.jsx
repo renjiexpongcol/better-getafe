@@ -21,7 +21,7 @@ const handbookTopics = [
 ]
 
 function StudentHandbook() {
-  const { content, loading, error, reload } = usePublishedContent('page-student-handbook', { refreshOnFocus: true })
+  const { content, loading, error, reload } = usePublishedContent('page-student-handbook')
   return (
     <section className="education-section education-handbook" aria-labelledby="education-handbook">
       <div className="education-handbook-heading">

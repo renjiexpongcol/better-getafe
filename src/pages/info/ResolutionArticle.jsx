@@ -65,16 +65,14 @@ export default function ResolutionArticle() {
       <Link to="/resolutions"><ArrowLeft size={17} aria-hidden="true" /> SB Resolutions</Link>
       <button type="button" onClick={() => window.print()}><Printer size={17} aria-hidden="true" /> Print document</button>
     </nav>
-    <article className={`resolution-document${pdfUrl ? ' resolution-document-pdf' : ''}`} aria-labelledby="resolution-document-title">
-      {!pdfUrl && <>
-        <header className="resolution-document-heading">
-          <p>Republic of the Philippines · Province of Bohol</p>
-          <p>Municipality of Getafe · Sangguniang Bayan</p>
-          <h1 id="resolution-document-title">{article.title}</h1>
-          {article.published_at && <time dateTime={article.published_at}>{new Intl.DateTimeFormat('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }).format(new Date(article.published_at))}</time>}
-        </header>
-        <div className="resolution-document-body" dangerouslySetInnerHTML={{ __html: article.content || '' }} />
-      </>}
+    <article className="resolution-document" aria-labelledby="resolution-document-title">
+      <header className="resolution-document-heading">
+        <p>Republic of the Philippines · Province of Bohol</p>
+        <p>Municipality of Getafe · Sangguniang Bayan</p>
+        <h1 id="resolution-document-title">{article.title}</h1>
+        {article.published_at && <time dateTime={article.published_at}>{new Intl.DateTimeFormat('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }).format(new Date(article.published_at))}</time>}
+      </header>
+      <div className="resolution-document-body" dangerouslySetInnerHTML={{ __html: article.content || '' }} />
       {pdfUrl && <iframe className="resolution-pdf-frame" src={pdfUrl} title={article.title} referrerPolicy="no-referrer" />}
     </article>
   </main>

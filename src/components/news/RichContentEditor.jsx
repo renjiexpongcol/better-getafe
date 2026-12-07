@@ -5,7 +5,8 @@ import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
 import Underline from '@tiptap/extension-underline'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, Music2, Underline as UnderlineIcon, Video, FolderOpen } from 'lucide-react'
+import { Bold, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, Music2, Paperclip, Underline as UnderlineIcon, Video, FolderOpen } from 'lucide-react'
+import { documentFileAccept, isDocumentFile } from '../../services/mediaUpload'
 import { DestinationFigure, NewsAudio, NewsVideo } from './NewsMediaNodes'
 import './RichContentEditor.css'
 
@@ -25,10 +26,11 @@ const NewsImage = Image.extend({
   },
 }).configure({ inline: false, allowBase64: false })
 
-function fileKind(file) {
+function fileKind(file, allowDocuments) {
   if (IMAGE_TYPES.has(file.type)) return 'image'
   if (AUDIO_TYPES.has(file.type)) return 'audio'
   if (VIDEO_TYPES.has(file.type)) return 'video'
+  if (allowDocuments && isDocumentFile(file)) return 'document'
   return ''
 }
 
@@ -39,8 +41,11 @@ function mediaNode(item, kind) {
   if (kind === 'image') return { type: 'image', attrs: { src, alt: item.original_filename || '', 'data-news-media': id } }
   if (kind === 'audio') return { type: 'newsAudio', attrs: { src, controls: true, preload: 'metadata', 'data-news-media': id } }
   if (kind === 'video') return { type: 'newsVideo', attrs: { src, controls: true, preload: 'metadata', 'data-news-media': id } }
-  const href = src
-  return { type: 'text', text: item.original_filename || 'Download attachment', marks: [{ type: 'link', attrs: { href, title: item.original_filename || 'Download attachment', 'data-news-media': id } }] }
+  const name = item.original_filename || 'Download attachment'
+  return {
+    type: 'paragraph',
+    content: [{ type: 'text', text: name, marks: [{ type: 'link', attrs: { href: src, title: name, 'data-news-media': id } }] }],
+  }
 }
 
 function renumberFigures(editor) {
@@ -58,7 +63,7 @@ function renumberFigures(editor) {
   return true
 }
 
-function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrowseLibrary, onLink, allowMedia }) {
+function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrowseLibrary, onLink, allowMedia, allowDocuments }) {
   const control = (label, Icon, active, action, extra = {}) => (
     <button type="button" className="cms-rich-editor-tool" aria-label={label} title={label}
       aria-pressed={active || false} disabled={!editor || disabled} onClick={action} {...extra}>
@@ -81,6 +86,9 @@ function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrows
       {control('Upload image', ImagePlus, false, () => onChooseUpload('image'))}
       {control('Upload audio', Music2, false, () => onChooseUpload('audio'))}
       {control('Upload video', Video, false, () => onChooseUpload('video'))}
+      {allowDocuments && <button type="button" className="cms-rich-editor-tool cms-rich-editor-library" disabled={!editor || disabled} onClick={() => onChooseUpload('document')}>
+        <Paperclip size={16} aria-hidden="true" /><span>Upload document</span>
+      </button>}
       <button type="button" className="cms-rich-editor-tool cms-rich-editor-library" disabled={!editor || disabled} onClick={onBrowseLibrary}>
         <FolderOpen size={16} aria-hidden="true" /><span>Media library</span>
       </button>
@@ -89,7 +97,7 @@ function ContentToolbar({ editor, disabled, uploadState, onChooseUpload, onBrows
   </div>
 }
 
-export default function RichContentEditor({ value = '', onChange, uploadFile, onUploadingChange, onBrowseLibrary, editorRef, disabled = false, allowMedia = true, figureImages = false }) {
+export default function RichContentEditor({ value = '', onChange, uploadFile, onUploadingChange, onBrowseLibrary, editorRef, disabled = false, allowMedia = true, allowDocuments = false, figureImages = false }) {
   const [error, setError] = useState('')
   const [uploadState, setUploadState] = useState('')
   const inputRefs = useRef({})
@@ -105,7 +113,8 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
     image: 'image/jpeg,image/png,image/webp',
     audio: 'audio/mpeg,audio/wav,audio/ogg',
     video: 'video/mp4,video/webm',
-  }), [])
+    ...(allowDocuments ? { document: documentFileAccept } : {}),
+  }), [allowDocuments])
 
   const setBusy = useCallback((busy, status = '') => {
     uploadStateRef.current = busy
@@ -116,12 +125,12 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
   const uploadFiles = useCallback(async (editor, files, position = null, expectedKind = '') => {
     const validFiles = []
     for (const file of [...files]) {
-      const kind = fileKind(file)
-      if (!kind || (expectedKind && kind !== expectedKind) || !acceptByKind[kind].split(',').includes(file.type)) {
-        setError(`${file.name}: choose a supported image, audio, or video format.`)
+      const kind = fileKind(file, allowDocuments)
+      if (!kind || (expectedKind && kind !== expectedKind)) {
+        setError(`${file.name}: choose a supported ${expectedKind || 'file'} format.`)
         continue
       }
-      if (file.size > TYPE_LIMITS[kind] * 1024 * 1024) {
+      if (TYPE_LIMITS[kind] && file.size > TYPE_LIMITS[kind] * 1024 * 1024) {
         setError(`${file.name}: ${kind} files must be ${TYPE_LIMITS[kind]} MB or smaller.`)
         continue
       }
@@ -143,8 +152,7 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
         const at = Math.max(0, Math.min(insertAt, editor.state.doc.content.size))
         // Block media needs a following text block so ProseMirror can keep its
         // text cursor inside inline content instead of at the document edge.
-        const content = node.type === 'text' ? node : [node, { type: 'paragraph' }]
-        editor.chain().focus().insertContentAt(at, content).run()
+        editor.chain().focus().insertContentAt(at, [node, { type: 'paragraph' }]).run()
         insertAt = editor.state.selection.from
       }
     } catch (failure) {
@@ -152,7 +160,7 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
     } finally {
       setBusy(false)
     }
-  }, [acceptByKind, setBusy])
+  }, [allowDocuments, setBusy])
 
   const extensions = useMemo(() => [
     StarterKit.configure({ heading: { levels: [2, 3] }, link: false, underline: false }),
@@ -259,7 +267,7 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
   }
 
   return <div className={`cms-rich-editor${disabled ? ' is-disabled' : ''}`}>
-    <ContentToolbar editor={editor} disabled={disabled || uploadState !== ''} uploadState={uploadState} allowMedia={allowMedia}
+    <ContentToolbar editor={editor} disabled={disabled || uploadState !== ''} uploadState={uploadState} allowMedia={allowMedia} allowDocuments={allowDocuments}
       onChooseUpload={chooseUpload} onBrowseLibrary={onBrowseLibrary} onLink={addLink} />
     {allowMedia && Object.entries(acceptByKind).map(([kind, accept]) => <input key={kind} ref={element => { inputRefs.current[kind] = element }} className="cms-rich-editor-file-input"
       type="file" accept={accept} multiple aria-label={`Choose ${kind} files`} disabled={disabled || Boolean(uploadState)}

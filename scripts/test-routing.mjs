@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { matchRoutes } from 'react-router-dom'
 import { MODULE_REGISTRY, resolveModuleAccess } from '../src/applicationModuleRegistry.js'
+import { authorizedReturnPath } from '../src/authNavigation.js'
 import { buildPageRouteManifest, getProtectedRouteState, LEGACY_REDIRECTS, resolveResourceResponse } from '../src/routeConfig.js'
 import { adminLocation, getAdminActiveModule, legacyAdminTarget, legacyAppTarget, legacyStaffTarget, normalizePathname, ownedSearch, ROUTES } from '../src/routeRegistry.js'
 
@@ -208,6 +209,13 @@ test('protected route decisions distinguish sign-in from insufficient access', (
   assert.equal(getProtectedRouteState({ user: { role: 'resident' }, requiredRole: 'admin' }), 'forbidden')
   assert.equal(getProtectedRouteState({ user: { role: 'staff' }, requiredRole: 'citizen' }), 'forbidden')
   assert.equal(getProtectedRouteState({ user: { role: 'staff' }, requiredRole: 'staff' }), 'allowed')
+  const editor = { role: 'content_manager', permissions: ['content.news.manage'] }
+  for (const pathname of ['/admin/news', '/admin/editor']) {
+    assert.equal(getProtectedRouteState({ user: editor, requiredRole: 'admin', pathname }), 'allowed')
+    assert.equal(getProtectedRouteState({ user: { role: 'content_manager' }, requiredRole: 'admin', pathname }), 'forbidden')
+    assert.equal(authorizedReturnPath(pathname, editor), pathname)
+  }
+  assert.equal(getProtectedRouteState({ user: editor, requiredRole: 'admin', pathname: '/admin/settings' }), 'forbidden')
 })
 
 test('production fallback preserves API and asset 404s before serving the SPA', () => {

@@ -27,6 +27,8 @@ import "../../citizen.css";
 import "./AdminDashboard.css";
 import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
+import { getProtectedRouteState } from '../../routeConfig';
+import { roleLabels } from '../../components/roleLabels';
 import { ModuleAccessDeniedPage, ModuleNotFoundPage } from "../../components/RouteStatusPages";
 import StableAvatar from "../../components/StableAvatar";
 import SecureAdminAvatar from "../../components/SecureAdminAvatar";
@@ -34,7 +36,7 @@ import { invalidateCachedPrefix } from "../../services/requestCache";
 import { adminLocation, ADMIN_MODULE_PATHS, getAdminActiveModule, ROUTES } from "../../routeRegistry";
 import { normalizePublicError } from "../../services/publicError";
 import { routeRequest } from '../../services/routeRequests';
-import { hasPermission } from '@getafe/auth-client';
+import { hasPermission, privilegedRoles } from '@getafe/auth-client';
 import { area as geojsonArea } from '@turf/area';
 import { booleanContains } from '@turf/boolean-contains';
 import { booleanOverlap } from '@turf/boolean-overlap';
@@ -545,7 +547,9 @@ export default function Admin() {
       setNotice(`Some dashboard data could not be loaded. ${errors.join(" ")}`);
   };
   useEffect(() => {
-    if (authLoading || !routeAuthorized || !["admin", "super_admin"].includes(user?.role)) return;
+    const contentTab = tab === 'news' || tab === 'editor';
+    const allowedRoles = contentTab ? privilegedRoles : ['admin', 'super_admin'];
+    if (authLoading || !routeAuthorized || !allowedRoles.includes(user?.role)) return;
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
@@ -561,9 +565,6 @@ export default function Admin() {
       .finally(() => { if (!controller.signal.aborted) setAccessActivityLoading(false) });
     return () => controller.abort();
   }, [tab, user?.id, canViewAccess, accessActivityRevision]);
-  useEffect(() => {
-    if (tab === 'news' && newsPagination.page !== newsPage) setNewsPage(newsPagination.page);
-  }, [newsPagination.page, newsPage, tab]);
   const draftStorageKey = (suffix) => `getafe-cms-draft:${user?.id || 'anonymous'}:${suffix}`;
   const draftSignature = (value) => {
     const payload = editorDraftPayload(value);
@@ -769,8 +770,11 @@ export default function Admin() {
       setForm(blank);
       editingRef.current = null;
       setEditing(null);
+      if (form.content_type === 'resolution') {
+        setNewsFilters({ type: 'resolution' });
+        setNewsPage(1);
+      }
       navigate(ROUTES.admin.news);
-      load();
     } catch (e) {
       setNotice(e.message);
     } finally {
@@ -1035,7 +1039,7 @@ export default function Admin() {
   };
   if (authLoading) return null;
   if (!user) return <Navigate to="/auth/login" replace />;
-  if (!["admin", "super_admin", "staff", "it_support", "content_manager"].includes(user.role))
+  if (!privilegedRoles.includes(user.role))
     return <Navigate to="/" replace />;
   const addContent = (type = 'news') => {
     const next = { ...blank, content_type: type, ...(type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, send_to_newsletter: false } : {}) };
@@ -1053,7 +1057,10 @@ export default function Admin() {
     ["Access & security", [["groups", "Groups"], ["permissions", "Permissions"], ["policies", "Policies"], ["audit", "Audit log"]]],
     ["Governance", [["privacy", "Privacy Requests"]]],
     ["System", [["ai", "AI Management"], ["settings", "Settings"], ["integrations", "Integrations"], ["errors", "Error Center"]]],
-  ].map(([group, items]) => [group, items.filter(([key]) => hasModulePermission(resolveModule('admin', key), user))]).filter(([, items]) => items.length);
+  ].map(([group, items]) => [group, items.filter(([key]) =>
+    hasModulePermission(resolveModule('admin', key), user)
+    && getProtectedRouteState({ user, requiredRole: 'admin', pathname: ADMIN_MODULE_PATHS[key] }) === 'allowed'
+  )]).filter(([, items]) => items.length);
 
   const selectTab = (key) => {
     setProfileMenuOpen(false);
@@ -1095,7 +1102,7 @@ export default function Admin() {
               <div><dt>Employee ID</dt><dd>{user.eid ? `EID ${user.eid}` : 'Not assigned'}</dd></div>
               <div><dt>Full name</dt><dd>{user.name || 'Not available'}</dd></div>
               <div><dt>Email address</dt><dd>{user.email || 'Not available'}<small>Used for sign-in and account notifications.</small></dd></div>
-              <div className="admin-account-grid-wide"><dt>Role</dt><dd>{user.role === 'super_admin' ? 'Super administrator' : 'Administrator'}</dd></div>
+              <div className="admin-account-grid-wide"><dt>Role</dt><dd>{roleLabels[user.role]}</dd></div>
             </dl>
           </section>
 
@@ -1218,9 +1225,9 @@ export default function Admin() {
             />
             <nav className="cms-pagination" aria-label="News and events pages">
               <span>Showing {newsPagination.total ? (newsPagination.page - 1) * 20 + 1 : 0}–{Math.min(newsPagination.page * 20, newsPagination.total)} of {newsPagination.total}</span>
-              <button type="button" disabled={newsPage <= 1} onClick={() => setNewsPage(page => Math.max(1, page - 1))}>Previous</button>
+              <button type="button" disabled={newsLoading || newsPagination.page <= 1} onClick={() => setNewsPage(newsPagination.page - 1)}>Previous</button>
               <span>Page {newsPagination.page} of {newsPagination.pages}</span>
-              <button type="button" disabled={newsPage >= newsPagination.pages} onClick={() => setNewsPage(page => page + 1)}>Next</button>
+              <button type="button" disabled={newsLoading || newsPagination.page >= newsPagination.pages} onClick={() => setNewsPage(newsPagination.page + 1)}>Next</button>
             </nav>
           </>
         )}
@@ -1274,7 +1281,8 @@ export default function Admin() {
               <Suspense fallback={<div className="cms-rich-editor-loading" role="status">Loading editor…</div>}>
                 <RichContentEditor value={form.content} editorRef={newsContentRef}
                   onChange={content => setForm(current => ({ ...current, content }))}
-                  uploadFile={file => uploadMediaFile(file, { context: 'news-inline' })}
+                  allowDocuments={can('content.media.manage')}
+                  uploadFile={(file, kind) => uploadMediaFile(file, { context: kind === 'document' ? 'news' : 'news-inline' })}
                   onUploadingChange={uploading => setNewsMediaUpload(uploading ? 'content' : '')}
                   onBrowseLibrary={() => setContentLibraryOpen(true)} disabled={saving} />
               </Suspense>

@@ -94,7 +94,7 @@ function ProtectedRoute({ children, admin = false, citizen = false, staff = fals
   if (loading) return <PageLoader />
   if (!user && sessionUnavailable) return <div className="page-loader" role="status" aria-live="polite">Restoring your secure session…</div>
   const requiredRole = admin ? 'admin' : staff ? 'staff' : citizen ? 'citizen' : null
-  const access = getProtectedRouteState({ user, requiredRole })
+  const access = getProtectedRouteState({ user, requiredRole, pathname: normalizePathname(location.pathname) })
   if (access === 'unauthenticated') return <Navigate to={signedOut ? ROUTES.auth.login : loginDestination(location.pathname + location.search + location.hash)} replace />
   if (access === 'forbidden') {
     return <AccessDeniedPage />

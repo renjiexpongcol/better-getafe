@@ -49,7 +49,7 @@ export function authorizedReturnPath(value, user) {
     : /^\/app\/staff(?:\/|$)/.test(pathname) ? 'staff'
       : /^\/app(?:\/|$)/.test(pathname) ? 'app' : null;
   if (!shell) return registeredDestination(pathname) ? safe : null;
-  if (getProtectedRouteState({ user, requiredRole: shell === 'app' ? 'citizen' : shell }) !== 'allowed') return null;
+  if (getProtectedRouteState({ user, requiredRole: shell === 'app' ? 'citizen' : shell, pathname }) !== 'allowed') return null;
   if (shell === 'admin' || shell === 'staff') {
     const route = shell === 'admin' ? adminLocation(pathname) : staffLocation(pathname);
     if (shell === 'staff' && pathname.split('/').length > 5) return null;

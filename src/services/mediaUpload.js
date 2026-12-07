@@ -13,18 +13,26 @@ const uploadErrors = {
   502: 'Media storage could not receive the file. Try again shortly.',
 }
 
-const extensionTypes = {
-  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
-  mp4: 'video/mp4', m4v: 'video/x-m4v', webm: 'video/webm', mov: 'video/quicktime',
-  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac',
+const documentTypes = {
   pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   txt: 'text/plain', csv: 'text/csv',
 }
 
+export const documentFileAccept = Object.keys(documentTypes).map(extension => `.${extension}`).join(',')
+const fileExtension = file => file.name.toLowerCase().split('.').pop()
+export const isDocumentFile = file => Object.hasOwn(documentTypes, fileExtension(file))
+
+const extensionTypes = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+  mp4: 'video/mp4', m4v: 'video/x-m4v', webm: 'video/webm', mov: 'video/quicktime',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac',
+  ...documentTypes,
+}
+
 export async function uploadMediaFile(file, { context = 'media', folder } = {}) {
-  const extension = file.name.toLowerCase().split('.').at(-1)
+  const extension = fileExtension(file)
   const reportedType = Object.values(extensionTypes).includes(file.type) ? file.type : ''
   const contentType = reportedType || extensionTypes[extension]
   if (!contentType || (reportedType && extensionTypes[extension] !== reportedType)) {
