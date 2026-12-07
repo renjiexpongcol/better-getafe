@@ -127,13 +127,15 @@ test('newsletter worker creates one campaign per article or emergency advisory',
   const { db, resource } = await newsletterDatabase(t);
   const article = { id: 'news-1', title: 'Municipal update', slug: 'municipal-update', content_type: 'news', show_in_news: true };
   const banner = { id: 'banner-1', title: 'Municipal advisory', message: 'Advisory text', severity: 'advisory' };
+  const cmsQueries = [];
   const delivery = createNewsletterDelivery({
     getPortalPool: async () => resource,
-    getCmsPool: async () => ({ execute: async sql => [[sql.includes('FROM news ') ? article : banner]] }),
+    getCmsPool: async () => ({ execute: async sql => { cmsQueries.push(sql); return [[sql.includes('FROM news ') ? article : banner]]; } }),
     getPublicOrigin: () => 'https://example.test',
   });
   assert.equal((await delivery.queuePublishedAnnouncements()).campaigns, 1);
   assert.equal((await delivery.queuePublishedAnnouncements()).campaigns, 0);
+  assert.match(cmsQueries[0], /NOT EXISTS \(SELECT 1 FROM newsletter_campaigns c WHERE c\.source_article_id=news\.id\)/);
   assert.equal((await delivery.queueEmergencyAdvisories()).campaigns, 1);
   assert.equal((await delivery.queueEmergencyAdvisories()).campaigns, 0);
   const { rows } = await db.query('SELECT source_article_id FROM newsletter_campaigns ORDER BY source_article_id');

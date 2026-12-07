@@ -57,6 +57,7 @@ export function createNewsletterDelivery({
     const [articles] = await cms.execute(`SELECT id,title,slug,excerpt,featured_image,published_at,content_type,is_important,show_in_news,show_in_events,show_in_upcoming,send_to_newsletter
       FROM news WHERE status='published' AND content_type<>'resolution' AND send_to_newsletter=TRUE
       AND published_at IS NOT NULL AND published_at<=NOW()
+      AND NOT EXISTS (SELECT 1 FROM newsletter_campaigns c WHERE c.source_article_id=news.id)
       ORDER BY published_at ASC LIMIT ?`, [Math.max(1, Math.min(100, limit))]);
     let campaigns = 0, recipients = 0;
     const values = context();
@@ -239,7 +240,7 @@ export function createNewsletterDelivery({
   }
 
   async function processDeliveries({ limit = 40, budgetMs = 40000 } = {}) {
-    if (emailHealth().status !== 'healthy') return { sent: 0, failed: 0, paused: true };
+    if (emailHealth().status !== 'healthy') return { sent: 0, failed: 0, paused: true, reason: 'EMAIL_UNAVAILABLE' };
     const [settingsRows] = await (await getPortalPool()).execute('SELECT enabled,batch_size FROM newsletter_settings WHERE id=TRUE');
     if (!settingsRows.length) return { sent: 0, failed: 0, paused: true };
     const batchSize = Math.min(limit, positive(settingsRows[0]?.batch_size, 40), 100);

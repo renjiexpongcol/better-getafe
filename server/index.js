@@ -2014,7 +2014,11 @@ app.get('/api/internal/jobs/:name', async (req, res) => {
   const { authorizedCron, runScheduledJob } = await import('./src/services/scheduledJobs.js');
   if (!authorizedCron(req.get('authorization'))) return res.status(401).json({ error: 'Scheduler authentication required.' });
   try { return res.json(await runScheduledJob(req.params.name)); }
-  catch (error) { return res.status(error.status || 503).json({ error: 'Scheduled execution is unavailable.' }); }
+  catch (error) {
+    const code = /^[A-Z][A-Z0-9_]{1,47}$/.test(String(error?.code || '')) ? error.code : 'DEPENDENCY_UNAVAILABLE';
+    console.warn(JSON.stringify({ event: 'scheduled_job_failed', job: req.params.name, code }));
+    return res.status(error.status || 503).json({ error: 'Scheduled execution is unavailable.', code });
+  }
 });
 installAiRoutes(app, admin);
 installAdminUsersRoutes(app, admin);

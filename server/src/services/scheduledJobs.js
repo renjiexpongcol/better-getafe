@@ -36,12 +36,21 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
           const { retryCivicTechDiscordNotifications } = await import('./civictechRoutes.js');
           return retryCivicTechDiscordNotifications({ limit: 25 });
         }))();
-    if (result?.error || result?.failed > 0 || result?.busy || result?.paused) throw new Error('Scheduled dependency failed.');
+    // Another invocation may already be draining this queue (for example, a
+    // request-triggered worker). That is a successful no-op for cron: the
+    // existing worker owns the lock and will process the queue.
+    if (result?.busy) {
+      await pool.execute("UPDATE scheduled_job_runs SET status='succeeded',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_key=?", [key]);
+      return { accepted: true, completed: false, reason: 'already_running' };
+    }
+    if (result?.paused) throw Object.assign(new Error('Scheduled job is paused.'), { code: result.reason || 'JOB_PAUSED' });
+    if (result?.error || result?.failed > 0) throw Object.assign(new Error('Scheduled dependency failed.'), { code: 'DEPENDENCY_UNAVAILABLE' });
     await pool.execute("UPDATE scheduled_job_runs SET status='succeeded',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_key=?", [key]);
     return { accepted: true, completed: true };
-  } catch {
-    await pool.execute(`UPDATE scheduled_job_runs SET status='failed',last_error='DEPENDENCY_UNAVAILABLE',
-      lease_until=CURRENT_TIMESTAMP,available_at=CURRENT_TIMESTAMP + (INTERVAL '1 minute' * power(2,attempts)),updated_at=CURRENT_TIMESTAMP WHERE run_key=?`, [key]);
-    throw Object.assign(new Error('Scheduled job could not complete.'), { status: 503 });
+  } catch (error) {
+    const safeCode = /^[A-Z][A-Z0-9_]{1,47}$/.test(String(error?.code || '')) ? error.code : 'DEPENDENCY_UNAVAILABLE';
+    await pool.execute(`UPDATE scheduled_job_runs SET status='failed',last_error=?,
+      lease_until=CURRENT_TIMESTAMP,available_at=CURRENT_TIMESTAMP + (INTERVAL '1 minute' * power(2,attempts)),updated_at=CURRENT_TIMESTAMP WHERE run_key=?`, [safeCode, key]);
+    throw Object.assign(new Error('Scheduled job could not complete.'), { status: 503, code: safeCode });
   }
 }

@@ -29,7 +29,7 @@ export function kickNewsletterJobs() {
   return retainBackgroundTask(pendingNewsletter);
 }
 export async function runServerlessJob(name, dependencies = {}) {
-  if (!await (dependencies.recovery || recoveryJobsAllowed)()) return { paused: true };
+  if (!await (dependencies.recovery || recoveryJobsAllowed)()) return { paused: true, reason: 'BACKGROUND_RECOVERY_PAUSED' };
   const lockName = name === 'email' ? 'notifications' : name;
   const lockDuration = ['notifications', 'email'].includes(name) ? 150000 : name === 'newsletter' ? 170000 : 55000;
   const locked = await (dependencies.lock || withRedisLock)(`bounded-job:${lockName}`, lockDuration, async () => {

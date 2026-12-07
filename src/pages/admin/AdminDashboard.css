@@ -135,6 +135,31 @@
   background: var(--color-bg);
 }
 .admin-portal.portal-v2 .citizen-main { background: var(--color-bg); }
+.admin-portal.portal-v2 {
+  --admin-surface: #fff;
+  --admin-outline: #d9e3ec;
+  --admin-radius: 10px;
+  --admin-control-radius: 7px;
+}
+.admin-portal.portal-v2 :is(.admin-newsletter-panel,.admin-newsletter-metrics article,.access-table-wrap,.access-dialog,.access-profile div,.admin-settings-section,.admin-settings-card,.admin-eservices-panel,.admin-emergency-panel,.admin-ai-panel,.admin-integrations-panel,.admin-error-panel,.managed-content-item) {
+  border-color: var(--admin-outline);
+  border-radius: var(--admin-radius);
+  background-color: var(--admin-surface);
+  box-shadow: none;
+}
+.admin-portal.portal-v2 :is(.access-title h1,.admin-newsletter-panel h2,.access-dialog h2,.admin-settings-section h2,.admin-eservices-panel h2,.admin-emergency-panel h2,.admin-ai-panel h2,.admin-integrations-panel h2,.admin-error-panel h2) {
+  color: var(--admin-ink, #17324d);
+}
+.admin-portal.portal-v2 :is(.admin-newsletter-toolbar input,.admin-newsletter-toolbar select,.admin-newsletter-campaign-form input,.admin-newsletter-campaign-form textarea,.admin-newsletter-template-form input,.admin-newsletter-template-form textarea,.admin-newsletter-test input,.access-toolbar select,.access-form input,.access-form textarea,.access-form select) {
+  border-color: var(--admin-outline);
+  border-radius: var(--admin-control-radius);
+  box-shadow: none;
+}
+.admin-portal.portal-v2 :is(.admin-newsletter-toolbar input,.admin-newsletter-toolbar select,.admin-newsletter-campaign-form input,.admin-newsletter-campaign-form textarea,.admin-newsletter-template-form input,.admin-newsletter-template-form textarea,.admin-newsletter-test input,.access-toolbar select,.access-form input,.access-form textarea,.access-form select):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-brand-primary) 24%, transparent);
+  outline-offset: 1px;
+  border-color: var(--color-brand-primary);
+}
 .admin-portal.portal-v2 .cms button,
 .admin-portal.portal-v2 .upload-btn,
 .admin-portal.portal-v2 .cms-content-filters input,
