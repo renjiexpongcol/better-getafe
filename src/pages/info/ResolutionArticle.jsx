@@ -67,14 +67,10 @@ export default function ResolutionArticle() {
     </nav>
     <article className="resolution-document" aria-labelledby="resolution-document-title">
       <header className="resolution-document-letterhead">
-        <img src="/assets/getafe-seal.png" alt="Municipality of Getafe seal" />
-        <div className="resolution-document-jurisdiction">
-          <p>Republic of the Philippines</p>
-          <p>Province of Bohol</p>
-          <p>Municipality of Getafe</p>
-          <p>Sangguniang Bayan</p>
-        </div>
+        <p>Municipality of Getafe</p>
       </header>
+      <p className="resolution-document-office">TANGGAPAN NG SANGGUNIANG BAYAN</p>
+      <div className="resolution-document-rule" aria-hidden="true" />
       <header className="resolution-document-heading">
         <h1 id="resolution-document-title">{article.title}</h1>
         {article.published_at && <time dateTime={article.published_at}>{new Intl.DateTimeFormat('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }).format(new Date(article.published_at))}</time>}
