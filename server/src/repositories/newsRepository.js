@@ -142,7 +142,13 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
   const existing = allNews.find(n => n.id === articleId);
   if (!existing) return null;
 
-  let baseSlug = contentSlug(b.slug || b.title, b.content_type || existing.content_type);
+  // Draft autosaves can omit immutable editor metadata. Resolve the type once
+  // and use it for both slug policy and persistence so a resolution stays one.
+  const contentType = ['news', 'event', 'meeting', 'resolution'].includes(b.content_type)
+    ? b.content_type
+    : existing.content_type || 'news';
+  const content = { ...b, content_type: contentType };
+  let baseSlug = contentSlug(b.slug || b.title, contentType);
   let finalSlug = baseSlug;
   let n = 2;
   while (finalSlug && allNews.some((x) => x.slug === finalSlug && x.id !== articleId)) {
@@ -151,7 +157,7 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
   
   const updated = now();
   const newStatus = b.status === "published" ? "published" : "draft";
-  const placement = contentFields(b, existing);
+  const placement = contentFields(content, existing);
   const important = placement.content_type !== 'resolution' && (b.is_important === undefined ? Boolean(existing.is_important) : b.is_important === true);
   const newPublishedAt = newStatus === "published" ? (b.published_at || existing.published_at || updated) : null;
 

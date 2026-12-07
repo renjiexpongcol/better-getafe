@@ -37,6 +37,27 @@ test('resolution drafts, edits and publication use the existing content reposito
   assert.deepEqual(resolutionArchives(await getNewsArticles()), [])
 })
 
+test('resolution draft autosaves keep resolution type and update without a revision guard', async () => {
+  const draft = await createNewsArticle({
+    content_type: 'resolution',
+    title: 'SB Resolution 149',
+    excerpt: 'Council resolution',
+    content: '<p>Draft resolution.</p>',
+  }, 'editor')
+
+  const autosaved = await updateNewsArticle(draft.id, {
+    title: 'SB Resolution 149, Series of 2013',
+    excerpt: 'Updated council resolution',
+    content: '<p>Updated draft.</p>',
+    status: 'draft',
+  })
+
+  assert.equal(autosaved.content_type, 'resolution')
+  assert.equal(autosaved.status, 'draft')
+  assert.match(autosaved.slug, /^sb-resolution-149/)
+  assert.equal((await getNewsArticles()).find(item => item.id === draft.id).content_type, 'resolution')
+})
+
 test('archives exclude drafts, future records and other content, with Manila month boundaries', () => {
   assert.equal(publicationMonth('2013-08-31T16:00:00Z'), '2013-09')
   assert.equal(publicationMonth('not a date'), '')
