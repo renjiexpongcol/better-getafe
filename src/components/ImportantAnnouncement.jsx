@@ -98,7 +98,7 @@ function AnnouncementDialog({ notice, onDismiss }) {
   const image = notice.featured_image || notice.featured_image_path
   const description = notice.excerpt?.trim()
 
-  return <ModalDialog labelledBy="important-announcement-title" describedBy={description && !expanded ? 'important-announcement-summary' : undefined} onClose={close}>
+  return <ModalDialog backdropClass="important-announcement-backdrop" labelledBy="important-announcement-title" describedBy={description && !expanded ? 'important-announcement-summary' : undefined} onClose={close}>
     <section className={`important-announcement ${expanded ? 'is-expanded' : 'is-preview'}`}>
       <div ref={scrollRef} className={`important-announcement-body${image ? ' has-image' : ' no-image'}`}>
         {image && (

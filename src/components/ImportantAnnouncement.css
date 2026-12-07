@@ -23,6 +23,27 @@
   overflow-wrap: anywhere;
 }
 
+dialog.modal-layer.important-announcement-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 24px;
+  overflow: auto;
+  background: transparent;
+}
+
+dialog.modal-layer.important-announcement-backdrop[open] { display: grid; }
+dialog.modal-layer.important-announcement-backdrop::backdrop {
+  background: rgb(7 26 51 / 46%);
+  backdrop-filter: blur(2px);
+}
+
 .important-announcement-body {
   display: grid;
   flex: 1 1 auto;
@@ -163,6 +184,7 @@
 }
 
 @media (max-width: 480px) {
+  dialog.modal-layer.important-announcement-backdrop { padding: 12px; }
   .important-announcement, .important-announcement.is-expanded { width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 20px 16px; }
   .important-announcement-content h3 { font-size: 1.5rem; }
   .important-announcement-content > p { margin-top: 18px; padding-top: 18px; }
