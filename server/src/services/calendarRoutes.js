@@ -119,7 +119,7 @@ function validateRecord(body, partial = false) {
   if (data.applicable_year !== undefined && data.applicable_year !== null && (!Number.isInteger(data.applicable_year) || data.applicable_year < 1900 || data.applicable_year > 2200)) throw fail('Enter a valid applicable year.')
   return data
 }
-const result = async work => async (req,res) => {
+const result = work => async (req,res) => {
   try { await work(req,res) }
   catch (error) {
     if (error.status) return res.status(error.status).json({ error:error.message })
