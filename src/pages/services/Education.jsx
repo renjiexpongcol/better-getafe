@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUpRight, BookOpen, Check, GraduationCap } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, Check, GraduationCap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import './Education.css'
 
@@ -32,7 +32,9 @@ function StudentHandbook() {
           ))}
         </ul>
       </div>
-      <div className="education-handbook-mark" aria-hidden="true"><BookOpen size={74} strokeWidth={1.2} /></div>
+      <div className="education-handbook-mark" aria-hidden="true">
+        <img src="/assets/cdg-getafe/education-handbook.png" alt="" />
+      </div>
     </section>
   )
 }
@@ -43,9 +45,8 @@ export default function Education() {
       <section className="education-hero" aria-labelledby="education-title">
         <div className="education-hero-media" aria-hidden="true">
           <img className="education-hero-backdrop" src="/assets/cdg-getafe/education-campus-backdrop.jpg" alt="" />
-          <img className="education-hero-students" src="/assets/cdg-getafe/education-students-foreground.png" alt="" />
+          <img className="education-hero-students" src="/assets/cdg-getafe/education-students-hero-foreground.png" alt="" />
         </div>
-        <div className="education-hero-pattern" aria-hidden="true" />
         <div className="education-container education-hero-inner">
           <div className="education-hero-copy">
             <div className="education-school-mark">
