@@ -20,7 +20,13 @@ export function trustedBrowserCookie(token, secure = process.env.NODE_ENV === 'p
 export function createTrustedMfaBrowser(secret, { read = readState, transact = stateTransaction, now = Date.now } = {}) {
   const proof = parts => crypto.createHmac('sha256', secret).update(JSON.stringify(parts)).digest('hex');
   const fingerprint = userAgent => proof(['mfa-browser-agent', String(userAgent || '').trim().slice(0, 512)]);
-  const accountProof = (user, kind) => proof(['mfa-browser-account', kind, user.id, user.role, user.updated_at ?? user.updatedAt, user.password, user.mfa_secret_encrypted]);
+  // Bind trust to authentication/access credentials, not the general profile
+  // updated_at timestamp. Saving an unrelated profile field must not silently
+  // revoke a browser the account holder explicitly trusted.
+  const accountProof = (user, kind) => proof([
+    'mfa-browser-account', kind, user.id, user.role, user.password,
+    [true, 1].includes(user.mfa_enabled), user.mfa_secret_encrypted,
+  ]);
   const accountKey = (user, kind) => stateKey('mfa-browsers', JSON.stringify([kind, user.id]));
   const browserId = grant => grant.id || proof(['mfa-browser-public-id', grant.token]);
   const active = (current, timestamp) => ({

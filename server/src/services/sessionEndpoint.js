@@ -1,4 +1,5 @@
 import { safeUser } from './authPayload.js';
+import { permissionCatalog } from './authorizationService.js'
 
 export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOKIE, config, clearSessionCookie, tokenIsRevoked, getCmsUserById, getPortalUserById, sessionUpdatedAt, effectiveAccessFor, googleOnboarding, logApiFailure }) {
   return async (req, res) => {
@@ -48,7 +49,9 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
           ...(session.kind === 'portal' ? await googleOnboarding(user) : {}),
           ...(authorization ? {
             groups: authorization.groups.map(group => ({ id: group.id, name: group.name })),
-            permissions: authorization.permissions.filter(permission => permission.allowed).map(permission => permission.id),
+            permissions: user.role === 'super_admin'
+              ? permissionCatalog.map(([permission]) => permission)
+              : authorization.permissions.filter(permission => permission.allowed).map(permission => permission.id),
           } : {}),
         },
         admin: session.kind === 'cms' && ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role),

@@ -56,8 +56,11 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const accounts = [...employees, ...await residents]
       const snapshot = async () => {
         const presence = await presenceForAccounts(accounts)
-        const etag = `"${crypto.createHash('sha256').update(JSON.stringify(presence)).digest('base64url')}"`
-        return { presence, etag }
+        // Account repositories do not guarantee row ordering. Canonicalize
+        // the map before hashing so an unchanged snapshot keeps its ETag.
+        const canonicalPresence = Object.fromEntries(Object.entries(presence).sort(([left], [right]) => left.localeCompare(right)))
+        const etag = `"${crypto.createHash('sha256').update(JSON.stringify(canonicalPresence)).digest('base64url')}"`
+        return { presence: canonicalPresence, etag }
       }
       let current = await snapshot()
       const suppliedTag = req.get('If-None-Match')

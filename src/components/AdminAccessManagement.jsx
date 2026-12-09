@@ -1,6 +1,6 @@
 import PolicyWorkspace from './PolicyWorkspace'
 import { securityFetch as fetch } from '../services/securityFetch.js'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, Check, ChevronLeft, ChevronRight, KeyRound, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import EmployeeProfile from './EmployeeProfile'
 import EmployeeSelect, { useEmployeeOptions } from './EmployeeSelect'
@@ -59,15 +59,16 @@ function UserAccountControls({ user, currentUser, onChanged, setNotice }) {
   const [message, setMessage] = useState('')
   const accountType = user.account_type
   const permissions = new Set(currentUser.permissions || [])
+  const can = permission => currentUser.role === 'super_admin' || permissions.has(permission)
   const protectedTarget = accountType === 'employee' && user.role === 'super_admin' && currentUser.role !== 'super_admin'
   const actions = [
-    ...(!protectedTarget && permissions.has('users.password.reset') ? [{ id: 'password_reset', label: 'Require password reset', description: 'Sign the user out and require a password change the next time they sign in.' }] : []),
-    ...(!protectedTarget && permissions.has('users.mfa.manage') ? [
+    ...(!protectedTarget && can('users.password.reset') ? [{ id: 'password_reset', label: 'Require password reset', description: 'Sign the user out and require a password change the next time they sign in.' }] : []),
+    ...(!protectedTarget && can('users.mfa.manage') ? [
       ...(account?.mfaEnrolled ? [{ id: account.mfaEnabled ? 'mfa_disable' : 'mfa_enable', label: account.mfaEnabled ? 'Disable authenticator MFA' : 'Enable authenticator MFA', description: account.mfaEnabled ? 'Stop authenticator challenges while keeping the current enrollment.' : 'Require the account holder’s verified authenticator at sign-in.' }] : []),
       ...(account?.mfaEnrolled || account?.mfaEnabled ? [{ id: 'mfa_reset', label: 'Reset MFA enrollment', description: 'Remove this authenticator and its recovery codes. MFA will be off until the account enrolls again.' }] : []),
     ] : []),
-    ...(!protectedTarget && permissions.has('users.sessions.revoke') ? [{ id: 'sign_out', label: 'Sign out all sessions', description: 'End every active session for this account.' }] : []),
-    ...(accountType === 'portal' && permissions.has('users.account.manage') ? [{ id: account?.role === 'disabled' ? 'account_enable' : 'account_disable', label: account?.role === 'disabled' ? 'Restore resident account' : 'Disable resident account', description: account?.role === 'disabled' ? 'Allow this resident to sign in again.' : 'Block this resident from signing in.' }] : []),
+    ...(!protectedTarget && can('users.sessions.revoke') ? [{ id: 'sign_out', label: 'Sign out all sessions', description: 'End every active session for this account.' }] : []),
+    ...(accountType === 'portal' && can('users.account.manage') ? [{ id: account?.role === 'disabled' ? 'account_enable' : 'account_disable', label: account?.role === 'disabled' ? 'Restore resident account' : 'Disable resident account', description: account?.role === 'disabled' ? 'Allow this resident to sign in again.' : 'Block this resident from signing in.' }] : []),
   ]
   const descriptions = Object.fromEntries(actions.map(item => [item.id, item.description]))
   const labels = Object.fromEntries(actions.map(item => [item.id, item.label]))
@@ -100,7 +101,7 @@ function UserAccountControls({ user, currentUser, onChanged, setNotice }) {
     {account.mfaEnabled && !account.mfaEnrolled && <p>The authenticator enrollment is incomplete. Reset it before the account holder enrolls again.</p>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
     {self && <p>You cannot run account recovery actions on your own administrator account.</p>}
-    {!actions.length && <p>You do not have account recovery permissions. Ask a super administrator to assign the appropriate access group.</p>}
+    {!actions.length && <p>{currentUser.role === 'super_admin' ? 'No account recovery actions are available for this account.' : 'You do not have account recovery permissions. Ask a super administrator to assign the appropriate access group.'}</p>}
     <div className="access-account-actions">{actions.map(item => <article key={item.id}><div><strong>{item.label}</strong><small>{item.description}</small></div><button type="button" disabled={busy || self} className={item.id === 'account_disable' || item.id === 'mfa_reset' ? 'danger' : ''} onClick={() => setTarget(item.id)}>{item.label}</button></article>)}</div>
     <ConfirmationDialog open={Boolean(target)} busy={busy} themeClass="cms" title={`${labels[target] || 'Confirm account action'}?`} description={descriptions[target] || 'This action changes how the account can sign in.'} confirmLabel={labels[target] || 'Confirm'} tone={['account_disable', 'mfa_reset', 'mfa_disable', 'sign_out'].includes(target) ? 'danger' : 'primary'} onClose={() => setTarget('')} onConfirm={confirm}/>
   </section>
@@ -124,7 +125,7 @@ function UserDialog({ user, data, currentUser, onClose, reload, setNotice }) {
     try { await request(`/api/admin/access/users/${encodeURIComponent(user.id)}/groups`, { method: 'PUT', body: JSON.stringify({ group_ids: groupIds, ...(currentUser.permissions?.includes('eservices.admin') ? { department_ids: departmentIds } : {}) }) }); await reload(); setNotice('Group membership saved. Effective access has been updated.'); onClose() } catch (error) { setError(error.message) } finally { setBusy(false) }
   }
   const activity = data.activity.filter(item => item.target_id === user.id || String(item.new_value || '').includes(user.id) || String(item.previous_value || '').includes(user.id))
-  const canManageAccount = ['users.password.reset', 'users.mfa.manage', 'users.sessions.revoke'].some(permission => currentUser.permissions?.includes(permission))
+  const canManageAccount = currentUser.role === 'super_admin' || ['users.password.reset', 'users.mfa.manage', 'users.sessions.revoke'].some(permission => currentUser.permissions?.includes(permission))
   const tabs = ['profile', ...(canManageAccount ? ['account'] : []), 'groups', 'effective', 'activity']
   return <Dialog title={user.name} subtitle={`${user.email} · EID ${user.eid}`} onClose={onClose} wide busy={busy}><div className="access-detail-tabs" role="tablist">{tabs.map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'groups' ? 'Group Membership' : title(item)}</button>)}</div>{error && <div className="access-feedback error" role="alert">{error}</div>}<div className="access-dialog-body">
     {tab === 'profile' && <EmployeeProfile canGrantSuper={currentUser.role === 'super_admin'} userId={user.id} canEdit={user.id !== currentUser.id && currentUser.permissions?.includes('users.manage') && (user.role !== 'super_admin' || currentUser.role === 'super_admin')} />}
@@ -297,6 +298,7 @@ export default function AdminAccessManagement(props) {
 function AccessDirectory({ currentUser, initialTab = 'users' }) {
   const [tab, setTab] = useState(initialTab)
   const [data, setData] = useState(null)
+  const presenceSnapshotRef = useRef(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [accountType, setAccountType] = useState('all')
@@ -344,13 +346,18 @@ function AccessDirectory({ currentUser, initialTab = 'users' }) {
         if (!active || currentGeneration !== generation) return
         if (result.etag) etag = result.etag
         if (!result.notModified) {
+          const nextPresence = result.presence || {}
+          const previousPresence = presenceSnapshotRef.current
+          const changed = previousPresence !== null && JSON.stringify(nextPresence) !== JSON.stringify(previousPresence)
+          presenceSnapshotRef.current = nextPresence
           setData(current => {
             if (!current) return current
-            const users = current.users.map(user => ({ ...user, presence: result.presence?.[user.id] || 'unknown' }))
+            const users = current.users.map(user => ({ ...user, presence: nextPresence[user.id] || 'unknown' }))
             return { ...current, users }
           })
-          delayIndex = 0
-          schedule(0)
+          if (changed) delayIndex = 0
+          schedule(changed ? 0 : delays[delayIndex])
+          if (!changed) delayIndex = Math.min(delayIndex + 1, delays.length - 1)
           return
         }
         schedule(delays[delayIndex])
@@ -382,8 +389,7 @@ function AccessDirectory({ currentUser, initialTab = 'users' }) {
       if (!visible()) return
       delayIndex = 0
       if (controller) return
-      window.clearTimeout(timer)
-      poll()
+      schedule(delays[0])
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     window.addEventListener('pageshow', resume)
