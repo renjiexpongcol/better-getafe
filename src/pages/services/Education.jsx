@@ -1,6 +1,5 @@
-import { ArrowDown, ArrowUpRight, BookOpen, Check, FileText, GraduationCap } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, BookOpen, Check, GraduationCap } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { usePublishedContent } from '../../hooks/usePublicResource'
 import './Education.css'
 
 const courses = [
@@ -21,33 +20,17 @@ const handbookTopics = [
 ]
 
 function StudentHandbook() {
-  const { content, loading, error, reload } = usePublishedContent('page-student-handbook')
-
   return (
     <section className="education-section education-handbook" id="student-handbook" aria-labelledby="education-handbook-title">
       <div className="education-handbook-copy">
         <span className="education-section-kicker">For current students</span>
         <h2 id="education-handbook-title">Your guide to campus life</h2>
-        <p>Find the policies, academic guidance, and student services you need in the official Colegio de Getafe handbook.</p>
+        <p>For the current student handbook, contact the Colegio de Getafe Registrar and Guidance Office.</p>
         <ul className="education-handbook-topics" role="list">
           {handbookTopics.map(topic => (
             <li key={topic}><Check size={17} aria-hidden="true" />{topic}</li>
           ))}
         </ul>
-        {content?.available ? (
-          <a className="education-button education-button--light" href="/api/public/content/page-student-handbook?download=1">
-            <FileText size={18} aria-hidden="true" />Read the student handbook
-          </a>
-        ) : error ? (
-          <div className="education-handbook-status">
-            <p role="status">The handbook is temporarily unavailable.</p>
-            <button type="button" className="education-button education-button--light" onClick={reload}>Try again</button>
-          </div>
-        ) : (
-          <p className="education-handbook-status" role="status">
-            {loading ? 'Checking handbook availability…' : 'The handbook will be available here once published.'}
-          </p>
-        )}
       </div>
       <div className="education-handbook-mark" aria-hidden="true"><BookOpen size={74} strokeWidth={1.2} /></div>
     </section>
@@ -58,6 +41,10 @@ export default function Education() {
   return (
     <main className="education-landing">
       <section className="education-hero" aria-labelledby="education-title">
+        <div className="education-hero-media" aria-hidden="true">
+          <img className="education-hero-backdrop" src="/assets/cdg-getafe/education-campus-backdrop.jpg" alt="" />
+          <img className="education-hero-students" src="/assets/cdg-getafe/education-students-foreground.png" alt="" />
+        </div>
         <div className="education-hero-pattern" aria-hidden="true" />
         <div className="education-container education-hero-inner">
           <div className="education-hero-copy">
@@ -72,6 +59,7 @@ export default function Education() {
               <a className="education-button education-button--gold" href="#programs">Explore programs <ArrowDown size={18} aria-hidden="true" /></a>
               <Link className="education-button education-button--outline" to="/contact">Contact the municipality <ArrowUpRight size={17} aria-hidden="true" /></Link>
             </div>
+            <p className="education-motto">Towards your brighter future, <strong>VAMOS CDG!</strong></p>
           </div>
           <a className="education-scroll-cue" href="#programs"><span>Scroll to explore</span><ArrowDown size={16} aria-hidden="true" /></a>
         </div>
