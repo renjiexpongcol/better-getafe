@@ -3,18 +3,22 @@ import { getLocalDb, saveLocalDb, isPortalGcp, id, now } from './postgresCompati
 import { hashPassword } from '../services/passwordHashing.js';
 
 export async function getPortalUserByEmail(email) {
+  const normalizedEmail = String(email).trim().toLowerCase();
   if (isPortalGcp()) {
     try { const pool = await getPortalPool(); const [rows] = await pool.execute(
-      "SELECT id, name, email, password, role, mfa_enabled, mfa_secret_encrypted, mfa_recovery_codes, mfa_verified_at, email_verified_at, created_at, updated_at FROM portal_users WHERE email = ?",
-      [String(email).trim().toLowerCase()]
+      "SELECT id, name, email, password, role, mfa_enabled, mfa_secret_encrypted, mfa_recovery_codes, mfa_verified_at, email_verified_at, created_at, updated_at FROM portal_users WHERE lower(email) = ? LIMIT 2",
+      [normalizedEmail]
     );
+    if (rows.length > 1) throw new Error('Multiple resident accounts share this email address.');
     return rows[0] || null;
     } catch (error) { if (process.env.NODE_ENV === 'production' || process.env.AUTH_LOCAL_FALLBACK !== 'true') throw error; }
   }
   
   const db = await getLocalDb();
   if (!db.portal_users) db.portal_users = [];
-  return db.portal_users.find(u => u.email === String(email).toLowerCase()) || null;
+  const matches = db.portal_users.filter(user => String(user.email || '').trim().toLowerCase() === normalizedEmail);
+  if (matches.length > 1) throw new Error('Multiple resident accounts share this email address.');
+  return matches[0] || null;
 }
 
 export async function getPortalUserById(userId) {

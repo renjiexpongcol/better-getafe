@@ -32,6 +32,8 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
   const barangayResource = useBarangays()
   const { user, updateUser } = useAuth()
   const { data, loading, error: dataError, reload } = useCitizen()
+  const fallbackNameRef = useRef(user.name)
+  fallbackNameRef.current = user.name
   const initialFormRef = useRef(emptyForm)
   const [form, setForm] = useState(emptyForm)
   const [saved, setSaved] = useState(false)
@@ -46,12 +48,11 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
 
   useEffect(() => {
     if (!data) return
-    const next = profileFormFromData(data, user.name)
+    const next = profileFormFromData(data, fallbackNameRef.current)
     setForm(next)
     initialFormRef.current = next
-    setSaved(false)
     setConfirmDiscard(false)
-  }, [data, user.name])
+  }, [data])
 
   const dirty = businessDirty || formKeys.some(key => form[key] !== initialFormRef.current[key])
   const guardAction = useCallback(action => {
@@ -80,11 +81,11 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
     setBusy(true)
     try {
       const result = await citizenApi('/profile', { method: 'PUT', body: JSON.stringify(form) })
-      const savedForm = profileFormFromData({ profile: result.profile }, user.name)
+      const savedForm = profileFormFromData({ profile: result.profile }, form.full_name)
       setForm(savedForm)
       initialFormRef.current = savedForm
-      updateUser?.({ name: form.full_name })
       await reload()
+      updateUser?.({ name: savedForm.full_name })
       setSaved(true)
     } catch (cause) {
       setError(cause.message)
@@ -146,6 +147,7 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
         <label>Purok or sitio<input aria-label="Purok or sitio" value={form.purok_sitio} onChange={update('purok_sitio')} maxLength={160} /></label>
         {error && <p className="portal-error" role="alert">{error}</p>}
         {saved && <p className="portal-success" role="status">Profile saved.</p>}
+        {saved && dataError && <p className="portal-muted" role="status">Your changes were saved, but the latest profile data could not be refreshed. The saved values are still shown here.</p>}
         <div className="profile-form-actions">
           <button type="button" className="portal-action-secondary" onClick={requestClose} disabled={busy || avatarBusy}>Cancel</button>
           <button type="submit" className="citizen-primary" disabled={busy || avatarBusy}><Save size={16} aria-hidden="true" />{busy ? 'Saving…' : 'Save changes'}</button>

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useEservice, esApi, Feedback } from './EserviceUI'
 import { routeRequest } from '../services/routeRequests'
 import { PageHeader, Button, MetadataList } from './ui/Primitives'
+import { roleLabels } from './roleLabels'
 import PasswordChangeModal from './PasswordChangeModal'
 import './StaffOperations.css'
 
@@ -20,7 +21,7 @@ function StaffProfile() {
     <PageHeader title="My profile" description="Your employee identity and contact details."/>
     <Feedback loading={state.loading} error={state.error} notice={notice}/>
     {profile&&<section className="staff-panel">
-      <MetadataList items={['name','email','eid','department','position','role'].map(key=>({label:key==='eid'?'Employee ID':key.replace(/\b\w/g,c=>c.toUpperCase()),value:profile[key]||'Not assigned'}))}/>
+      <MetadataList items={['name','email','eid','department','position','role'].map(key=>({label:key==='eid'?'Employee ID':key.replace(/\b\w/g,c=>c.toUpperCase()),value:key==='role'?(roleLabels[profile[key]]||profile[key]):profile[key]||'Not assigned'}))}/>
       <form className="staff-profile-contact" onSubmit={save}>
         <label htmlFor="staff-profile-phone">Contact number<input id="staff-profile-phone" type="tel" autoComplete="tel" maxLength={32} disabled={busy} value={phone??profile.phone??''} onChange={event=>setPhone(event.target.value)}/></label>
         <Button type="submit" busy={busy}>Save contact number</Button>

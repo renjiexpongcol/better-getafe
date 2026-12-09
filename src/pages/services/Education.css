@@ -18,7 +18,7 @@
 .education-hero {
   position: relative;
   isolation: isolate;
-  min-height: min(800px, calc(100svh - 70px));
+  min-height: min(640px, calc(100svh - 70px));
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -50,7 +50,7 @@
   display: flex;
   min-height: inherit;
   align-items: center;
-  padding-block: 70px 94px;
+  padding-block: 42px 76px;
 }
 
 .education-hero-copy { width: min(710px, 72%); }
@@ -59,7 +59,7 @@
   display: flex;
   align-items: center;
   gap: 13px;
-  margin-bottom: clamp(44px, 8vh, 76px);
+  margin-bottom: clamp(24px, 4vh, 42px);
   color: #fff;
   font-size: .9rem;
   font-weight: 750;
@@ -79,11 +79,11 @@
 
 .education-school-mark small { color: rgb(255 255 255 / 70%); font-size: .68rem; font-weight: 550; letter-spacing: .08em; }
 .education-eyebrow, .education-section-kicker { margin: 0 0 12px; color: #cce8c9; font-size: .74rem; font-weight: 800; letter-spacing: .16em; line-height: 1.4; text-transform: uppercase; }
-.education-hero h1 { max-width: 700px; margin: 0; color: #fff; font-size: clamp(3.25rem, 7.7vw, 6.85rem); font-weight: 800; letter-spacing: -.067em; line-height: .98; text-wrap: balance; }
+.education-hero h1 { max-width: 700px; margin: 0; color: #fff; font-size: clamp(3rem, 6.4vw, 5.8rem); font-weight: 800; letter-spacing: -.067em; line-height: .98; text-wrap: balance; }
 .education-hero h1 em { color: var(--education-gold); font-style: normal; }
-.education-hero-description { max-width: 570px; margin: 24px 0 0; color: rgb(255 255 255 / 82%); font-size: clamp(1rem, 1.55vw, 1.2rem); line-height: 1.65; }
-.education-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-.education-motto { margin: 28px 0 0; color: #fff; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(1.05rem, 2vw, 1.4rem); font-style: italic; font-weight: 700; letter-spacing: .01em; }
+.education-hero-description { max-width: 570px; margin: 18px 0 0; color: rgb(255 255 255 / 82%); font-size: clamp(1rem, 1.4vw, 1.1rem); line-height: 1.55; }
+.education-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.education-motto { margin: 18px 0 0; color: #fff; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(1.05rem, 1.8vw, 1.3rem); font-style: italic; font-weight: 700; letter-spacing: .01em; }
 .education-motto strong { margin-left: .18em; color: var(--education-gold); font-family: var(--font-sans, Arial, sans-serif); font-size: .83em; font-style: normal; font-weight: 900; letter-spacing: .11em; }
 
 .education-button {
@@ -163,10 +163,10 @@
 .education-bottom-cta h2 { max-width: 640px; font-size: clamp(1.55rem, 3vw, 2.35rem); }
 
 @media (max-width: 760px) {
-  .education-hero { min-height: min(760px, calc(100svh - 58px)); }
+  .education-hero { min-height: min(660px, calc(100svh - 58px)); }
   .education-hero-copy { width: min(620px, 100%); }
   .education-hero-students { right: -13%; width: min(92vw, 720px); }
-  .education-school-mark { margin-bottom: clamp(40px, 7vh, 64px); }
+  .education-school-mark { margin-bottom: clamp(24px, 4vh, 38px); }
   .education-section-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .education-section-heading > p { max-width: 540px; }
   .education-scholarships-inner { grid-template-columns: 145px minmax(0, 1fr); gap: 30px; }
@@ -177,15 +177,15 @@
 
 @media (max-width: 560px) {
   .education-container { width: calc(100% - 36px); }
-  .education-hero { min-height: 680px; min-height: min(720px, calc(100svh - 58px)); }
+  .education-hero { min-height: 660px; min-height: min(690px, calc(100svh - 58px)); }
   .education-hero-students { right: -24%; width: 125vw; }
-  .education-hero-inner { padding-block: 44px 86px; }
+  .education-hero-inner { padding-block: 32px 74px; }
   .education-school-mark img { width: 50px; height: 50px; }
   .education-school-mark { font-size: .76rem; }
   .education-school-mark small { font-size: .62rem; }
   .education-hero h1 { font-size: clamp(3.1rem, 15vw, 4.7rem); }
   .education-hero-actions { align-items: stretch; flex-direction: column; max-width: 340px; }
-  .education-motto { margin-top: 22px; font-size: 1.05rem; }
+  .education-motto { margin-top: 18px; font-size: 1.05rem; }
   .education-scroll-cue { right: auto; left: 0; }
   .education-anchor-inner { gap: 24px; }
   .education-anchor-nav a { font-size: .8rem; }

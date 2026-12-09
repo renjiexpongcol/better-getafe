@@ -55,6 +55,9 @@ export async function searchDepartmentStaff(query, limit = 10, offset = 0) {
 }
 
 export async function getCmsUserByEmail(email) {
+  const normalizedEmail = String(email).trim().toLowerCase();
   const users = await getCmsUsers();
-  return users.find(u => u.email === String(email).trim().toLowerCase()) || null;
+  const matches = users.filter(user => String(user.email || '').trim().toLowerCase() === normalizedEmail);
+  if (matches.length > 1) throw new Error('Multiple administrator accounts share this email address.');
+  return matches[0] || null;
 }

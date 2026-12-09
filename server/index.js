@@ -484,10 +484,10 @@ const makeToken = (user, kind, remember = false, sessionId = crypto.randomUUID()
   return signSessionToken({ id: user.id, role: user.role, kind, sid: sessionId, updatedAt: sessionUpdatedAt(user), iat: issuedAt, remember, authenticatorVerified, proofKey: publicKey, proofJkt: proofKeyThumbprint(publicKey), exp: issuedAt + (remember ? config.get('authentication.rememberDays') * 86400000 : config.get('authentication.sessionMinutes') * 60000) }, secret);
 };
 
-const verifyBrowserProof = (req, publicKey, target = req.originalUrl || req.url || '') => {
+const verifyBrowserProof = (req, publicKey, target = req.originalUrl || req.url || '', proof = req.headers['x-getafe-proof']) => {
   const normalized = normalizeProofPublicKey(publicKey);
   if (!normalized) return null;
-  return verifySessionProof({ proofKey: normalized, proofJkt: proofKeyThumbprint(normalized) }, req.headers['x-getafe-proof'], req.method, target);
+  return verifySessionProof({ proofKey: normalized, proofJkt: proofKeyThumbprint(normalized) }, proof, req.method, target);
 };
 
 const readCookies = (header = '') => Object.fromEntries(header.split(';').map(part => {
@@ -1300,7 +1300,9 @@ app.get('/api/auth/google', async (req, res) => {
   const proofTargetUrl = new URL(req.originalUrl || req.url, 'https://localhost');
   proofTargetUrl.searchParams.delete('proof');
   proofTargetUrl.searchParams.sort();
-  if (!verifyBrowserProof(req, proofKey, `${proofTargetUrl.pathname}${proofTargetUrl.search}`)) return unavailable();
+  // OAuth starts with a top-level browser navigation, so the proof must travel
+  // in the query string. The proof itself is excluded from the signed target.
+  if (!verifyBrowserProof(req, proofKey, `${proofTargetUrl.pathname}${proofTargetUrl.search}`, req.query.proof)) return unavailable();
   const state = crypto.randomBytes(24).toString('hex');
   const pkce = createPkcePair();
   const remember = intent === 'signup' ? true : req.query.remember === 'true';

@@ -1,7 +1,7 @@
 import { StaffOperationsDashboard, StaffApplicationsQueue } from '../../components/StaffOperations'
 const StaffAccount = lazy(() => import('../../components/StaffAccount'))
 import { lazy, useEffect, useRef, useState } from 'react'
-import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu } from 'lucide-react'
+import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu, ShieldCheck } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { requestJson } from '../../services/apiTransport'
 import { invalidateRouteRequestCache, routeRequest } from '../../services/routeRequests'
@@ -18,11 +18,13 @@ const StaffEservices = lazy(() => import('../../components/StaffEservices'))
 const StaffUtilityPages = lazy(() => import('../../components/StaffUtilityPages'))
 import { ROUTES, staffLocation } from '../../routeRegistry'
 import { hasPermission } from '@getafe/auth-client'
+import { roleLabels } from '../../components/roleLabels'
 
 export default function StaffSysparm() {
   const { user, logout } = useAuth()
   const location = useLocation()
   const routeState = staffLocation(location.pathname)
+  const workspaceTitle = `${roleLabels[user?.role] || 'Municipal staff'} workspace`
   const currentRecordRef = useRef(routeState?.recordId)
   currentRecordRef.current = routeState?.recordId
   const objectId = routeState?.module || 'dashboard'
@@ -154,9 +156,10 @@ export default function StaffSysparm() {
       <aside ref={sidebarRef} role={menuOpen ? 'dialog' : undefined} aria-modal={menuOpen || undefined} aria-label="Staff navigation" className={`staff-sidebar${menuOpen ? ' open' : ''}`}>
         <div className="staff-brand">
           <img src="/assets/getafe-seal.png" alt="Municipality of Getafe" />
-          <span><strong>Municipal staff</strong><small>Getafe citizen portal</small></span>
+          <span><strong>{workspaceTitle}</strong><small>Getafe citizen portal</small></span>
         </div>
-        <nav className="staff-nav" aria-label="Staff workspace">
+        <nav className="staff-nav" aria-label={workspaceTitle}>
+          {['admin', 'super_admin'].includes(user?.role) && <Link to="/admin"><ShieldCheck size={18}/>Administrator dashboard</Link>}
           {can('staff.dashboard.view') && <Link className={objectId === 'dashboard' ? 'active' : ''} to={ROUTES.staff.root}><LayoutDashboard size={18} />Dashboard</Link>}
           {can('requests.view') && <Link className={objectId === 'request-management' ? 'active' : ''} to={ROUTES.staff.requests}><ClipboardList size={18} />Service requests</Link>}
           {can('requests.department.view') && <Link className={objectId === 'e-service-requests' ? 'active' : ''} to="/app/staff/e-requests"><ClipboardList size={18}/>E-service requests</Link>}
