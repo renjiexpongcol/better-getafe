@@ -1,6 +1,7 @@
 import { useDataRevision } from '../hooks/usePublicResource'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, CalendarDays } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import ModalDialog from './ModalDialog'
 import './ImportantAnnouncement.css'
 import { clearExpiredAnnouncementDismissals, dismissAnnouncement, isAnnouncementDismissed } from '../services/announcementDismissals'
@@ -16,14 +17,11 @@ function validDate(value) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-function announcementDetails(notice, expanded) {
-  const type = String(notice.content_type || 'news').toLowerCase()
+function announcementDetails(notice, type) {
   if (!['event', 'meeting'].includes(type)) {
     const published = validDate(notice.published_at)
     if (!published) return []
-    const date = dateFormatter.format(published)
-    const value = expanded ? `${date} • ${timeFormatter.format(published)} PHT` : date
-    return [{ label: 'Published', value, icon: CalendarDays }]
+    return [{ label: 'Published', value: dateFormatter.format(published), icon: CalendarDays }]
   }
 
   const start = validDate(notice.event_start_at)
@@ -72,22 +70,16 @@ export default function ImportantAnnouncement() {
 }
 
 function AnnouncementDialog({ notice, onDismiss }) {
-  const [expanded, setExpanded] = useState(false)
-  const scrollRef = useRef(null)
-  const titleRef = useRef(null)
   const impressionIdRef = useRef(null)
-  const details = announcementDetails(notice, expanded)
+  const type = String(notice.content_type || 'news').toLowerCase()
+  const details = announcementDetails(notice, type)
+  const section = ['event', 'meeting'].includes(type) ? 'events' : 'news'
+  const articlePath = `/${section}/${encodeURIComponent(notice.slug || notice.id)}`
 
   useEffect(() => { impressionIdRef.current = trackAnnouncementInteraction('impression', notice.id) }, [notice.id])
 
-  useEffect(() => {
-    scrollRef.current.scrollTop = 0
-    if (expanded) titleRef.current?.focus({ preventScroll: true })
-  }, [expanded])
-
-  function expand() {
+  function trackOpen() {
     trackAnnouncementInteraction('open', notice.id, impressionIdRef.current)
-    setExpanded(true)
   }
 
   function close() {
@@ -98,9 +90,9 @@ function AnnouncementDialog({ notice, onDismiss }) {
   const image = notice.featured_image || notice.featured_image_path
   const description = notice.excerpt?.trim()
 
-  return <ModalDialog backdropClass="important-announcement-backdrop" labelledBy="important-announcement-title" describedBy={description && !expanded ? 'important-announcement-summary' : undefined} onClose={close}>
-    <section className={`important-announcement ${expanded ? 'is-expanded' : 'is-preview'}`}>
-      <div ref={scrollRef} className={`important-announcement-body${image ? ' has-image' : ' no-image'}`}>
+  return <ModalDialog backdropClass="important-announcement-backdrop" labelledBy="important-announcement-title" describedBy={description ? 'important-announcement-summary' : undefined} onClose={close}>
+    <section className="important-announcement">
+      <div className={`important-announcement-body${image ? ' has-image' : ' no-image'}`}>
         {image && (
           <div className="important-announcement-media">
             <img className="important-announcement-image" src={image} alt={`Announcement artwork for ${notice.title}`} />
@@ -108,7 +100,7 @@ function AnnouncementDialog({ notice, onDismiss }) {
         )}
 
         <div className="important-announcement-content">
-          <h3 ref={titleRef} id="important-announcement-title" tabIndex={-1}>{notice.title}</h3>
+          <h3 id="important-announcement-title" tabIndex={-1} data-focus-target="content">{notice.title}</h3>
 
           {details.length > 0 && (
             <dl className="important-announcement-details">
@@ -122,18 +114,12 @@ function AnnouncementDialog({ notice, onDismiss }) {
             </dl>
           )}
 
-          {(!expanded || !notice.content?.trim()) && description && <p id="important-announcement-summary">{description}</p>}
-
-          {expanded && notice.content?.trim() && (
-            <div className="important-announcement-article" dangerouslySetInnerHTML={{ __html: notice.content }} />
-          )}
-          {!expanded && (
-            <div className="important-announcement-actions">
-              <button type="button" className="important-announcement-primary" onClick={event => { event.stopPropagation(); expand() }}>
-                Read full announcement <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            </div>
-          )}
+          {description && <p id="important-announcement-summary">{description}</p>}
+          <div className="important-announcement-actions">
+            <Link className="important-announcement-primary" to={articlePath} onClick={trackOpen}>
+              Read full announcement <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </div>
     </section>

@@ -153,39 +153,14 @@ dialog.modal-layer.important-announcement-backdrop::backdrop {
 .important-announcement-primary svg { flex: 0 0 auto; }
 .important-announcement-primary:hover { color: var(--announcement-blue); text-decoration: underline; text-underline-offset: 4px; }
 
-.important-announcement.is-preview:hover { border-color: #9bb3c8; }
+.important-announcement:hover { border-color: #9bb3c8; }
 .important-announcement-primary:focus-visible { outline: 2px solid var(--announcement-blue); outline-offset: -2px; }
 .important-announcement-body.no-image h3 { padding-right: 48px; }
 .important-announcement-body { grid-auto-rows: max-content; }
 
-.important-announcement.is-expanded {
-  width: min(920px, calc(100% - 32px));
-  max-width: 920px;
-  padding: clamp(20px, 4vw, 44px);
-  animation: announcement-expand .2s ease-out;
-}
-.is-expanded .important-announcement-image { aspect-ratio: auto; object-fit: contain; }
-.is-expanded .important-announcement-content h3 { font-size: clamp(1.5rem, 3.5vw, 2.25rem); }
-.important-announcement-article {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--announcement-border);
-  color: var(--announcement-text);
-  line-height: 1.7;
-  overflow-x: auto;
-}
-.important-announcement-article > :first-child { margin-top: 0; }
-.important-announcement-article :is(img, video) { max-width: 100%; height: auto; }
-.important-announcement-article pre { white-space: pre-wrap; }
-
-@keyframes announcement-expand {
-  from { opacity: 0; transform: scale(.98); }
-  to { opacity: 1; transform: scale(1); }
-}
-
 @media (max-width: 480px) {
   dialog.modal-layer.important-announcement-backdrop { padding: 12px; }
-  .important-announcement, .important-announcement.is-expanded { width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 20px 16px; }
+  .important-announcement { width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 20px 16px; }
   .important-announcement-content h3 { font-size: 1.5rem; }
   .important-announcement-content > p { margin-top: 18px; padding-top: 18px; }
   .important-announcement-body { gap: 18px; }
@@ -193,7 +168,6 @@ dialog.modal-layer.important-announcement-backdrop::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .important-announcement.is-expanded { animation: none; }
   .important-announcement *,
   .important-announcement *::before,
   .important-announcement *::after {

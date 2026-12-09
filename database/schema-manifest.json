@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "729fcec2eebf2f768d76124c980422a0708db7c237dd051a5badc179395e7faa",
+  "migrationDigest": "bcd6436554d7db3558de8998fc3770d614e26784fc8f02451ff34b0cb6ba042c",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -285,6 +285,10 @@
     {
       "version": "069_school_management.sql",
       "checksum": "fadea3a1f536df9e66b5436c436a6f41b10489ad447501ea0e45ff6d772d88c0"
+    },
+    {
+      "version": "070_allow_all_scheduled_job_names.sql",
+      "checksum": "c6947b1b83342527b982684f0f6dbc486ad5fa4492b0b5e81fd1cb34875fae58"
     }
   ],
   "catalog": {
@@ -19551,7 +19555,7 @@
         "table": "scheduled_job_runs",
         "name": "scheduled_job_runs_name_check",
         "type": "c",
-        "definition": "CHECK (name = ANY (ARRAY['psgc'::text, 'media-cleanup'::text]))"
+        "definition": "CHECK (name = ANY (ARRAY['psgc'::text, 'media-cleanup'::text, 'civictech-discord'::text, 'notifications'::text, 'knowledge'::text, 'integrations'::text, 'newsletter'::text]))"
       },
       {
         "schema": "public",

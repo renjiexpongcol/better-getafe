@@ -7,6 +7,12 @@
 .department-content>*{min-width:0}.department-section{padding-block:24px;border-bottom:1px solid var(--border,#dfe5eb)}
 .department-section h2,.department-office h2{font-size:1.5rem;margin:0 0 20px}.department-section h3{font-size:1.125rem;font-weight:600;margin:0 0 4px}
 .department-prose{white-space:pre-wrap;line-height:1.75;overflow-wrap:anywhere}
+.department-instructions{margin:8px 0 24px;padding-inline-start:1.5rem;line-height:1.65;overflow-wrap:anywhere}
+.department-instructions li + li{margin-top:6px}
+.department-instructions:last-child{margin-bottom:0}
+.social-welfare-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+.social-welfare-groups h3{text-wrap:balance}
+@media(min-width:1024px){.social-welfare-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .department-services,.department-index{list-style:none;padding:0;margin:0}
 .department-services li{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 0;border-top:1px solid var(--border,#dfe5eb)}
 .department-services span,.department-office dt,.department-update time{color:var(--text-secondary,#586a7e);font-size:.875rem}

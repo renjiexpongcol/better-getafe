@@ -2,9 +2,81 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorPage, ResourceNotFound } from '../../components/RouteStatusPages'
 import { departmentRequest } from '../../services/departments'
+import AssessmentServices from './AssessmentServices'
+import CivilRegistryServices from './CivilRegistryServices'
+import EngineeringServices from './EngineeringServices'
+import HealthServices from './HealthServices'
+import SocialWelfareServices from './SocialWelfareServices'
+import TreasuryServices from './TreasuryServices'
 import './Departments.css'
 
 const TextSection = ({ title, text }) => text ? <section className="department-section"><h2>{title}</h2><p className="department-prose">{text}</p></section> : null
+
+function ExecutiveServices() {
+  return <>
+    <section className="department-section" aria-labelledby="mayors-clearance-title">
+      <h2 id="mayors-clearance-title">Securing Mayor's Clearance</h2>
+      <p className="department-prose">
+        Individuals need a Mayor’s Clearance before they can apply for a firearms license.
+        Some employers also require it, including the Philippine National Police (PNP).
+      </p>
+
+      <h3>Requirements</h3>
+      <ul className="department-instructions">
+        <li>Original copy of Police Clearance</li>
+        <li>Original copy of Court Clearance</li>
+        <li>Latest Community Tax Certificate</li>
+        <li>Official receipt from the Municipal Treasurer’s Office</li>
+        <li>Two 2×2 colored ID photos</li>
+        <li>Barangay Clearance</li>
+      </ul>
+
+      <h3>Procedures</h3>
+      <ol className="department-instructions">
+        <li>Submit the required documents to the receiving clerk or employee in charge.</li>
+        <li>The Mayor’s Office staff prepares the clearance or certification.</li>
+        <li>The Municipal Mayor approves the clearance or certification.</li>
+        <li>The office releases the clearance or certification to the client. The client leaves one copy with the Records Section for filing.</li>
+      </ol>
+    </section>
+
+    <section className="department-section" aria-labelledby="executive-services-title">
+      <h2 id="executive-services-title">Executive Services</h2>
+      <a className="department-link" href="https://www.getafe.gov.ph/svc-executive-business-permit.html">Securing a Business Permit</a>
+    </section>
+  </>
+}
+
+function ZoningServices() {
+  return <>
+    <section className="department-section" aria-labelledby="site-zoning-classification-title">
+      <h2 id="site-zoning-classification-title">Securing Certificate of Site Zoning Classification</h2>
+      <p className="department-prose">Site Zoning Classification is requested for record and reference purposes.</p>
+
+      <h3>Requirements</h3>
+      <ul className="department-instructions">
+        <li>Letter-request addressed to the Zoning Coordinator/Municipal Planning and Development Coordinator</li>
+        <li>Lot Plan with vicinity map drawn to scale signed by a Geodetic Engineer</li>
+        <li>Transfer Certificate of Title (TCT) or Deed of Sale</li>
+        <li>Real Property Tax Declaration</li>
+        <li>Certificate of Real Property Tax Payment</li>
+        <li>Special Power of Attorney of the land owner’s authorized representative, if any</li>
+      </ul>
+
+      <h3>Procedures</h3>
+      <ol className="department-instructions">
+        <li>Submit the letter-request together with the requirements.</li>
+        <li>MPDO staff conducts research, review, and verification.</li>
+        <li>The applicant receives the Certificate of Site Zoning Classification.</li>
+      </ol>
+    </section>
+
+    <section className="department-section" aria-labelledby="zoning-services-title">
+      <h2 id="zoning-services-title">Zoning/Planning Services</h2>
+      <a className="department-link" href="https://www.getafe.gov.ph/svc-planning-clearance.html">Zoning Clearance</a>
+    </section>
+  </>
+}
 
 export default function Department() {
   const { slug } = useParams()
@@ -44,6 +116,14 @@ export default function Department() {
       <article><TextSection title="About the Office" text={office.description} />{office.slug === 'executive' && !office.official && <section className="department-section"><h2>Mayor &amp; municipal leadership</h2><Link className="department-link" to="/officials">View municipal officials →</Link></section>}<TextSection title="Responsibilities & functions" text={office.responsibilities} />
         <section className="department-section"><h2>Services &amp; transactions</h2>{office.services.length ? <ul className="department-services">{office.services.map(service => <li key={service.id}><div><h3>{service.name}</h3><span>Municipal service</span></div><Link to={service.href}>{service.category === 'treasury' ? 'Pay online' : 'Request service'} <span aria-hidden="true">→</span></Link></li>)}</ul> : <p>No online services are currently available for this office.</p>}{office.slug === 'health' && <Link className="department-link" to="/services/health">Health services, programs &amp; RHU information →</Link>}{office.slug === 'civil-registry' && <Link className="department-link" to="/services/certificates">View certificate requirements →</Link>}</section>
         {office.services.some(service => ['certificates', 'health', 'business', 'education'].includes(service.category)) && <Link className="department-link" to="/app/appointments?book=1">Book an appointment →</Link>}
+        {office.slug === 'executive' && <ExecutiveServices />}
+        {office.slug === 'engineering' && <EngineeringServices />}
+        {office.slug === 'zoning-planning' && <ZoningServices />}
+        {office.slug === 'treasury' && <TreasuryServices />}
+        {office.slug === 'assessment' && <AssessmentServices />}
+        {office.slug === 'civil-registry' && <CivilRegistryServices />}
+        {office.slug === 'health' && <HealthServices />}
+        {office.slug === 'social-welfare' && <SocialWelfareServices />}
         <TextSection title="Programs & initiatives" text={office.programs} />
         {office.documents.length > 0 && <section className="department-section"><h2>Published documents</h2><ul>{office.documents.map(document => <li key={document.url}><a className="department-link" href={document.url}>{document.name}</a></li>)}</ul></section>}
         {office.announcements.length > 0 && <section className="department-section"><h2>Announcements &amp; updates</h2>{office.announcements.map(item => <article className="department-update" key={item.id}><h3><Link to={`/news/${encodeURIComponent(item.slug)}`}>{item.title}</Link></h3>{item.publishedAt && <time dateTime={item.publishedAt}>{new Date(item.publishedAt).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}</time>}<p>{item.excerpt}</p></article>)}</section>}
