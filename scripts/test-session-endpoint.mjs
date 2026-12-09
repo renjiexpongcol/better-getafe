@@ -85,6 +85,26 @@ test('valid sessions return only allowlisted account and access fields', async (
   assert.deepEqual(response.body.user.groups, [{ id: 'support', name: 'Support' }]);
   assert.doesNotMatch(JSON.stringify(response.body), /NEVER_RETURN|password|mfa_secret|recovery_codes/);
 });
+test('active QA tester sessions expose only their explicitly assigned read-only modules and permissions', async () => {
+  const tester = { ...user, role: 'qa_tester', qa_active: true, qa_modules: ['dashboard', 'content'] };
+  const response = await request(signed({ role: 'qa_tester' }), {
+    getCmsUserById: async () => tester,
+    effectiveAccessFor: async () => ({ groups: [], permissions: [] }),
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.user.role, 'qa_tester');
+  assert.deepEqual(response.body.user.qaModules, ['dashboard', 'content']);
+  assert.deepEqual(response.body.user.permissions, ['admin.dashboard.view', 'content.news.manage']);
+  assert.equal(response.body.admin, true);
+  assert.doesNotMatch(JSON.stringify(response.body), /password|mfa_secret|recovery_codes/);
+});
+test('disabled QA tester sessions are revoked and their cookie is cleared', async () => {
+  const response = await request(signed({ role: 'qa_tester' }), {
+    getCmsUserById: async () => ({ ...user, role: 'qa_tester', qa_active: false, qa_modules: ['dashboard'] }),
+  });
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.cleared, true);
+});
 test('a copied session cookie without the browser private-key proof is rejected', async () => {
   const response = await request(signed(), {}, { cookie: 'getafe_session=copied' }, false);
   assert.equal(response.statusCode, 401);

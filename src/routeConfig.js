@@ -1,5 +1,6 @@
 import { accessState, hasPermission, isPrivilegedRole } from '@getafe/auth-client'
-import { ROUTES } from './routeRegistry.js'
+import { ADMIN_MODULE_PATHS, ROUTES } from './routeRegistry.js'
+import { hasModulePermission, resolveModule } from './applicationModuleRegistry.js'
 
 export const routeOverrides = {
   './pages/app/School.jsx': '/app/school',
@@ -83,6 +84,10 @@ export function buildPageRouteManifest(files) {
 }
 
 export function getProtectedRouteState({ user, requiredRole, pathname }) {
+  if (requiredRole === 'admin' && user?.role === 'qa_tester') {
+    const module = Object.entries(ADMIN_MODULE_PATHS).find(([, path]) => path === pathname)?.[0]
+    if (module && hasModulePermission(resolveModule('admin', module), user)) return 'allowed'
+  }
   if (requiredRole === 'admin' && [ROUTES.admin.news, ROUTES.admin.editor].includes(pathname)
     && isPrivilegedRole(user?.role) && hasPermission(user, 'content.news.manage')) return 'allowed'
   return accessState(user, requiredRole)

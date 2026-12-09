@@ -1,0 +1,333 @@
+openapi: 3.1.0
+info:
+  title: Getafe Pass API
+  version: 1.0.0
+  description: >-
+    Getafe Pass API contract. Its separate registry service currently implements
+    resident registration, versioned self-profile correction/verification reads, consent
+    review/revocation, and platform-admin department/application draft registration.
+    All endpoints require TLS, request IDs, validation, rate limiting, purpose-bound
+    authorization and redacted audit. No endpoint provides unrestricted enumeration.
+servers:
+  - url: https://{passHost}/api/v1
+    variables:
+      passHost:
+        default: pass.example.invalid
+security:
+  - bearerAuth: []
+paths:
+  /residents/registration:
+    post:
+      operationId: registerResident
+      summary: Create the authenticated resident's initial level-zero registry account
+      description: >-
+        Requires an enabled application and department, the resident:register scope,
+        and an active DPO/legal-approved resident-registration purpose. Client-supplied
+        contacts are stored unverified; a verified signed OIDC contact claim can be
+        stored as verified when policy allows the field. Retries for an existing active identity link
+        return the same opaque Getafe Pass ID and never overwrite profile data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [firstName, lastName]
+              properties:
+                firstName: { type: string, minLength: 1, maxLength: 100 }
+                middleName: { type: string, maxLength: 100 }
+                lastName: { type: string, minLength: 1, maxLength: 100 }
+                suffix: { type: string, maxLength: 24 }
+                preferredName: { type: string, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 254, description: Stored unverified until separately verified }
+                mobile: { type: string, maxLength: 32, description: Stored unverified until separately verified }
+      responses:
+        '201': { description: Account created at verification level 0 with a unique opaque Getafe Pass ID }
+        '200': { description: Existing account returned idempotently without profile changes }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /residents/me:
+    get:
+      operationId: getMyResidentProfile
+      summary: Read the authenticated resident's explicitly scoped profile fields
+      parameters:
+        - $ref: '#/components/parameters/ProcessingPurpose'
+      responses:
+        '200':
+          description: Scoped resident profile, never an unrestricted record
+          headers:
+            ETag:
+              schema: { type: string, pattern: '^"[1-9][0-9]*"$' }
+              description: Current profile version for If-Match on a supported correction
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: correctMyPreferredName
+      summary: Correct the authenticated resident's non-sensitive preferred name
+      description: Requires the resident:profile:update token scope, its approved application permission, and the active resident-self-service purpose. Legal names, birth date, email, mobile, and residency changes are rejected until their review or verification workflows are available. Send the strong ETag from the latest profile read in If-Match.
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string, pattern: '^"[1-9][0-9]*"$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [preferredName]
+              properties:
+                preferredName: { type: [string, 'null'], maxLength: 100 }
+      responses:
+        '200': { description: Corrected value and new profile version; returns updated ETag }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '412': { description: Profile version changed; reload before retrying }
+        '428': { description: If-Match is required }
+  /residents/me/contact-verification:
+    post:
+      operationId: synchronizeVerifiedContacts
+      summary: Synchronize contact values already verified by the configured identity provider
+      description: No contact value is accepted in the request. The API uses only signed email_verified or phone_number_verified claims from the authenticated access token, and requires a separate approved scope and resident-contact-update purpose. This synchronizes proof already completed at the identity provider; it does not itself deliver a challenge.
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string, pattern: '^"[1-9][0-9]*"$' }
+      responses:
+        '200': { description: Verification state synchronized; returns updated ETag and changed field names, never contact values }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '412': { description: Profile version changed; reload before retrying }
+        '428': { description: If-Match is required }
+  /residents/me/verification:
+    get:
+      operationId: getMyVerification
+      summary: Read own verification level and case status without reviewer-only notes
+      parameters:
+        - $ref: '#/components/parameters/ProcessingPurpose'
+      responses:
+        '200': { description: Verification summary }
+        '403': { $ref: '#/components/responses/Error' }
+  /residents/{id}:
+    get:
+      operationId: getResidentById
+      summary: Read a resident only with authorized scope, purpose and record policy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Fields'
+        - name: purpose
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 100 }
+      responses:
+        '200': { description: Minimum scoped fields }
+        '404': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /residents/{id}/residency:
+    get:
+      operationId: getResidentResidency
+      summary: Read approved residency fields for a specifically authorized purpose
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: purpose
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 100 }
+      responses:
+        '200': { description: Minimum approved residency attributes }
+        '403': { $ref: '#/components/responses/Error' }
+  /residents/lookup:
+    post:
+      operationId: lookupResident
+      summary: Rate-limited exact lookup; no bulk or approximate public search
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose, lookup]
+              properties:
+                purpose: { type: string, minLength: 3, maxLength: 100 }
+                lookup:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    getafePassId: { type: string, pattern: '^GTP-[0-9]{4}-[A-Z0-9]{8}$' }
+                    verifiedEmail: { type: string, format: email, maxLength: 254 }
+                  oneOf:
+                    - required: [getafePassId]
+                    - required: [verifiedEmail]
+      responses:
+        '200': { description: Zero or one scoped result; response timing is normalized where feasible }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /applications:
+    get:
+      operationId: listMyApplications
+      summary: List applications connected to the authenticated resident
+      description: Requires an enabled application registration and the approved resident:consents token scope.
+      responses:
+        '200': { description: Applications with current resident-authorized purposes and field summaries }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /consents:
+    get:
+      operationId: listMyGrants
+      summary: List resident-authorized optional grants and relevant notices
+      description: Requires an enabled application registration and the approved resident:consents token scope.
+      responses:
+        '200': { description: The authenticated resident's grants, including expiry and revocation state }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /consents/revoke:
+    post:
+      operationId: revokeGrant
+      summary: Revoke an optional resident grant and invalidate cached downstream access
+      description: Requires resident:consents; only the authenticated resident's revocable grant can be changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grantId]
+              properties:
+                grantId: { type: string, format: uuid }
+      responses:
+        '204': { description: Revoked, or already revoked for this resident (idempotent) }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /admin/departments:
+    get:
+      operationId: listDepartments
+      summary: List departments for a platform administrator
+      description: Requires the signed getafe-pass-platform-admin role and an enabled caller registration with an approved getafe-pass:platform-admin permission. Every attempt is audited.
+      responses:
+        '200': { description: Department registry }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: draftDepartment
+      summary: Create a disabled department draft
+      description: Does not activate the department or grant application access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name]
+              properties:
+                code: { type: string, pattern: '^[a-z][a-z0-9-]{2,63}$' }
+                name: { type: string, minLength: 1, maxLength: 180 }
+      responses:
+        '201': { description: Disabled department draft created }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/applications:
+    get:
+      operationId: listRegisteredApplications
+      summary: List applications for a platform administrator
+      description: Requires the signed getafe-pass-platform-admin role and an enabled caller registration with an approved getafe-pass:platform-admin permission. Every attempt is audited.
+      responses:
+        '200': { description: Applications in the configured environment }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: draftApplication
+      summary: Register a disabled application draft
+      description: Exact HTTPS redirect/logout URLs are required outside local development. This operation issues no credentials, grants no scopes, and does not activate the application.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientId, name, departmentId, redirectUris]
+              properties:
+                clientId: { type: string, minLength: 1, maxLength: 200 }
+                name: { type: string, minLength: 1, maxLength: 180 }
+                description: { type: string, maxLength: 1000 }
+                departmentId: { type: string, format: uuid }
+                redirectUris: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uri } }
+                logoutUris: { type: array, maxItems: 20, items: { type: string, format: uri } }
+      responses:
+        '201': { description: Disabled application draft created }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /passes/verify:
+    post:
+      operationId: verifyDigitalPass
+      summary: Consume a short-lived opaque QR token for the authenticated verifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, purpose]
+              properties:
+                token: { type: string, minLength: 32, maxLength: 512 }
+                purpose: { type: string, minLength: 3, maxLength: 100 }
+      responses:
+        '200': { description: Minimum verifier-authorized status; token consumed once }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived access token issued by the configured OIDC provider, audience-bound to this API.
+  parameters:
+    ProcessingPurpose:
+      name: X-Processing-Purpose
+      in: header
+      required: true
+      schema: { type: string, minLength: 3, maxLength: 100 }
+      description: Approved active purpose code registered for the calling application.
+    Fields:
+      name: fields
+      in: query
+      required: false
+      schema: { type: string, maxLength: 256 }
+      description: Optional comma-separated allowlist; intersection with approved scopes only.
+  responses:
+    Error:
+      description: Standardized error with request correlation ID; no sensitive diagnostics.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, error, requestId]
+            properties:
+              code: { type: string }
+              error: { type: string }
+              requestId: { type: string, maxLength: 80 }

@@ -49,11 +49,6 @@ export default function Education() {
         </div>
         <div className="education-container education-hero-inner">
           <div className="education-hero-copy">
-            <div className="education-school-mark">
-              <img src="/assets/cdg-getafe/309577993_205055401874207_4310045809763569344_n.jpg" alt="" />
-              <span>Colegio de Getafe<br /><small>Poblacion, Getafe, Bohol</small></span>
-            </div>
-            <p className="education-eyebrow">Education &amp; Scholarships</p>
             <h1 id="education-title">Your next chapter <em>starts here.</em></h1>
             <p className="education-hero-description">Explore college programs at Colegio de Getafe and find guidance on educational assistance in Getafe.</p>
             <div className="education-hero-actions">
@@ -62,7 +57,6 @@ export default function Education() {
             </div>
             <p className="education-motto">Towards your brighter future, <strong>VAMOS CDG!</strong></p>
           </div>
-          <a className="education-scroll-cue" href="#programs"><span>Scroll to explore</span><ArrowDown size={16} aria-hidden="true" /></a>
         </div>
       </section>
 
@@ -80,7 +74,6 @@ export default function Education() {
             <span className="education-section-kicker">Find your field</span>
             <h2 id="education-programs-title">Courses offered</h2>
           </div>
-          <p>Choose a program that fits your interests and the future you want to build.</p>
         </div>
         <ul className="education-courses" role="list">
           {courses.map((course, index) => (
@@ -102,7 +95,10 @@ export default function Education() {
             <span className="education-section-kicker">Support for your studies</span>
             <h2 id="education-scholarships-title">Looking for scholarship assistance?</h2>
             <p>Ask the Municipal Social Welfare and Development Office about available educational assistance, eligibility, requirements, and application timelines.</p>
-            <Link className="education-button education-button--green" to="/departments/social-welfare">Contact Social Welfare <ArrowUpRight size={17} aria-hidden="true" /></Link>
+            <div className="education-scholarship-actions">
+              <Link className="education-button education-button--green" to="/services/tertiary-education-subsidy">View TES assistance <ArrowUpRight size={17} aria-hidden="true" /></Link>
+              <Link className="education-scholarship-contact" to="/departments/social-welfare">Contact Social Welfare</Link>
+            </div>
           </div>
         </div>
       </section>

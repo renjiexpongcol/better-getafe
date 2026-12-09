@@ -7,6 +7,7 @@ import { normalizePublicError } from '../services/publicError'
 import { pendingReturnUrlKey } from '../authNavigation'
 import { SessionTimeoutWarning } from '../components/SessionTimeoutWarning.jsx'
 import { createAuthTabSync } from '../services/authTabSync.js'
+import './qaMode.css'
 
 const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
@@ -415,8 +416,8 @@ export function AuthProvider({ children }) {
     for (const event of events) document.addEventListener(event, markActivity, { passive: true })
     return () => { for (const event of events) document.removeEventListener(event, markActivity) }
   }, [idleTimeoutEnabled, renewSession, user])
-  const authValue = { user, loading, sessionUnavailable, signedOut, login: authClient.login, completeMfa: authClient.completeMfa, chooseMfaBrowser: authClient.chooseMfaBrowser, register: authClient.register, logout: authClient.logout, validateSession, refreshUser, updateUser, renewSession, sessionExpiresAt, absoluteSessionExpiresAt, warningMinutes }
-  return <AuthContext.Provider value={authValue}>{children}<SessionTimeoutWarning lastActivityRef={lastActivityRef} user={user} initialized={sessionInitialized && !loading} idleTimeoutEnabled={idleTimeoutEnabled} expiresAt={sessionExpiresAt} absoluteExpiresAt={absoluteSessionExpiresAt} warningMinutes={warningMinutes} renewSession={renewSession} renewalPending={renewalPending} validateSession={validateSession} logout={authClient.logout} expireSession={expireSession} /></AuthContext.Provider>
+  const authValue = { user, loading, sessionUnavailable, signedOut, login: authClient.login, completeMfa: authClient.completeMfa, startMfaEnrollment: authClient.startMfaEnrollment, completeMfaEnrollment: authClient.completeMfaEnrollment, chooseMfaBrowser: authClient.chooseMfaBrowser, register: authClient.register, logout: authClient.logout, validateSession, refreshUser, updateUser, renewSession, sessionExpiresAt, absoluteSessionExpiresAt, warningMinutes }
+  return <AuthContext.Provider value={authValue}>{user?.role === 'qa_tester' && <aside className="qa-global-mode" role="status"><strong>QA Testing Mode</strong><span>You are signed in with a read-only tester account. You can explore and inspect authorized features, but changes to production data and system configurations are not permitted.</span></aside>}{children}<SessionTimeoutWarning lastActivityRef={lastActivityRef} user={user} initialized={sessionInitialized && !loading} idleTimeoutEnabled={idleTimeoutEnabled} expiresAt={sessionExpiresAt} absoluteExpiresAt={absoluteSessionExpiresAt} warningMinutes={warningMinutes} renewSession={renewSession} renewalPending={renewalPending} validateSession={validateSession} logout={authClient.logout} expireSession={expireSession} /></AuthContext.Provider>
 }
 
 export function useAuth() {

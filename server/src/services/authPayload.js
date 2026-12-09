@@ -5,6 +5,7 @@ export function safeUser(user) {
     name: user.name,
     email: user.email,
     role: user.role,
+    ...(user.role === 'qa_tester' ? { qaModules: Array.isArray(user.qa_modules) ? [...user.qa_modules] : [] } : {}),
     mfaEnabled: user.mfa_enabled === true || user.mfa_enabled === 1,
     // Include the owner in the cache key so a shared browser profile cannot
     // reuse a previously authenticated account's private avatar.

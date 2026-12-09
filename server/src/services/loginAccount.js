@@ -1,6 +1,6 @@
 import { verifyPassword } from './passwordHashing.js'
 
-const cmsRoles = ['admin', 'super_admin', 'staff', 'it_support', 'content_manager']
+const cmsRoles = ['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester']
 
 export async function selectLoginAccount(password, cmsUser, portalUser, dummyHash) {
   // Both domains allow independent accounts for the same normalized email.

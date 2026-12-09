@@ -144,6 +144,9 @@
 .education-scholarships-emblem svg { color: #b88716; }
 .education-scholarships h2 { max-width: 650px; }
 .education-scholarships-copy > p { max-width: 620px; margin: 18px 0 23px; color: #536257; font-size: 1rem; line-height: 1.75; }
+.education-scholarship-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 17px; }
+.education-scholarship-contact { color: var(--education-green); font-size: .88rem; font-weight: 700; text-underline-offset: 4px; }
+.education-scholarship-contact:focus-visible { outline: 3px solid #3f91ff; outline-offset: 3px; }
 
 .education-handbook-wrap { padding-block: clamp(66px, 9vw, 108px); }
 .education-handbook { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 35%); gap: 24px; overflow: hidden; padding: clamp(26px, 5vw, 56px); border-radius: 9px; background: var(--education-green-deep); color: #fff; }

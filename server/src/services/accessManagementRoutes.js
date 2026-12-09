@@ -143,9 +143,9 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
             await connection.rollback()
             return res.status(403).json({ error: 'You cannot perform this action on that administrator account.' })
           }
-          if (action === 'mfa_enable' && !(target.mfa_secret_encrypted && target.mfa_verified_at)) {
+          if (action === 'password_reset' && target.role === 'qa_tester') {
             await connection.rollback()
-            return res.status(409).json({ error: 'The account holder must enroll and verify an authenticator before it can be enabled.' })
+            return res.status(409).json({ error: 'Reset QA Tester passwords from the Tester Accounts section.' })
           }
           if (action === 'password_reset' && target.role === 'disabled') {
             await connection.rollback()
@@ -179,7 +179,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         target = records.find(user => user.id === req.params.id)
         if (!target || (kind === 'portal' && !['resident', 'disabled'].includes(target.role))) return res.status(404).json({ error: 'Account not found.' })
         if (target.id === req.admin.id || (target.role === 'super_admin' && req.admin.role !== 'super_admin')) return res.status(403).json({ error: 'You cannot perform this action on that administrator account.' })
-        if (action === 'mfa_enable' && !(target.mfa_secret_encrypted && target.mfa_verified_at)) return res.status(409).json({ error: 'The account holder must enroll and verify an authenticator before it can be enabled.' })
+        if (action === 'password_reset' && target.role === 'qa_tester') return res.status(409).json({ error: 'Reset QA Tester passwords from the Tester Accounts section.' })
         if (action === 'password_reset' && target.role === 'disabled') return res.status(409).json({ error: 'Restore this account before requiring a password reset.' })
         previous = { role: target.role, mfa_enabled: Boolean(target.mfa_enabled) }
         const changedAt = now()

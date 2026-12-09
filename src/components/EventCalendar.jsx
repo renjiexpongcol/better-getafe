@@ -15,19 +15,16 @@ export default function EventCalendar() {
   const [year, monthNumber] = month.split('-').map(Number)
   const firstDay = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay()
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  const onDay = (event, key) => municipalDayKey(event.event_start_at) <= key && municipalDayKey(event.event_end_at || event.event_start_at) >= key
+  const onDay = (event, key) => (event.start_date || municipalDayKey(event.event_start_at)) <= key && (event.end_date || municipalDayKey(event.event_end_at || event.event_start_at)) >= key
   useEffect(() => {
     let active = true
     setState({ loading: true, items: [] })
     const load = async () => {
       const items = []
-      let page = 1, hasNext = true
-      while (active && hasNext) {
-        const data = await publicApi(`/news?display=events&month=${month}&sort=event_soonest&limit=100&page=${page}&public=true`, { force: attempt > 0 || dataRevision > 0, persist: false, cacheTtl: 60000 })
-        items.push(...(data.items || []))
-        hasNext = data.hasNext === true && page < data.pages
-        page++
-      }
+      const last = new Date(Date.UTC(year, monthNumber, 0))
+      const day = String(last.getUTCDate()).padStart(2, '0')
+      const data = await publicApi(`/public/calendar?start=${month}-01&end=${month}-${day}`, { force: attempt > 0 || dataRevision > 0, persist: false, cacheTtl: 60000 })
+      items.push(...(data.items || []))
       if (active) setState({ items, loading: false })
     }
     load().catch(() => { if (active) setState({ items: [], error: true, loading: false }) })
@@ -47,6 +44,6 @@ export default function EventCalendar() {
         const count = state.items.filter(event => onDay(event, key)).length
         return <button type="button" key={key} onClick={() => setSelected(key)} aria-pressed={selected === key} aria-current={key === today ? 'date' : undefined} aria-label={`${municipalDate(key + 'T00:00:00+08:00')}${count ? `, ${count} events` : ''}`}>{day}{count > 0 && <span aria-hidden="true">•</span>}</button>
       })}</div></div></div>
-    <div aria-live="polite"><h3>{municipalDate(selected + 'T00:00:00+08:00')}</h3>{state.loading ? <p role="status">Loading this month's events…</p> : state.error ? <div role="status"><p>Calendar information is temporarily unavailable.</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button></div> : selectedEvents.length ? selectedEvents.map(event => <article key={event.id}><h4><Link to={`/events/${encodeURIComponent(event.slug)}`}>{event.title}</Link></h4><p>{municipalDate(event.event_start_at, { hour: 'numeric', minute: '2-digit' })} (Philippine time)</p></article>) : <p>No published events are scheduled for this date.</p>}</div>
+    <div aria-live="polite"><h3>{municipalDate(selected + 'T00:00:00+08:00')}</h3>{state.loading ? <p role="status">Loading this month's events…</p> : state.error ? <div role="status"><p>Calendar information is temporarily unavailable.</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button></div> : selectedEvents.length ? selectedEvents.map(event => <article key={event.id}><h4>{event.origin==='cms'?<Link to={event.url||`/events/${encodeURIComponent(event.slug)}`}>{event.title}</Link>:event.title}</h4><p>{event.category_label||event.category} · {event.location||event.coverage_name||'Getafe'}</p></article>) : <p>No published events are scheduled for this date.</p>}</div>
   </section>
 }

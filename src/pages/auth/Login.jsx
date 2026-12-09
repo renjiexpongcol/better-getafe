@@ -3,7 +3,7 @@ import { apiFetch } from '../../services/apiTransport.js'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, Mail, Lock, Eye, EyeOff,
+  ArrowLeft, Mail, Lock, Eye, EyeOff, Copy,
   Loader2,
   User, Info,
 } from 'lucide-react'
@@ -41,7 +41,7 @@ const readStoredLoginChallenge = () => {
 }
 
 export default function Login() {
-  const { user, loading: authLoading, login, completeMfa, chooseMfaBrowser, register, refreshUser } = useAuth()
+  const { user, loading: authLoading, login, completeMfa, startMfaEnrollment, completeMfaEnrollment, chooseMfaBrowser, register, refreshUser } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [mode, setMode] = useState('signin') // 'signin' | 'register'
@@ -58,6 +58,11 @@ export default function Login() {
   const storedChallenge = readStoredLoginChallenge()
   const [challenge, setChallenge] = useState(storedChallenge?.challengeId || null)
   const [mfaChallenge, setMfaChallenge] = useState(null)
+  const [mfaEnrollmentChallenge, setMfaEnrollmentChallenge] = useState(null)
+  const [mfaEnrollment, setMfaEnrollment] = useState(null)
+  const [mfaEnrollmentAttempt, setMfaEnrollmentAttempt] = useState(0)
+  const [mfaEnrollmentCode, setMfaEnrollmentCode] = useState('')
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState([])
   const [browserOffer, setBrowserOffer] = useState(null)
   const [hideBrowserPrompt, setHideBrowserPrompt] = useState(false)
   const [mfaRestartRequired, setMfaRestartRequired] = useState(false)
@@ -75,13 +80,13 @@ export default function Login() {
   const codeRef = useRef(null)
   const formHeadingRef = useRef(null)
   useEffect(() => {
-    const title = browserOffer ? 'Stay signed in?' : mfaChallenge ? 'Two-factor authentication' : renewal ? 'Update your password' : challenge ? 'Check your email' : mode === 'register' ? 'Create your account' : 'Sign in'
+    const title = mfaRecoveryCodes.length ? 'Save your recovery codes' : browserOffer ? 'Stay signed in?' : mfaEnrollmentChallenge ? 'Set up authenticator' : mfaChallenge ? 'Two-factor authentication' : renewal ? 'Update your password' : challenge ? 'Check your email' : mode === 'register' ? 'Create your account' : 'Sign in'
     document.title = `${settings['general.name'] || 'Getafe'} | ${title}`
-    if (browserOffer || mfaChallenge || challenge || renewal) {
+    if (browserOffer || mfaEnrollmentChallenge || mfaRecoveryCodes.length || mfaChallenge || challenge || renewal) {
       const heading = document.querySelector('.login-challenge-page h1')
       focusContentTarget(heading)
     }
-  }, [browserOffer, mfaChallenge, challenge, renewal, mode, settings['general.name']])
+  }, [browserOffer, mfaEnrollmentChallenge, mfaRecoveryCodes.length, mfaChallenge, challenge, renewal, mode, settings['general.name']])
   const returnUrl = safeReturnPath(searchParams.get('returnUrl'))
   const hasReturnUrl = searchParams.has('returnUrl')
   const recoveryReturnUrl = hasReturnUrl ? returnUrl : getPendingReturnUrl()
@@ -162,16 +167,40 @@ export default function Login() {
     return true
   }
   const handleResult = res => {
-    if (res.verificationRequired || res.mfaRequired || res.passwordExpired || res.ok) {
+    if (res.verificationRequired || res.mfaRequired || res.mfaEnrollmentRequired || res.passwordExpired || res.ok) {
       setShowPassword(false)
       setForm(previous => ({ ...previous, password: '', confirm: '' }))
       setCode('')
     }
     if (res.verificationRequired) { setEmailChallenge(res.challengeId, res.nextResendAt, res.retryAfter); setError(''); return }
+    if (res.mfaEnrollmentRequired) { clearEmailChallenge(); setMfaEnrollmentChallenge(res.mfaEnrollmentChallengeId); setMfaEnrollment(null); setMfaEnrollmentCode(''); setError(''); return }
     if (res.mfaRequired) { clearEmailChallenge(); setMfaChallenge(res.mfaChallengeId); setError(''); return }
     if (res.passwordExpired) { clearEmailChallenge(); setRenewal(true); setError(''); return }
     if (!res.ok) { if (!applyRateLimit(res)) setError(res.error); return }
     else { clearEmailChallenge() }
+  }
+  useEffect(() => {
+    if (!mfaEnrollmentChallenge) return undefined
+    let cancelled = false
+    setMfaEnrollment(null)
+    setError('')
+    setPendingAction('enrollment-setup')
+    startMfaEnrollment(mfaEnrollmentChallenge)
+      .then(result => { if (!cancelled) { if (result.ok) setMfaEnrollment(result); else setError(result.error || 'Could not prepare authenticator setup. Please retry.') } })
+      .catch(() => { if (!cancelled) setError('Could not prepare authenticator setup. Please retry.') })
+      .finally(() => { if (!cancelled) setPendingAction(null) })
+    return () => { cancelled = true }
+  }, [mfaEnrollmentChallenge, mfaEnrollmentAttempt, startMfaEnrollment])
+  const completeRequiredMfaEnrollment = async event => {
+    event.preventDefault()
+    if (actionInFlight.current || loading || mfaEnrollmentCode.length !== 6) return
+    actionInFlight.current = true; setPendingAction('enrollment-activate'); setError('')
+    try {
+      const result = await completeMfaEnrollment(mfaEnrollmentChallenge, mfaEnrollment?.enrollmentId, mfaEnrollmentCode)
+      if (!result.ok) { if (!applyRateLimit(result)) setError(result.error || 'That code could not be verified. Try again.') }
+      else { setMfaEnrollmentChallenge(null); setMfaEnrollment(null); setMfaEnrollmentCode(''); setMfaRecoveryCodes(result.recoveryCodes || []) }
+    } catch { setError('Authenticator setup is temporarily unavailable.') }
+    finally { actionInFlight.current = false; setPendingAction(null) }
   }
   const completeMfaChallenge = async event => {
     event.preventDefault(); if (actionInFlight.current || loading || cooldown > 0) return; actionInFlight.current = true; setPendingAction('verify'); setError('')
@@ -251,6 +280,13 @@ export default function Login() {
           setMfaChallenge(body.mfaChallengeId)
           return
         }
+        if (body.mfaEnrollmentRequired) {
+          setCode('')
+          setMfaEnrollmentChallenge(body.mfaEnrollmentChallengeId)
+          setMfaEnrollment(null)
+          setMfaEnrollmentCode('')
+          return
+        }
         if (!await refreshUser()) {
           returnToSignIn()
           throw new Error('The sign-in session could not be established. Please try again.')
@@ -295,12 +331,12 @@ export default function Login() {
 
   // Keep the login page from being used as an authenticated landing page.
   useEffect(() => {
-    if (!authLoading && user && !mfaChallenge && !browserOffer && !redirectStarted.current) {
+    if (!authLoading && user && !mfaChallenge && !mfaEnrollmentChallenge && !mfaRecoveryCodes.length && !browserOffer && !redirectStarted.current) {
       redirectStarted.current = true
       const target = consumePostAuthDestination(user, hasReturnUrl ? returnUrl : undefined)
       navigate(target, { replace: true, state: { authDestination: target } })
     }
-  }, [user, authLoading, mfaChallenge, browserOffer, navigate, returnUrl, hasReturnUrl])
+  }, [user, authLoading, mfaChallenge, mfaEnrollmentChallenge, mfaRecoveryCodes.length, browserOffer, navigate, returnUrl, hasReturnUrl])
 
   useEffect(() => {
     if (mode !== 'register' || settings['security.registrationCaptcha'] !== true || !settings['security.recaptchaSiteKey']) return
@@ -395,6 +431,10 @@ export default function Login() {
   const returnToSignIn = () => {
     clearEmailChallenge()
     setMfaChallenge(null)
+    setMfaEnrollmentChallenge(null)
+    setMfaEnrollment(null)
+    setMfaEnrollmentCode('')
+    setMfaRecoveryCodes([])
     setMfaRestartRequired(false)
     setRenewal(null)
     setCode('')
@@ -438,6 +478,51 @@ export default function Login() {
             </label>
           </div>
         </section>
+      </section>
+    </main>
+  )
+
+  if (mfaRecoveryCodes.length) return (
+    <main className="login-page login-challenge-page">
+      <section className="login-main">
+        <section className="login-card password-renewal-card" aria-labelledby="recovery-codes-title">
+          <h1 id="recovery-codes-title">Save your recovery codes</h1>
+          <p>Authenticator setup is complete. Save these codes somewhere secure; each code can be used once if you lose access to your authenticator.</p>
+          <ul className="mfa-recovery-codes">{mfaRecoveryCodes.map(code => <li key={code}><code>{code}</code></li>)}</ul>
+          {error && <p className="login-error" role="alert">{error}</p>}
+          <button className="ui-button ui-button--outline" type="button" onClick={async () => {
+            try { await navigator.clipboard.writeText(mfaRecoveryCodes.join('\n')); setStatusMessage('Recovery codes copied.') }
+            catch { setError('Clipboard access is unavailable. Select and copy the codes manually.') }
+          }}><Copy size={17} aria-hidden="true" /> Copy codes</button>
+          <button className="login-submit" type="button" onClick={() => { setMfaRecoveryCodes([]); setStatusMessage('Authenticator MFA is ready.'); }}>
+            I saved my codes — continue
+          </button>
+        </section>
+      </section>
+    </main>
+  )
+
+  if (mfaEnrollmentChallenge) return (
+    <main className="login-page login-challenge-page">
+      <section className="login-main">
+        <form className="login-card password-renewal-card" onSubmit={completeRequiredMfaEnrollment}>
+          <img className="mfa-authentication-icon" src="/assets/icons/auth-pack/authentication.png" alt="" />
+          <h1>Set up authenticator MFA</h1>
+          <p>Your administrator requires authenticator verification for this account. Scan the QR code with an authenticator app, then enter the six-digit code it provides.</p>
+          {mfaEnrollment?.qrCode && <img className="mfa-enrollment-qr" src={mfaEnrollment.qrCode} alt="Authenticator setup QR code" />}
+          {mfaEnrollment?.secret && <p>Can&apos;t scan? Enter this setup key manually: <code>{mfaEnrollment.secret}</code></p>}
+          {!mfaEnrollment && <p role="status">{error ? 'Authenticator setup could not be loaded.' : 'Preparing secure setup…'}</p>}
+          {!mfaEnrollment && error && <button className="renewal-cancel" type="button" disabled={loading} onClick={() => { setError(''); setMfaEnrollmentAttempt(value => value + 1) }}>Retry setup</button>}
+          <label htmlFor="required-mfa-code">Authenticator code
+            <input id="required-mfa-code" disabled={loading || !mfaEnrollment} required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength="6" autoComplete="one-time-code" value={mfaEnrollmentCode}
+              onChange={event => setMfaEnrollmentCode(event.target.value.replace(/\D/g, '').slice(0, 6))} aria-describedby={error ? 'required-mfa-error' : undefined} />
+          </label>
+          {error && <p id="required-mfa-error" className="login-error" role="alert">{error}</p>}
+          <button className="login-submit" disabled={loading || !mfaEnrollment || mfaEnrollmentCode.length !== 6}>
+            {pendingAction === 'enrollment-activate' ? 'Verifying…' : pendingAction === 'enrollment-setup' ? 'Preparing setup…' : 'Verify and continue'}
+          </button>
+          <button className="renewal-cancel" type="button" disabled={loading} onClick={returnToSignIn}>Return to sign in</button>
+        </form>
       </section>
     </main>
   )

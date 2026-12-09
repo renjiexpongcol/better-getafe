@@ -1,0 +1,26 @@
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    environment:
+      MP_MAX_MESSAGES: "500"
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: "no"
+
+  getafe-pass-keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${GETAFE_PASS_LOCAL_ADMIN_USERNAME:?Set a local-only Keycloak administrator username}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${GETAFE_PASS_LOCAL_ADMIN_PASSWORD:?Set a unique local-only Keycloak administrator password}
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - mailpit
+    volumes:
+      - ./realm:/opt/keycloak/data/import:ro
+    restart: "no"

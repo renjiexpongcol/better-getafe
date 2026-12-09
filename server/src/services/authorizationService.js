@@ -43,6 +43,10 @@ export const permissionCatalog = [
   ['content.news.manage', 'Content', 'Manage news', 'Create, edit, and publish news.'],
   ['newsletter.manage', 'Governance', 'Manage newsletter subscribers and campaigns', 'Access subscriber personal data and administer newsletter campaigns, settings, and delivery records.', true],
   ['content.events.manage', 'Content', 'Manage events', 'Create, edit, and publish events.'],
+  ['calendar.view', 'Events & Meetings', 'View municipal calendar management', 'Review calendar records, source references, settings, and synchronization history.', true],
+  ['calendar.manage', 'Events & Meetings', 'Manage calendar records', 'Add, edit, and archive municipal holidays, fiestas, and calendar sources.', true],
+  ['calendar.verify', 'Events & Meetings', 'Verify and publish calendar records', 'Approve source-checked calendar records for public display.', true],
+  ['calendar.sync', 'Events & Meetings', 'Synchronize calendar sources', 'Run the scheduled holiday candidate synchronization.', true],
   ['content.categories.manage', 'Content', 'Manage categories', 'Create and organize public content categories.'],
   ['content.media.manage', 'Content', 'Manage media', 'Upload and maintain public media assets.'],
   ['search.manage', 'Content', 'Manage site search', 'Manage public search topics, aliases, and aggregate search analytics.', true],
@@ -61,6 +65,7 @@ export const permissionCatalog = [
   ['privacy.manage', 'Governance', 'Manage privacy requests', 'Review and process resident privacy requests.', true],
   ['admin.dashboard.view', 'Administration', 'View administration dashboard', 'Open the administration workspace.'],
   ['users.view', 'Access Management', 'View users', 'View employee and resident accounts.', true],
+  ['users.qa.manage', 'Access Management', 'Manage QA tester accounts', 'Create and manage dedicated read-only QA tester accounts.', true],
   ['users.manage', 'Access Management', 'Manage users', 'Create and modify employee accounts.', true],
   ['users.password.reset', 'Access Management', 'Require password reset', 'Require a user to change their password at the next sign-in and notify them.', true],
   ['users.mfa.manage', 'Access Management', 'Manage user MFA', 'Enable, disable, or reset authenticator enrollment for user accounts.', true],
@@ -76,6 +81,8 @@ export const permissionCatalog = [
   ['system.database.configure', 'System', 'Configure database', 'Change database connection configuration.', true],
   ['system.database.test', 'System', 'Test database connection', 'Test a proposed database connection.', true],
   ['system.infrastructure.view', 'System', 'View infrastructure status', 'View sanitized Redis and worker health metrics.', true],
+  ['developer.feedback.submit', 'Developer quality', 'Submit QA and improvement feedback', 'Submit development defects, QA findings, and product improvement ideas.', true],
+  ['developer.feedback.manage', 'Developer quality', 'Triage QA and improvement feedback', 'Review the team feedback inbox and update submission status.', true],
   ['system.errors.view', 'System', 'View error logs', 'Inspect grouped, redacted production diagnostics.', true],
   ['system.errors.manage', 'System', 'Manage error log state', 'Acknowledge, resolve, and annotate system issues.', true],
   ['ai.management.view', 'AI Management', 'View AI Management', 'View AI platform status, controls, and governance.', true],
@@ -98,6 +105,22 @@ export const permissionCatalog = [
   ['reports.view', 'Staff Workspace', 'View reports', 'View operational reports.'],
   ['help.view', 'Staff Workspace', 'View help', 'Open staff help and guidance.'],
 ]
+
+export const qaModulePermissions = Object.freeze({
+  dashboard: ['admin.dashboard.view'],
+  content: ['content.news.manage'],
+  services: ['services.catalog.view'],
+  analytics: ['analytics.view'],
+  directory: ['directory.manage'],
+  public_data: ['municipal_data.view'],
+  calendar: ['calendar.view'],
+})
+const qaPermissionModules = new Map(Object.entries(qaModulePermissions).flatMap(([module, permissions]) => permissions.map(permission => [permission, module])))
+export const qaTesterModules = Object.freeze(Object.keys(qaModulePermissions))
+export function qaPermissionsFor(user) {
+  const modules = Array.isArray(user?.qa_modules) ? user.qa_modules : []
+  return [...new Set(modules.flatMap(module => qaModulePermissions[module] || []))]
+}
 // Use the existing settings permission identifiers in granular RBAC as well.
 // Configuration-specific grants still provide an additional restriction.
 for (const permission of configurationPermissions.filter(name => name.startsWith('settings.'))) {
@@ -278,6 +301,7 @@ async function loadEffectiveAccess(user, resource) {
 
 export async function hasAccess(user, permission, resource = null) {
   if (!user) return false
+  if (user.role === 'qa_tester') return (user.qa_modules || []).includes(qaPermissionModules.get(permission)) && qaPermissionModules.has(permission)
   // Administrator accounts can work the staff queues from the admin portal.
   // Keep this role override here so both queue reads and request actions use
   // the same authorization decision as the staff workspace entry point.

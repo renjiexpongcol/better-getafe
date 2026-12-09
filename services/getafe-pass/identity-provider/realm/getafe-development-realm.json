@@ -1,0 +1,144 @@
+{
+  "realm": "getafe-development",
+  "displayName": "Getafe Pass Local Development",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "loginTheme": "keycloak",
+  "accountTheme": "keycloak.v2",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["en", "fil"],
+  "defaultLocale": "en",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "eventsEnabled": true,
+  "eventsListeners": ["jboss-logging"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "no-reply@getafe.local",
+    "fromDisplayName": "Getafe Pass Local",
+    "ssl": "false",
+    "starttls": "false",
+    "auth": "false"
+  },
+  "clients": [
+    {
+      "clientId": "better-getafe-local",
+      "name": "Better Getafe Local Development",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:5173/auth/callback"],
+      "webOrigins": ["http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/"
+      },
+      "defaultClientScopes": ["web-origins", "acr", "profile", "email", "roles", "getafe-pass-admin-claims", "resident:register", "resident:basic", "resident:verification", "resident:consents", "resident:profile:update", "resident:contact:sync", "getafe-pass-api"],
+      "optionalClientScopes": ["phone"]
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "resident:register",
+      "description": "Local development only: allow the authenticated resident to create an initial Getafe Pass profile.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "resident:basic",
+      "description": "Local API scope for minimum resident self-service fields.",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "resident:verification",
+      "description": "Local API scope for the resident's own verification summary.",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "resident:consents",
+      "description": "Local API scope for the resident to review and revoke their own optional grants.",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "resident:profile:update",
+      "description": "Local API scope for the resident to correct their non-sensitive preferred name.",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "resident:contact:sync",
+      "description": "Local API scope to synchronize contact values already verified by the identity provider.",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "getafe-pass-api",
+      "description": "Audience for local Getafe Pass registry API access.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "Getafe Pass API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "getafe-pass-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getafe-pass-admin-claims",
+      "description": "Maps explicitly assigned Getafe Pass administrator roles into a signed access-token claim.",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "false", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "Getafe Pass administrator roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "getafe_roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "roles": { "realm": [{ "name": "getafe-pass-platform-admin", "description": "Privileged platform administrator; assign only to approved municipal operators." }] },
+  "users": []
+}

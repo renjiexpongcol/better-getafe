@@ -1,0 +1,17 @@
+{
+  "name": "@getafe/getafe-pass",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test ../../scripts/test-getafe-pass-core.mjs ../../scripts/test-getafe-pass-schema.mjs ../../scripts/test-getafe-pass-service.mjs ../../scripts/test-getafe-pass-idp-config.mjs"
+  },
+  "dependencies": {
+    "@getafe/pass-core": "0.1.0",
+    "express": "5.3.0",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
+    "redis": "6.4.0"
+  }
+}

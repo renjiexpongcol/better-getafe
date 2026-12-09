@@ -2,7 +2,7 @@ import { endpointPolicies } from './apiEndpointPolicies.js';
 import { validateApiInput } from './apiInputValidation.js';
 import { checkRequestOrigin } from './requestOrigin.js';
 import { MEDIA_TYPES } from './supportedMedia.js';
-const CMS_ROLES = new Set(['admin', 'super_admin', 'staff', 'it_support', 'content_manager']);
+const CMS_ROLES = new Set(['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester']);
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 // Each method/path is audited explicitly; only the storage-key tail is variable.
@@ -28,7 +28,7 @@ export function resolveApiRoutePolicy(method, pathname) {
 // Checking the template (not a sample URL) prevents a broad parameter route
 // from silently classifying a newly added, literal endpoint.
 export function installApiRegistrationGuard(app) {
-  const middlewareMounts = new Set(['/api', '/api/auth', '/api/portal-auth', '/api/contact', '/api/analytics/events', '/api/search/complete', '/api/citizen', '/api/admin/news', '/api/admin/settings', '/api/admin/ai', '/api/admin/access', '/api/admin/users', '/api/admin/system/errors', '/api/public-data/datasets', '/api/eservices/payment-webhooks', '/api/integrations/webhooks']);
+  const middlewareMounts = new Set(['/api', '/api/auth', '/api/portal-auth', '/api/contact', '/api/analytics/events', '/api/search/complete', '/api/citizen', '/api/admin/news', '/api/admin/settings', '/api/admin/ai', '/api/admin/access', '/api/admin/users', '/api/admin/qa-testers', '/api/admin/developer-feedback', '/api/admin/system/errors', '/api/public-data/datasets', '/api/eservices/payment-webhooks', '/api/integrations/webhooks']);
   const originalUse = app.use;
   app.use = function (...args) {
     const prefixes = typeof args[0] === 'string' || Array.isArray(args[0]) ? args[0] : '';
@@ -126,7 +126,7 @@ export function createApiCorsMiddleware({ configuredOrigin, isTrustedProxy }) {
 const privateAccess = new Set(['SESSION', 'RESIDENT', 'STAFF', 'CMS']);
 const privateError = (res, status, error) => res.status(status).json({ error, request_id: res.getHeader('X-Request-Id') || null });
 
-export function createApiSecurityMiddleware({ authenticate, isRevoked, validateAccount, authorize }) {
+export function createApiSecurityMiddleware({ authenticate, authenticateReadOnly, isRevoked, validateAccount, validateReadOnlyAccount, authorize, auditReadOnlyRequest }) {
   return async (req, res, next) => {
     const pathname = requestPath(req);
     const policy = resolveApiRoutePolicy(req.method, pathname);
@@ -137,10 +137,16 @@ export function createApiSecurityMiddleware({ authenticate, isRevoked, validateA
     }
 
     req.apiSecurity = policy;
-    const shouldAudit = policy.access !== 'PUBLIC' || mutatingMethods.includes(req.method);
+    let readOnlySession = null;
+    if (authenticateReadOnly && (req.headers.authorization || /(?:^|;)\s*getafe_session=/.test(req.headers.cookie || ''))) {
+      readOnlySession = authenticateReadOnly(req);
+      if (readOnlySession?.kind === 'cms' && readOnlySession.role === 'qa_tester') req.qaReadOnlySession = readOnlySession;
+    }
+    const isQaTester = req.qaReadOnlySession?.role === 'qa_tester';
+    const shouldAudit = policy.access !== 'PUBLIC' || mutatingMethods.includes(req.method) || isQaTester;
     const writeAudit = () => {
       if (!shouldAudit && res.statusCode < 400) return;
-      const session = req.apiSession || (req.authProofFailure ? null : authenticate(req));
+      const session = req.apiSession || req.qaReadOnlySession || (req.authProofFailure ? null : authenticate(req));
       const event = {
         event: 'api_security_decision',
         request_id: req.requestId || null,
@@ -151,11 +157,38 @@ export function createApiSecurityMiddleware({ authenticate, isRevoked, validateA
         status: res.statusCode,
         user_id: session?.id || null,
         user_kind: session?.kind || null,
+        ...(isQaTester ? { qa_tester: true, read_only_module: policy.qaModule || null } : {}),
       };
       const writer = res.statusCode >= 400 ? console.warn : console.info;
       writer(JSON.stringify(event));
+      if (isQaTester && auditReadOnlyRequest && (res.statusCode >= 400 || MUTATING_METHODS.has(req.method) && !policy.qaReadOnly || pathname === '/api/auth/logout')) {
+        const action = pathname === '/api/auth/logout' ? 'QA_TESTER_SESSION_TERMINATED'
+          : res.statusCode === 403 && MUTATING_METHODS.has(req.method) && !policy.qaReadOnly ? 'QA_TESTER_WRITE_BLOCKED'
+            : res.statusCode === 403 ? 'QA_TESTER_ACCESS_DENIED' : 'QA_TESTER_API_ACCESS'
+        Promise.resolve(auditReadOnlyRequest({ targetId: req.qaReadOnlySession.id, action, details: { route: policy.id, method: req.method, status: res.statusCode } })).catch(() => {})
+      }
     };
     res.once('finish', writeAudit);
+
+    if (isQaTester) {
+      const authenticationFlow = policy.qaAuthFlow === true;
+      if (!authenticationFlow && MUTATING_METHODS.has(req.method) && !policy.qaReadOnly) {
+        return res.status(403).json({ code: 'READ_ONLY_ACCESS', error: 'QA Tester accounts have read-only access. This operation is not permitted.' });
+      }
+      if (!authenticationFlow && !policy.qaModule) {
+        return res.status(403).json({ code: 'READ_ONLY_ACCESS', error: 'This operation is not available to QA Tester accounts.' });
+      }
+      try {
+        const account = await validateReadOnlyAccount?.(req, req.qaReadOnlySession);
+        const revokedSessionCleanup = !account && ['/api/auth/me', '/api/auth/logout'].includes(policy.path)
+        if (!account && !revokedSessionCleanup) return privateError(res, 401, 'Authentication required.');
+        if (!authenticationFlow && !(account.qa_modules || []).includes(policy.qaModule)) {
+          return res.status(403).json({ code: 'READ_ONLY_ACCESS', error: 'This read-only module is not enabled for your tester account.' });
+        }
+      } catch {
+        return privateError(res, 503, 'Authentication service is temporarily unavailable.');
+      }
+    }
 
     if (privateAccess.has(policy.access)) {
       res.set('Cache-Control', 'no-store, private');

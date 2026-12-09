@@ -55,8 +55,11 @@ import { installPublicMapTileRoutes } from './src/services/publicMapTileRoutes.j
 import { isHtmlDocumentNavigation, renderAudioAttachmentPage } from './src/services/audioAttachmentPage.js';
 import { installMunicipalDataRoutes } from './src/services/municipalDataRoutes.js';
 import { installAdminUsersRoutes } from './src/services/adminUsersRoutes.js';
+import { installQaTesterRoutes } from './src/services/qaTesterRoutes.js';
+import { recordQaTesterAudit } from './src/services/qaTesterAudit.js';
 import { installStaffRoutes } from './src/services/staffRoutes.js';
 import { installAccessManagementRoutes } from './src/services/accessManagementRoutes.js';
+import { installDeveloperFeedbackRoutes } from './src/services/developerFeedbackRoutes.js';
 import { installSchoolRoutes } from './src/services/schoolRoutes.js';
 import { effectiveAccessFor, hasAccess, requireAccess, audit } from './src/services/authorizationService.js';
 import { loginThrottle, passwordResetEmailThrottle, issueCode, resendCode, verifyCode, actionThrottle, verificationCodeDigest } from './src/services/authSecurity.js';
@@ -127,6 +130,7 @@ import { installApiVersionAliases } from './src/services/apiVersioning.js';
 import { registerSearchRoutes } from './src/services/searchRoutes.js';
 import { registerWebsiteAnalyticsRoutes, recordPublicNotFound, recordServerOperation, isAnalyticsCollectionEnabled, rejectDisabledAnalytics } from './src/services/websiteAnalyticsRoutes.js';
 import { registerCivicTechRoutes } from './src/services/civictechRoutes.js';
+import { registerCalendarRoutes } from './src/services/calendarRoutes.js';
 
 const invalidatePublicNewsCaches = async () => {
   await Promise.all([
@@ -412,13 +416,29 @@ app.use((error, req, res, next) => {
 // newly exposed or accidentally unguarded API path cannot bypass them.
 app.use('/api', createApiSecurityMiddleware({
   authenticate: authenticated,
+  authenticateReadOnly: req => {
+    const publicSurface = req.publicSurface;
+    req.publicSurface = false;
+    try { return authenticated(req); } finally { req.publicSurface = publicSurface; }
+  },
   isRevoked: (...args) => tokenIsRevoked(...args),
   validateAccount: async (req, session) => {
     const user = await (session.kind === 'cms' ? getCmsUserById : getPortalUserById)(session.id);
-    if (!user || user.role === 'disabled' || user.role !== session.role || !session.updatedAt || session.updatedAt !== sessionUpdatedAt(user)) return false;
+    if (!user || user.role === 'disabled' || user.role !== session.role || !session.updatedAt || session.updatedAt !== sessionUpdatedAt(user)
+      || (user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || (user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now())))) return false;
     req.apiAccount = user;
     return true;
   },
+  validateReadOnlyAccount: async (req, session) => {
+    if (await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) return null;
+    const user = session.kind === 'cms' ? await getCmsUserById(session.id) : null;
+    if (!user || user.role !== 'qa_tester' || user.qa_active === false || user.qa_active === 0
+      || session.role !== user.role || session.updatedAt !== sessionUpdatedAt(user)
+      || (user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now())) return null;
+    req.apiAccount = user;
+    return user;
+  },
+  auditReadOnlyRequest: recordQaTesterAudit,
   authorize: async (req, name, type) => {
     await requireAccess(req.apiAccount, name);
     if (type === 'settings') {
@@ -536,10 +556,10 @@ const admin = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, private');
   req.admin = req.apiSession || authenticated(req);
   try {
-    if ((!req.apiSession && await tokenIsRevoked(req.admin, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) || req.admin?.kind !== 'cms' || !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(req.admin.role)) return res.status(401).json({ error: "Administrator authentication required." });
+    if ((!req.apiSession && await tokenIsRevoked(req.admin, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) || req.admin?.kind !== 'cms' || !['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester'].includes(req.admin.role)) return res.status(401).json({ error: "Administrator authentication required." });
     if (req.admin.idleExpiresAt) res.setHeader('X-Session-Expires-At', String(req.admin.idleExpiresAt));
     const user = await getCmsUserById(req.admin.id);
-    if (!user || !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role) || req.admin.role !== user.role || (req.admin.updatedAt && req.admin.updatedAt !== sessionUpdatedAt(user))) return res.status(401).json({ error: "Administrator authentication required." });
+    if (!user || !['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester'].includes(user.role) || req.admin.role !== user.role || (req.admin.updatedAt && req.admin.updatedAt !== sessionUpdatedAt(user)) || (user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || (user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now())))) return res.status(401).json({ error: "Administrator authentication required." });
     req.admin = safeUser(user);
     next();
   } catch (error) {
@@ -1076,6 +1096,16 @@ const rotateTrustedMfaBrowser = async (req, user, kind, sessionId) => {
     return null;
   }
 };
+const authenticatorEnrolled = user => Boolean(user?.mfa_secret_encrypted && user?.mfa_verified_at);
+const createMfaEnrollmentChallenge = async (user, kind, remember, proofKey) => {
+  const challengeId = crypto.randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  await putState(stateKey('mfa-enrollment-login', challengeId), {
+    id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, proofKey,
+    expiresAt,
+  }, 10 * 60 * 1000);
+  return challengeId;
+};
 
 // -- Auth Routes --
 const loginUser = async (req, res) => {
@@ -1114,6 +1144,7 @@ const loginUser = async (req, res) => {
     const selected = await selectLoginAccount(password, cmsUser, portalUser, dummyPasswordHash);
     if (!selected) {
       loginDecision('login', 'failed', { reason: 'invalid_credentials', client_id: requestIdentity.slice(0, 12), account_id: accountIdentity.slice(0, 12) });
+      if (cmsUser?.role === 'qa_tester') await recordQaTesterAudit({ targetId: cmsUser.id, action: 'QA_TESTER_LOGIN_FAILED', details: { reason: 'invalid_credentials' } });
       await loginThrottle({ ip: requestIdentity, account: accountIdentity, combination: combinationIdentity }, true);
       // Failed proof counts against both possible domains. A successful
       // resident login must never clear a CMS account's brute-force budget.
@@ -1129,10 +1160,14 @@ const loginUser = async (req, res) => {
     await loginThrottle({ ip: requestIdentity, account: accountIdentity, combination: combinationIdentity }, false);
     await loginThrottle(domainIdentities[selected.kind], false);
     const { user, kind, passwordCheck } = selected;
+    if (user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || (user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now()))) {
+      await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_FAILED', details: { reason: user.qa_active === false || user.qa_active === 0 ? 'account_disabled' : 'account_expired' } });
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
     const age = config.get('authentication.passwordExpiryDays');
     const passwordChanged = await stateTransaction(stateKey('passwordAge', user.id), async value => ({ value, expires: 32503680000000, result: value }));
     const administratorRequestedReset = await readState(stateKey('admin-password-reset', `${kind}:${user.id}`));
-    if (administratorRequestedReset || (age && Date.now() - (passwordChanged || Date.parse(user.created_at || '1970-01-01')) > age * 86400000)) {
+    if (user.role !== 'qa_tester' && (administratorRequestedReset || (age && Date.now() - (passwordChanged || Date.parse(user.created_at || '1970-01-01')) > age * 86400000))) {
       loginDecision('login', 'password_reset_required', { kind, account_id: accountIdentity.slice(0, 12) });
       const token = crypto.randomBytes(32).toString('hex');
       await putState(stateKey('passwordReset', token), { id: user.id, kind, proof: passwordResetProof(user, kind, secret), proofKey }, 600000);
@@ -1144,12 +1179,18 @@ const loginUser = async (req, res) => {
       catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
     }
     if (config.get('authentication.authenticatorMfaEnabled') !== false && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
+      if (!authenticatorEnrolled(user)) {
+        const mfaEnrollmentChallengeId = await createMfaEnrollmentChallenge(user, kind, remember, proofKey);
+        loginDecision('login', 'mfa_enrollment_required', { kind, account_id: accountIdentity.slice(0, 12) });
+        return res.json({ mfaEnrollmentRequired: true, mfaEnrollmentChallengeId });
+      }
       const sessionId = crypto.randomUUID();
       const trustedBrowser = await rotateTrustedMfaBrowser(req, user, kind, sessionId);
       if (trustedBrowser) {
         await setSessionCookie(res, makeToken(user, kind, remember, sessionId, true, proofKey), remember, true);
         res.append('Set-Cookie', trustedBrowserCookie(trustedBrowser.token, undefined, trustedBrowser.expiresAt));
         loginDecision('login', 'trusted_browser', { kind, account_id: accountIdentity.slice(0, 12) });
+        if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'trusted_authenticator' } });
         return res.json({ user: safeUser(user), admin: kind === 'cms' });
       }
       loginDecision('login', 'mfa_challenge', { kind, account_id: accountIdentity.slice(0, 12) });
@@ -1158,7 +1199,7 @@ const loginUser = async (req, res) => {
       return res.json({ mfaRequired: true, mfaChallengeId: challengeId });
     }
     const verified = await stateTransaction(stateKey('verified', user.id), async value => ({ value, expires: 3250368000000000, result: value }));
-    const emailCodeRequired = config.get('authentication.mfaEnabled') || (config.get('authentication.requireEmailVerification') && !verified);
+    const emailCodeRequired = user.role !== 'qa_tester' && (config.get('authentication.mfaEnabled') || (config.get('authentication.requireEmailVerification') && !verified));
     if (emailCodeRequired) {
       try {
         const challengeId = await issueCode(user.email, 'login', { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, proofKey });
@@ -1172,6 +1213,7 @@ const loginUser = async (req, res) => {
     }
     await setSessionCookie(res, makeToken(user, kind, remember, undefined, false, proofKey), remember, true);
     loginDecision('login', 'success', { kind, account_id: accountIdentity.slice(0, 12) });
+    if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'password' } });
     res.json({ user: safeUser(user), admin: kind === 'cms' });
   } catch (error) {
     if (req.authDiagnostic) req.authDiagnostic.authentication = 'service_unavailable';
@@ -1181,6 +1223,87 @@ const loginUser = async (req, res) => {
 };
 
 app.post("/api/auth/login", loginUser);
+
+app.post('/api/auth/mfa/enroll/setup', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const challengeId = String(req.body?.challengeId || '');
+    if (!/^[a-f0-9]{64}$/i.test(challengeId)) return res.status(401).json({ error: 'This enrollment request expired. Sign in again.' });
+    const challenge = await readState(stateKey('mfa-enrollment-login', challengeId));
+    if (!challenge || challenge.expiresAt <= Date.now() || !verifyBrowserProof(req, challenge.proofKey)) return res.status(401).json({ error: 'This enrollment request expired. Sign in again.' });
+    const kind = challenge.kind === 'cms' ? 'cms' : 'portal';
+    const user = kind === 'cms' ? await getCmsUserById(challenge.id) : await getPortalUserById(challenge.id);
+    const eligible = kind === 'cms'
+      ? ['staff', 'it_support', 'content_manager', 'admin', 'super_admin', 'qa_tester'].includes(user?.role)
+      : user?.role === 'resident';
+    if (!user || !eligible || user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now()) || ![true, 1].includes(user.mfa_enabled)
+      || authenticatorEnrolled(user) || sessionUpdatedAt(user) !== challenge.updatedAt
+      || config.get('authentication.authenticatorMfaEnabled') === false) {
+      return res.status(401).json({ error: 'Authenticator enrollment is no longer required for this account.' });
+    }
+    const throttle = await actionThrottle('mfa-login-enrollment', `${kind}:${user.id}`, 5, 15 * 60 * 1000);
+    if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429).json({ error: 'Too many setup attempts. Try again later.', retryAfter: throttle.retryAfter }); }
+    const secretValue = generateTotpSecret();
+    const enrollmentId = crypto.randomBytes(32).toString('hex');
+    await putState(stateKey('mfa-login-enrollment', enrollmentId), {
+      userId: user.id, kind, challengeId, updatedAt: challenge.updatedAt,
+      secret: encryptMfaSecret(secretValue), attempts: 0, expiresAt: Date.now() + 10 * 60 * 1000,
+    }, 10 * 60 * 1000);
+    const issuer = config.get('general.name') || 'Municipality of Getafe';
+    const uri = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(user.email)}?secret=${secretValue}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+    return res.json({ enrollmentId, secret: secretValue, qrCode: await QRCode.toDataURL(uri, { errorCorrectionLevel: 'M', margin: 1, width: 240 }), expiresIn: 600 });
+  } catch { return res.status(503).json({ error: 'Authenticator setup is temporarily unavailable.' }); }
+});
+
+app.post('/api/auth/mfa/enroll/activate', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const challengeId = String(req.body?.challengeId || '');
+    const enrollmentId = String(req.body?.enrollmentId || '');
+    const code = String(req.body?.code || '');
+    if (!/^[a-f0-9]{64}$/i.test(challengeId) || !/^[a-f0-9]{64}$/i.test(enrollmentId) || !/^\d{6}$/.test(code)) {
+      return res.status(422).json({ error: 'Enter the six-digit code from your authenticator app.' });
+    }
+    const challengeKey = stateKey('mfa-enrollment-login', challengeId);
+    const challenge = await readState(challengeKey);
+    if (!challenge || challenge.expiresAt <= Date.now() || !verifyBrowserProof(req, challenge.proofKey)) return res.status(401).json({ error: 'This enrollment request expired. Sign in again.' });
+    const kind = challenge.kind === 'cms' ? 'cms' : 'portal';
+    const user = kind === 'cms' ? await getCmsUserById(challenge.id) : await getPortalUserById(challenge.id);
+    const eligible = kind === 'cms'
+      ? ['staff', 'it_support', 'content_manager', 'admin', 'super_admin', 'qa_tester'].includes(user?.role)
+      : user?.role === 'resident';
+    if (!user || !eligible || ![true, 1].includes(user.mfa_enabled) || sessionUpdatedAt(user) !== challenge.updatedAt
+      || config.get('authentication.authenticatorMfaEnabled') === false) return res.status(401).json({ error: 'This enrollment request expired. Sign in again.' });
+    const enrollmentKey = stateKey('mfa-login-enrollment', enrollmentId);
+    const enrollmentResult = await stateTransaction(enrollmentKey, async current => {
+      if (!current || current.userId !== user.id || current.kind !== kind || current.challengeId !== challengeId || current.updatedAt !== challenge.updatedAt) {
+        return { value: null, result: { enrollment: null, attempts: 5 } };
+      }
+      if (verifyTotp(decryptMfaSecret(current.secret), code)) return { value: null, result: { enrollment: current, attempts: 0 } };
+      current.attempts = (current.attempts || 0) + 1;
+      return { value: current.attempts >= 5 ? null : current, expires: current.expiresAt, result: { enrollment: null, attempts: current.attempts } };
+    });
+    const enrollment = enrollmentResult.enrollment;
+    if (!enrollment) return res.status(401).json({ error: enrollmentResult.attempts >= 5 ? 'This setup expired. Sign in again to restart.' : 'The authenticator code is invalid. Check your device clock and try again.' });
+    const recoveryCodes = generateRecoveryCodes();
+    const verifiedAt = new Date().toISOString();
+    if (kind === 'cms') {
+      await saveCmsMfa(user.id, {
+        enabled: true, secret: enrollment.secret, recoveryCodes: recoveryCodes.map(hashRecoveryCode), verifiedAt,
+        expectedUpdatedAt: user.updated_at, expectedEnabled: Boolean(user.mfa_enabled),
+      });
+    } else {
+      await savePortalUserMfa(user.id, { enabled: true, secret: enrollment.secret, recoveryCodes: recoveryCodes.map(hashRecoveryCode), verifiedAt });
+    }
+    await consumeState(challengeKey);
+    const updated = kind === 'cms' ? await getCmsUserById(user.id) : await getPortalUserById(user.id);
+    if (!updated) return res.status(503).json({ error: 'Sign-in could not be completed. Try again.' });
+    const sessionId = crypto.randomUUID();
+    await setSessionCookie(res, makeToken(updated, kind, challenge.remember, sessionId, true, challenge.proofKey), challenge.remember, true);
+    if (updated.role === 'qa_tester') await recordQaTesterAudit({ targetId: updated.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'authenticator_enrollment' } });
+    return res.json({ user: safeUser(updated), admin: kind === 'cms', recoveryCodes });
+  } catch { return res.status(503).json({ error: 'Authenticator enrollment could not be completed.' }); }
+});
 
 app.post('/api/auth/mfa/verify', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
@@ -1195,7 +1318,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     if (!verifyBrowserProof(req, challenge.proofKey)) return restart('This MFA challenge must continue in the browser where sign-in started.');
     const kind = challenge.kind === 'cms' ? 'cms' : 'portal';
     const user = kind === 'cms' ? await getCmsUserById(challenge.id) : await getPortalUserById(challenge.id);
-    if (config.get('authentication.authenticatorMfaEnabled') === false || !user || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return restart('MFA is unavailable for this account.');
+    if (config.get('authentication.authenticatorMfaEnabled') === false || !user || kind === 'cms' && user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now()) || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin','qa_tester'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return restart('MFA is unavailable for this account.');
     const secretValue = decryptMfaSecret(user.mfa_secret_encrypted);
     let completedChallenge = null;
     let recoveryValid = false;
@@ -1211,6 +1334,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
       completedChallenge = result.challenge;
       if (!completedChallenge) {
         if (result.attempts >= 5) return restart('This MFA challenge has expired. Sign in again.');
+        if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_FAILED', details: { reason: 'invalid_authenticator_code' } });
         return res.status(401).json({ error: 'Invalid authenticator or recovery code.' });
       }
     } else {
@@ -1227,6 +1351,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
         return { value: current.attempts >= 5 ? null : current, expires: current.expiresAt || Date.now() + 5 * 60 * 1000, result: current.attempts };
       });
       if (attempts >= 5) return restart('Too many attempts. Sign in again.');
+      if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_FAILED', details: { reason: 'invalid_authenticator_code' } });
       return res.status(401).json({ error: 'Invalid authenticator or recovery code.' });
     }
     if (!completedChallenge) return restart('This MFA challenge has expired. Sign in again.');
@@ -1244,7 +1369,8 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
         console.warn('Trusted browser offer unavailable:', error.code || error.name || 'Error');
       }
     }
-    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, sessionId, true, completedChallenge.proofKey), completedChallenge.remember);
+    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, sessionId, true, completedChallenge.proofKey), completedChallenge.remember, true);
+    if (sessionUser.role === 'qa_tester') await recordQaTesterAudit({ targetId: sessionUser.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: recoveryValid ? 'mfa_recovery_code' : 'authenticator' } });
     res.json({ user: safeUser(sessionUser), admin: kind === 'cms', recoveryCodeUsed: recoveryValid, browserOffer });
   } catch (error) {
     console.error('MFA verification failed:', error.code || error.name || 'Error');
@@ -1707,7 +1833,7 @@ async function ownedSessionContext(req) {
   if (!session || (!req.apiSession && await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId }))) return null;
   if (!['cms', 'portal'].includes(session.kind)) return null;
   const user = session.kind === 'cms' ? await getCmsUserById(session.id) : await getPortalUserById(session.id);
-  if (!user || session.role !== user.role || (session.kind === 'portal' && user.role !== 'resident') || (session.kind === 'cms' && !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role)) || (session.updatedAt && session.updatedAt !== sessionUpdatedAt(user))) return null;
+  if (!user || session.role !== user.role || (session.kind === 'portal' && user.role !== 'resident') || (session.kind === 'cms' && !['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester'].includes(user.role)) || (user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || (user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now()))) || (session.updatedAt && session.updatedAt !== sessionUpdatedAt(user))) return null;
   return { session, user };
 }
 
@@ -1843,6 +1969,10 @@ app.post('/api/auth/verify-code', async (req, res) => {
     if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return ended();
     if (payload.googleMailbox && user.email !== payload.googleMailbox) return ended();
     if (payload.googleMailbox && config.get('authentication.authenticatorMfaEnabled') !== false && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
+      if (!authenticatorEnrolled(user)) {
+        const mfaEnrollmentChallengeId = await createMfaEnrollmentChallenge(user, payload.kind, payload.remember, payload.proofKey);
+        return res.json({ mfaEnrollmentRequired: true, mfaEnrollmentChallengeId });
+      }
       const sessionId = crypto.randomUUID();
       const trustedBrowser = await rotateTrustedMfaBrowser(req, user, payload.kind, sessionId);
       if (trustedBrowser) {
@@ -1914,7 +2044,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
       return res.status(429).json({ error: `Please wait ${throttle.retryAfter} seconds before requesting another code.`, retryAfter: throttle.retryAfter });
     }
     const cmsUser = await getCmsUserByEmail(email);
-    const user = cmsUser || await getPortalUserByEmail(email);
+    const user = cmsUser?.role === 'qa_tester' ? null : cmsUser || await getPortalUserByEmail(email);
     const kind = cmsUser ? 'cms' : 'portal';
     if (user && user.role !== 'disabled') {
       try {
@@ -2032,8 +2162,10 @@ app.get('/api/internal/jobs/:name', async (req, res) => {
 });
 installAiRoutes(app, admin);
 installAdminUsersRoutes(app, admin);
+installQaTesterRoutes(app, admin);
 installStaffRoutes(app, admin);
 installAccessManagementRoutes(app, admin, { presenceForAccounts });
+installDeveloperFeedbackRoutes(app, admin);
 installSchoolRoutes(app, getCmsPool);
 installErrorCenterRoutes(app, admin);
 installCitizenRoutes(app, resident, safeUser, { rotateSession: async (req, res) => {
@@ -2978,6 +3110,7 @@ registerEmergencyRoutes(app, { admin, permission });
 registerSearchRoutes(app, { admin, permission, permissionAny });
 registerWebsiteAnalyticsRoutes(app, { admin, permission });
 registerCivicTechRoutes(app);
+registerCalendarRoutes(app);
 registerIntegrationHubRoutes(app, { admin, permission });
 installExternalApiRoutes(app, { admin, permission, permissionAny });
 

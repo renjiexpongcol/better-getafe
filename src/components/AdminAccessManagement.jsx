@@ -11,6 +11,7 @@ import './AdminAccessManagement.css'
 import ModalDialog from './ModalDialog'
 import useConfirmationDialog from './useConfirmationDialog'
 import ConfirmationDialog from './ConfirmationDialog'
+import AdminQaTesters from './AdminQaTesters'
 
 const request = async (url, options = {}) => {
   if (!options.method || options.method === 'GET') return routeRequest(url, { scope: 'cms', ...options })
@@ -64,7 +65,7 @@ function UserAccountControls({ user, currentUser, onChanged, setNotice }) {
   const actions = [
     ...(!protectedTarget && can('users.password.reset') ? [{ id: 'password_reset', label: 'Require password reset', description: 'Sign the user out and require a password change the next time they sign in.' }] : []),
     ...(!protectedTarget && can('users.mfa.manage') ? [
-      ...(account?.mfaEnrolled ? [{ id: account.mfaEnabled ? 'mfa_disable' : 'mfa_enable', label: account.mfaEnabled ? 'Disable authenticator MFA' : 'Enable authenticator MFA', description: account.mfaEnabled ? 'Stop authenticator challenges while keeping the current enrollment.' : 'Require the account holder’s verified authenticator at sign-in.' }] : []),
+      { id: account?.mfaEnabled ? 'mfa_disable' : 'mfa_enable', label: account?.mfaEnabled ? 'Disable authenticator MFA' : 'Enable authenticator MFA', description: account?.mfaEnabled ? 'Stop authenticator challenges while keeping the current enrollment.' : account?.mfaEnrolled ? 'Require the account holder’s enrolled authenticator at sign-in.' : 'Require the account holder to enroll an authenticator the next time they sign in.' },
       ...(account?.mfaEnrolled || account?.mfaEnabled ? [{ id: 'mfa_reset', label: 'Reset MFA enrollment', description: 'Remove this authenticator and its recovery codes. MFA will be off until the account enrolls again.' }] : []),
     ] : []),
     ...(!protectedTarget && can('users.sessions.revoke') ? [{ id: 'sign_out', label: 'Sign out all sessions', description: 'End every active session for this account.' }] : []),
@@ -96,9 +97,9 @@ function UserAccountControls({ user, currentUser, onChanged, setNotice }) {
   const self = user.id === currentUser.id && accountType === 'employee'
   return <section className="access-form">
     <h3><ShieldCheck size={18} aria-hidden="true"/> Account access and security</h3>
-    <p>Account status: <strong>{account.role === 'disabled' ? 'Disabled' : 'Active'}</strong>. Authenticator MFA: <strong>{account.mfaEnabled ? 'Enabled' : account.mfaEnrolled ? 'Disabled (enrolled)' : 'Not enrolled'}</strong>.</p>
+    <p>Account status: <strong>{account.role === 'disabled' ? 'Disabled' : 'Active'}</strong>. Authenticator MFA: <strong>{account.mfaEnabled && !account.mfaEnrolled ? 'Enrollment required' : account.mfaEnabled ? 'Enabled' : account.mfaEnrolled ? 'Disabled (enrolled)' : 'Not enrolled'}</strong>.</p>
     {account.passwordResetRequired && <p role="status">A password change is required at the next sign-in.</p>}
-    {account.mfaEnabled && !account.mfaEnrolled && <p>The authenticator enrollment is incomplete. Reset it before the account holder enrolls again.</p>}
+    {account.mfaEnabled && !account.mfaEnrolled && <p>MFA is required for this account. The account holder will set up an authenticator during their next sign-in.</p>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
     {self && <p>You cannot run account recovery actions on your own administrator account.</p>}
     {!actions.length && <p>{currentUser.role === 'super_admin' ? 'No account recovery actions are available for this account.' : 'You do not have account recovery permissions. Ask a super administrator to assign the appropriate access group.'}</p>}
@@ -289,6 +290,9 @@ function EditPolicy({ policy, onClose, onSaved }) {
 }
 
 export default function AdminAccessManagement(props) {
+  if (props.initialTab === 'testers' || (props.initialTab === 'access' && !props.currentUser.permissions?.includes('users.view'))) {
+    return <AdminQaTesters currentUser={props.currentUser}/>
+  }
   if (props.initialTab === 'policies' && !props.currentUser.permissions?.includes('users.view')) {
     return <PolicyWorkspace currentUser={props.currentUser} Editor={EditPolicy} describe={conditionLabel}/>
   }
@@ -410,8 +414,8 @@ function AccessDirectory({ currentUser, initialTab = 'users' }) {
     }
   }, [tab])
   useEffect(() => { setPage(1) }, [query, status, accountType, tab])
-  const tabPermissions = { users: 'users.view', groups: 'groups.manage', permissions: 'permissions.manage', policies: 'policies.manage', audit: 'audit.view' }
-  const tabs = ['users', 'groups', 'permissions', 'policies', 'audit'].filter(item => currentUser.permissions?.includes(tabPermissions[item]))
+  const tabPermissions = { users: 'users.view', groups: 'groups.manage', permissions: 'permissions.manage', policies: 'policies.manage', audit: 'audit.view', testers: 'users.qa.manage' }
+  const tabs = ['users', 'groups', 'permissions', 'policies', 'audit', 'testers'].filter(item => currentUser.permissions?.includes(tabPermissions[item]))
   const filtered = useMemo(() => {
     const list = tab === 'groups' ? data?.groups || [] : data?.users || []
     return list.filter(item => `${item.name} ${item.email || ''} ${item.eid || ''} ${item.department || ''} ${item.position || ''}`.toLowerCase().includes(query.toLowerCase()) && (status === 'all' || (tab === 'groups' ? status === (item.enabled ? 'enabled' : 'disabled') : status === (item.role === 'disabled' ? 'disabled' : 'active'))) && (tab !== 'users' || accountType === 'all' || (accountType === 'employee' ? item.account_type === 'employee' : item.account_type === 'portal')))
@@ -423,7 +427,7 @@ function AccessDirectory({ currentUser, initialTab = 'users' }) {
   return <div className="access-management"><div className="access-title"><div><span>Administration</span><h1>Access Management</h1><p>Manage users centrally through groups, permissions, and conditional policies.</p></div>{['users', 'groups', 'policies'].includes(tab) && (tab !== 'policies' || currentUser.permissions?.includes('policies.manage')) && <button type="button" onClick={() => setCreateType(tab === 'users' ? 'user' : tab === 'groups' ? 'group' : 'policy')}><Plus size={17}/>{tab === 'users' ? 'Create employee' : tab === 'groups' ? 'Create group' : 'Create policy'}</button>}</div>
     <nav className="access-tabs" aria-label="Access management sections" role="tablist">{tabs.map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'audit' ? 'Audit Log' : title(item)}</button>)}</nav>
     {notice && <div className="access-feedback"><Check size={17}/>{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss" data-icon-button="ghost"><X size={15}/></button></div>}{error && <div className="access-feedback error" role="alert">{error}<button type="button" className="link" onClick={() => setLoadAttempt(value => value + 1)}>Try again</button></div>}
-    {!data ? !error && <p>Loading access controls…</p> : <>
+    {tab === 'testers' ? <AdminQaTesters currentUser={currentUser}/> : !data ? !error && <p>Loading access controls…</p> : <>
       {['users', 'groups'].includes(tab) && <><div className="access-toolbar"><label><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${tab}…`} aria-label={`Search ${tab}`}/></label>{tab === 'users' && <select value={accountType} onChange={event => setAccountType(event.target.value)} aria-label="Account type"><option value="all">All account types</option><option value="employee">Employees</option><option value="portal">Resident users</option></select>}<select value={status} onChange={event => setStatus(event.target.value)}><option value="all">All statuses</option><option value={tab === 'groups' ? 'enabled' : 'active'}>{tab === 'groups' ? 'Enabled' : 'Active'}</option><option value="disabled">Disabled</option></select></div><div className="access-table-wrap"><table className="access-table"><thead><tr>{tab === 'users' ? <><th>User</th><th>Account type</th><th>Role</th><th>Groups</th><th>Status</th><th>Action</th></> : <><th>Group</th><th>Members</th><th>Permissions</th><th>Status</th><th>Action</th></>}</tr></thead><tbody>{visible.map(item => tab === 'users' ? <tr key={item.id}><td><div className="access-person"><span>{item.name.slice(0, 1).toUpperCase()}</span><div><strong>{item.name}{item.id === currentUser.id ? ' (you)' : ''}<span className={`access-presence-dot ${item.presence || 'unknown'}`} role="img" aria-label={presenceLabels[item.presence] || presenceLabels.unknown} title={presenceLabels[item.presence] || presenceLabels.unknown}/></strong><small>{item.email} · EID {item.eid}</small></div></div></td><td>{item.account_type === 'portal' ? 'Resident' : 'Employee'}</td><td>{roleLabels[item.role] || title(item.role)}</td><td><div className="access-chips">{item.groups.length ? item.groups.map(group => <span key={group.id}>{group.name}</span>) : <em>{item.account_type === 'portal' ? 'Resident access' : 'No groups'}</em>}</div></td><td><b className={`access-status ${item.role === 'disabled' ? 'disabled' : 'enabled'}`}>{item.role === 'disabled' ? 'Disabled' : 'Active'}</b></td><td><button type="button" className="link" onClick={() => setSelectedUser(item)}>{item.account_type === 'portal' ? 'Manage account' : 'View access'}</button></td></tr> : <tr key={item.id}><td><div><strong>{item.name}</strong><small className="table-description">{item.description || 'No description'}</small></div></td><td>{item.member_count}</td><td>{item.permission_count}</td><td><b className={`access-status ${item.enabled ? 'enabled' : 'disabled'}`}>{item.enabled ? 'Enabled' : 'Disabled'}</b></td><td><button type="button" className="link" onClick={() => setSelectedGroup(item)}>Manage</button></td></tr>)}</tbody></table>{!visible.length && <p className="access-empty">No {tab} match the current filters.</p>}</div><Pager page={page} pages={pages} setPage={setPage}/></>}
       {tab === 'permissions' && <div className="permission-directory">{Object.entries(data.permissions.reduce((result, permission) => ({ ...result, [permission.category]: [...(result[permission.category] || []), permission] }), {})).map(([category, permissions]) => <section key={category}><h2>{category}</h2><div>{permissions.map(permission => <article key={permission.id}><span className="permission-icon"><KeyRound size={17}/></span><div><strong>{permission.label}{permission.sensitive ? <b>Sensitive</b> : null}</strong><p>{permission.description}</p></div></article>)}</div></section>)}</div>}
       {tab === 'policies' && <PolicyWorkspace directory={data} currentUser={currentUser} Editor={EditPolicy} describe={conditionLabel}/>}

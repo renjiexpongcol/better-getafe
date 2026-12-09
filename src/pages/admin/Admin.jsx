@@ -17,15 +17,17 @@ const AdminErrorLogs = lazy(() => import('../../components/AdminErrorLogs'));
 const AdminIntegrations = lazy(() => import('../../components/AdminIntegrations'));
 const AdminMunicipalData = lazy(() => import('../../components/AdminMunicipalData'));
 const AdminEmergencyManagement = lazy(() => import('../../components/AdminEmergencyManagement'));
+const AdminCalendarManagement = lazy(() => import('../../components/AdminCalendarManagement'));
 const AdminAiManagement = lazy(() => import('../../components/AdminAiManagement'));
 const AiContentStudio = lazy(() => import('../../components/AiContentStudio'));
 const WebsiteAnalytics = lazy(() => import('../../components/WebsiteAnalytics'));
 const AdminNewsletter = lazy(() => import('../../components/AdminNewsletter'));
 const AdminAccessManagement = lazy(() => import('../../components/AdminAccessManagement'));
+const AdminDeveloperFeedback = lazy(() => import('../../components/AdminDeveloperFeedback'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import "../../citizen.css";
 import "./AdminDashboard.css";
-import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen } from "lucide-react";
+import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen, CalendarDays } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
 import { getProtectedRouteState } from '../../routeConfig';
 import { roleLabels } from '../../components/roleLabels';
@@ -84,7 +86,7 @@ function inspectShapefileZip(buffer) {
   if (view.getUint16(end + 4, true) || view.getUint16(end + 6, true)) throw new Error('Multi-disk ZIP archives are not supported.');
   const entries = view.getUint16(end + 10, true), centralSize = view.getUint32(end + 12, true), centralOffset = view.getUint32(end + 16, true);
   if (!entries || entries > 100 || centralOffset + centralSize > end || entries === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) throw new Error('The ZIP archive has too many files or uses unsupported ZIP64 features.');
-  const decoder = new TextDecoder();
+  const decoder = new globalThis.TextDecoder();
   const fileNames = [];
   let cursor = centralOffset, totalExpanded = 0;
   for (let index = 0; index < entries; index++) {
@@ -234,7 +236,7 @@ const toLocalDateTimeInput = value => {
   const pad = number => String(number).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
-const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
+const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, 'developer-feedback': ClipboardList, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, calendar: CalendarDays, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
 const blank = {
   title: "",
   slug: "",
@@ -350,6 +352,7 @@ export default function Admin() {
   const tab = normalizeAdminTab(requestedModule || 'dashboard');
   const requestedModuleAccess = resolveModule('admin', requestedModule === 'settings' ? 'system-settings' : requestedModule);
   const can = permission => hasPermission(user, permission);
+  const readOnlyTester = user?.role === 'qa_tester';
   const routeAuthorized = hasModulePermission(requestedModuleAccess, user);
   const canViewAccess = hasPermission(user, 'users.view');
   const token = true;
@@ -1051,8 +1054,10 @@ export default function Admin() {
   const published = articleCounts.published;
   const navigationGroups = [
     ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["public-content", "Public content"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
+    ["Community", [["calendar", "Calendar Management"]]],
     ["E-Services", [["service-catalog", "Service Catalog"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
+    ["Engineering", [["developer-feedback", "Developer QA & feedback"]]],
     ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"], ["emergency", "Emergency Management"]]],
     ["Access & security", [["groups", "Groups"], ["permissions", "Permissions"], ["policies", "Policies"], ["audit", "Audit log"]]],
     ["Governance", [["privacy", "Privacy Requests"]]],
@@ -1068,21 +1073,22 @@ export default function Admin() {
     setMobileSidebarOpen(false);
   };
   return (
-    <main className={`cms citizen-portal portal-v2 admin-portal${tab === "settings" ? " cms-settings" : ""}`}>
+    <main className={`cms citizen-portal portal-v2 admin-portal${tab === "settings" ? " cms-settings" : ""}${readOnlyTester ? ' qa-readonly-shell' : ''}`}>
       {mobileSidebarOpen && <button className="portal-scrim" aria-label="Close navigation" onClick={() => setMobileSidebarOpen(false)}/>}
       <aside ref={navigationRef} role={mobileSidebarOpen ? 'dialog' : undefined} aria-modal={mobileSidebarOpen || undefined} className={`citizen-sidebar ${mobileSidebarOpen ? 'open' : ''}`} aria-label="Admin navigation" id="cms-navigation">
         <div className="citizen-sidebar-brand"><img src="/assets/getafe-seal.png" alt="Municipality of Getafe seal"/><span>ADMIN PORTAL<small>Municipality of Getafe</small></span></div>
-        <nav className="portal-nav">{navigationGroups.map(([group, items]) => <div key={group}><small>{group}</small>{items.map(([key, label]) => { const Icon = navigationIcons[key] || FileText; const active = activeAdminModule === key; return <NavLink to={ADMIN_MODULE_PATHS[key]} end={key === 'dashboard'} className={() => active ? 'portal-nav-item active' : 'portal-nav-item'} aria-current={active ? 'page' : undefined} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }} key={key}><Icon size={17}/>{label}</NavLink>; })}</div>)}<div><small>Staff workspace</small><NavLink to="/app/staff/e-requests" className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}><ClipboardList size={17}/>E-service requests</NavLink></div></nav>
+        <nav className="portal-nav">{navigationGroups.map(([group, items]) => <div key={group}><small>{group}</small>{items.map(([key, label]) => { const Icon = navigationIcons[key] || FileText; const active = activeAdminModule === key; return <NavLink to={ADMIN_MODULE_PATHS[key]} end={key === 'dashboard'} className={() => active ? 'portal-nav-item active' : 'portal-nav-item'} aria-current={active ? 'page' : undefined} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }} key={key}><Icon size={17}/>{label}</NavLink>; })}</div>)}{readOnlyTester && <div><small>Public website</small>{[['content','/news','Browse news'],['services','/services','Municipal services'],['directory','/barangays','Barangay directory'],['public_data','/data','Open data']].filter(([module]) => user.qaModules?.includes(module)).map(([module,path,label]) => <NavLink key={module} to={path} className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}>{label}</NavLink>)}</div>}{!readOnlyTester && <div><small>Staff workspace</small><NavLink to="/app/staff/e-requests" className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}><ClipboardList size={17}/>E-service requests</NavLink></div>}</nav>
       </aside>
       <section ref={mainRef} className="citizen-main">
         <header className="citizen-topbar"><div className="portal-breadcrumb"><button ref={navigationTriggerRef} className="citizen-menu-toggle" onClick={() => setMobileSidebarOpen(true)} aria-label="Open navigation" aria-expanded={mobileSidebarOpen} data-icon-button="ghost"><Menu size={21}/></button></div>
           <div className="citizen-top-actions">
             <div className="portal-service-search-compact admin-toolbar-search"><label htmlFor="admin-search">Search admin tools</label><div className="portal-search-input"><Search size={18} aria-hidden="true"/><input id="admin-search" type="search" placeholder="Search admin tools…" value={adminSearch} onChange={event => setAdminSearch(event.target.value)}/></div>{adminSearch.trim() && <div className="portal-popover">{navigationGroups.flatMap(([, items]) => items).filter(([, label]) => label.toLowerCase().includes(adminSearch.toLowerCase())).map(([key, label]) => <button type="button" key={key} onClick={() => { selectTab(key); setAdminSearch(''); }}>{label}</button>)}{!navigationGroups.flatMap(([, items]) => items).some(([, label]) => label.toLowerCase().includes(adminSearch.toLowerCase())) && <p>No matching tools.</p>}</div>}</div>
-            <div className="portal-popover-anchor" ref={accountMenuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileMenuOpen(false); }}><button ref={accountButtonRef} type="button" className="citizen-profile-button" aria-label="Open account menu" aria-expanded={profileMenuOpen} aria-haspopup="menu" aria-controls={profileMenuOpen ? 'admin-account-menu' : undefined} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setProfileMenuOpen(true); requestAnimationFrame(() => accountMenuRef.current?.querySelector('[role="menuitem"]')?.focus()); } }} onClick={() => setProfileMenuOpen(value => !value)}><SecureAdminAvatar className="citizen-avatar" src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} onFailure={() => setAvatarBroken(true)} /><b>{user.name}</b><ChevronDown size={15}/></button>{profileMenuOpen && <div id="admin-account-menu" className="portal-popover portal-profile-menu" role="menu" aria-label="Account" onKeyDown={event => { const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')]; const index = items.indexOf(document.activeElement); let next; if (event.key === 'ArrowDown') next = (index + 1) % items.length; else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = items.length - 1; if (next !== undefined) { event.preventDefault(); items[next].focus(); } }}><button role="menuitem" onClick={() => { setProfileMenuOpen(false); setAccountOpen(true); }}><UserRound size={15}/>My Account</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); selectTab('settings'); }}><SettingsIcon size={15}/>Settings</button><button role="menuitem" onClick={async () => { setProfileMenuOpen(false); const result = await logout(); if (result.ok) navigate('/auth/login', { replace: true }); else setNotice(result.error); }}><LogOut size={15}/>Sign out</button></div>}</div>
+            {readOnlyTester && <span className="qa-role-badge"><ShieldCheck size={14}/>QA Tester</span>}
+            <div className="portal-popover-anchor" ref={accountMenuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileMenuOpen(false); }}><button ref={accountButtonRef} type="button" className="citizen-profile-button" aria-label="Open account menu" aria-expanded={profileMenuOpen} aria-haspopup="menu" aria-controls={profileMenuOpen ? 'admin-account-menu' : undefined} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setProfileMenuOpen(true); requestAnimationFrame(() => accountMenuRef.current?.querySelector('[role="menuitem"]')?.focus()); } }} onClick={() => setProfileMenuOpen(value => !value)}><SecureAdminAvatar className="citizen-avatar" src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} onFailure={() => setAvatarBroken(true)} /><b>{user.name}</b><ChevronDown size={15}/></button>{profileMenuOpen && <div id="admin-account-menu" className="portal-popover portal-profile-menu" role="menu" aria-label="Account" onKeyDown={event => { const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')]; const index = items.indexOf(document.activeElement); let next; if (event.key === 'ArrowDown') next = (index + 1) % items.length; else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = items.length - 1; if (next !== undefined) { event.preventDefault(); items[next].focus(); } }}>{!readOnlyTester && <><button role="menuitem" onClick={() => { setProfileMenuOpen(false); setAccountOpen(true); }}><UserRound size={15}/>My Account</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); selectTab('settings'); }}><SettingsIcon size={15}/>Settings</button></>}<button role="menuitem" onClick={async () => { setProfileMenuOpen(false); const result = await logout(); if (result.ok) navigate('/auth/login', { replace: true }); else setNotice(result.error); }}><LogOut size={15}/>Sign out</button></div>}</div>
           </div>
         </header>
         <div className="cms-main citizen-content" id="admin-content">
-        {accountOpen && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} themeClass="cms admin-portal" onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
+        {accountOpen && !readOnlyTester && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} themeClass="cms admin-portal" onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
           <header className="admin-account-header">
             <div className="profile-photo"><SecureAdminAvatar src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} alt={`${user.name || 'Administrator'} profile`} onFailure={() => setAvatarBroken(true)} /></div>
             <div className="admin-account-header-copy">
@@ -1114,10 +1120,12 @@ export default function Admin() {
             </div>
           </section>
         </section></section></ModalDialog>}
-        {passwordOpen && <PasswordChangeModal onClose={() => setPasswordOpen(false)} returnFocusRef={changePasswordButtonRef} />}
-        {['users', 'groups', 'permissions', 'policies', 'audit', 'access'].includes(tab) && <AdminAccessManagement key={tab} currentUser={user} initialTab={tab === 'access' ? 'users' : tab}/>}
+        {passwordOpen && !readOnlyTester && <PasswordChangeModal onClose={() => setPasswordOpen(false)} returnFocusRef={changePasswordButtonRef} />}
+        {['users', 'groups', 'permissions', 'policies', 'audit', 'access'].includes(tab) && <AdminAccessManagement key={tab} currentUser={user} initialTab={tab === 'access' ? (user.permissions?.includes('users.view') ? 'users' : 'testers') : tab}/>}
         {tab === 'errors' && <AdminErrorLogs canManage={can('system.errors.manage')} />}
+        {tab === 'developer-feedback' && <AdminDeveloperFeedback user={user} canManage={can('developer.feedback.manage')} />}
         {tab === 'emergency' && <AdminEmergencyManagement user={user} />}
+        {tab === 'calendar' && <AdminCalendarManagement canManage={can('calendar.manage')} canVerify={can('calendar.verify')} canSync={can('calendar.sync')} />}
         {notice && (
           <div
             className={`cms-toast toast-${settings?.values?.["notifications.toastPosition"] || "top-right"}`}
@@ -1143,7 +1151,7 @@ export default function Admin() {
           <div className="cms-dashboard">
             <header className="cms-dashboard-heading">
               <div><p>{new Date().toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p><h1>Admin dashboard</h1></div>
-              {hasModulePermission(resolveModule('admin','editor'), user) && <button type="button" className="citizen-primary" onClick={() => {
+              {!readOnlyTester && hasModulePermission(resolveModule('admin','editor'), user) && <button type="button" className="citizen-primary" onClick={() => {
                 skipDraftRestoreRef.current = true; formRef.current = blank; setForm(blank);
                 editingRef.current = null; setEditing(null); setAutosaveState(''); selectTab('editor');
               }}><Plus size={17}/> Add content</button>}
@@ -1180,6 +1188,7 @@ export default function Admin() {
                 navigate(ROUTES.admin.editor);
               }}
               remove={removeArticle}
+              readOnly={readOnlyTester}
             />
             </section>}
 
@@ -1199,7 +1208,7 @@ export default function Admin() {
         )}
         {tab === "news" && (
           <>
-            <PageHeader title="Content" actions={<><NavLink to="/resolutions">View SB Resolutions</NavLink><Button onClick={() => addContent('resolution')}>Add resolution</Button><Button onClick={() => addContent()}>Add content</Button></>}/>
+            <PageHeader title="Content" actions={<><NavLink to="/resolutions">View SB Resolutions</NavLink>{!readOnlyTester && <><Button onClick={() => addContent('resolution')}>Add resolution</Button><Button onClick={() => addContent()}>Add content</Button></>}</>}/>
             {newsLoading && <p role="status">Loading news and events.</p>}
             {newsError && <div role="alert"><p>{newsError}</p><button type="button" onClick={() => setNewsReloadRevision(value => value + 1)}>Try again</button></div>}
             <ArticleTable
@@ -1222,6 +1231,7 @@ export default function Admin() {
                 navigate(ROUTES.admin.editor);
               }}
               remove={removeArticle}
+              readOnly={readOnlyTester}
             />
             <nav className="cms-pagination" aria-label="News and events pages">
               <span>Showing {newsPagination.total ? (newsPagination.page - 1) * 20 + 1 : 0}–{Math.min(newsPagination.page * 20, newsPagination.total)} of {newsPagination.total}</span>
@@ -1732,6 +1742,7 @@ function ArticleTable({
   onBulkAction,
   filters,
   onFiltersChange,
+  readOnly = false,
 }) {
   const locations = (article) => [article.content_type === 'resolution' && 'SB Resolutions', article.show_in_news && 'News', article.show_in_upcoming && 'Upcoming', article.show_in_events && 'Events', article.show_on_homepage && 'Homepage'].filter(Boolean).join(', ') || 'Hidden';
   const updateFilter = (key, value) => {
@@ -1771,7 +1782,7 @@ function ArticleTable({
   return (
     <div className="cms-table cms-content-table" role="region" aria-label="Municipal content list" tabIndex={0}>
       <div className="cms-content-filters" aria-label="Filter content"><input type="search" aria-label="Search content" maxLength={120} placeholder="Search titles and content" value={filters?.search || ''} onChange={event => updateFilter('search', event.target.value)} /><select aria-label="Filter by content type" value={filters?.type || ''} onChange={e => updateFilter('type', e.target.value)}><option value="">All types</option><option value="news">News</option><option value="event">Events</option><option value="meeting">Meetings</option><option value="resolution">SB Resolutions</option></select><select aria-label="Filter by status" value={filters?.status || ''} onChange={e => updateFilter('status', e.target.value)}><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option></select><select aria-label="Filter by schedule" value={filters?.temporal || ''} onChange={e => updateFilter('temporal', e.target.value)}><option value="">Any date</option><option value="upcoming">Upcoming</option><option value="past">Past</option></select><select aria-label="Filter by display location" value={filters?.display || ''} onChange={e => updateFilter('display', e.target.value)}><option value="">All locations</option><option value="news">News page</option><option value="resolutions">SB Resolutions</option><option value="upcoming">Upcoming</option><option value="events">Events page</option><option value="homepage">Homepage</option></select><input aria-label="Filter by published date" type="date" value={filters?.day || ''} onChange={e => updateFilter('day', e.target.value)} /></div>
-      {selectedRows.length > 0 && <div className="bulk-toolbar visible content-bulk-toolbar" role="group" aria-label="Selected content actions">
+      {!readOnly && selectedRows.length > 0 && <div className="bulk-toolbar visible content-bulk-toolbar" role="group" aria-label="Selected content actions">
         <strong role="status">{selectedRows.length} of {visibleIds.length} shown selected</strong>
         <div className="content-bulk-actions">
           <select aria-label="Export format" value={exportFormat} onChange={event => setExportFormat(event.target.value)}>
@@ -1786,13 +1797,13 @@ function ArticleTable({
       </div>}
       <div role="table" aria-label="Municipal content"><div className="cms-table-head" role="row">
         <span role="columnheader">
-          <input
+          {!readOnly && <input
             type="checkbox"
             aria-label="Select all shown articles"
             ref={node => { if (node) node.indeterminate = selectedRows.length > 0 && !allSelected; }}
             checked={allSelected}
             onChange={toggleAll}
-          />
+          />}
         </span>
         <span role="columnheader">Title</span>
         <span role="columnheader">Type</span>
@@ -1806,12 +1817,14 @@ function ArticleTable({
       {filteredArticles.map((a) => (
         <div className="cms-table-row" role="row" key={a.id}>
           <span role="cell">
+            {!readOnly && <>
             <input
               type="checkbox"
               aria-label={`Select ${a.title}`}
               checked={selected.includes(a.id)}
               onChange={() => toggle(a.id)}
             />
+            </>}
           </span>
           <strong role="cell">{a.title || 'Untitled draft'}{a.is_important && <span className="cms-important-badge">Important</span>}</strong>
           <span role="cell" className="content-type" data-label="Type">{a.content_type === 'resolution' ? 'SB Resolution' : a.content_type || 'news'}</span>
@@ -1820,8 +1833,10 @@ function ArticleTable({
           <span role="cell" data-label="Display locations" className="content-locations">{locations(a)}</span>
           <span role="cell" data-label="Last updated">{displayDate(a.updated_at)}</span>
           <span role="cell" className="row-actions">
+            {!readOnly && <>
             <button className="row-action-edit" type="button" aria-label={`Edit ${a.title || 'Untitled draft'}`} onClick={() => edit(a)}>Edit</button>
             <button className="row-action-delete" type="button" aria-label={`Delete ${a.title || 'Untitled draft'}`} onClick={() => remove(a.id)}>Delete</button>
+            </>}
           </span>
         </div>
       ))}</div>

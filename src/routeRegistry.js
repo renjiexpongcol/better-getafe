@@ -52,6 +52,7 @@ export const ROUTES = freeze({
     barangays: '/admin/barangays',
     municipalData: '/admin/municipal-data',
     emergency: '/admin/emergency',
+    calendar: '/admin/calendar',
     users: '/admin/users',
     access: '/admin/access',
     groups: '/admin/access/groups',
@@ -62,6 +63,7 @@ export const ROUTES = freeze({
     privacy: '/admin/privacy',
     settings: '/admin/settings',
     ai: '/admin/ai',
+    developerFeedback: '/admin/developer-feedback',
     setting: category => `/admin/settings/${settingsCategorySlug(category)}`,
   }),
 })
@@ -84,6 +86,7 @@ export const ADMIN_MODULE_PATHS = freeze({
   barangays: ROUTES.admin.barangays,
   'municipal-data': ROUTES.admin.municipalData,
   emergency: ROUTES.admin.emergency,
+  calendar: ROUTES.admin.calendar,
   users: ROUTES.admin.users,
   access: ROUTES.admin.access,
   groups: ROUTES.admin.groups,
@@ -95,6 +98,7 @@ export const ADMIN_MODULE_PATHS = freeze({
   settings: '/admin/settings/general',
   'system-settings': '/admin/settings/general',
   ai: '/admin/ai',
+  'developer-feedback': ROUTES.admin.developerFeedback,
 })
 
 export const STAFF_MODULE_PATHS = freeze({

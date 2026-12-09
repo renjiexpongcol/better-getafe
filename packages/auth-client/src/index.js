@@ -10,9 +10,11 @@ export const AUTH_ENDPOINTS = Object.freeze({
   logout: '/api/auth/logout',
   mfaVerify: '/api/auth/mfa/verify',
   mfaBrowser: '/api/auth/mfa/browser',
+  mfaEnrollSetup: '/api/auth/mfa/enroll/setup',
+  mfaEnrollActivate: '/api/auth/mfa/enroll/activate',
 })
 
-export const privilegedRoles = Object.freeze(['admin', 'super_admin', 'staff', 'it_support', 'content_manager'])
+export const privilegedRoles = Object.freeze(['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester'])
 import { getDeviceProofKey } from '../../../src/services/deviceProof.js'
 
 export function normalizeEmail(value) {
@@ -84,7 +86,7 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
           body: JSON.stringify({ email: normalizeEmail(email), password, remember, proofKey }),
         })
         if (!response.ok) return publicAuthError(response, body, 'Invalid email or password.')
-        if (body.verificationRequired || body.passwordExpired || body.mfaRequired) return { ok: false, ...body }
+        if (body.verificationRequired || body.passwordExpired || body.mfaRequired || body.mfaEnrollmentRequired) return { ok: false, ...body }
         const current = await refreshAfterMutation()
         if (!current) return { ok: false, error: 'The sign-in session could not be established. Please try again.' }
         return { ok: true, admin: isPrivilegedRole(current.role) }
@@ -131,6 +133,32 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
       } catch {
         return { ok: false, error: 'MFA verification is temporarily unavailable.' }
       }
+    },
+    async startMfaEnrollment(challengeId) {
+      try {
+        const proofKey = await getProofKey()
+        const { response, body } = await requestJson(AUTH_ENDPOINTS.mfaEnrollSetup, {
+          method: 'POST', credentials: 'include', timeoutMs: 15000,
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' },
+          body: JSON.stringify({ challengeId, proofKey }),
+        })
+        if (!response.ok) return publicAuthError(response, body, 'Authenticator setup could not be started.')
+        return { ok: true, ...body }
+      } catch { return { ok: false, error: 'Authenticator setup is temporarily unavailable.' } }
+    },
+    async completeMfaEnrollment(challengeId, enrollmentId, code) {
+      try {
+        const proofKey = await getProofKey()
+        const { response, body } = await requestJson(AUTH_ENDPOINTS.mfaEnrollActivate, {
+          method: 'POST', credentials: 'include', timeoutMs: 20000,
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' },
+          body: JSON.stringify({ challengeId, enrollmentId, code, proofKey }),
+        })
+        if (!response.ok) return publicAuthError(response, body, 'Authenticator enrollment could not be completed.')
+        const current = await refreshAfterMutation()
+        if (!current) return { ok: false, error: 'The sign-in session could not be established. Please try again.' }
+        return { ok: true, recoveryCodes: body.recoveryCodes || [] }
+      } catch { return { ok: false, error: 'Authenticator enrollment could not be completed.' } }
     },
     async chooseMfaBrowser(offerId, remember, suppressPrompt = false) {
       try {

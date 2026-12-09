@@ -1,0 +1,52 @@
+.calendar-admin { display: grid; gap: 20px; }
+.calendar-admin-head { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:4px 2px 10px; }
+.calendar-admin-kicker { margin:0 0 7px; color:#496781; font-size:.75rem; font-weight:750; letter-spacing:.09em; text-transform:uppercase; }
+.calendar-admin-head h1 { margin:0; color:#173757; font-size:clamp(1.65rem,3vw,2.2rem); }
+.calendar-admin-head > div:first-child > p:last-child { max-width:700px; margin:9px 0 0; color:#617286; line-height:1.6; }
+.calendar-admin-actions { display:flex; flex:none; flex-wrap:wrap; gap:10px; }
+.calendar-admin-actions button,.calendar-record-actions button,.calendar-record-form button,.calendar-settings-panel button { display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+.calendar-admin-tabs { display:flex; gap:6px; overflow-x:auto; padding:0 0 7px; border-bottom:1px solid #dce4eb; scrollbar-width:thin; }
+.calendar-admin-tabs button { min-height:42px; flex:none; padding:8px 12px; border:0; border-bottom:3px solid transparent; background:transparent; color:#536a7f; font-size:.82rem; font-weight:650; }
+.calendar-admin-tabs button.active { border-color:#1c6d99; color:#174c70; background:#f1f7fa; }
+.calendar-admin-tabs button:focus-visible,.calendar-admin button:focus-visible,.calendar-admin a:focus-visible { outline:3px solid #2d78aa; outline-offset:3px; }
+.calendar-admin-overview { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
+.calendar-admin-overview article { display:grid; grid-template-columns:25px 1fr; align-items:center; gap:6px 12px; padding:18px; border:1px solid #e0e6eb; border-radius:7px; background:#fff; }
+.calendar-admin-overview article svg { grid-row:span 2; color:#28658b; }
+.calendar-admin-overview article strong { color:#173757; font-size:1.45rem; line-height:1; }
+.calendar-admin-overview article span { color:#687b8f; font-size:.82rem; }
+.calendar-admin-overview > p,.calendar-admin-explainer { grid-column:1/-1; margin:4px 0; color:#647587; font-size:.9rem; line-height:1.65; }
+.calendar-admin-shortcuts { display:grid; grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.calendar-admin-shortcuts button { display:flex; align-items:center; justify-content:space-between; min-height:48px; padding:11px 14px; border:1px solid #dce4ea; border-radius:5px; background:#fff; color:#265c7f; text-align:left; }
+.calendar-admin-records { display:grid; gap:10px; }
+.calendar-admin-record { display:grid; grid-template-columns:minmax(160px, .6fr) minmax(0,1.6fr) auto; align-items:center; gap:20px; padding:17px; border:1px solid #e0e6eb; border-radius:6px; background:#fff; }
+.calendar-record-date { display:grid; gap:6px; color:#546c81; font-size:.8rem; }
+.calendar-record-date strong { color:#1e4e6d; font-size:.9rem; }
+.calendar-record-main { min-width:0; }
+.calendar-record-main h2 { margin:0 0 6px; color:#193b59; font-size:1rem; }
+.calendar-record-main p { margin:5px 0; color:#687b8d; font-size:.81rem; line-height:1.55; }
+.calendar-record-main a { display:inline-flex; align-items:center; gap:5px; overflow-wrap:anywhere; color:#1c6891; font-size:.8rem; }
+.calendar-record-status { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.calendar-record-status > span { color:#617589; font-size:.76rem; }
+.calendar-record-status .status-verified { color:#176d43; font-weight:750; }
+.calendar-record-status .status-review_required { color:#a4501f; font-weight:750; }
+.calendar-record-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+.calendar-record-actions .calendar-archive-button { min-height:38px; padding:7px 10px; border:1px solid #e2b3a2; border-radius:5px; background:#fff; color:#9c452d; font-size:.8rem; }
+.calendar-cms-link { justify-self:end; text-decoration:none; }
+.calendar-admin .calendar-record-form,.calendar-settings-panel { display:grid; gap:17px; padding:22px; border:1px solid #dce4ea; border-radius:7px; background:#f8fafb; }
+.calendar-record-form-head { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.calendar-record-form-head h2,.calendar-settings-panel h2 { margin:0; color:#183c5a; font-size:1.15rem; }
+.calendar-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.calendar-form-grid label,.calendar-settings-interval { display:grid; gap:6px; color:#445c70; font-size:.82rem; font-weight:650; }
+.calendar-form-grid input,.calendar-form-grid select,.calendar-form-grid textarea,.calendar-settings-interval input { width:100%; min-height:42px; padding:9px 11px; border:1px solid #cbd7df; border-radius:4px; background:#fff; color:#21394f; font:inherit; }
+.calendar-form-grid textarea { resize:vertical; }
+.calendar-form-wide { grid-column:1/-1; }
+.calendar-check { display:flex!important; grid-column:1/-1; align-items:center; gap:9px!important; }
+.calendar-check input { width:18px; min-height:18px; accent-color:#1e668c; }
+.calendar-form-footer { display:flex; align-items:center; justify-content:space-between; gap:18px; padding-top:12px; border-top:1px solid #dce4ea; }
+.calendar-form-footer p,.calendar-settings-panel > p { max-width:700px; margin:0; color:#66798b; font-size:.84rem; line-height:1.6; }
+.calendar-settings-panel { max-width:760px; }
+.calendar-settings-panel button { justify-self:start; }
+.calendar-settings-interval { max-width:280px; }
+.calendar-sync-error { color:#a43d26!important; font-weight:700; }
+@media(max-width:760px){.calendar-admin-head{flex-direction:column}.calendar-admin-overview{grid-template-columns:1fr}.calendar-admin-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-admin-record{grid-template-columns:1fr;align-items:start;gap:11px}.calendar-record-actions{justify-content:flex-start}.calendar-cms-link{justify-self:start}.calendar-form-footer{align-items:flex-start;flex-direction:column}}
+@media(max-width:520px){.calendar-admin-head h1{font-size:1.6rem}.calendar-admin-actions{width:100%}.calendar-admin-actions button{flex:1}.calendar-admin-shortcuts,.calendar-form-grid{grid-template-columns:1fr}.calendar-form-wide,.calendar-check{grid-column:auto}.calendar-admin .calendar-record-form,.calendar-settings-panel{padding:16px}}

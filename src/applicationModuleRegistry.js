@@ -34,30 +34,32 @@ export const MODULE_REGISTRY = {
     integrations: { permission: 'integrations.view', anyPermissions: ['integrations.api_keys.view', 'integrations.api_keys.manage'], title: 'Integrations' },
     'service-catalog': { permission: 'services.catalog.view', title: 'Service catalog' },
     search: { permission: 'search.manage', title: 'Search management' },
-    'website-analytics': { permission: 'analytics.view', anyPermissions: ['search.manage'], title: 'Website Analytics' },
+    'website-analytics': { permission: 'analytics.view', anyPermissions: ['search.manage'], qaModule: 'analytics', title: 'Website Analytics' },
     newsletter: { permission: 'newsletter.manage', title: 'Newsletter Management' },
     discover: { permission: 'content.news.manage', title: 'Discover Getafe' },
-    dashboard: { permission: 'admin.dashboard.view', title: 'Dashboard' },
+    dashboard: { permission: 'admin.dashboard.view', qaModule: 'dashboard', title: 'Dashboard' },
     users: { permission: 'users.view', title: 'Users' },
     groups: { permission: 'groups.manage', title: 'Groups' },
     permissions: { permission: 'permissions.manage', title: 'Permissions' },
     policies: { permission: 'policies.manage', anyPermissions: ['policies.edit'], title: 'Policies' },
     audit: { permission: 'audit.view', title: 'Audit log' },
     errors: { permission: 'system.errors.view', title: 'Error Center' },
+    'developer-feedback': { permission: 'developer.feedback.submit', title: 'Developer QA & feedback' },
     'roles-permissions': { permission: 'permissions.manage', title: 'Roles and permissions' },
     departments: { permission: 'departments.manage', title: 'Departments' },
     'audit-logs': { permission: 'audit.view', title: 'Audit logs' },
     'system-settings': { permission: 'system.settings.manage', title: 'System settings' },
     ai: { permission: 'ai.management.view', title: 'AI Management' },
-    news: { permission: 'content.news.manage', title: 'Content' },
+    news: { permission: 'content.news.manage', qaModule: 'content', title: 'Content' },
     categories: { permission: 'content.categories.manage', title: 'Categories' },
     media: { permission: 'content.media.manage', title: 'Media library' },
     officials: { permission: 'directory.manage', title: 'Officials' },
     barangays: { permission: 'directory.manage', title: 'Barangays' },
     'municipal-data': { permission: 'municipal_data.view', title: 'Municipal Data Hub' },
     emergency: { permission: 'emergency.agencies.read', anyPermissions: ['emergency.agencies.create','emergency.agencies.update','emergency.contacts.manage','emergency.contacts.verify','emergency.categories.manage','emergency.banners.manage','emergency.settings.manage','emergency.audit.read'], title: 'Emergency Management' },
+    calendar: { permission: 'calendar.view', qaModule: 'calendar', title: 'Calendar Management' },
     privacy: { permission: 'privacy.manage', title: 'Privacy requests' },
-    access: { permission: 'users.view', title: 'Access management' },
+    access: { permission: 'users.view', anyPermissions: ['users.qa.manage'], title: 'Access management' },
     editor: { permission: 'content.news.manage', title: 'Content editor' },
     settings: { permission: 'system.settings.manage', title: 'Settings' },
   },
@@ -70,6 +72,7 @@ export function resolveModule(shell, objectId = 'dashboard') {
 
 export function hasModulePermission(module, user) {
   if (!module) return false
+  if (user?.role === 'qa_tester') return Boolean(module.qaModule && user.qaModules?.includes(module.qaModule))
   if (module.permission && hasPermission(user, module.permission)) return true
   return Boolean(module.anyPermissions?.some(permission => hasPermission(user, permission)))
 }

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { syncGetafePsgc } from './psgcSyncService.js';
 import { cleanupExpiredPendingUploads } from './mediaService.js';
+import { syncMunicipalCalendar } from './calendarSyncService.js';
 
 export function authorizedCron(header, secret = process.env.CRON_SECRET) {
   if (typeof secret !== 'string' || secret.length < 32 || typeof header !== 'string') return false;
@@ -11,7 +12,7 @@ export function authorizedCron(header, secret = process.env.CRON_SECRET) {
 }
 
 export async function runScheduledJob(name, { now = new Date(), pool, work } = {}) {
-  if (!['psgc', 'media-cleanup', 'civictech-discord', 'notifications', 'knowledge', 'integrations', 'newsletter'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
+  if (!['psgc', 'media-cleanup', 'civictech-discord', 'notifications', 'knowledge', 'integrations', 'newsletter', 'calendar'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
   pool ||= await getCmsPool();
   const bounded = ['notifications', 'knowledge', 'integrations', 'newsletter'].includes(name);
   // Daily Hobby cron is a fallback. An existing external authenticated trigger
@@ -30,6 +31,8 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
       ? () => syncGetafePsgc({ force: true, budgetMs: 35000 })
       : ['notifications', 'knowledge', 'integrations', 'newsletter'].includes(name)
         ? async () => (await import('./serverlessJobs.js')).runServerlessJob(name)
+      : name === 'calendar'
+        ? () => syncMunicipalCalendar({ triggerType: 'scheduled', pool, now })
       : name === 'media-cleanup'
         ? () => cleanupExpiredPendingUploads({ limit: 100 })
         : async () => {

@@ -22,6 +22,7 @@ export function buildStaffWelcomeEmail({ name, email, portalName, signInUrl, rol
 
 export function validateAccountChange(actor, target, values) {
   if (!values || typeof values.name !== 'string' || !values.name.trim() || values.name.length > 160) throw new Error('Enter a name of up to 160 characters.');
+  if (values.role === 'qa_tester' || target?.role === 'qa_tester') throw new Error('Manage QA Tester accounts from the Tester Accounts section.');
   if (![...cmsRoles, 'disabled'].includes(values.role)) throw new Error('Select a valid role.');
   if (target?.id === actor.id) throw new Error('Your own account is protected against access changes.');
   if (actor.role !== 'super_admin' && (target?.role === 'super_admin' || values.role === 'super_admin')) throw new Error('Only a super administrator can manage super administrators.');
@@ -66,10 +67,6 @@ export function installAdminUsersRoutes(app, admin) {
       }
       const enabled = req.body.enabled;
       const enrolled = Boolean(target.mfa_secret_encrypted && target.mfa_verified_at);
-      if (enabled && !enrolled) {
-        await connection.rollback();
-        return res.status(409).json({ error: 'The account holder must enroll and verify an authenticator before an administrator can enable it.' });
-      }
       const previous = Boolean(target.mfa_enabled);
       if (previous === enabled) {
         await connection.rollback();

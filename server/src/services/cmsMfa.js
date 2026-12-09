@@ -1,7 +1,7 @@
 import { getCmsPool } from './database.js'
 
-export async function saveCmsMfa(userId,{enabled,secret,recoveryCodes,verifiedAt,expectedUpdatedAt}) {
-  const [,result]=await (await getCmsPool()).execute(`UPDATE users SET mfa_enabled=?,mfa_secret_encrypted=?,mfa_recovery_codes=?::jsonb,mfa_verified_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? ${expectedUpdatedAt?'AND date_trunc(\'milliseconds\',updated_at)=?::timestamptz AND mfa_enabled=?':''}`,[enabled,secret,JSON.stringify(recoveryCodes),verifiedAt,userId,...(expectedUpdatedAt?[expectedUpdatedAt,!enabled]:[])])
+export async function saveCmsMfa(userId,{enabled,secret,recoveryCodes,verifiedAt,expectedUpdatedAt,expectedEnabled}) {
+  const [,result]=await (await getCmsPool()).execute(`UPDATE users SET mfa_enabled=?,mfa_secret_encrypted=?,mfa_recovery_codes=?::jsonb,mfa_verified_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? ${expectedUpdatedAt?'AND date_trunc(\'milliseconds\',updated_at)=?::timestamptz AND mfa_enabled=?':''}`,[enabled,secret,JSON.stringify(recoveryCodes),verifiedAt,userId,...(expectedUpdatedAt?[expectedUpdatedAt,expectedEnabled ?? !enabled]:[])])
   if(result.rowCount!==1)throw Object.assign(new Error('Your account changed. Refresh security settings before trying again.'),{status:409})
 }
 

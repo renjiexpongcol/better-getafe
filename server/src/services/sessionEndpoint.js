@@ -1,5 +1,5 @@
 import { safeUser } from './authPayload.js';
-import { permissionCatalog } from './authorizationService.js'
+import { permissionCatalog, qaPermissionsFor } from './authorizationService.js'
 
 export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOKIE, config, clearSessionCookie, tokenIsRevoked, getCmsUserById, getPortalUserById, sessionUpdatedAt, effectiveAccessFor, googleOnboarding, logApiFailure }) {
   return async (req, res) => {
@@ -33,7 +33,8 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
       stage = 'load_account';
       const user = session.kind === 'cms' ? await getCmsUserById(session.id) : await getPortalUserById(session.id);
       if (!user || session.role !== user.role || (session.updatedAt && session.updatedAt !== sessionUpdatedAt(user))
-        || (session.kind === 'cms' && !['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role))
+        || (session.kind === 'cms' && !['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester'].includes(user.role))
+        || (user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || (user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now())))
         || (session.kind === 'portal' && user.role !== 'resident')) {
         clearSessionCookie(res);
         return res.status(401).json({ user: null, error: 'Authentication required.' });
@@ -51,10 +52,12 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
             groups: authorization.groups.map(group => ({ id: group.id, name: group.name })),
             permissions: user.role === 'super_admin'
               ? permissionCatalog.map(([permission]) => permission)
-              : authorization.permissions.filter(permission => permission.allowed).map(permission => permission.id),
+              : user.role === 'qa_tester'
+                ? qaPermissionsFor(user)
+                : authorization.permissions.filter(permission => permission.allowed).map(permission => permission.id),
           } : {}),
         },
-        admin: session.kind === 'cms' && ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role),
+        admin: session.kind === 'cms' && ['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester'].includes(user.role),
         session: { expiresAt: session.idleExpiresAt ?? null, absoluteExpiresAt: session.exp,
           idleTimeoutEnabled: config.get('authentication.sessionIdleEnabled') !== false,
           idleMinutes: config.get('authentication.sessionIdleMinutes'), warningMinutes: config.get('authentication.sessionWarningMinutes') },
