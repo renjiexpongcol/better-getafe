@@ -64,7 +64,7 @@ const layouts = {
     ['Concurrent sessions', 'Allow multiple devices or restrict each account to one active session. New sign-ins revoke earlier sessions when restricted.', KeyRound, ['concurrentSessionPolicy']],
     ['Sign-in limits', 'Set the maximum sign-in lifetime, including remembered sign-ins. These limits apply even while someone is active.', KeyRound, ['sessionMinutes', 'rememberDays']],
     ['Password & sign-in security', 'Manage password requirements and failed login limits.', KeyRound, ['passwordMinLength', 'passwordExpiryDays', 'failedLoginLimit', 'lockoutMinutes']],
-    ['Account registration', 'Control registration and account verification.', Users, ['registrationEnabled', 'requireEmailVerification', 'mfaEnabled']],
+    ['Account registration and MFA', 'Control registration, email verification, and authenticator MFA.', Users, ['registrationEnabled', 'requireEmailVerification', 'mfaEnabled', 'authenticatorMfaEnabled']],
     ['Mobile number verification', 'Configure SMS delivery and verification requirements for new Google sign-ins.', ShieldCheck, ['mobileVerificationEnabled', 'smsApiKey', 'smsSenderName', 'requireMobileVerification']],
   ],
   storage: [
@@ -128,6 +128,7 @@ const descriptions = {
   'authentication.registrationEnabled': 'Allow new users to create an account.',
   'authentication.requireEmailVerification': 'Verify email addresses before allowing account access.',
   'authentication.mfaEnabled': 'Require an email verification code during sign-in.',
+  'authentication.authenticatorMfaEnabled': 'When off, sign-in skips authenticator challenges for every account. Individual authenticator enrollment settings are preserved. Only a super administrator can change this switch.',
   'authentication.mobileVerificationEnabled': 'Allow residents to verify their saved mobile number by SMS.',
   'authentication.requireMobileVerification': 'Require a verified mobile number to finish Google account setup. Enable mobile verification and configure the Semaphore SMS API key first.',
   'features.ai': 'Control the existing AI feature flag.',

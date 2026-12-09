@@ -68,11 +68,11 @@ export async function provisionEmployee(values, userId, actor, pool = null) {
 
 export async function getEmployeeProfile(userId) {
   const pool = await getCmsPool();
-  const [rows] = await pool.execute('SELECT p.*,p.hire_date::text AS hire_date,u.name,u.email,u.role,u.created_at AS account_created_at,u.updated_at AS account_updated_at,u.mfa_enabled,u.last_login_at,u.password_setup_required,u.avatar_storage_path,c.name AS creator_name,cp.eid AS creator_eid FROM employee_profiles p JOIN users u ON u.id=p.user_id LEFT JOIN users c ON c.id=p.created_by LEFT JOIN employee_profiles cp ON cp.user_id=c.id WHERE p.user_id=?', [userId]);
+  const [rows] = await pool.execute('SELECT p.*,p.hire_date::text AS hire_date,u.name,u.email,u.role,u.created_at AS account_created_at,u.updated_at AS account_updated_at,u.mfa_enabled,(u.mfa_secret_encrypted IS NOT NULL AND u.mfa_verified_at IS NOT NULL) AS mfa_enrolled,u.mfa_verified_at,u.last_login_at,u.password_setup_required,u.avatar_storage_path,c.name AS creator_name,cp.eid AS creator_eid FROM employee_profiles p JOIN users u ON u.id=p.user_id LEFT JOIN users c ON c.id=p.created_by LEFT JOIN employee_profiles cp ON cp.user_id=c.id WHERE p.user_id=?', [userId]);
   if (!rows.length) return null;
   const [groups] = await pool.execute('SELECT g.id,g.name FROM auth_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? AND g.archived_at IS NULL ORDER BY g.name', [userId]);
   const profile = rows[0];
-  return { ...profile,groups,account_status:profile.role === 'disabled' ? 'Disabled' : 'Active',password_status:profile.password_setup_required ? 'Password Setup Required' : 'Password Set',mfa_status:profile.mfa_enabled ? 'Enrolled' : 'Not Enrolled' };
+  return { ...profile,groups,account_status:profile.role === 'disabled' ? 'Disabled' : 'Active',password_status:profile.password_setup_required ? 'Password Setup Required' : 'Password Set',mfa_status:profile.mfa_enabled ? 'Enabled' : profile.mfa_enrolled ? 'Disabled (enrolled)' : 'Not enrolled' };
 }
 
 export async function updateEmployeePersonnel(userId, values, actor) {

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { config } from '../config/index.js';
 
 const entities = ['administrator', 'staff', 'teacher', 'learner'];
 const profileTables = { administrator: 'school_admin_profiles', staff: 'school_staff_profiles', teacher: 'school_teacher_profiles', learner: 'school_learner_profiles' };
@@ -36,9 +37,9 @@ export const first = async (db, sql, params = []) => (await rows(db, sql, params
 export const audit = (db, actor, action, recordId = null) => db.execute(
   'INSERT INTO school_audit (actor_id,role_id,action,record_id) VALUES (?,?,?,?)', [actor.id, actor.role?.id ?? null, action, recordId]);
 
-const mfaEnabled = account => account.mfa_enabled === true || account.mfa_enabled === 1;
 function authenticatorRequirement(session, account) {
-  if (!mfaEnabled(account)) return 'enroll-authenticator';
+  if (config.get('authentication.authenticatorMfaEnabled') === false) return null;
+  if (!(account.mfa_enabled === true || account.mfa_enabled === 1)) return 'enroll-authenticator';
   return session.authenticatorVerified === true ? null : 'verify-authenticator';
 }
 const hash = token => createHash('sha256').update(token).digest('hex');

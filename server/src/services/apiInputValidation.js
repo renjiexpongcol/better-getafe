@@ -10,6 +10,7 @@ const bodyFields = {
   '/api/admin/barangays/boundaries/publish': ['items'],
   '/api/admin/settings/media-migration': ['action', 'confirmed'],
   '/api/admin/settings/database-migration': ['action', 'confirmed', 'password', 'pooler', 'certificate'],
+  '/api/admin/users/:id/mfa': ['enabled'],
   '/api/search/complete': ['submissionId', 'topicId', 'source', 'zeroResults', 'searchMode'],
   '/api/admin/search/topics': ['label', 'canonicalQuery', 'aliases', 'publicVisible', 'pinOrder'],
   '/api/admin/search/topics/:id': ['label', 'canonicalQuery', 'aliases', 'publicVisible', 'pinOrder'],

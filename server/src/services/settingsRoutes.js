@@ -26,6 +26,7 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
   installDatabaseManagementRoutes(app);
   const snapshot = user => ({
     ...config.snapshot(), permissions: permissionsFor(user), categories,
+    canManageGlobalMfa: user.role === 'super_admin',
     bootstrap: ['Database connection', 'Settings encryption key', 'Session signing key'],
     authenticationMethod: 'Environment configuration',
     databaseRuntime: Object.fromEntries(['database', 'portalDatabase'].map(category => [category, getDatabaseRuntimeStatus(category)])),
@@ -114,6 +115,9 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
   });
   const save = async (req, res) => {
     const patch = config.visiblePatch(req.body.values);
+    if (Object.hasOwn(patch, 'authentication.authenticatorMfaEnabled') && req.admin.role !== 'super_admin') {
+      return res.status(403).json({ error: 'Only a super administrator can change the global authenticator MFA setting.' });
+    }
     try {
       validate(patch, { visiblePatch: true });
       if (req.params.category && Object.keys(patch).some(key => !key.startsWith(`${req.params.category}.`))) return res.status(422).json({ error: 'Settings must belong to the requested category.' });

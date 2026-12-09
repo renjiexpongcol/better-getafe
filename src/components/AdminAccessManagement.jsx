@@ -1,7 +1,7 @@
 import PolicyWorkspace from './PolicyWorkspace'
 import { securityFetch as fetch } from '../services/securityFetch.js'
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Check, ChevronLeft, ChevronRight, KeyRound, Plus, Search, X } from 'lucide-react';
+import { Archive, Check, ChevronLeft, ChevronRight, KeyRound, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import EmployeeProfile from './EmployeeProfile'
 import EmployeeSelect, { useEmployeeOptions } from './EmployeeSelect'
 import { normalizePublicError } from '../services/publicError'
@@ -9,6 +9,7 @@ import { routeRequest } from '../services/routeRequests'
 import './AdminAccessManagement.css'
 import ModalDialog from './ModalDialog'
 import useConfirmationDialog from './useConfirmationDialog'
+import ConfirmationDialog from './ConfirmationDialog'
 
 const request = async (url, options = {}) => {
   if (!options.method || options.method === 'GET') return routeRequest(url, { scope: 'cms', ...options })
@@ -48,6 +49,40 @@ function ServicingDepartments({ data, groupIds, departmentIds, onChange, role, d
   return <fieldset className="access-office-selection" disabled={disabled}><legend>Servicing departments (required)</legend><p className="access-help">Choose the offices whose submitted requests this employee will handle. The department queue is limited to these offices.</p>{data.departments?.length ? <CheckboxList items={data.departments} selected={departmentIds} onChange={onChange}/> : <p role="status">No active servicing departments are available. Configure an office before granting queue access.</p>}</fieldset>
 }
 
+function UserMfaControl({ userId }) {
+  const [profile, setProfile] = useState(null)
+  const [target, setTarget] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    request(`/api/admin/users/${encodeURIComponent(userId)}/profile`, { force: true }).then(value => { if (active) setProfile(value) }).catch(failure => { if (active) setError(failure.message) })
+    return () => { active = false }
+  }, [userId])
+  const confirm = async () => {
+    if (typeof target !== 'boolean') return
+    setBusy(true); setError('')
+    try {
+      await request(`/api/admin/users/${encodeURIComponent(userId)}/mfa`, { method: 'PATCH', body: JSON.stringify({ enabled: target }) })
+      setProfile(await request(`/api/admin/users/${encodeURIComponent(userId)}/profile`, { force: true }))
+      setTarget(null)
+    } catch (failure) { setError(failure.message); throw failure }
+    finally { setBusy(false) }
+  }
+  if (!profile) return <p role={error ? 'alert' : 'status'}>{error || 'Loading authenticator settings…'}</p>
+  return <section className="access-form">
+    <h3><ShieldCheck size={18} aria-hidden="true"/> Authenticator MFA</h3>
+    <p>{profile.globalAuthenticatorMfaEnabled ? 'The global authenticator MFA switch is on.' : 'The global switch currently bypasses authenticator challenges for every account.'}</p>
+    <p>Account state: <strong>{profile.mfa_status}</strong>.</p>
+    {!profile.mfa_enrolled && <p>The account holder must enroll and verify an authenticator before you can enable it here.</p>}
+    {error && <p role="alert">{error}</p>}
+    <button type="button" disabled={busy || (!profile.mfa_enabled && !profile.mfa_enrolled)} onClick={() => setTarget(!profile.mfa_enabled)}>
+      {profile.mfa_enabled ? 'Disable authenticator MFA' : profile.mfa_enrolled ? 'Enable authenticator MFA' : 'Authenticator not enrolled'}
+    </button>
+    <ConfirmationDialog open={target !== null} busy={busy} themeClass="cms" title={target ? 'Enable authenticator MFA for this account?' : 'Disable authenticator MFA for this account?'} description={target ? 'This account’s verified authenticator will be required at sign-in when the global MFA switch is on.' : 'The account will no longer be asked for its authenticator at sign-in. Its verified enrollment is preserved so a super administrator can re-enable it later.'} confirmLabel={target ? 'Enable MFA' : 'Disable MFA'} tone={target ? 'primary' : 'danger'} onClose={() => setTarget(null)} onConfirm={confirm}/>
+  </section>
+}
+
 function UserDialog({ user, data, currentUser, onClose, reload, setNotice }) {
   const [tab, setTab] = useState('profile')
   const [groupIds, setGroupIds] = useState(user.groups.map(group => group.id))
@@ -62,8 +97,10 @@ function UserDialog({ user, data, currentUser, onClose, reload, setNotice }) {
     try { await request(`/api/admin/access/users/${encodeURIComponent(user.id)}/groups`, { method: 'PUT', body: JSON.stringify({ group_ids: groupIds, ...(currentUser.permissions?.includes('eservices.admin') ? { department_ids: departmentIds } : {}) }) }); await reload(); setNotice('Group membership saved. Effective access has been updated.'); onClose() } catch (error) { setError(error.message) } finally { setBusy(false) }
   }
   const activity = data.activity.filter(item => item.target_id === user.id || String(item.new_value || '').includes(user.id) || String(item.previous_value || '').includes(user.id))
-  return <Dialog title={user.name} subtitle={`${user.email} · EID ${user.eid}`} onClose={onClose} wide busy={busy}><div className="access-detail-tabs" role="tablist">{['profile', 'groups', 'effective', 'activity'].map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'groups' ? 'Group Membership' : title(item)}</button>)}</div>{error && <div className="access-feedback error" role="alert">{error}</div>}<div className="access-dialog-body">
+  const tabs = ['profile', ...(currentUser.role === 'super_admin' ? ['mfa'] : []), 'groups', 'effective', 'activity']
+  return <Dialog title={user.name} subtitle={`${user.email} · EID ${user.eid}`} onClose={onClose} wide busy={busy}><div className="access-detail-tabs" role="tablist">{tabs.map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'groups' ? 'Group Membership' : item === 'mfa' ? 'Authenticator MFA' : title(item)}</button>)}</div>{error && <div className="access-feedback error" role="alert">{error}</div>}<div className="access-dialog-body">
     {tab === 'profile' && <EmployeeProfile canGrantSuper={currentUser.role === 'super_admin'} userId={user.id} canEdit={user.id !== currentUser.id && currentUser.permissions?.includes('users.manage') && (user.role !== 'super_admin' || currentUser.role === 'super_admin')} />}
+    {tab === 'mfa' && currentUser.role === 'super_admin' && <UserMfaControl userId={user.id}/>}
     {tab === 'groups' && <><p className="access-help">Membership is the source of this user’s permissions. Changes apply immediately.</p><CheckboxList items={data.groups.filter(group => !group.archived_at)} selected={groupIds} onChange={setGroupIds} disabled={() => user.id === currentUser.id}/><ServicingDepartments data={data} groupIds={groupIds} departmentIds={departmentIds} onChange={setDepartmentIds} role={user.role} disabled={user.id === currentUser.id || !currentUser.permissions?.includes('eservices.admin')}/><div className="access-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button type="button" disabled={busy || user.id === currentUser.id} onClick={saveGroups}>{busy ? 'Saving…' : 'Save membership'}</button></div></>}
     {tab === 'effective' && (!effective ? <p>Calculating effective access…</p> : <div className="effective-list">{data.permissions.map(permission => { const entry = effective.permissions.find(item => item.id === permission.id); return <article key={permission.id}><div><strong>{permission.label}</strong></div><span className={entry?.allowed ? 'allowed' : 'denied'}>{entry?.allowed ? 'Allowed' : 'Not allowed'}</span>{entry?.sources?.length ? <small>Source: {entry.sources.map(source => `${source.group} → ${permission.id}${source.policies.length ? ` (${source.policies.map(policy => policy.name).join(', ')})` : ''}`).join('; ')}</small> : <small>No group grants this permission.</small>}</article> })}</div>)}
     {tab === 'activity' && <AuditTable items={activity}/>} 

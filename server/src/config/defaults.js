@@ -2,7 +2,7 @@ import { MEDIA_TYPES } from '../services/supportedMedia.js'
 
 const text = (label, env, value = '', extra = {}) => ({ label, env: env ? env.split('|') : [], default: value, type: 'string', ...extra });
 const number = (label, env, value, min, max) => ({ ...text(label, env, value), type: 'number', min, max });
-const bool = (label, env, value = false) => ({ ...text(label, env, value), type: 'boolean' });
+const bool = (label, env, value = false, extra = {}) => ({ ...text(label, env, value), type: 'boolean', ...extra });
 const choice = (label, env, value, options) => ({ ...text(label, env, value), options });
 const secret = (label, env) => text(label, env, '', { secret: true });
 export const definitions = {
@@ -67,6 +67,7 @@ export const definitions = {
   'authentication.passwordExpiryDays': number('Password expiration (days; 0 disables)', '', 0, 0, 365),
   'authentication.failedLoginLimit': number('Failed login limit', '', 5, 1, 100),
   'authentication.lockoutMinutes': number('Lockout duration (minutes)', '', 15, 1, 1440),
+  'authentication.authenticatorMfaEnabled': bool('Authenticator MFA global switch', '', true, { superAdminOnly: true }),
   'authentication.registrationEnabled': bool('Allow registration', '', true),
   'authentication.requireEmailVerification': bool('Require email verification', ''),
   'authentication.mobileVerificationEnabled': bool('Enable mobile number verification', 'MOBILE_VERIFICATION_ENABLED', true),

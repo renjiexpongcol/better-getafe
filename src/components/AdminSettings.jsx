@@ -123,6 +123,7 @@ export default function AdminSettings({ category = 'general', settings, settings
     && (!['database', 'portalDatabase'].includes(key.split('.')[0]) || can('settings.database.edit'))
     && (!['storage', 'google'].includes(key.split('.')[0]) || can('settings.storage.edit'))
     && (!['security', 'authentication'].includes(key.split('.')[0]) || can('settings.security.edit'))
+    && (key !== 'authentication.authenticatorMfaEnabled' || settings?.canManageGlobalMfa === true)
 
   useEffect(() => {
     setPatch({})

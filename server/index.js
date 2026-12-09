@@ -1142,7 +1142,7 @@ const loginUser = async (req, res) => {
       try { await replacePassword(user.id, kind, password, { touchUpdatedAt: false, expectedAccount: user }); }
       catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
     }
-    if (user.mfa_enabled === true || user.mfa_enabled === 1) {
+    if (config.get('authentication.authenticatorMfaEnabled') !== false && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
       const sessionId = crypto.randomUUID();
       const trustedBrowser = await rotateTrustedMfaBrowser(req, user, kind, sessionId);
       if (trustedBrowser) {
@@ -1194,7 +1194,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     if (!verifyBrowserProof(req, challenge.proofKey)) return restart('This MFA challenge must continue in the browser where sign-in started.');
     const kind = challenge.kind === 'cms' ? 'cms' : 'portal';
     const user = kind === 'cms' ? await getCmsUserById(challenge.id) : await getPortalUserById(challenge.id);
-    if (!user || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return restart('MFA is unavailable for this account.');
+    if (config.get('authentication.authenticatorMfaEnabled') === false || !user || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return restart('MFA is unavailable for this account.');
     const secretValue = decryptMfaSecret(user.mfa_secret_encrypted);
     let completedChallenge = null;
     let recoveryValid = false;
@@ -1841,7 +1841,7 @@ app.post('/api/auth/verify-code', async (req, res) => {
       : user?.role === 'resident';
     if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return ended();
     if (payload.googleMailbox && user.email !== payload.googleMailbox) return ended();
-    if (payload.googleMailbox && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
+    if (payload.googleMailbox && config.get('authentication.authenticatorMfaEnabled') !== false && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
       const sessionId = crypto.randomUUID();
       const trustedBrowser = await rotateTrustedMfaBrowser(req, user, payload.kind, sessionId);
       if (trustedBrowser) {

@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { provisionEmployee, getEmployeeProfile, updateEmployeePersonnel, getEmployeeFieldOptions } from './employeeProvisioning.js';
+import { getCmsPool } from './database.js';
 import { getCmsUsers } from '../repositories/cmsUserRepository.js';
 import { config } from '../config/index.js';
 import { allPermissions, cmsRoles, permissionsFor } from '../config/permissions.js';
@@ -48,8 +50,43 @@ export function installAdminUsersRoutes(app, admin) {
     catch { res.status(503).json({ error: 'Employee choices are temporarily unavailable.' }); }
   });
   app.get('/api/admin/users/:id/profile', async (req,res) => {
-    try { const profile = await getEmployeeProfile(req.params.id); if (!profile) return res.status(404).json({ error:'Employee not found.' }); res.json(profile); }
+    try { const profile = await getEmployeeProfile(req.params.id); if (!profile) return res.status(404).json({ error:'Employee not found.' }); res.json({ ...profile, globalAuthenticatorMfaEnabled: config.get('authentication.authenticatorMfaEnabled') !== false }); }
     catch { res.status(503).json({ error:'Employee profile is unavailable.' }); }
+  });
+  app.patch('/api/admin/users/:id/mfa', async (req, res) => {
+    if (req.admin.role !== 'super_admin') return res.status(403).json({ error: 'Only a super administrator can manage an employee authenticator.' });
+    if (typeof req.body?.enabled !== 'boolean') return res.status(422).json({ error: 'Choose whether authenticator MFA should be enabled or disabled.' });
+    const connection = await (await getCmsPool()).getConnection();
+    try {
+      await connection.beginTransaction();
+      const [[target]] = await connection.execute('SELECT id,role,mfa_enabled,mfa_secret_encrypted,mfa_verified_at FROM users WHERE id=? FOR UPDATE', [req.params.id]);
+      if (!target || !['admin','super_admin','staff','it_support','content_manager'].includes(target.role)) {
+        await connection.rollback();
+        return res.status(404).json({ error: 'Employee account not found.' });
+      }
+      const enabled = req.body.enabled;
+      const enrolled = Boolean(target.mfa_secret_encrypted && target.mfa_verified_at);
+      if (enabled && !enrolled) {
+        await connection.rollback();
+        return res.status(409).json({ error: 'The account holder must enroll and verify an authenticator before an administrator can enable it.' });
+      }
+      const previous = Boolean(target.mfa_enabled);
+      if (previous === enabled) {
+        await connection.rollback();
+        return res.json({ enabled, enrolled, changed: false });
+      }
+      const changedAt = new Date();
+      await connection.execute('UPDATE users SET mfa_enabled=?,updated_at=? WHERE id=?', [enabled, changedAt, target.id]);
+      await connection.execute('INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,previous_value,new_value,correlation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [
+        crypto.randomUUID(), req.admin.id, enabled ? 'EMPLOYEE_MFA_ENABLED' : 'EMPLOYEE_MFA_DISABLED', 'user', target.id,
+        JSON.stringify({ mfa_enabled: previous }), JSON.stringify({ mfa_enabled: enabled, enrollment_preserved: enrolled }), crypto.randomUUID(), changedAt,
+      ]);
+      await connection.commit();
+      res.json({ enabled, enrolled, changed: true });
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      res.status(503).json({ error: 'Employee authenticator settings could not be updated.' });
+    } finally { connection.release(); }
   });
   app.patch('/api/admin/users/:id/profile', async (req,res) => {
     try {
