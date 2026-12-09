@@ -62,6 +62,10 @@ export const permissionCatalog = [
   ['admin.dashboard.view', 'Administration', 'View administration dashboard', 'Open the administration workspace.'],
   ['users.view', 'Access Management', 'View users', 'View employee and resident accounts.', true],
   ['users.manage', 'Access Management', 'Manage users', 'Create and modify employee accounts.', true],
+  ['users.password.reset', 'Access Management', 'Require password reset', 'Require a user to change their password at the next sign-in and notify them.', true],
+  ['users.mfa.manage', 'Access Management', 'Manage user MFA', 'Enable, disable, or reset authenticator enrollment for user accounts.', true],
+  ['users.account.manage', 'Access Management', 'Manage resident account access', 'Suspend or restore resident accounts.', true],
+  ['users.sessions.revoke', 'Access Management', 'Sign out user sessions', 'Invalidate all active sessions for a user account.', true],
   ['groups.manage', 'Access Management', 'Manage groups', 'Create groups and manage membership.', true],
   ['permissions.manage', 'Access Management', 'Manage permissions', 'Assign permissions to groups.', true],
   ['policies.edit', 'Access Management', 'Propose policy edits', 'Submit changes to policies delegated to your group.', true],
@@ -102,6 +106,7 @@ for (const permission of configurationPermissions.filter(name => name.startsWith
 
 export const defaultGroups = [
   ['IT Support', 'Delegated technical support membership. Administrators assign permissions through group management.', []],
+  ['IT_Account_Support', 'Help desk account recovery controls. Assigned by a super administrator.', ['users.password.reset', 'users.mfa.manage', 'users.sessions.revoke', 'users.account.manage']],
   ['Help Desk', 'First-line troubleshooting and employee assistance.', ['help.view']],
   ['Technical Support', 'Technical troubleshooting and service diagnostics.', ['help.view', 'system.infrastructure.view']],
   ['IT Administrator', 'Technical administration. Policy management requires an explicit grant.', ['system.infrastructure.view', 'system.errors.view']],
@@ -176,11 +181,17 @@ export async function ensureBootstrapMembership(user) {
   const db = await ensureAuthorizationData()
   if (!user?.id || user.role === 'disabled') return db
   const bootstrapped = await db.prepare('SELECT 1 FROM auth_user_bootstrap WHERE user_id = ?').get(user.id)
-  if (bootstrapped) return db
-  const groupName = ['super_admin', 'admin'].includes(user.role) ? 'System_Administrator' : user.role === 'content_manager' ? 'Content_Manager' : ['staff', 'it_support'].includes(user.role) ? 'Staff_Support' : null
+  if (bootstrapped) {
+    if (user.role === 'it_support') {
+      const group = await db.prepare("SELECT id FROM auth_groups WHERE name='IT_Account_Support' AND enabled=TRUE AND archived_at IS NULL").get()
+      if (group) await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')
+    }
+    return db
+  }
+  const groupNames = ['super_admin', 'admin'].includes(user.role) ? ['System_Administrator'] : user.role === 'content_manager' ? ['Content_Manager'] : user.role === 'it_support' ? ['Staff_Support', 'IT_Account_Support'] : user.role === 'staff' ? ['Staff_Support'] : []
   await db.exec('BEGIN')
   try {
-    if (groupName) {
+    for (const groupName of groupNames) {
       const group = await db.prepare('SELECT id FROM auth_groups WHERE name = ?').get(groupName)
       if (!group) throw new Error(`Default authorization group unavailable: ${groupName}`)
       await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')

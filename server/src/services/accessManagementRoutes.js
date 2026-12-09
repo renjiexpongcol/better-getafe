@@ -1,11 +1,16 @@
 import { installPolicyWorkspace } from './policyWorkspace.js'
+import { getCmsPool, getPortalPool } from './database.js'
 import crypto from 'node:crypto'
 import { employeeDepartmentAccess } from './employeeProvisioning.js'
 import { getCmsUsers } from '../repositories/cmsUserRepository.js'
-import { getPortalPool } from './database.js'
-import { getLocalDb, isPortalGcp } from '../repositories/postgresCompatibility.js'
+import { getPortalUserById } from '../repositories/portalUserRepository.js'
+import { getLocalDb, saveLocalDb, isGcp, isPortalGcp } from '../repositories/postgresCompatibility.js'
 import { id, now } from './identifiers.js'
 import { ensureAuthorizationData, ensureBootstrapMembership, effectiveAccessFor, hasAccess, requireAccess, audit } from './authorizationService.js'
+import { actionThrottle } from './authSecurity.js'
+import { readState, putState, stateKey } from './authState.js'
+import { config } from '../config/index.js'
+import { sendEmail } from './email.js'
 
 const parseJson = value => { try { return typeof value === 'string' ? JSON.parse(value) : value || {} } catch { return {} } }
 const safeAccessError = (error, fallback) => [400, 401, 403, 404, 409, 422].includes(Number(error?.status))
@@ -34,11 +39,170 @@ function validatePolicyCondition(condition, depth = 0) {
   }
 }
 
-export function installAccessManagementRoutes(app, admin) {
+export function installAccessManagementRoutes(app, admin, { presenceForAccounts = async () => ({}) } = {}) {
   installPolicyWorkspace(app, validatePolicyCondition)
   app.use('/api/admin/access', admin, async (req, res, next) => {
     try { if (req.method === 'GET') await requireAccess(req.admin, 'users.view'); next() }
     catch (error) { res.status(error.status || 403).json({ error: safeAccessError(error, 'Access denied.') }) }
+  })
+
+  app.get('/api/admin/access/presence', async (req, res) => {
+    res.set('Cache-Control', 'no-store, private')
+    try {
+      const employees = (await getCmsUsers()).filter(user => user.role !== 'disabled').map(user => ({ id: user.id, kind: 'cms' }))
+      const residents = isPortalGcp()
+        ? (await getPortalPool()).execute("SELECT id FROM portal_users WHERE role='resident'").then(([users]) => users.map(user => ({ id: user.id, kind: 'portal' })))
+        : ((await getLocalDb()).portal_users || []).filter(user => user.role === 'resident').map(user => ({ id: user.id, kind: 'portal' }))
+      const accounts = [...employees, ...await residents]
+      const snapshot = async () => {
+        const presence = await presenceForAccounts(accounts)
+        const etag = `"${crypto.createHash('sha256').update(JSON.stringify(presence)).digest('base64url')}"`
+        return { presence, etag }
+      }
+      let current = await snapshot()
+      const suppliedTag = req.get('If-None-Match')
+      if (suppliedTag && suppliedTag.split(',').map(tag => tag.trim()).includes(current.etag)) {
+        const baselineTag = current.etag
+        const deadline = Date.now() + 25_000
+        let disconnected = false
+        const onClose = () => { if (!res.writableEnded) disconnected = true }
+        res.once('close', onClose)
+        try {
+          while (!disconnected && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, Math.min(5_000, deadline - Date.now())))
+            if (disconnected) return
+            current = await snapshot()
+            if (current.etag !== baselineTag) {
+              res.set('ETag', current.etag).status(200).json({ presence: current.presence })
+              return
+            }
+          }
+          if (!disconnected) res.set('ETag', current.etag).status(304).end()
+        } finally { res.removeListener('close', onClose) }
+        return
+      }
+      res.set('ETag', current.etag).json({ presence: current.presence })
+    } catch {
+      if (!res.headersSent && !res.destroyed) res.status(503).json({ error: 'User presence is temporarily unavailable.' })
+    }
+  })
+
+  app.get('/api/admin/access/users/:id/account', async (req, res) => {
+    try {
+      const accountType = req.query.accountType
+      if (!['employee', 'portal'].includes(accountType)) return res.status(422).json({ error: 'Choose an employee or resident account.' })
+      const account = accountType === 'employee'
+        ? (await getCmsUsers()).find(user => user.id === req.params.id)
+        : await getPortalUserById(req.params.id)
+      if (!account || (accountType === 'portal' && !['resident', 'disabled'].includes(account.role))) return res.status(404).json({ error: 'Account not found.' })
+      const resetRequired = Boolean(await readState(stateKey('admin-password-reset', `${accountType === 'employee' ? 'cms' : 'portal'}:${account.id}`)))
+      res.set('Cache-Control', 'no-store, private').json({
+        id: account.id, accountType, role: account.role,
+        mfaEnabled: account.mfa_enabled === true || account.mfa_enabled === 1,
+        mfaEnrolled: Boolean(account.mfa_secret_encrypted && account.mfa_verified_at),
+        passwordResetRequired: resetRequired,
+      })
+    } catch { res.status(503).json({ error: 'Account security information is unavailable.' }) }
+  })
+
+  app.patch('/api/admin/access/users/:id/actions', async (req, res) => {
+    const { accountType, action } = req.body || {}
+    const permissionByAction = {
+      password_reset: 'users.password.reset',
+      mfa_enable: 'users.mfa.manage', mfa_disable: 'users.mfa.manage', mfa_reset: 'users.mfa.manage',
+      account_disable: 'users.account.manage', account_enable: 'users.account.manage',
+      sign_out: 'users.sessions.revoke',
+    }
+    if (!['employee', 'portal'].includes(accountType) || !Object.hasOwn(permissionByAction, action)) return res.status(422).json({ error: 'Choose a valid account action.' })
+    if (accountType === 'employee' && ['account_disable', 'account_enable'].includes(action)) return res.status(422).json({ error: 'Change employee account status from the employee profile.' })
+    try {
+      await requireAccess(req.admin, permissionByAction[action])
+      if (action === 'password_reset') {
+        const throttle = await actionThrottle('admin-password-reset', `${req.admin.id}:${req.params.id}`, 3, 24 * 60 * 60 * 1000)
+        if (!throttle.allowed) return res.status(429).json({ error: 'Password reset was already requested recently. Try again later.' })
+      }
+      const kind = accountType === 'employee' ? 'cms' : 'portal'
+      const table = kind === 'cms' ? 'users' : 'portal_users'
+      let target, previous = {}, next = {}
+      const productionDatabase = kind === 'cms' ? isGcp() : isPortalGcp()
+      if (productionDatabase) {
+        const pool = await (kind === 'cms' ? getCmsPool() : getPortalPool())
+        const connection = await pool.getConnection()
+        try {
+          await connection.beginTransaction()
+          const [[row]] = await connection.execute(`SELECT id,name,email,role,mfa_enabled,mfa_secret_encrypted,mfa_recovery_codes,mfa_verified_at,updated_at FROM ${table} WHERE id=? FOR UPDATE`, [req.params.id])
+          target = row
+          if (!target || (kind === 'portal' && !['resident', 'disabled'].includes(target.role))) {
+            await connection.rollback()
+            return res.status(404).json({ error: 'Account not found.' })
+          }
+          if (target.id === req.admin.id || (target.role === 'super_admin' && req.admin.role !== 'super_admin')) {
+            await connection.rollback()
+            return res.status(403).json({ error: 'You cannot perform this action on that administrator account.' })
+          }
+          if (action === 'mfa_enable' && !(target.mfa_secret_encrypted && target.mfa_verified_at)) {
+            await connection.rollback()
+            return res.status(409).json({ error: 'The account holder must enroll and verify an authenticator before it can be enabled.' })
+          }
+          if (action === 'password_reset' && target.role === 'disabled') {
+            await connection.rollback()
+            return res.status(409).json({ error: 'Restore this account before requiring a password reset.' })
+          }
+          previous = { role: target.role, mfa_enabled: Boolean(target.mfa_enabled) }
+          const changedAt = new Date()
+          if (action === 'mfa_enable' || action === 'mfa_disable') {
+            const enabled = action === 'mfa_enable'
+            await connection.execute(`UPDATE ${table} SET mfa_enabled=?,updated_at=? WHERE id=?`, [enabled, changedAt, target.id])
+            next = { mfa_enabled: enabled, enrollment_preserved: true }
+          } else if (action === 'mfa_reset') {
+            await connection.execute(`UPDATE ${table} SET mfa_enabled=FALSE,mfa_secret_encrypted=NULL,mfa_recovery_codes='[]'::jsonb,mfa_verified_at=NULL,updated_at=? WHERE id=?`, [changedAt, target.id])
+            next = { mfa_enabled: false, enrollment_reset: true }
+          } else if (action === 'account_disable' || action === 'account_enable') {
+            const role = action === 'account_disable' ? 'disabled' : 'resident'
+            await connection.execute('UPDATE portal_users SET role=?,updated_at=? WHERE id=?', [role, changedAt, target.id])
+            next = { role }
+          } else {
+            await connection.execute(`UPDATE ${table} SET updated_at=? WHERE id=?`, [changedAt, target.id])
+            next = { sessions_revoked: true }
+          }
+          await connection.commit()
+        } catch (error) {
+          await connection.rollback().catch(() => {})
+          throw error
+        } finally { connection.release() }
+      } else {
+        const local = await getLocalDb()
+        const records = kind === 'cms' ? (local.users || []) : (local.portal_users || [])
+        target = records.find(user => user.id === req.params.id)
+        if (!target || (kind === 'portal' && !['resident', 'disabled'].includes(target.role))) return res.status(404).json({ error: 'Account not found.' })
+        if (target.id === req.admin.id || (target.role === 'super_admin' && req.admin.role !== 'super_admin')) return res.status(403).json({ error: 'You cannot perform this action on that administrator account.' })
+        if (action === 'mfa_enable' && !(target.mfa_secret_encrypted && target.mfa_verified_at)) return res.status(409).json({ error: 'The account holder must enroll and verify an authenticator before it can be enabled.' })
+        if (action === 'password_reset' && target.role === 'disabled') return res.status(409).json({ error: 'Restore this account before requiring a password reset.' })
+        previous = { role: target.role, mfa_enabled: Boolean(target.mfa_enabled) }
+        const changedAt = now()
+        if (action === 'mfa_enable' || action === 'mfa_disable') Object.assign(target, { mfa_enabled: action === 'mfa_enable', updated_at: changedAt })
+        else if (action === 'mfa_reset') Object.assign(target, { mfa_enabled: false, mfa_secret_encrypted: null, mfa_recovery_codes: [], mfa_verified_at: null, updated_at: changedAt })
+        else if (action === 'account_disable' || action === 'account_enable') target.role = action === 'account_disable' ? 'disabled' : 'resident'
+        target.updated_at = changedAt
+        next = action.startsWith('mfa_') ? { mfa_enabled: Boolean(target.mfa_enabled), enrollment_preserved: action !== 'mfa_reset', enrollment_reset: action === 'mfa_reset' }
+          : action.startsWith('account_') ? { role: target.role } : { sessions_revoked: true }
+        await saveLocalDb(local)
+      }
+      if (action === 'password_reset') await putState(stateKey('admin-password-reset', `${kind}:${target.id}`), { requestedBy: req.admin.id, requestedAt: Date.now() }, 30 * 24 * 60 * 60 * 1000)
+      const db = await ensureAuthorizationData()
+      await audit(db, req.admin.id, `USER_${action.toUpperCase()}`, kind === 'portal' ? 'resident' : 'user', target.id, previous, { ...next, account_type: accountType })
+      let emailSent
+      if (action === 'password_reset') {
+        const resetUrl = `${String(config.get('general.url') || '').replace(/\/$/, '')}/auth/forgot-password`
+        try {
+          await sendEmail(target.email, 'Password change required', `An administrator has required a password change for your Municipality of Getafe account. Sign in with your current password to set a new one. If you no longer know it, use Forgot password: ${resetUrl}. If you did not expect this request, contact the municipal administrator.`)
+          emailSent = true
+        } catch { emailSent = false }
+      }
+      res.json({ saved: true, action, emailSent })
+    } catch (error) {
+      res.status(error.status || 503).json({ error: safeAccessError(error, 'The account action could not be completed.') })
+    }
   })
 
   app.get('/api/admin/access', async (req, res) => {

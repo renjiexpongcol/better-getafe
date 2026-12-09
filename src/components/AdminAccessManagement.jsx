@@ -6,6 +6,7 @@ import EmployeeProfile from './EmployeeProfile'
 import EmployeeSelect, { useEmployeeOptions } from './EmployeeSelect'
 import { normalizePublicError } from '../services/publicError'
 import { routeRequest } from '../services/routeRequests'
+import { requestJson } from '../services/apiTransport.js'
 import './AdminAccessManagement.css'
 import ModalDialog from './ModalDialog'
 import useConfirmationDialog from './useConfirmationDialog'
@@ -20,6 +21,7 @@ const request = async (url, options = {}) => {
 }
 
 const title = value => String(value || '').replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+const presenceLabels = { active: 'Active', away: 'Away', brb: 'Be right back', offline: 'Offline', unknown: 'Presence unavailable' }
 import { roleLabels } from './roleLabels'
 const timestamp = value => value ? new Date(value).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }) : 'Not available'
 const PAGE_SIZE = 10
@@ -49,38 +51,63 @@ function ServicingDepartments({ data, groupIds, departmentIds, onChange, role, d
   return <fieldset className="access-office-selection" disabled={disabled}><legend>Servicing departments (required)</legend><p className="access-help">Choose the offices whose submitted requests this employee will handle. The department queue is limited to these offices.</p>{data.departments?.length ? <CheckboxList items={data.departments} selected={departmentIds} onChange={onChange}/> : <p role="status">No active servicing departments are available. Configure an office before granting queue access.</p>}</fieldset>
 }
 
-function UserMfaControl({ userId }) {
-  const [profile, setProfile] = useState(null)
-  const [target, setTarget] = useState(null)
+function UserAccountControls({ user, currentUser, onChanged, setNotice }) {
+  const [account, setAccount] = useState(null)
+  const [target, setTarget] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const accountType = user.account_type
+  const permissions = new Set(currentUser.permissions || [])
+  const protectedTarget = accountType === 'employee' && user.role === 'super_admin' && currentUser.role !== 'super_admin'
+  const actions = [
+    ...(!protectedTarget && permissions.has('users.password.reset') ? [{ id: 'password_reset', label: 'Require password reset', description: 'Sign the user out and require a password change the next time they sign in.' }] : []),
+    ...(!protectedTarget && permissions.has('users.mfa.manage') ? [
+      ...(account?.mfaEnrolled ? [{ id: account.mfaEnabled ? 'mfa_disable' : 'mfa_enable', label: account.mfaEnabled ? 'Disable authenticator MFA' : 'Enable authenticator MFA', description: account.mfaEnabled ? 'Stop authenticator challenges while keeping the current enrollment.' : 'Require the account holder’s verified authenticator at sign-in.' }] : []),
+      ...(account?.mfaEnrolled || account?.mfaEnabled ? [{ id: 'mfa_reset', label: 'Reset MFA enrollment', description: 'Remove this authenticator and its recovery codes. MFA will be off until the account enrolls again.' }] : []),
+    ] : []),
+    ...(!protectedTarget && permissions.has('users.sessions.revoke') ? [{ id: 'sign_out', label: 'Sign out all sessions', description: 'End every active session for this account.' }] : []),
+    ...(accountType === 'portal' && permissions.has('users.account.manage') ? [{ id: account?.role === 'disabled' ? 'account_enable' : 'account_disable', label: account?.role === 'disabled' ? 'Restore resident account' : 'Disable resident account', description: account?.role === 'disabled' ? 'Allow this resident to sign in again.' : 'Block this resident from signing in.' }] : []),
+  ]
+  const descriptions = Object.fromEntries(actions.map(item => [item.id, item.description]))
+  const labels = Object.fromEntries(actions.map(item => [item.id, item.label]))
+  const load = async () => request(`/api/admin/access/users/${encodeURIComponent(user.id)}/account?accountType=${accountType}`, { force: true })
   useEffect(() => {
     let active = true
-    request(`/api/admin/users/${encodeURIComponent(userId)}/profile`, { force: true }).then(value => { if (active) setProfile(value) }).catch(failure => { if (active) setError(failure.message) })
+    load().then(value => { if (active) setAccount(value) }).catch(failure => { if (active) setError(failure.message) })
     return () => { active = false }
-  }, [userId])
+  }, [user.id, accountType])
   const confirm = async () => {
-    if (typeof target !== 'boolean') return
+    if (!target) return
     setBusy(true); setError('')
     try {
-      await request(`/api/admin/users/${encodeURIComponent(userId)}/mfa`, { method: 'PATCH', body: JSON.stringify({ enabled: target }) })
-      setProfile(await request(`/api/admin/users/${encodeURIComponent(userId)}/profile`, { force: true }))
-      setTarget(null)
+      const result = await request(`/api/admin/access/users/${encodeURIComponent(user.id)}/actions`, { method: 'PATCH', body: JSON.stringify({ accountType, action: target }) })
+      setAccount(await load())
+      setTarget('')
+      const successMessage = target === 'password_reset' ? result.emailSent === false ? 'Password reset required. The notification email could not be sent.' : 'Password reset required. The user was notified by email.' : `${labels[target] || 'Account action'} completed.`
+      setMessage(successMessage)
+      setNotice?.(successMessage)
+      await onChanged?.()
     } catch (failure) { setError(failure.message); throw failure }
     finally { setBusy(false) }
   }
-  if (!profile) return <p role={error ? 'alert' : 'status'}>{error || 'Loading authenticator settings…'}</p>
+  if (!account) return <p role={error ? 'alert' : 'status'}>{error || 'Loading account controls…'}</p>
+  const self = user.id === currentUser.id && accountType === 'employee'
   return <section className="access-form">
-    <h3><ShieldCheck size={18} aria-hidden="true"/> Authenticator MFA</h3>
-    <p>{profile.globalAuthenticatorMfaEnabled ? 'The global authenticator MFA switch is on.' : 'The global switch currently bypasses authenticator challenges for every account.'}</p>
-    <p>Account state: <strong>{profile.mfa_status}</strong>.</p>
-    {!profile.mfa_enrolled && <p>The account holder must enroll and verify an authenticator before you can enable it here.</p>}
-    {error && <p role="alert">{error}</p>}
-    <button type="button" disabled={busy || (!profile.mfa_enabled && !profile.mfa_enrolled)} onClick={() => setTarget(!profile.mfa_enabled)}>
-      {profile.mfa_enabled ? 'Disable authenticator MFA' : profile.mfa_enrolled ? 'Enable authenticator MFA' : 'Authenticator not enrolled'}
-    </button>
-    <ConfirmationDialog open={target !== null} busy={busy} themeClass="cms" title={target ? 'Enable authenticator MFA for this account?' : 'Disable authenticator MFA for this account?'} description={target ? 'This account’s verified authenticator will be required at sign-in when the global MFA switch is on.' : 'The account will no longer be asked for its authenticator at sign-in. Its verified enrollment is preserved so a super administrator can re-enable it later.'} confirmLabel={target ? 'Enable MFA' : 'Disable MFA'} tone={target ? 'primary' : 'danger'} onClose={() => setTarget(null)} onConfirm={confirm}/>
+    <h3><ShieldCheck size={18} aria-hidden="true"/> Account access and security</h3>
+    <p>Account status: <strong>{account.role === 'disabled' ? 'Disabled' : 'Active'}</strong>. Authenticator MFA: <strong>{account.mfaEnabled ? 'Enabled' : account.mfaEnrolled ? 'Disabled (enrolled)' : 'Not enrolled'}</strong>.</p>
+    {account.passwordResetRequired && <p role="status">A password change is required at the next sign-in.</p>}
+    {account.mfaEnabled && !account.mfaEnrolled && <p>The authenticator enrollment is incomplete. Reset it before the account holder enrolls again.</p>}
+    {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+    {self && <p>You cannot run account recovery actions on your own administrator account.</p>}
+    {!actions.length && <p>You do not have account recovery permissions. Ask a super administrator to assign the appropriate access group.</p>}
+    <div className="access-account-actions">{actions.map(item => <article key={item.id}><div><strong>{item.label}</strong><small>{item.description}</small></div><button type="button" disabled={busy || self} className={item.id === 'account_disable' || item.id === 'mfa_reset' ? 'danger' : ''} onClick={() => setTarget(item.id)}>{item.label}</button></article>)}</div>
+    <ConfirmationDialog open={Boolean(target)} busy={busy} themeClass="cms" title={`${labels[target] || 'Confirm account action'}?`} description={descriptions[target] || 'This action changes how the account can sign in.'} confirmLabel={labels[target] || 'Confirm'} tone={['account_disable', 'mfa_reset', 'mfa_disable', 'sign_out'].includes(target) ? 'danger' : 'primary'} onClose={() => setTarget('')} onConfirm={confirm}/>
   </section>
+}
+
+function ResidentAccountDialog({ user, currentUser, onClose, reload, setNotice }) {
+  return <Dialog title={user.name} subtitle={`${user.email} · Resident account`} onClose={onClose} wide><div className="access-dialog-body"><UserAccountControls user={user} currentUser={currentUser} onChanged={reload} setNotice={setNotice}/></div></Dialog>
 }
 
 function UserDialog({ user, data, currentUser, onClose, reload, setNotice }) {
@@ -97,13 +124,14 @@ function UserDialog({ user, data, currentUser, onClose, reload, setNotice }) {
     try { await request(`/api/admin/access/users/${encodeURIComponent(user.id)}/groups`, { method: 'PUT', body: JSON.stringify({ group_ids: groupIds, ...(currentUser.permissions?.includes('eservices.admin') ? { department_ids: departmentIds } : {}) }) }); await reload(); setNotice('Group membership saved. Effective access has been updated.'); onClose() } catch (error) { setError(error.message) } finally { setBusy(false) }
   }
   const activity = data.activity.filter(item => item.target_id === user.id || String(item.new_value || '').includes(user.id) || String(item.previous_value || '').includes(user.id))
-  const tabs = ['profile', ...(currentUser.role === 'super_admin' ? ['mfa'] : []), 'groups', 'effective', 'activity']
-  return <Dialog title={user.name} subtitle={`${user.email} · EID ${user.eid}`} onClose={onClose} wide busy={busy}><div className="access-detail-tabs" role="tablist">{tabs.map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'groups' ? 'Group Membership' : item === 'mfa' ? 'Authenticator MFA' : title(item)}</button>)}</div>{error && <div className="access-feedback error" role="alert">{error}</div>}<div className="access-dialog-body">
+  const canManageAccount = ['users.password.reset', 'users.mfa.manage', 'users.sessions.revoke'].some(permission => currentUser.permissions?.includes(permission))
+  const tabs = ['profile', ...(canManageAccount ? ['account'] : []), 'groups', 'effective', 'activity']
+  return <Dialog title={user.name} subtitle={`${user.email} · EID ${user.eid}`} onClose={onClose} wide busy={busy}><div className="access-detail-tabs" role="tablist">{tabs.map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'groups' ? 'Group Membership' : title(item)}</button>)}</div>{error && <div className="access-feedback error" role="alert">{error}</div>}<div className="access-dialog-body">
     {tab === 'profile' && <EmployeeProfile canGrantSuper={currentUser.role === 'super_admin'} userId={user.id} canEdit={user.id !== currentUser.id && currentUser.permissions?.includes('users.manage') && (user.role !== 'super_admin' || currentUser.role === 'super_admin')} />}
-    {tab === 'mfa' && currentUser.role === 'super_admin' && <UserMfaControl userId={user.id}/>}
+    {tab === 'account' && <UserAccountControls user={user} currentUser={currentUser} onChanged={reload} setNotice={setNotice}/>}
     {tab === 'groups' && <><p className="access-help">Membership is the source of this user’s permissions. Changes apply immediately.</p><CheckboxList items={data.groups.filter(group => !group.archived_at)} selected={groupIds} onChange={setGroupIds} disabled={() => user.id === currentUser.id}/><ServicingDepartments data={data} groupIds={groupIds} departmentIds={departmentIds} onChange={setDepartmentIds} role={user.role} disabled={user.id === currentUser.id || !currentUser.permissions?.includes('eservices.admin')}/><div className="access-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button type="button" disabled={busy || user.id === currentUser.id} onClick={saveGroups}>{busy ? 'Saving…' : 'Save membership'}</button></div></>}
     {tab === 'effective' && (!effective ? <p>Calculating effective access…</p> : <div className="effective-list">{data.permissions.map(permission => { const entry = effective.permissions.find(item => item.id === permission.id); return <article key={permission.id}><div><strong>{permission.label}</strong></div><span className={entry?.allowed ? 'allowed' : 'denied'}>{entry?.allowed ? 'Allowed' : 'Not allowed'}</span>{entry?.sources?.length ? <small>Source: {entry.sources.map(source => `${source.group} → ${permission.id}${source.policies.length ? ` (${source.policies.map(policy => policy.name).join(', ')})` : ''}`).join('; ')}</small> : <small>No group grants this permission.</small>}</article> })}</div>)}
-    {tab === 'activity' && <AuditTable items={activity}/>} 
+    {tab === 'activity' && <AuditTable items={activity}/>}
   </div></Dialog>
 }
 
@@ -137,7 +165,7 @@ function GroupDialog({ group, data, onClose, reload, setNotice }) {
       {tab === 'members' && <><p className="access-help">Selected users inherit this group’s permissions and policies.</p><CheckboxList items={data.users} selected={memberIds} onChange={setMemberIds} labelKey="name"/><div className="access-actions"><button type="button" onClick={() => save(`/api/admin/access/groups/${group.id}/members`, { user_ids: memberIds }, 'Group members saved.')} disabled={busy}>Save members</button></div></>}
       {tab === 'permissions' && <><p className="access-help">Permissions define what members can do. Sensitive grants require equivalent authority.</p>{Object.entries(data.permissions.reduce((result, permission) => ({ ...result, [permission.category]: [...(result[permission.category] || []), permission] }), {})).map(([category, permissions]) => <section className="permission-category" key={category}><h3>{category}</h3><CheckboxList items={permissions} selected={permissionIds} onChange={setPermissionIds} labelKey="label"/></section>)}<div className="access-actions"><button type="button" onClick={() => save(`/api/admin/access/groups/${group.id}/permissions`, { permission_ids: permissionIds }, 'Group permissions saved.')} disabled={busy}>Save permissions</button></div></>}
       {tab === 'policies' && <><p className="access-help">Policies restrict when an inherited permission may be used.</p><CheckboxList items={data.policies} selected={policyIds} onChange={setPolicyIds}/><div className="access-actions"><button type="button" onClick={() => save(`/api/admin/access/groups/${group.id}/policies`, { policy_ids: policyIds }, 'Group policies saved.')} disabled={busy}>Save policies</button></div></>}
-      {tab === 'activity' && <AuditTable items={detail.activity}/>} 
+      {tab === 'activity' && <AuditTable items={detail.activity}/>}
     </>}
   </div>{confirmationDialog}</Dialog>
 }
@@ -287,6 +315,94 @@ function AccessDirectory({ currentUser, initialTab = 'users' }) {
   const [policyForm, setPolicyForm] = useState({ name: '', description: '', effect: 'allow', permission_id: '', match: 'all', rules: [{ resource_field: 'department_id', operator: 'equals', value_source: 'user_field', user_field: 'department_id', value: '' }] })
   const load = async (signal) => { setError(''); try { const result=await request('/api/admin/access', {signal}); if (!signal?.aborted) setData(result) } catch (error) { if (!signal?.aborted) setError(error.message) } }
   useEffect(() => { const controller=new AbortController(); load(controller.signal); return ()=>controller.abort() }, [loadAttempt])
+  useEffect(() => {
+    if (tab !== 'users') return undefined
+    let active = true
+    let timer = null
+    let controller = null
+    let generation = 0
+    let delayIndex = 0
+    let etag = ''
+    const delays = [5_000, 15_000, 30_000, 60_000]
+    const visible = () => document.visibilityState !== 'hidden'
+    const schedule = delay => {
+      if (!active || !visible()) return
+      window.clearTimeout(timer)
+      timer = window.setTimeout(poll, delay)
+    }
+    const poll = async () => {
+      if (!active || !visible()) return
+      const currentGeneration = ++generation
+      controller = new AbortController()
+      try {
+        const result = await requestJson('/api/admin/access/presence', {
+          signal: controller.signal,
+          timeoutMs: 30_000,
+          allowNotModified: true,
+          headers: etag ? { 'If-None-Match': etag } : {},
+        })
+        if (!active || currentGeneration !== generation) return
+        if (result.etag) etag = result.etag
+        if (!result.notModified) {
+          setData(current => {
+            if (!current) return current
+            const users = current.users.map(user => ({ ...user, presence: result.presence?.[user.id] || 'unknown' }))
+            return { ...current, users }
+          })
+          delayIndex = 0
+          schedule(0)
+          return
+        }
+        schedule(delays[delayIndex])
+        delayIndex = Math.min(delayIndex + 1, delays.length - 1)
+      } catch (error) {
+        if (error?.name !== 'AbortError' && active && currentGeneration === generation) {
+          schedule(delays[delayIndex])
+          delayIndex = Math.min(delayIndex + 1, delays.length - 1)
+        }
+      } finally {
+        if (currentGeneration === generation) controller = null
+      }
+    }
+    const pause = () => {
+      window.clearTimeout(timer)
+      timer = null
+      generation++
+      controller?.abort()
+      controller = null
+    }
+    const resume = () => {
+      if (!visible()) return
+      pause()
+      delayIndex = 0
+      poll()
+    }
+    const onVisibilityChange = () => document.visibilityState === 'hidden' ? pause() : resume()
+    const onInteraction = () => {
+      if (!visible()) return
+      delayIndex = 0
+      if (controller) return
+      window.clearTimeout(timer)
+      poll()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pageshow', resume)
+    window.addEventListener('pagehide', pause)
+    window.addEventListener('pointerdown', onInteraction, { passive: true })
+    window.addEventListener('keydown', onInteraction)
+    window.addEventListener('touchstart', onInteraction, { passive: true })
+    poll()
+    return () => {
+      active = false
+      pause()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pageshow', resume)
+      window.removeEventListener('pagehide', pause)
+      window.removeEventListener('pointerdown', onInteraction)
+      window.removeEventListener('keydown', onInteraction)
+      window.removeEventListener('touchstart', onInteraction)
+    }
+  }, [tab])
   useEffect(() => { setPage(1) }, [query, status, accountType, tab])
   const tabPermissions = { users: 'users.view', groups: 'groups.manage', permissions: 'permissions.manage', policies: 'policies.manage', audit: 'audit.view' }
   const tabs = ['users', 'groups', 'permissions', 'policies', 'audit'].filter(item => currentUser.permissions?.includes(tabPermissions[item]))
@@ -302,12 +418,12 @@ function AccessDirectory({ currentUser, initialTab = 'users' }) {
     <nav className="access-tabs" aria-label="Access management sections" role="tablist">{tabs.map(item => <button type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item === 'audit' ? 'Audit Log' : title(item)}</button>)}</nav>
     {notice && <div className="access-feedback"><Check size={17}/>{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss" data-icon-button="ghost"><X size={15}/></button></div>}{error && <div className="access-feedback error" role="alert">{error}<button type="button" className="link" onClick={() => setLoadAttempt(value => value + 1)}>Try again</button></div>}
     {!data ? !error && <p>Loading access controls…</p> : <>
-      {['users', 'groups'].includes(tab) && <><div className="access-toolbar"><label><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${tab}…`} aria-label={`Search ${tab}`}/></label>{tab === 'users' && <select value={accountType} onChange={event => setAccountType(event.target.value)} aria-label="Account type"><option value="all">All account types</option><option value="employee">Employees</option><option value="portal">Resident users</option></select>}<select value={status} onChange={event => setStatus(event.target.value)}><option value="all">All statuses</option><option value={tab === 'groups' ? 'enabled' : 'active'}>{tab === 'groups' ? 'Enabled' : 'Active'}</option><option value="disabled">Disabled</option></select></div><div className="access-table-wrap"><table className="access-table"><thead><tr>{tab === 'users' ? <><th>User</th><th>Account type</th><th>Role</th><th>Groups</th><th>Status</th><th>Action</th></> : <><th>Group</th><th>Members</th><th>Permissions</th><th>Status</th><th>Action</th></>}</tr></thead><tbody>{visible.map(item => tab === 'users' ? <tr key={item.id}><td><div className="access-person"><span>{item.name.slice(0, 1).toUpperCase()}</span><div><strong>{item.name}{item.id === currentUser.id ? ' (you)' : ''}</strong><small>{item.email} · EID {item.eid}</small></div></div></td><td>{item.account_type === 'portal' ? 'Resident' : 'Employee'}</td><td>{roleLabels[item.role] || title(item.role)}</td><td><div className="access-chips">{item.groups.length ? item.groups.map(group => <span key={group.id}>{group.name}</span>) : <em>{item.account_type === 'portal' ? 'Resident access' : 'No groups'}</em>}</div></td><td><b className={`access-status ${item.role === 'disabled' ? 'disabled' : 'enabled'}`}>{item.role === 'disabled' ? 'Disabled' : 'Active'}</b></td><td>{item.account_type === 'portal' ? <span>Resident account</span> : <button type="button" className="link" onClick={() => setSelectedUser(item)}>View access</button>}</td></tr> : <tr key={item.id}><td><div><strong>{item.name}</strong><small className="table-description">{item.description || 'No description'}</small></div></td><td>{item.member_count}</td><td>{item.permission_count}</td><td><b className={`access-status ${item.enabled ? 'enabled' : 'disabled'}`}>{item.enabled ? 'Enabled' : 'Disabled'}</b></td><td><button type="button" className="link" onClick={() => setSelectedGroup(item)}>Manage</button></td></tr>)}</tbody></table>{!visible.length && <p className="access-empty">No {tab} match the current filters.</p>}</div><Pager page={page} pages={pages} setPage={setPage}/></>}
+      {['users', 'groups'].includes(tab) && <><div className="access-toolbar"><label><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${tab}…`} aria-label={`Search ${tab}`}/></label>{tab === 'users' && <select value={accountType} onChange={event => setAccountType(event.target.value)} aria-label="Account type"><option value="all">All account types</option><option value="employee">Employees</option><option value="portal">Resident users</option></select>}<select value={status} onChange={event => setStatus(event.target.value)}><option value="all">All statuses</option><option value={tab === 'groups' ? 'enabled' : 'active'}>{tab === 'groups' ? 'Enabled' : 'Active'}</option><option value="disabled">Disabled</option></select></div><div className="access-table-wrap"><table className="access-table"><thead><tr>{tab === 'users' ? <><th>User</th><th>Account type</th><th>Role</th><th>Groups</th><th>Status</th><th>Action</th></> : <><th>Group</th><th>Members</th><th>Permissions</th><th>Status</th><th>Action</th></>}</tr></thead><tbody>{visible.map(item => tab === 'users' ? <tr key={item.id}><td><div className="access-person"><span>{item.name.slice(0, 1).toUpperCase()}</span><div><strong>{item.name}{item.id === currentUser.id ? ' (you)' : ''}<span className={`access-presence-dot ${item.presence || 'unknown'}`} role="img" aria-label={presenceLabels[item.presence] || presenceLabels.unknown} title={presenceLabels[item.presence] || presenceLabels.unknown}/></strong><small>{item.email} · EID {item.eid}</small></div></div></td><td>{item.account_type === 'portal' ? 'Resident' : 'Employee'}</td><td>{roleLabels[item.role] || title(item.role)}</td><td><div className="access-chips">{item.groups.length ? item.groups.map(group => <span key={group.id}>{group.name}</span>) : <em>{item.account_type === 'portal' ? 'Resident access' : 'No groups'}</em>}</div></td><td><b className={`access-status ${item.role === 'disabled' ? 'disabled' : 'enabled'}`}>{item.role === 'disabled' ? 'Disabled' : 'Active'}</b></td><td><button type="button" className="link" onClick={() => setSelectedUser(item)}>{item.account_type === 'portal' ? 'Manage account' : 'View access'}</button></td></tr> : <tr key={item.id}><td><div><strong>{item.name}</strong><small className="table-description">{item.description || 'No description'}</small></div></td><td>{item.member_count}</td><td>{item.permission_count}</td><td><b className={`access-status ${item.enabled ? 'enabled' : 'disabled'}`}>{item.enabled ? 'Enabled' : 'Disabled'}</b></td><td><button type="button" className="link" onClick={() => setSelectedGroup(item)}>Manage</button></td></tr>)}</tbody></table>{!visible.length && <p className="access-empty">No {tab} match the current filters.</p>}</div><Pager page={page} pages={pages} setPage={setPage}/></>}
       {tab === 'permissions' && <div className="permission-directory">{Object.entries(data.permissions.reduce((result, permission) => ({ ...result, [permission.category]: [...(result[permission.category] || []), permission] }), {})).map(([category, permissions]) => <section key={category}><h2>{category}</h2><div>{permissions.map(permission => <article key={permission.id}><span className="permission-icon"><KeyRound size={17}/></span><div><strong>{permission.label}{permission.sensitive ? <b>Sensitive</b> : null}</strong><p>{permission.description}</p></div></article>)}</div></section>)}</div>}
       {tab === 'policies' && <PolicyWorkspace directory={data} currentUser={currentUser} Editor={EditPolicy} describe={conditionLabel}/>}
-      {tab === 'audit' && <AuditTable items={data.activity}/>} 
+      {tab === 'audit' && <AuditTable items={data.activity}/>}
     </>}
-    {selectedUser && <UserDialog user={selectedUser} data={data} currentUser={currentUser} onClose={() => setSelectedUser(null)} reload={load} setNotice={setNotice}/>} {selectedGroup && <GroupDialog group={selectedGroup} data={data} onClose={() => setSelectedGroup(null)} reload={load} setNotice={setNotice}/>} 
+    {selectedUser && (selectedUser.account_type === 'portal' ? <ResidentAccountDialog user={selectedUser} currentUser={currentUser} onClose={() => setSelectedUser(null)} reload={load} setNotice={setNotice}/> : <UserDialog user={selectedUser} data={data} currentUser={currentUser} onClose={() => setSelectedUser(null)} reload={load} setNotice={setNotice}/>)} {selectedGroup && <GroupDialog group={selectedGroup} data={data} onClose={() => setSelectedGroup(null)} reload={load} setNotice={setNotice}/>}
     {createType === 'group' && <Dialog title="Create group" subtitle="Users inherit every permission and policy assigned to this group." onClose={() => setCreateType(null)} wide><form className="access-dialog-body access-form" onSubmit={createGroup}><label>Group name<input required pattern="[A-Za-z][A-Za-z0-9_-]{2,79}" value={groupForm.name} onChange={event => setGroupForm({ ...groupForm, name: event.target.value })} placeholder="Staff_Support"/></label><label>Description<textarea rows="3" required value={groupForm.description} onChange={event => setGroupForm({ ...groupForm, description: event.target.value })}/></label><h3>Permissions</h3>{Object.entries(data.permissions.reduce((result, permission) => ({ ...result, [permission.category]: [...(result[permission.category] || []), permission] }), {})).map(([category, permissions]) => <section className="permission-category" key={category}><h4>{category}</h4><CheckboxList items={permissions} selected={groupForm.permission_ids} onChange={permission_ids => setGroupForm({ ...groupForm, permission_ids })} labelKey="label"/></section>)}<div className="access-actions"><button type="button" className="secondary" onClick={() => setCreateType(null)}>Cancel</button><button disabled={busy}>{busy ? 'Creating…' : 'Create group'}</button></div></form></Dialog>}
     {createType === 'user' && <Dialog title="Create employee" subtitle="Grant delegated access through one or more groups." onClose={() => setCreateType(null)}><form className="access-dialog-body access-form" onSubmit={createUser}><label>Full name<input required maxLength="160" value={userForm.name} onChange={event => setUserForm({ ...userForm, name: event.target.value })}/></label><label>Email address<input required type="email" value={userForm.email} onChange={event => setUserForm({ ...userForm, email: event.target.value })}/></label><EmployeeSelect label="Department" required placeholder="Select a department" value={userForm.department} options={employeeChoices.options?.departments} onChange={department => setUserForm({ ...userForm,department })} disabled={!employeeChoices.options}/><label>Position<input required maxLength="160" value={userForm.position} onChange={event => setUserForm({ ...userForm,position:event.target.value })}/></label>{employeeChoices.error && <p role="alert">{employeeChoices.error} <button type="button" onClick={employeeChoices.retry}>Reload employee choices</button></p>}<label>Account type<select value={userForm.role} onChange={event => setUserForm({ ...userForm, role: event.target.value })}><option value="staff">Municipal staff</option><option value="content_manager">Content manager</option><option value="it_support">IT support</option><option value="admin">Administrator</option></select></label><div><h3>Permission groups (required)</h3><p className="access-help">Select at least one group. Choose Department_Service_Staff to handle the department incoming queue.</p><CheckboxList items={data.groups.filter(group => group.enabled && !group.archived_at)} selected={userForm.group_ids} onChange={group_ids => { setProvisionError(''); setUserForm({ ...userForm, group_ids }); }}/></div><ServicingDepartments data={data} groupIds={userForm.group_ids} departmentIds={userForm.department_ids} onChange={department_ids => { setProvisionError(''); setUserForm({ ...userForm, department_ids }); }} role={userForm.role} disabled={busy}/>{provisionError && <p className="access-feedback error" role="alert">{provisionError}</p>}<div className="access-actions"><button type="button" className="secondary" onClick={() => setCreateType(null)}>Cancel</button><button disabled={busy || !employeeChoices.options}>{busy ? 'Creating…' : 'Create Employee'}</button></div></form></Dialog>}
     {createType === 'policy' && <Dialog title="Create policy" subtitle="Set exactly when a group permission is allowed or denied." onClose={() => setCreateType(null)} wide><form className="access-dialog-body access-form" onSubmit={createPolicy}><label>Policy name<input required maxLength="120" value={policyForm.name} onChange={event => setPolicyForm({ ...policyForm, name: event.target.value })}/></label><label>Description<textarea rows="3" value={policyForm.description} onChange={event => setPolicyForm({ ...policyForm, description: event.target.value })}/></label><div className="access-form-row"><label>Permission<select required value={policyForm.permission_id} onChange={event => setPolicyForm({ ...policyForm, permission_id: event.target.value })}><option value="">Select permission</option>{data.permissions.map(permission => <option key={permission.id} value={permission.id}>{permission.id}</option>)}</select></label><label>Effect<select value={policyForm.effect} onChange={event => setPolicyForm({ ...policyForm, effect: event.target.value })}><option value="allow">Allow when conditions match</option><option value="deny">Deny when conditions match</option></select></label></div><PolicyConditionBuilder form={policyForm} setForm={setPolicyForm}/><div className="access-actions"><button type="button" className="secondary" onClick={() => setCreateType(null)}>Cancel</button><button disabled={busy}>{busy ? 'Creating…' : 'Create policy'}</button></div></form></Dialog>}

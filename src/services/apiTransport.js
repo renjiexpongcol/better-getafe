@@ -80,8 +80,9 @@ export async function apiFetch(path, options = {}) {
   }
 }
 export async function requestJson(path, options = {}) {
-  const { errorContext = 'unknown', ...rest } = options
+  const { errorContext = 'unknown', allowNotModified = false, ...rest } = options
   const response = await apiFetch(path, { ...rest, headers: { 'Content-Type': 'application/json', ...rest.headers } })
+  if (response.status === 304 && allowNotModified) return { notModified: true, etag: response.headers.get('ETag') }
   const body = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {
     const seconds = Number(response.headers.get('Retry-After')) || Number(body?.retryAfter) || 0

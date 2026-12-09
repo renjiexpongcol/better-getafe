@@ -179,6 +179,48 @@ export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, 
     return Number(result) === 1
   }
 
+  const presenceForAccounts = async accounts => {
+    const targets = (Array.isArray(accounts) ? accounts : []).filter(account => account?.id && ['cms', 'portal'].includes(account.kind))
+    if (!targets.length) return {}
+    const statusForActivity = activityAt => {
+      if (!activityAt) return 'offline'
+      const idleFor = Math.max(0, now() - activityAt)
+      return idleFor < 5 * 60_000 ? 'active' : idleFor < 15 * 60_000 ? 'away' : idleFor < 30 * 60_000 ? 'brb' : 'offline'
+    }
+    if (!isRedisReady()) {
+      if (environment === 'production') return Object.fromEntries(targets.map(account => [account.id, 'unknown']))
+      const latest = new Map()
+      for (const metadata of developmentSessions.values()) {
+        if (metadata.expiresAt <= now()) continue
+        const current = latest.get(metadata.userId)
+        if ((!current || current < metadata.lastActivityAt) && targets.some(account => account.id === metadata.userId && account.kind === metadata.kind)) latest.set(metadata.userId, metadata.lastActivityAt)
+      }
+      return Object.fromEntries(targets.map(account => [account.id, statusForActivity(latest.get(account.id))]))
+    }
+    try {
+      const indexes = await Promise.all(targets.map(account => redis.sMembers(redisKeys.userSessions(account.kind, account.id))))
+      const sessionRefs = indexes.flatMap((sessionIds, accountIndex) => sessionIds.map(sessionId => ({ accountIndex, key: redisKeys.session(sessionId) })))
+      const rawSessions = sessionRefs.length ? await Promise.all(sessionRefs.map(ref => redis.get(ref.key))) : []
+      const latestActivity = new Map()
+      rawSessions.forEach((raw, sessionIndex) => {
+        if (!raw) return
+        try {
+          const metadata = JSON.parse(raw)
+          if (!(Number(metadata.expiresAt) > now())) return
+          const activityAt = Number(metadata.lastActivityAt)
+          if (!Number.isFinite(activityAt) || activityAt <= 0) return
+          const accountId = targets[sessionRefs[sessionIndex].accountIndex].id
+          latestActivity.set(accountId, Math.max(latestActivity.get(accountId) || 0, activityAt))
+        } catch { /* Ignore malformed or expired registry entries. */ }
+      })
+      return Object.fromEntries(targets.map(account => {
+        return [account.id, statusForActivity(latestActivity.get(account.id))]
+      }))
+    } catch {
+      return Object.fromEntries(targets.map(account => [account.id, 'unknown']))
+    }
+  }
+
   const tokenIsRevoked = async (session, { touch = false, requestId, proofJti } = {}) => {
     if (!session) return false
     if (!session.sid) {
@@ -275,5 +317,5 @@ export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, 
     }
   }
 
-  return { tokenIsRevoked, rememberDevelopmentSession, registerSession, persistSession }
+  return { tokenIsRevoked, rememberDevelopmentSession, registerSession, persistSession, presenceForAccounts }
 }

@@ -406,7 +406,6 @@ export function AuthProvider({ children }) {
       const now = Date.now()
       if (!event.isTrusted || document.visibilityState !== 'visible' || event.target?.closest?.('.session-timeout-dialog, .session-timeout-backdrop')) return
       lastActivityRef.current = now
-      if (!idleTimeoutEnabled) return
       if (!shouldSendActivityUpdate({ eventType: event.type, isTrusted: event.isTrusted, visible: document.visibilityState === 'visible', lastSentAt: activityPingRef.current, now })) return
       activityPingRef.current = now
       try { window.localStorage.setItem('getafe-auth-activity', String(now)) } catch {}

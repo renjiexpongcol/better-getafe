@@ -11,6 +11,7 @@ const bodyFields = {
   '/api/admin/settings/media-migration': ['action', 'confirmed'],
   '/api/admin/settings/database-migration': ['action', 'confirmed', 'password', 'pooler', 'certificate'],
   '/api/admin/users/:id/mfa': ['enabled'],
+  '/api/admin/access/users/:id/actions': ['accountType', 'action'],
   '/api/search/complete': ['submissionId', 'topicId', 'source', 'zeroResults', 'searchMode'],
   '/api/admin/search/topics': ['label', 'canonicalQuery', 'aliases', 'publicVisible', 'pinOrder'],
   '/api/admin/search/topics/:id': ['label', 'canonicalQuery', 'aliases', 'publicVisible', 'pinOrder'],

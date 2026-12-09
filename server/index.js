@@ -528,7 +528,7 @@ function authenticated(req) {
 // Development remains usable without Redis, with server-side idle enforcement.
 // Production still requires the shared Redis registry.
 const developmentSessions = new Map();
-const { tokenIsRevoked, registerSession, persistSession } = createSessionRegistry({
+const { tokenIsRevoked, registerSession, persistSession, presenceForAccounts } = createSessionRegistry({
   redis, redisKeys, isRedisReady, config, readState, putState, stateKey, developmentSessions,
 });
 
@@ -1131,7 +1131,8 @@ const loginUser = async (req, res) => {
     const { user, kind, passwordCheck } = selected;
     const age = config.get('authentication.passwordExpiryDays');
     const passwordChanged = await stateTransaction(stateKey('passwordAge', user.id), async value => ({ value, expires: 32503680000000, result: value }));
-    if (age && Date.now() - (passwordChanged || Date.parse(user.created_at || '1970-01-01')) > age * 86400000) {
+    const administratorRequestedReset = await readState(stateKey('admin-password-reset', `${kind}:${user.id}`));
+    if (administratorRequestedReset || (age && Date.now() - (passwordChanged || Date.parse(user.created_at || '1970-01-01')) > age * 86400000)) {
       loginDecision('login', 'password_reset_required', { kind, account_id: accountIdentity.slice(0, 12) });
       const token = crypto.randomBytes(32).toString('hex');
       await putState(stateKey('passwordReset', token), { id: user.id, kind, proof: passwordResetProof(user, kind, secret), proofKey }, 600000);
@@ -1854,6 +1855,12 @@ app.post('/api/auth/verify-code', async (req, res) => {
       await putState(stateKey('mfa-login', mfaChallengeId), { id: user.id, kind: payload.kind, updatedAt: sessionUpdatedAt(user), remember: payload.remember, proofKey: payload.proofKey, attempts: 0, expiresAt }, 5 * 60 * 1000);
       return res.json({ mfaRequired: true, mfaChallengeId });
     }
+    if (payload.googleMailbox && await readState(stateKey('admin-password-reset', `${payload.kind}:${user.id}`))) {
+      const resetToken = crypto.randomBytes(32).toString('hex');
+      await putState(stateKey('passwordReset', resetToken), { id: user.id, kind: payload.kind, proof: passwordResetProof(user, payload.kind, secret), proofKey: payload.proofKey }, 600000);
+      setPasswordResetCookie(res, resetToken);
+      return res.json({ passwordExpired: true });
+    }
     await putState(stateKey('verified', user.id), true, 3153600000000);
     if (payload.kind === 'portal') await (await getPortalPool()).execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [user.id]);
     await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, undefined, false, payload.proofKey), payload.remember, true);
@@ -1956,6 +1963,7 @@ app.post('/api/auth/renew-password', async (req, res) => {
     const account = await (payload.kind === 'cms' ? getCmsUserById : getPortalUserById)(payload.id);
     if (!account || account.role === 'disabled' || passwordResetProof(account, payload.kind, secret) !== payload.proof) return expired();
     if (!await replacePassword(payload.id, payload.kind, password, { expectedAccount: account })) return expired();
+    await consumeState(stateKey('admin-password-reset', `${payload.kind}:${payload.id}`));
     await putState(stateKey('passwordAge', payload.id), Date.now(), 3153600000000);
     res.json({ ok: true });
   } catch { res.status(503).json({ error: 'Password renewal failed. Sign in and try again.' }); }
@@ -2025,7 +2033,7 @@ app.get('/api/internal/jobs/:name', async (req, res) => {
 installAiRoutes(app, admin);
 installAdminUsersRoutes(app, admin);
 installStaffRoutes(app, admin);
-installAccessManagementRoutes(app, admin);
+installAccessManagementRoutes(app, admin, { presenceForAccounts });
 installSchoolRoutes(app, getCmsPool);
 installErrorCenterRoutes(app, admin);
 installCitizenRoutes(app, resident, safeUser, { rotateSession: async (req, res) => {

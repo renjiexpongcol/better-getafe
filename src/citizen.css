@@ -1488,7 +1488,7 @@ html[data-resident-theme="dark"] .portal-v2 .citizen-sidebar-brand button {
 .setup-next[aria-busy="true"] { position:relative; }
 .setup-next .setup-button-content.is-loading { visibility:hidden; }
 .setup-next[aria-busy="true"] .setup-button-spinner { position:absolute; top:50%; left:50%; margin:-8.5px 0 0 -8.5px; }
-.setup-review-edit { grid-column:2; grid-row:1 / span 2; align-self:center; border:1px solid #cbd8e6; border-radius:7px; padding:6px 10px; background:#fff; color:var(--color-brand-strong); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+.setup-review-edit { grid-column:2; grid-row:1 / span 2; align-self:center; justify-self:end; width:auto; min-width:76px; max-width:96px; min-height:44px; border:1px solid #cbd8e6; border-radius:7px; padding:6px 10px; background:#fff; color:var(--color-brand-strong); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
 .setup-review-edit:hover { background:#f0f6fc; border-color:#8eabc8; }
 .setup-review-edit:focus-visible { outline:3px solid #78b5fa; outline-offset:2px; }
 @media(max-width:420px) { .setup-review-edit { padding:6px 8px; } }

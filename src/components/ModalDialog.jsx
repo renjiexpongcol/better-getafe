@@ -62,6 +62,7 @@ export default function ModalDialog({ children, onClose, busy = false, dismissib
     if (openDialogs++ === 0) {
       previousOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
+      document.body.classList.add('has-open-modal')
     }
     dialog.showModal()
     dialogStack.push(dialog)
@@ -146,7 +147,10 @@ export default function ModalDialog({ children, onClose, busy = false, dismissib
       dialog.removeEventListener('click', guardDismissAction, true)
       dialogStack.splice(dialogStack.indexOf(dialog), 1)
       dialog.close()
-      if (--openDialogs === 0) document.body.style.overflow = previousOverflow
+      if (--openDialogs === 0) {
+        document.body.style.overflow = previousOverflow
+        document.body.classList.remove('has-open-modal')
+      }
       window.requestAnimationFrame(() => {
         if (trigger?.isConnected) trigger.focus({ preventScroll: true })
       })
