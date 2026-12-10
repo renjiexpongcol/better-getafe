@@ -284,17 +284,18 @@ app.use((req, res, next) => {
 app.use(async (req, res, next) => {
   const policy=resolveApiRoutePolicy(req.method,req.path);
   const publicRead=['GET','HEAD'].includes(req.method)&&req.publicSurface;
+  const publicAnalyticsIngest=req.method==='POST'&&/^\/api\/analytics\/events\/?$/i.test(req.path);
   // Open Data is served by the external statistics provider. It must not be
   // coupled to CMS/user database readiness or require database-backed tables.
   const externalPublicData=policy?.access==='PUBLIC'&&policy.path.startsWith('/api/public-data/');
   // Diagnostics and signed requests remain reachable when unrelated schema
   // objects need repair; all downstream authentication/MFA/CSRF checks apply.
   const recoveryRequest=/^\/api\/(?:v1\/)?admin\/settings\/database-management\/?$/.test(req.path);
-  const ready=externalPublicData
+  const ready=externalPublicData||publicAnalyticsIngest
     ? initialized&&lifecycle!=='SHUTTING_DOWN'&&Date.now()-lastCheckedAt<20000
     : publicRead||recoveryRequest?publicAvailable():available();
   if (initialized && ready) {
-    if(publicRead&&!externalPublicData&&(await missingEndpointTables(policy,databaseInspection)).length)return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
+    if((publicRead||publicAnalyticsIngest)&&!externalPublicData&&(await missingEndpointTables(policy,databaseInspection)).length)return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
     return next();
   }
   if (req.method === 'POST' && /^\/api\/analytics\/events\/?$/i.test(req.path)) {
