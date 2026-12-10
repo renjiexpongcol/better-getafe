@@ -4,7 +4,6 @@ import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, 
 import { Link } from 'react-router-dom'
 import ModalDialog from './ModalDialog'
 import { publicApi } from '../services/apiClient'
-import { barangays } from '../data/barangays'
 import { municipalDate, municipalDayKey } from '../services/homepagePresentation'
 
 const categoryLabels = {
@@ -12,7 +11,6 @@ const categoryLabels = {
   'barangay-fiesta':'Barangay fiesta','municipal-event':'Municipal event','public-meeting':'Public meeting',
   'community-activity':'Community activity','commemorative-day':'Commemorative day',
 }
-const categoryKeys = Object.keys(categoryLabels)
 const dateKey = date => `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`
 const localDate = key => { const [year,month,day]=key.split('-').map(Number); return new Date(Date.UTC(year,month-1,day)) }
 const monthLabel = month => new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',month:'long',year:'numeric'}).format(new Date(`${month}-01T00:00:00+08:00`))
@@ -24,6 +22,11 @@ const dateRangeForMonth = month => {
   return {start:dateKey(start),end:dateKey(end)}
 }
 const monthKey = key => key.slice(0,7)
+const shiftMonth = (month, offset) => {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
 const displayDay = key => new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',weekday:'long',month:'long',day:'numeric',year:'numeric'}).format(new Date(`${key}T00:00:00+08:00`))
 
 function expandDays(item) {
@@ -52,7 +55,7 @@ function Calendar({month,selected,today,itemsByDate,onMonth,onSelect}) {
     else if(event.key==='PageUp'||event.key==='PageDown'){event.preventDefault();onMonth(monthKey(new Date(year,monthNumber-1+(event.key==='PageUp'?-1:1),1)));const target=`${monthKey(new Date(year,monthNumber-1+(event.key==='PageUp'?-1:1),1))}-${key.slice(8,10)}`;onSelect(target)}
   }
   return <section className="home-calendar" aria-label={`${monthLabel(month)} calendar`}>
-    <div className="public-calendar-heading"><div><h3>{monthLabel(month)}</h3><p className="public-calendar-hint">Select a date to explore scheduled items</p></div><div className="public-calendar-actions"><button type="button" onClick={()=>onMonth(monthKey(new Date(year,monthNumber-2,1)))} aria-label="Previous month" data-icon-button="ghost"><ChevronLeft size={18}/></button><button type="button" className="public-calendar-today" onClick={()=>{onMonth(monthKey(localDate(today)));onSelect(today)}}>Today</button><button type="button" onClick={()=>onMonth(monthKey(new Date(year,monthNumber,1)))} aria-label="Next month" data-icon-button="ghost"><ChevronRight size={18}/></button></div></div>
+    <div className="public-calendar-heading"><div><h3>{monthLabel(month)}</h3><p className="public-calendar-hint">Select a date to explore scheduled items</p></div><div className="public-calendar-actions"><button type="button" onClick={()=>onMonth(shiftMonth(month,-1))} aria-label="Previous month" data-icon-button="ghost"><ChevronLeft size={18}/></button><button type="button" onClick={()=>onMonth(shiftMonth(month,1))} aria-label="Next month" data-icon-button="ghost"><ChevronRight size={18}/></button></div></div>
     <div className="home-calendar-weekdays" aria-hidden="true">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=><span key={day}>{day}</span>)}</div>
     <div className="home-calendar-days">{grid.map(key=>{const date=localDate(key),outside=monthKey(key)!==month,events=itemsByDate.get(key)||[],selectedDay=selected===key,todayFlag=today===key,label=`${displayDay(key)}${events.length?`, ${events.length} scheduled ${events.length===1?'item':'items'}`:''}`;return <button type="button" key={key} data-calendar-date={key} className={`home-calendar-day ${selectedDay?'selected':''} ${todayFlag?'today':''} ${outside?'outside-month':''} ${date.getUTCDay()===0||date.getUTCDay()===6?'weekend':''} ${events.length?'has-events':''}`} onClick={()=>{if(outside)onMonth(monthKey(key));onSelect(key)}} onKeyDown={event=>onKeyDown(event,key)} aria-label={label} aria-pressed={selectedDay} aria-current={todayFlag?'date':undefined}><span>{date.getUTCDate()}</span>{events.length>0&&<i aria-hidden="true"/>}</button>})}</div>
     <div className="public-calendar-legend" aria-label="Calendar date legend"><span><i className="legend-event"/>Scheduled event</span><span><i className="legend-today"/>Today</span><span><i className="legend-weekend"/>Weekend</span></div>
@@ -91,20 +94,18 @@ function EventItem({item,date,onDetails}) {
 
 export default function EventsSection() {
   const dataRevision=useDataRevision(),today=municipalDayKey()
-  const [month,setMonth]=useState(monthKey(today)),[selected,setSelected]=useState(today),[items,setItems]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[retry,setRetry]=useState(0),[category,setCategory]=useState('all'),[barangay,setBarangay]=useState('all'),[detail,setDetail]=useState(null)
+  const [month,setMonth]=useState(monthKey(today)),[selected,setSelected]=useState(today),[items,setItems]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[retry,setRetry]=useState(0),[detail,setDetail]=useState(null)
   const listRef=useRef(null)
   const {start,end}=useMemo(()=>dateRangeForMonth(month),[month])
   useEffect(()=>{let active=true;const controller=new AbortController();setLoading(true);setError('');publicApi(`/public/calendar?start=${start}&end=${end}`,{persist:false,cacheTtl:60000,signal:controller.signal}).then(data=>{if(active)setItems(data.items||[])}).catch(e=>{if(active&&e?.name!=='AbortError'){setItems([]);setError('The municipal calendar is temporarily unavailable.')}}).finally(()=>{if(active)setLoading(false)});return()=>{active=false;controller.abort()}},[start,end,retry,dataRevision])
-  const filteredItems=useMemo(()=>items.filter(item=>(category==='all'||item.category===category)&&(barangay==='all'||!item.barangay_id||item.barangay_id===barangay)),[items,category,barangay])
-  const itemsByDate=useMemo(()=>{const map=new Map();filteredItems.forEach(item=>expandDays(item).forEach(day=>map.set(day,[...(map.get(day)||[]),item])));return map},[filteredItems])
-  useEffect(()=>{if(!selected||loading)return;const target=listRef.current?.querySelector(`[data-event-date="${selected}"]`);if(target)target.scrollIntoView({block:'nearest',behavior:'smooth'})},[selected,loading,filteredItems.length])
+  const itemsByDate=useMemo(()=>{const map=new Map();items.forEach(item=>expandDays(item).forEach(day=>map.set(day,[...(map.get(day)||[]),item])));return map},[items])
+  useEffect(()=>{if(!selected||loading)return;const target=listRef.current?.querySelector(`[data-event-date="${selected}"]`);if(target)target.scrollIntoView({block:'nearest',behavior:'smooth'})},[selected,loading,items.length])
   const monthItems=useMemo(()=>[...itemsByDate.entries()].filter(([key])=>monthKey(key)===month).sort(([a],[b])=>a.localeCompare(b)).flatMap(([date,dayItems])=>dayItems.map(item=>({date,item}))),[itemsByDate,month])
   const selectedItems=itemsByDate.get(selected)||[]
   const changeMonth=target=>{setMonth(target);if(monthKey(selected)!==target)setSelected(`${target}-01`)}
   return <section className="section home-events-section"><div className="container"><div className="home-subsection-head"><div><p className="eyebrow">Mark your calendar</p><h2>Upcoming events &amp; meetings</h2></div><Link to="/events">View full calendar <ArrowRight size={15} aria-hidden="true"/></Link></div>
     <div className="home-events-layout"><div className="home-calendar-column"><Calendar month={month} selected={selected} today={today} itemsByDate={itemsByDate} onMonth={changeMonth} onSelect={setSelected}/></div>
       <section className="home-selected-events" aria-label="Events and holidays this month"><div className="home-events-list-head"><h3>Events &amp; holidays</h3><span className="public-calendar-month-label">{monthLabel(month)}</span></div>
-        <div className="public-calendar-filters"><label>Category<select value={category} onChange={event=>setCategory(event.target.value)}><option value="all">All categories</option>{categoryKeys.map(key=><option value={key} key={key}>{categoryLabels[key]}</option>)}</select></label><label>Barangay<select value={barangay} onChange={event=>setBarangay(event.target.value)}><option value="all">All Getafe</option>{barangays.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label></div>
         <div className="home-events-scroll" ref={listRef} tabIndex={0} role="region" aria-label={`${monthLabel(month)} events and holidays`} aria-live="polite"><p className="home-selected-date"><CalendarDays size={15} aria-hidden="true"/><time dateTime={selected}>{displayDay(selected)} · {selectedItems.length} {selectedItems.length===1?'item':'items'} selected</time></p>
           {loading?<p className="home-events-state" role="status">Loading calendar…</p>:error?<div className="home-selected-empty" role="alert"><strong>Calendar unavailable</strong><p>{error}</p><button type="button" onClick={()=>setRetry(value=>value+1)}>Try again</button></div>:monthItems.length?<div className="public-calendar-month-events">{monthItems.map(({item,date},index)=><div className={`public-calendar-event-wrap ${date===selected?'selected-date-event':''}`} key={`${item.id}:${date}:${index}`}><p className="public-calendar-date-heading">{date===selected?'Selected date · ':''}{displayDay(date)}</p><EventItem item={item} date={date} onDetails={setDetail}/></div>)}</div>:<div className="home-selected-empty"><strong>No events published this month</strong><p>There are no verified holidays, fiestas, or public events scheduled in {monthLabel(month)}.</p></div>}
           {!loading&&!error&&monthItems.length>0&&!selectedItems.length&&<p className="public-calendar-empty-selected">No items are scheduled for {displayDay(selected)}.</p>}

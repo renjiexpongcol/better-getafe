@@ -441,6 +441,7 @@ app.use('/api', createApiSecurityMiddleware({
   },
   auditReadOnlyRequest: recordQaTesterAudit,
   authorize: async (req, name, type) => {
+    if (type === 'rbac' && ['admin', 'super_admin'].includes(req.apiAccount?.role)) return;
     await requireAccess(req.apiAccount, name);
     if (type === 'settings') {
       try { requireSettingsPermission(req.apiAccount, name); } catch { throw Object.assign(new Error('Access denied.'), { status: 403 }); }

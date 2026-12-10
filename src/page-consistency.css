@@ -20,7 +20,7 @@
 .public-calendar-head > div { display: flex; gap: 8px; }
 .public-calendar-weekdays, .public-calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
 .public-calendar-weekdays { margin-bottom: 8px; font-size: .8125rem; }
-.public-calendar-days button { padding: 4px; min-width: 0; border-color: transparent; }
+.public-calendar-days button { display: grid; place-content: center; gap: 2px; box-sizing: border-box; width: min(44px, 100%); min-width: 0; height: auto; aspect-ratio: 1; min-height: 0; margin-inline: auto; padding: 0; border-color: transparent; border-radius: 50%; }
 .public-calendar-days button span { display: block; line-height: .6; }
 .public-calendar-days button[aria-pressed="true"] { background: #123452; color: #fff; }
 .public-calendar-days button[aria-current="date"] { border: 2px solid #123452; }

@@ -5,6 +5,12 @@ import { Link } from 'react-router-dom'
 import { publicApi } from '../services/apiClient'
 import { municipalDate, municipalDayKey } from '../services/homepagePresentation'
 
+const shiftMonth = (value, offset) => {
+  const [year, month] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1 + offset, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
 export default function EventCalendar() {
   const dataRevision = useDataRevision()
   const today = municipalDayKey()
@@ -31,9 +37,9 @@ export default function EventCalendar() {
     return () => { active = false }
   }, [month, attempt, dataRevision])
   const move = offset => {
-    const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1))
-    const target = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
-    setMonth(target); setSelected(target + '-01')
+    setMonth(currentMonth => shiftMonth(currentMonth, offset))
+    const target = shiftMonth(month, offset)
+    setSelected(`${target}-01`)
   }
   const selectedEvents = state.items.filter(event => onDay(event, selected))
   return <section className="public-event-calendar" aria-label="Municipal event calendar">

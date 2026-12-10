@@ -12,6 +12,11 @@ const fail = (message, status = 422) => Object.assign(new Error(message), { stat
 const safeUrl = value => { try { const url = new URL(value); return ['https:','http:'].includes(url.protocol) } catch { return false } }
 async function rows(pool, sql, params = []) { const [result] = await pool.execute(sql, params); return result || [] }
 function validDate(value) { if (!datePattern.test(String(value || ''))) return false; const date = new Date(`${value}T00:00:00Z`); return !Number.isNaN(date.getTime()) && date.toISOString().slice(0,10) === value }
+function dateOnly(value) {
+  if (!(value instanceof Date)) return String(value || '').slice(0,10)
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Manila', year:'numeric', month:'2-digit', day:'2-digit' }).formatToParts(value)
+  return `${parts.find(part=>part.type==='year')?.value}-${parts.find(part=>part.type==='month')?.value}-${parts.find(part=>part.type==='day')?.value}`
+}
 export function validateRange(query) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Manila', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date())
   const start = query.start || `${today.slice(0,4)}-${today.slice(5,7)}-01`
@@ -27,9 +32,9 @@ function calendarDto(record) {
     id: `calendar:${record.id}`, record_id:record.id, origin:'municipal_calendar', title:record.title,
     description:record.description || '', excerpt:record.description || '', category:record.category_id, classification,
     category_label:classification==='unclassified'?record.category_label:`${record.category_label} · ${classificationLabels[classification]||classification}`,
-    start_date:record.start_date, end_date:record.end_date,
-    event_start_at:record.start_time ? `${record.start_date}T${String(record.start_time).slice(0,8)}+08:00` : record.start_date,
-    event_end_at:record.end_time ? `${record.end_date}T${String(record.end_time).slice(0,8)}+08:00` : record.end_date,
+    start_date:dateOnly(record.start_date), end_date:dateOnly(record.end_date),
+    event_start_at:record.start_time ? `${dateOnly(record.start_date)}T${String(record.start_time).slice(0,8)}+08:00` : dateOnly(record.start_date),
+    event_end_at:record.end_time ? `${dateOnly(record.end_date)}T${String(record.end_time).slice(0,8)}+08:00` : dateOnly(record.end_date),
     all_day:record.all_day, timezone:'Asia/Manila', location:record.location || '', coverage_type:record.coverage_type,
     barangay_id:record.barangay_id || null, patron_saint:record.patron_saint || '', source_url:record.source_url || '',
     legal_reference:record.legal_reference || '', verification_status:record.verification_status,
@@ -53,7 +58,7 @@ export function calendarOccurrences(record,start,end) {
   if(recurrence.frequency!=='yearly')return [record]
   const firstYear=Number(start.slice(0,4)),lastYear=Number(end.slice(0,4)),month=Number(recurrence.month),day=Number(recurrence.day)
   if(month<1||month>12||(!Number.isInteger(day)&&!['saturday',6].includes(recurrence.weekday))||day<1||day>31)return []
-  const originalStart=String(record.start_date).slice(0,10),originalEnd=String(record.end_date).slice(0,10)
+  const originalStart=dateOnly(record.start_date),originalEnd=dateOnly(record.end_date)
   const duration=Math.max(0,Math.round((Date.parse(`${originalEnd}T00:00:00Z`)-Date.parse(`${originalStart}T00:00:00Z`))/86400000))
   const items=[]
   for(let year=firstYear;year<=lastYear;year++){
@@ -81,7 +86,7 @@ async function publicCalendar(query) {
     const cms = await rows(pool, `SELECT n.id,n.title,n.slug,n.excerpt,n.content,n.content_type,n.event_start_at,n.event_end_at,
       (n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text AS start_date,
       COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date::text,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text) AS end_date,
-      n.featured_image,n.location,n.venue,c.name AS cms_category
+      n.featured_image,''::text AS location,''::text AS venue,c.name AS cms_category
       FROM news n LEFT JOIN categories c ON c.id=n.category_id
       WHERE n.status='published' AND n.published_at <= CURRENT_TIMESTAMP AND n.content_type <> 'resolution'
       AND (n.show_in_events=TRUE OR n.show_in_upcoming=TRUE) AND n.event_start_at IS NOT NULL
