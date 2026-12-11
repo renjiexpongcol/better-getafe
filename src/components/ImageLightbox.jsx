@@ -62,7 +62,7 @@ export default function ImageLightbox({ images, currentIndex, articleTitle, cont
         <div className="article-gallery-lightbox-stage">
           {multi && <button type="button" className="article-gallery-arrow previous" aria-label="Previous image" onClick={onPrevious} data-icon-button="ghost"><ChevronLeft size={24} aria-hidden="true" /></button>}
           {image.content_type?.startsWith('video/')
-            ? <video className="article-gallery-lightbox-image" src={image.url} controls playsInline autoPlay aria-label={`Article video: ${imageAlt}`} />
+            ? <video className="article-gallery-lightbox-image" src={image.url} autoPlay muted loop playsInline preload="auto" controlsList="nodownload noplaybackrate" disablePictureInPicture disableRemotePlayback onContextMenu={event => event.preventDefault()} aria-label={`Article video: ${imageAlt}`} />
             : <img className="article-gallery-lightbox-image" src={image.url} alt={imageAlt} />}
           {multi && <button type="button" className="article-gallery-arrow next" aria-label="Next image" onClick={onNext} data-icon-button="ghost"><ChevronRight size={24} aria-hidden="true" /></button>}
         </div>

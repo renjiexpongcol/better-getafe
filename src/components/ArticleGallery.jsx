@@ -34,7 +34,7 @@ export default function ArticleGallery({ article }) {
   return <>
     <section
       className="article-gallery"
-      aria-label="Article images"
+      aria-label="Article media"
       onTouchStart={event => { touchStart.current = { x: event.changedTouches[0].clientX, y: event.changedTouches[0].clientY } }}
       onTouchEnd={event => {
         if (!multi || !touchStart.current) return
@@ -47,7 +47,7 @@ export default function ArticleGallery({ article }) {
       <div className="article-gallery-stage">
         {multi && <button type="button" className="article-gallery-arrow previous" aria-label="Previous image" onClick={() => move(-1)} data-icon-button="ghost"><ChevronLeft size={24} aria-hidden="true" /></button>}
         {image.content_type?.startsWith('video/')
-          ? <video className="article-gallery-video" src={image.url} controls playsInline preload="metadata" aria-label={`Featured video: ${image.alt}`} />
+          ? <video className="article-gallery-video" src={image.url} autoPlay muted loop playsInline preload="auto" controlsList="nodownload noplaybackrate" disablePictureInPicture disableRemotePlayback onContextMenu={event => event.preventDefault()} aria-label={`Featured video: ${image.alt}`} />
           : <button
             ref={openButton}
             type="button"

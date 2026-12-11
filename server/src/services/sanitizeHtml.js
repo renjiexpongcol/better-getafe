@@ -6,7 +6,7 @@ const options = {
     a: ['href', 'title', 'target', 'rel', 'data-news-media', 'data-link-preview'],
     img: ['src', 'alt', 'width', 'height', 'data-news-media'],
     figure: ['data-destination-figure', 'data-news-media', 'data-figure-number'],
-    video: ['src', 'controls', 'preload', 'width', 'height', 'data-news-media'],
+    video: ['src', 'controls', 'preload', 'width', 'height', 'data-news-media', 'autoplay', 'muted', 'loop', 'playsinline', 'controlslist', 'disablepictureinpicture', 'disableremoteplayback'],
     audio: ['src', 'controls', 'controlslist', 'preload', 'data-news-media'],
   },
   allowedSchemes: ['http', 'https', 'mailto'],
@@ -55,7 +55,12 @@ export function renderNewsMedia(content, urls) {
   }
   return sanitizeHtml(content, {
     ...options,
-    transformTags: { ...options.transformTags, a: resolveMedia('href'), img: resolveMedia('src'), video: resolveMedia('src'), audio: (tag, attribs) => { const resolved = resolveMedia('src')(tag, attribs); return { ...resolved, attribs: { ...resolved.attribs, controls: '', controlslist: 'nodownload' } } } },
+    transformTags: { ...options.transformTags, a: resolveMedia('href'), img: resolveMedia('src'), video: (tag, attribs) => {
+      const resolved = resolveMedia('src')(tag, attribs)
+      const { controls: _controls, ...safeAttributes } = resolved.attribs
+      return { ...resolved, attribs: { ...safeAttributes, autoplay: '', muted: '', loop: '', playsinline: '', preload: 'auto', controlslist: 'nodownload noplaybackrate', disablepictureinpicture: '', disableremoteplayback: '' } }
+    }, audio: (tag, attribs) => { const resolved = resolveMedia('src')(tag, attribs); return { ...resolved, attribs: { ...resolved.attribs, controls: '', controlslist: 'nodownload' } } },
+    },
     exclusiveFilter: frame => ['img', 'video', 'audio'].includes(frame.tag) && !frame.attribs.src,
   })
 }

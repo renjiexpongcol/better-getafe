@@ -51,7 +51,7 @@ export default function NewsSection({ socialCard = null }) {
   const renderCard = (article, featured = false) => (
     <article className={featured ? 'home-news-card home-news-card-featured' : 'home-news-card home-news-card-secondary'} key={article.id}>
       <div className="home-news-card-icon">
-        {article.featured_image ? article.featured_media_type?.startsWith('video/') ? <video src={article.featured_image} muted playsInline preload="metadata" aria-label={`Featured video for ${article.title || 'Municipal update'}`} /> : <img src={article.featured_image} alt={article.title || 'Municipal update'} loading={featured ? 'eager' : 'lazy'} decoding="async" /> : <><img src="/assets/Getafe_Bohol_1.jpg" alt="Getafe municipal updates" loading={featured ? 'eager' : 'lazy'} decoding="async" /><span className="home-news-placeholder-label"><Newspaper size={19} /> Getafe today</span></>}
+        {article.featured_image ? article.featured_media_type?.startsWith('video/') ? <video src={article.featured_image} autoPlay muted loop playsInline preload="auto" controlsList="nodownload" onContextMenu={event => event.preventDefault()} aria-label={`Featured video for ${article.title || 'Municipal update'}`} /> : <img src={article.featured_image} alt={article.title || 'Municipal update'} loading={featured ? 'eager' : 'lazy'} decoding="async" /> : <><img src="/assets/Getafe_Bohol_1.jpg" alt="Getafe municipal updates" loading={featured ? 'eager' : 'lazy'} decoding="async" /><span className="home-news-placeholder-label"><Newspaper size={19} /> Getafe today</span></>}
       </div>
       <div className="home-news-card-body">
         <h3><Link to={`/news/${article.slug}`}>{article.title}</Link></h3>
