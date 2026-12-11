@@ -5,6 +5,7 @@ import pg from 'pg';
 import {loadLocalEnvironment} from '../server/src/config/supabaseSetup.js';
 import {supabaseConnectionOptions} from '../server/src/services/postgres.js';
 import {totp} from '../server/src/services/mfa.js';
+import {decryptInitialAdminPassword} from '../server/src/database/firstAdminSetup.js';
 import {exportHistoricalBackup,restoreHistoricalBackup} from '../server/src/database/history.js';
 
 await loadLocalEnvironment();
@@ -22,7 +23,7 @@ await client.connect();
 try{
   const setup=JSON.parse(await fs.readFile('data/first-administrator-setup.json','utf8'));
   csrf=(await request('/api/auth/csrf')).body.token;
-  const login=await request('/api/auth/login',{email:setup.email,password:setup.password,remember:false});assert.equal(login.body.mfaRequired,true);
+  const login=await request('/api/auth/login',{email:setup.email,password:decryptInitialAdminPassword(setup.passwordEncrypted),remember:false});assert.equal(login.body.mfaRequired,true);
   const code=()=>totp(new URL(setup.authenticatorUri).searchParams.get('secret'),Math.floor(Date.now()/30000));
   assert.equal((await request('/api/auth/mfa/verify',{challengeId:login.body.mfaChallengeId,code:code()})).status,200);
   csrf=(await request('/api/auth/csrf')).body.token;

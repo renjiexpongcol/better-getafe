@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {totp} from '../server/src/services/mfa.js';
 import {randomUUID} from 'node:crypto';
+import {decryptInitialAdminPassword} from '../server/src/database/firstAdminSetup.js';
+import {loadLocalEnvironment} from '../server/src/config/supabaseSetup.js';
+
+await loadLocalEnvironment();
 
 const origin='http://localhost:5173';
 const setup=JSON.parse(await fs.readFile('data/first-administrator-setup.json','utf8'));
@@ -15,7 +19,7 @@ async function post(path,body){return context.request.post(origin+path,{headers:
 try{
   let ready=false;for(let attempt=0;attempt<60;attempt++){try{if((await fetch(origin+'/api/ready',{signal:AbortSignal.timeout(2000)})).status===200){ready=true;break;}}catch{/* A watched source change may still be restarting the local server. */}await new Promise(resolve=>setTimeout(resolve,500));}assert.equal(ready,true,'The real portal must be ready before UI verification.');
   csrf=(await(await context.request.get(origin+'/api/auth/csrf')).json()).token;
-  const login=await(await post('/api/auth/login',{email:setup.email,password:setup.password,remember:false})).json();assert.equal(login.mfaRequired,true);
+const login=await(await post('/api/auth/login',{email:setup.email,password:decryptInitialAdminPassword(setup.passwordEncrypted),remember:false})).json();assert.equal(login.mfaRequired,true);
   const verify=await post('/api/auth/mfa/verify',{challengeId:login.mfaChallengeId,code:totp(new URL(setup.authenticatorUri).searchParams.get('secret'),Math.floor(Date.now()/30000))});assert.equal(verify.status(),200);
   const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.name));
   await page.goto(origin+'/admin/settings/database',{waitUntil:'networkidle',timeout:60000});

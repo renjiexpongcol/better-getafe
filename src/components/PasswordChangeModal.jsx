@@ -15,7 +15,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, visible, onTo
           required
           type={visible ? "text" : "password"}
           autoComplete={autoComplete}
-          maxLength="1024"
+          maxLength={autoComplete === "current-password" ? 1024 : 128}
           value={value}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy || undefined}
@@ -38,7 +38,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, visible, onTo
 
 export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint = "/api/account/password", requestMethod = "PATCH", passwordField = "newPassword", embedded = false }) {
   const publicConfig = usePublicConfig();
-  const minimumLength = Number(publicConfig["authentication.passwordMinLength"] || 12);
+  const minimumLength = Math.max(12, Math.min(128, Number(publicConfig["authentication.passwordMinLength"] || 12)));
   const dialogRef = useRef(null);
   const closeTimerRef = useRef(null);
   const busyRef = useRef(false);
@@ -183,7 +183,7 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
               [checks.number, "At least one number"],
               [checks.symbol, "Special character"],
               [checks.common, "Not a common password"],
-              [checks.size, "Maximum 1,024 characters"],
+              [checks.size, "Maximum 128 characters"],
             ].map(([met, label]) => (
               <div className={met ? "met" : ""} role="listitem" key={label}>
                 <span className="password-requirement-status" aria-hidden="true">

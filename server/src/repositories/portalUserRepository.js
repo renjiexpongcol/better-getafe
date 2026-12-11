@@ -1,6 +1,7 @@
 import { getPortalPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isPortalGcp, id, now } from './postgresCompatibility.js';
 import { hashPassword } from '../services/passwordHashing.js';
+import { validatePasswordForStorage } from '../services/passwordPolicy.js';
 
 export async function getPortalUserByEmail(email) {
   const normalizedEmail = String(email).trim().toLowerCase();
@@ -79,7 +80,11 @@ export async function consumePortalRecoveryCode(userId, code, matches) {
   return true;
 }
 
-export async function createPortalUser(name, email, password) {
+export async function createPortalUser(name, email, password, { passwordValidated = false, generatedPassword = false } = {}) {
+  if (!passwordValidated && !generatedPassword) {
+    const validation = await validatePasswordForStorage(password);
+    if (!validation.ok) throw Object.assign(new Error(validation.error), { status: validation.status, code: 'PASSWORD_POLICY_REJECTED' });
+  }
   const created = now();
   const user = { 
     id: id(),

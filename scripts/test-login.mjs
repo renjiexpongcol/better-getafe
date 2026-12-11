@@ -91,19 +91,27 @@ test('password replacement checks the prior credential in the same database writ
   const hashing = mock.module('../server/src/services/passwordHashing.js', {
     namedExports: { hashPassword: async () => 'replacement-hash' },
   })
+  const passwordPolicy = mock.module('../server/src/services/passwordPolicy.js', {
+    namedExports: { validatePasswordForStorage: async () => ({ ok: true }) },
+  })
+  const configuration = mock.module('../server/src/config/index.js', {
+    namedExports: { config: { get: () => 12 } },
+  })
   try {
     const { replacePassword } = await import('../server/src/services/passwords.js?guarded-write')
     const account = { id: 'account', email: 'resident@example.com', role: 'resident', password: 'prior-hash' }
-    assert.equal(await replacePassword(account.id, 'portal', 'fixture', { expectedAccount: account }), null)
+    assert.equal(await replacePassword(account.id, 'portal', 'StrongFixture42!', { expectedAccount: account }), null)
     assert.match(calls[0].sql, /WHERE id=\? AND password=\? AND email=\? AND role=\? RETURNING id$/)
     assert.deepEqual(calls[0].params.slice(2), [account.id, account.password, account.email, account.role])
 
     rows = [{ id: account.id }]
-    assert.equal(await replacePassword(account.id, 'portal', 'fixture', { touchUpdatedAt: false, expectedAccount: account }), 'replacement-hash')
+    assert.equal(await replacePassword(account.id, 'portal', 'StrongFixture42!', { touchUpdatedAt: false, expectedAccount: account }), 'replacement-hash')
     assert.match(calls[1].sql, /^UPDATE portal_users SET password=\? WHERE /)
     assert.deepEqual(calls[1].params, ['replacement-hash', account.id, account.password, account.email, account.role])
   } finally {
     database.restore()
     hashing.restore()
+    passwordPolicy.restore()
+    configuration.restore()
   }
 })

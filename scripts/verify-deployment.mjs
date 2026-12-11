@@ -16,7 +16,8 @@ const run = (name, args, { quiet = false } = {}) => {
   if (result.error || result.status !== 0) throw new Error(`${name} failed.`);
 };
 try {
-  if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Deployment validation requires Node 24.x.');
+  const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+  if (nodeMajor !== 24 || nodeMinor < 7) throw new Error('Deployment validation requires Node 24.7 or later within Node 24.');
   run('application/API/SQL dependency discovery', ['scripts/discover-system.mjs']);
   run('complete schema reference and migration checksum binding', ['scripts/check-schema-manifest.mjs']);
   run('source, export, dependency, casing and ignore audit', ['scripts/audit-dependencies.mjs']);

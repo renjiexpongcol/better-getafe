@@ -1,0 +1,37 @@
+# Backend authentication and password hardening
+
+## Implemented
+
+- Password policy is enforced in backend services for registration, authenticated password changes, password reset, Google account onboarding, employee provisioning, and QA tester account creation/reset. Passwords must contain 12-128 Unicode code points, at least one uppercase and lowercase letter, one number, and one punctuation or symbol character. Control characters, malformed surrogate input, and a local common-password list are rejected.
+- The server checks candidate passwords against Have I Been Pwned's Pwned Passwords range API. It sends only the first five hexadecimal characters of the SHA-1 digest and compares the returned suffix locally. The check uses padding and fails closed with a temporary-service error if the check cannot be completed. See [Pwned Passwords API](https://haveibeenpwned.com/API/v3).
+- New and changed passwords are stored as Argon2id PHC strings, with a random 16-byte salt and parameters of 19 MiB memory, two passes, and one lane. The cost follows OWASP's current minimum Argon2id baseline. See [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+- The one-time initial administrator bootstrap file now encrypts its temporary password with AES-256-GCM using a key derived from the configured session secret. Existing local bootstrap files can be converted with `node scripts/encrypt-first-admin-setup.mjs`; the existing local bootstrap file was converted during this change. The password remains readable only to the authorized local verification scripts when they load the session secret.
+- Existing scrypt hashes remain valid. After a successful login, the hash is upgraded to Argon2id without forcing existing users to change their password. This preserves existing accounts and authentication integrations. A user's next chosen password must satisfy the new policy.
+- Login continues to return a generic credential error. Existing server-side IP/account throttling, progressive lockout, MFA, session registry, CSRF and origin checks, HttpOnly session cookies, Secure cookies in production, and SameSite=Lax session cookies remain in place. Reset verification challenges and reset tokens are time-limited; reset tokens are consumed once, bound to the account's current credential, and successful replacement invalidates older sessions through the account credential version.
+- API user data is assembled through an allowlist DTO and excludes password hashes. Authentication error logging records event names and error types, not submitted passwords or hashes.
+- Browser auth requests use same-origin POST bodies. Production browser code blocks API calls from an insecure page; the backend rejects all non-TLS requests before parsing or routing them. Vercel also redirects HTTP to HTTPS and serves HSTS. The server rejects `password`, `currentPassword`, and `newPassword` query parameters. Passwords do not enter localStorage, sessionStorage, or cookies.
+- A user can still see the password in the request body in their own browser's DevTools Network panel because that browser must construct and submit the credential. HTTPS encrypts it between the browser and server; it does not hide it from the submitting browser. Client-side hashing or obfuscation would not solve this and would weaken the server's password verification model.
+- MFA authenticator values are verified server-side. TOTP secrets are encrypted at rest; recovery codes use per-code salts and scrypt hashes, are compared in constant time, and are removed transactionally after use. Authenticator endpoints use the OTP rate limit and five-attempt challenge expiration.
+
+## Runtime and rollout
+
+- Run the server on Node.js 24.7 or later within Node 24. Native `crypto.argon2` is used; the minimum runtime is enforced in `package.json` and deployment preflight scripts.
+- No database migration is required: existing password columns already store the scrypt strings and the Argon2id PHC strings fit their current size.
+- Configure outbound HTTPS access to `api.pwnedpasswords.com`; account creation and password changes intentionally stop with a 503 if password screening is unavailable.
+- Before production promotion, install with the supported Node runtime, run `npm test`, `npm run lint:undefined`, `npm run build`, inspect the final diff, and verify production environment/session cookie settings and the breach-check network path. Do not promote if a required check fails.
+- Existing passwords are not rejected during login based on the new complexity rule. They are transparently rehashed after successful login and are checked against the new rule the next time they are changed or reset. This avoids breaking existing users while ensuring every newly selected password meets policy.
+
+## Verification recorded during implementation
+
+- `npm run test:password-security`: passed (6 tests covering policy, malformed input, breach screening, fail-closed behavior, Argon2id salt/hash verification, legacy scrypt verification, and encrypted bootstrap credential storage).
+- `npm run test:auth-hardening`: passed (7 tests covering HTTPS enforcement, POST/body transport, query rejection, Argon2id registration storage, password change validation, MFA verification/recovery-code single use, and credential-safe auth diagnostics).
+- `node --experimental-test-module-mocks --test scripts/test-login.mjs`: passed (6 tests, including login throttling and guarded password replacement).
+- Live Supabase inventory inspection returned only recognized current scrypt hashes: `users` 2, `portal_users` 8, zero unrecognized/plaintext formats. The MFA inventory returned zero enrolled accounts and zero stored recovery codes in both tables. Only aggregate counts were returned to the operator; no password or recovery-code value was surfaced. No account or database record was modified.
+- Live HTTP check of `better-getafe.vercel.app`: HTTP returned 308 to the HTTPS origin; HTTPS returned 200 with HSTS. (The deployed version predates the local source changes in this report.)
+- `npm test`: 217 passed, 3 failed (220 total). Failures are outside auth: QA calendar allowlist expectation (`scripts/test-qa-tester.mjs`), request-cache invalidation expectation (`scripts/test-request-cache.mjs`), and static admin navigation target check (`scripts/test-routing.mjs`).
+- `npm run build`: passed after HTTPS transport guard changes. `git diff --check`: passed (Git emitted only line-ending conversion notices).
+- `npm run lint:undefined`: reports an existing `HTMLAudioElement` undefined-global error at `src/App.jsx:228`; this is outside the authentication changes and must be resolved or explicitly accounted for before release.
+
+## Remaining production verification
+
+Repository tests use fixtures for registration, password changes, MFA, and diagnostics. Existing login, Google OAuth, CSRF, and session tests also pass in the full suite. The live database review was read-only; no account was modified. Before release, validate password reset single-use behavior, session revocation, and cookie attributes against an isolated deployed environment. A failed password safety provider must reject new/changed passwords without persisting them. The deployed Vercel version has not been updated; HTTPS behavior was verified on the existing deployment, while the application-level transport guard is local source awaiting deployment.

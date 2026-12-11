@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 import { getPortalUserByEmail } from '../repositories/portalUserRepository.js'
 import { hashPassword } from './passwordHashing.js'
-import { passwordMeetsPolicy } from './passwordPolicy.js'
+import { validatePasswordForStorage } from './passwordPolicy.js'
 import { actionThrottle } from './authSecurity.js'
 import { config } from '../config/index.js'
 import { requireAccess, qaTesterModules } from './authorizationService.js'
@@ -55,7 +55,9 @@ export function installQaTesterRoutes(app, admin) {
     const password = typeof req.body?.password === 'string' ? req.body.password : ''
     const modules = safeModules(req.body?.modules)
     const expiresAt = parseExpiry(req.body?.expiresAt)
-    if (!name || name.length > 160 || !emailPattern.test(email) || email.length > 254 || !passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'))) return res.status(422).json({ error: 'Enter a display name, valid email, and password that meets the current password policy.' })
+    if (!name || name.length > 160 || !emailPattern.test(email) || email.length > 254) return res.status(422).json({ error: 'Enter a display name and valid email.' })
+    const passwordValidation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'))
+    if (!passwordValidation.ok) return res.status(passwordValidation.status).json({ error: passwordValidation.error })
     if (!modules || expiresAt === undefined || (expiresAt && expiresAt.getTime() <= Date.now())) return res.status(422).json({ error: 'Choose valid read-only modules and a future expiration date.' })
     const throttle = await actionThrottle('qa-tester-create', req.admin.id, 10, 60 * 60 * 1000)
     if (!throttle.allowed) return res.status(429).json({ error: 'Too many tester accounts were created. Try again later.', retryAfter: throttle.retryAfter })
@@ -108,7 +110,8 @@ export function installQaTesterRoutes(app, admin) {
 
   app.post('/api/admin/qa-testers/:id/password', async (req, res) => {
     const password = typeof req.body?.password === 'string' ? req.body.password : ''
-    if (!passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'))) return res.status(422).json({ error: 'Enter a password that meets the current password policy.' })
+    const passwordValidation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'))
+    if (!passwordValidation.ok) return res.status(passwordValidation.status).json({ error: passwordValidation.error })
     try {
       const connection = await (await getCmsPool()).getConnection()
       try {

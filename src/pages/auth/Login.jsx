@@ -54,6 +54,7 @@ export default function Login() {
   const [invalidField, setInvalidField] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const settings = usePublicConfig()
+  const minimumPasswordLength = Math.max(12, Math.min(128, Number(settings['authentication.passwordMinLength'] || 12)))
   const registrationAllowed = settings['authentication.registrationEnabled'] === true && settings['features.publicRegistration'] === true
   const storedChallenge = readStoredLoginChallenge()
   const [challenge, setChallenge] = useState(storedChallenge?.challengeId || null)
@@ -245,7 +246,7 @@ export default function Login() {
   const completeChallenge = async event => {
     event.preventDefault(); if (actionInFlight.current || loading || cooldown > 0) return; actionInFlight.current = true; setPendingAction('verify'); setError('')
     try {
-      if (renewal && !passwordPassesPolicy(newPassword, Number(settings['authentication.passwordMinLength'] || 12))) throw new Error('Choose a stronger password that meets the password requirements.')
+      if (renewal && !passwordPassesPolicy(newPassword, minimumPasswordLength)) throw new Error('Choose a stronger password that meets the password requirements.')
       if (renewal && newPassword !== confirmNewPassword) throw new Error('Passwords do not match.')
       if (!renewal && code.length !== 6) throw new Error('Enter the six-digit verification code.')
       const response = await postChallenge(renewal ? '/api/auth/renew-password' : '/api/auth/verify-code', renewal ? { password: newPassword } : { challengeId: challenge, code })
@@ -379,7 +380,7 @@ export default function Login() {
     const validation = validatePasswordLogin(email, form.password)
     if (validation) return invalid(validation.field, validation.message)
     if (mode === 'register') {
-      if (!passwordPassesPolicy(form.password, Number(settings['authentication.passwordMinLength'] || 12))) {
+      if (!passwordPassesPolicy(form.password, minimumPasswordLength)) {
         return invalid('password', 'Choose a stronger password with uppercase and lowercase letters, a number, and a special character. Avoid common passwords.')
       }
       if (form.password !== form.confirm) {
@@ -557,8 +558,8 @@ export default function Login() {
           <h1>{renewal ? 'Update your password' : 'Check your email'}</h1>
           <p>{renewal ? 'Your password has expired. Choose a new password to continue.' : 'Enter the six-digit sign-in code sent to your email address.'}</p>
           {renewal ? <>
-            <label htmlFor="new-password">New password<input disabled={loading} id="new-password" required minLength={Number(settings['authentication.passwordMinLength'] || 12)} maxLength="1024" type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="New password" /></label>
-            <label htmlFor="confirm-new-password">Confirm password<input disabled={loading} id="confirm-new-password" required minLength={Number(settings['authentication.passwordMinLength'] || 12)} maxLength="1024" type="password" autoComplete="new-password" value={confirmNewPassword} onChange={event => setConfirmNewPassword(event.target.value)} placeholder="Confirm password" /></label>
+            <label htmlFor="new-password">New password<input disabled={loading} id="new-password" required minLength={minimumPasswordLength} maxLength="128" type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="New password" /></label>
+            <label htmlFor="confirm-new-password">Confirm password<input disabled={loading} id="confirm-new-password" required minLength={minimumPasswordLength} maxLength="128" type="password" autoComplete="new-password" value={confirmNewPassword} onChange={event => setConfirmNewPassword(event.target.value)} placeholder="Confirm password" /></label>
           </> : <>
             <label htmlFor="verification-code">Verification code<input disabled={loading} ref={codeRef} id="verification-code" required type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength="6" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} aria-describedby={`${error ? 'verification-code-error' : ''}${challengeMessage ? ' verification-code-status' : ''}`} aria-invalid={Boolean(error)} /></label>
             {challengeMessage && <p id="verification-code-status" className="email-code-message" role="status"><Info size={16} aria-hidden="true"/><span>{challengeMessage}</span></p>}
@@ -647,9 +648,9 @@ export default function Login() {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                   {...fieldErrorProps('password')}
-                  minLength={mode === 'register' ? Number(settings['authentication.passwordMinLength'] || 12) : undefined}
-                  maxLength={mode === 'register' ? 1024 : undefined}
-                  placeholder={mode === 'signin' ? '••••••••' : `At least ${settings['authentication.passwordMinLength'] || 12} characters`}
+                  minLength={mode === 'register' ? minimumPasswordLength : undefined}
+                  maxLength={mode === 'register' ? 128 : 1024}
+                  placeholder={mode === 'signin' ? '••••••••' : `At least ${minimumPasswordLength} characters`}
                   value={form.password}
                   onChange={update('password')}
                 />

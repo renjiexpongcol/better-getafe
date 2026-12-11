@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { hashPassword } from './passwordHashing.js';
+import { validatePasswordForStorage } from './passwordPolicy.js';
+import { config } from '../config/index.js';
 
 export async function getEmployeeFieldOptions() {
   const pool = await getCmsPool();
@@ -28,6 +30,10 @@ export async function employeeDepartmentAccess(query, groupIds, departmentIds, r
 
 export async function provisionEmployee(values, userId, actor, pool = null) {
   if (!userId && (!Array.isArray(values.group_ids) || !values.group_ids.length)) throw Object.assign(new Error('Select at least one permission group before creating an employee.'), { status: 422 });
+  if (!userId && values.password !== undefined) {
+    const validation = await validatePasswordForStorage(values.password, config.get('authentication.passwordMinLength'));
+    if (!validation.ok) throw Object.assign(new Error(validation.error), { status: validation.status, code: 'PASSWORD_POLICY_REJECTED' });
+  }
   const connection = await (pool || await getCmsPool()).getConnection();
   const timestamp = new Date();
   const creating = !userId;

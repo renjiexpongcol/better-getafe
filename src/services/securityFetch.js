@@ -1,6 +1,7 @@
 import { isPublicApiRequest } from './securitySurfaces.js'
 import { publishContentChanged, publishDataChanged, publishLegalContentChanged } from './dataChanges.js'
 import { createDeviceProof } from './deviceProof.js'
+import { assertSecureApplicationTransport } from './secureTransport.js'
 
 // Keep direct callers and shared transport on the same cookie/CSRF contract.
 // Obtain a fresh token for each mutation so login, reset and MFA rotations
@@ -9,6 +10,7 @@ export async function securityFetch(input, options = {}) {
   const pathname = typeof input === 'string' ? input.split('?')[0] : ''
   const method = String(options.method || 'GET').toUpperCase()
   if (!pathname.startsWith('/api/')) return globalThis.fetch(input, options)
+  assertSecureApplicationTransport()
   const publicRequest = isPublicApiRequest(pathname, method)
   const headers = new Headers(options.headers)
   if (publicRequest) headers.delete('Authorization')

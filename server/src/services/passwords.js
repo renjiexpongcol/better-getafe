@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { getCmsPool, getPortalPool } from './database.js';
 import { hashPassword } from './passwordHashing.js';
+import { config } from '../config/index.js';
+import { validatePasswordForStorage } from './passwordPolicy.js';
 
 export function passwordResetProof(account, kind, secret) {
   return createHmac('sha256', secret)
@@ -8,7 +10,11 @@ export function passwordResetProof(account, kind, secret) {
     .digest('hex');
 }
 
-export async function replacePassword(id, kind, password, { touchUpdatedAt = true, expectedAccount } = {}) {
+export async function replacePassword(id, kind, password, { touchUpdatedAt = true, expectedAccount, enforcePolicy = true, passwordValidated = false } = {}) {
+  if (enforcePolicy && !passwordValidated) {
+    const validation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'));
+    if (!validation.ok) throw Object.assign(new Error(validation.error), { status: validation.status, code: 'PASSWORD_POLICY_REJECTED' });
+  }
   const table = kind === 'cms' ? 'users' : 'portal_users';
   const pool = await (kind === 'cms' ? getCmsPool() : getPortalPool());
   const encoded = await hashPassword(password);

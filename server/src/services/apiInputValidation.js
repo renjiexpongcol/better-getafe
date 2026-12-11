@@ -107,6 +107,7 @@ function validStructure(value, depth = 0, key = '', inCoordinates = false) {
 export function validateApiInput(req, policy) {
   // Query parser arrays/objects and duplicate keys must never reach string/SQL consumers.
   for (const [key, value] of Object.entries(req.query || {})) {
+    if (/^(?:password|currentPassword|newPassword)$/i.test(key)) return 'Passwords must be sent in the request body.';
     if (typeof value !== 'string' || key.length > 100 || value.length > 2000 || /[\0\r\n]/.test(value)) return 'Invalid query parameter.';
     if (['limit', 'page', 'offset'].includes(key) && (!/^\d{1,7}$/.test(value) || Number(value) > (key === 'limit' ? 500 : 1000000) || (key !== 'offset' && Number(value) < 1))) return 'Invalid pagination.';
   }

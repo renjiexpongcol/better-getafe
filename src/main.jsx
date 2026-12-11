@@ -10,6 +10,7 @@ import { setupFavicon } from './setupFavicon'
 import { errorContextForPath, normalizePublicError } from './services/publicError'
 import { isPublicApiRequest } from './services/securitySurfaces'
 import { createDeviceProof } from './services/deviceProof.js'
+import { assertSecureApplicationTransport } from './services/secureTransport.js'
 
 installFocusModality(document);
 setupFavicon();
@@ -37,6 +38,7 @@ window.fetch = (input, init = {}) => {
   const requestUrl = typeof input === 'string' ? input : input?.url || ''
   const isApiRequest = requestUrl.startsWith('/api/') || requestUrl.startsWith(`${window.location.origin}/api/`)
   if (!isApiRequest) return portalFetch(input, init)
+  assertSecureApplicationTransport(window.location, import.meta.env.PROD === true)
   const apiPath = new URL(requestUrl, window.location.origin).pathname
   const headers = new Headers(input instanceof Request ? input.headers : undefined)
   new Headers(init.headers || {}).forEach((value, key) => headers.set(key, value))

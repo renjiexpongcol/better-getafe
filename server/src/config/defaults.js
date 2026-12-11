@@ -63,7 +63,7 @@ export const definitions = {
   'authentication.sessionWarningMinutes': number('Warn before automatic sign-out (minutes)', '', 5, 1, 30),
   'authentication.concurrentSessionPolicy': choice('Concurrent sessions', '', 'allow_multiple', ['allow_multiple', 'single_active']),
   'authentication.rememberDays': number('Remembered session (days)', '', 30, 1, 90),
-  'authentication.passwordMinLength': number('Minimum password length', '', 12, 8, 128),
+  'authentication.passwordMinLength': number('Minimum password length', '', 12, 12, 128),
   'authentication.passwordExpiryDays': number('Password expiration (days; 0 disables)', '', 0, 0, 365),
   'authentication.failedLoginLimit': number('Failed login limit', '', 5, 1, 100),
   'authentication.lockoutMinutes': number('Lockout duration (minutes)', '', 15, 1, 1440),

@@ -1,6 +1,10 @@
 import fs from 'node:fs/promises';
 import { resolveApiRoutePolicy } from '../server/src/services/apiRoutePolicy.js';
 import { totp } from '../server/src/services/mfa.js';
+import { decryptInitialAdminPassword } from '../server/src/database/firstAdminSetup.js';
+import { loadLocalEnvironment } from '../server/src/config/supabaseSetup.js';
+
+await loadLocalEnvironment();
 
 const argument=name=>{const index=process.argv.indexOf(name);return index<0?null:process.argv[index+1];};
 const origin=new URL(argument('--base-url')||'http://localhost:5173').origin;
@@ -28,7 +32,7 @@ if(process.argv.includes('--admin')) {
   try {
     const setup=JSON.parse(await fs.readFile('data/first-administrator-setup.json','utf8'));
     csrfToken=(await request('/api/auth/csrf',{authenticated:true})).json?.token;
-    const login=await request('/api/auth/login',{method:'POST',authenticated:true,body:{email:setup.email,password:setup.password,remember:false}});
+    const login=await request('/api/auth/login',{method:'POST',authenticated:true,body:{email:setup.email,password:decryptInitialAdminPassword(setup.passwordEncrypted),remember:false}});
     if(!login.json?.mfaRequired)throw Error('Expected enforced MFA challenge.');
     const secret=new URL(setup.authenticatorUri).searchParams.get('secret');
     const verify=await request('/api/auth/mfa/verify',{method:'POST',authenticated:true,body:{challengeId:login.json.mfaChallengeId,code:totp(secret,Math.floor(Date.now()/30000))}});

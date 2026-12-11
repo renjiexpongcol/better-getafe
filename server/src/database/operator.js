@@ -4,8 +4,10 @@ import dotenv from 'dotenv';
 import { identifier } from './catalog.js';
 import { withMigrationLock } from './maintenance.js';
 import { hashPassword } from '../services/passwordHashing.js';
+import { validatePasswordForStorage } from '../services/passwordPolicy.js';
 import { generateTotpSecret,encryptMfaSecret,decryptMfaSecret,generateRecoveryCodes,hashRecoveryCode } from '../services/mfa.js';
 import { CredentialVault } from '../integrationHub/security.js';
+import { encryptInitialAdminPassword } from './firstAdminSetup.js';
 
 export async function saveLocalEnvironment(values) {
   const file='.env.development.local';let text=await fs.readFile(file,'utf8').catch(error=>{if(error.code==='ENOENT')return '';throw error;});
@@ -58,15 +60,18 @@ export async function configureFreshInstallation(client) {
 export async function provisionInitialAdministrator(client,{name,email,projectRef,confirmed}) {
   if(!confirmed)throw new Error('Explicit --confirm-first-admin is required.');
   if(!name?.trim()||!/^\S+@\S+\.\S+$/.test(email||''))throw new Error('Provide the authorized operator name and email.');
+  const password=randomBytes(36).toString('base64url')+'!Aa7';
+  const passwordValidation=await validatePasswordForStorage(password);
+  if(!passwordValidation.ok)throw new Error(passwordValidation.error);
   return withMigrationLock(client,async()=>{
     const exists=await client.query("SELECT id FROM users WHERE role IN ('admin','super_admin') LIMIT 1");
     if(exists.rowCount||(await client.query('SELECT 1 FROM getafe_administrator_setup')).rowCount)throw new Error('Initial administrator setup is already disabled; use existing account recovery.');
     const file='data/first-administrator-setup.json';
     await fs.mkdir('data',{recursive:true});
-    const password=randomBytes(36).toString('base64url')+'!Aa7',secret=generateTotpSecret(),recovery=generateRecoveryCodes();
+    const secret=generateTotpSecret(),recovery=generateRecoveryCodes();
     const issuer='Municipality of Getafe';
     const uri=`otpauth://totp/${encodeURIComponent(issuer+':'+email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
-    const setup={projectRef,name,email,password,authenticatorUri:uri,recoveryCodes:recovery,instructions:'Import the authenticator URI into your authenticator, sign in with the one-time password and current code, then replace the password. Keep this file private and remove it after completing enrollment.'};
+    const setup={projectRef,name,email,passwordEncrypted:encryptInitialAdminPassword(password),authenticatorUri:uri,recoveryCodes:recovery,instructions:'The initial password is encrypted using the configured session secret. Keep this file private, use the authorized local verification scripts, then remove it after completing enrollment.'};
     await fs.writeFile(file,JSON.stringify(setup,null,2)+'\n',{mode:0o600,flag:'wx'});
     const id=randomUUID();
     await client.query('BEGIN');

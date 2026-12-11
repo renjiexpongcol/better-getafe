@@ -8,9 +8,9 @@ export const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 
 export function checkInstalledDependencies({ root = repositoryRoot, development = false, version = process.versions.node, resolve } = {}) {
   const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const major = Number(version.split('.')[0]);
-  if (manifest.engines?.node === '24.x' && major !== 24) {
-    throw Object.assign(new Error('Use Node.js 24.x, then run npm ci from the repository root.'), { code: 'NODE_VERSION_UNSUPPORTED' });
+  const [major, minor] = String(version).split('.').map(Number);
+  if (manifest.engines?.node === '>=24.7.0 <25' && (major !== 24 || minor < 7)) {
+    throw Object.assign(new Error('Use Node.js 24.7 or later within Node 24, then run npm ci from the repository root.'), { code: 'NODE_VERSION_UNSUPPORTED' });
   }
   const require = createRequire(path.join(root, 'package.json'));
   const find = resolve || (name => require.resolve(name));

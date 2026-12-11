@@ -9,7 +9,6 @@ import { writeCitizenFile, readCitizenFile, deleteCitizenFile, isStorageNotFound
 import { getWeatherAt } from './getafeWeather.js'
 import { getBarangays } from '../repositories/barangaysRepository.js'
 import { actionThrottle, issueCode, issueSmsCode, verifyCode } from './authSecurity.js'
-import { passwordMeetsPolicy } from './passwordPolicy.js'
 import { hashPassword, verifyPassword } from './passwordHashing.js'
 import { smsConfigured } from './sms.js'
 import { appointmentSlotLockValues, appointmentAvailability as scheduleAvailability, isExactAppointmentMinute } from './appointmentScheduling.js'
@@ -228,10 +227,13 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   app.post('/api/citizen/onboarding/password', resident, async (req, res) => {
     const onboarding = await googleOnboarding(req.resident)
     if (!onboarding.googleAccount || onboarding.passwordSet || !onboarding.setupRequired) return res.status(403).json({ error: 'Initial password setup is unavailable. Use Change password.' })
-    const password = String(req.body?.password || '')
-    if (!passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'))) return res.status(422).json({ error: `Use at least ${config.get('authentication.passwordMinLength')} characters with uppercase, lowercase, a number, and a special character. Avoid common passwords.` })
+    const password = typeof req.body?.password === 'string' ? req.body.password : null
     try { await setGoogleInitialPassword(req.resident.id, password) }
-    catch (error) { if (error.status === 409) return res.status(409).json({ error: 'Initial password setup is already complete. Use Change password.' }); throw error }
+    catch (error) {
+      if (error.status === 409) return res.status(409).json({ error: 'Initial password setup is already complete. Use Change password.' })
+      if (error.status === 422 || error.status === 503) return res.status(error.status).json({ error: error.message })
+      throw error
+    }
     if (rotateSession) await rotateSession(req, res)
     res.json({ ok: true })
   })

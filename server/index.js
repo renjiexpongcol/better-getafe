@@ -13,6 +13,7 @@ import { clearAnonymousCsrfCookie, createCsrfProtection, createCsrfTokenEndpoint
 import { requirePermission as requireSettingsPermission } from './src/config/permissions.js';
 import { checkRequestOrigin } from './src/services/requestOrigin.js';
 import { authDiagnostics } from './src/services/authDiagnostics.js';
+import { httpsRejection } from './src/services/httpsEnforcement.js';
 import { registerManagedContentRoutes } from './src/services/managedContentRoutes.js';
 import { registerEmergencyRoutes } from './src/services/emergencyRoutes.js';
 import { registerDepartmentRoutes } from './src/services/departmentRoutes.js';
@@ -86,7 +87,7 @@ import { redisKeys } from './src/infrastructure/redis/redisKeys.js';
 import { enqueueEmail, recoverEmailJobs, startEmailWorker, stopEmailWorker } from './src/services/redisInfrastructure.js';
 import { markNotificationDeliveryFailed, markNotificationDeliverySent, validateQueuedNotification } from './src/services/notificationService.js';
 import { createSessionRegistry } from './src/services/sessionRegistry.js';
-import { passwordMeetsPolicy } from './src/services/passwordPolicy.js';
+import { passwordMeetsPolicy, validatePasswordForStorage } from './src/services/passwordPolicy.js';
 import { safeUser } from './src/services/authPayload.js';
 import { hashPassword, verifyPassword } from './src/services/passwordHashing.js';
 import { selectLoginAccount } from './src/services/loginAccount.js';
@@ -327,13 +328,11 @@ const trafficProtector = new AdaptiveTrafficProtector({
   },
   getAuthenticatedId: req => req.trafficSession?.id || authenticated(req)?.id,
 });
-// Credentials must only travel over TLS in deployed environments. Local
-// development remains available over localhost HTTP for convenience.
+// Require TLS before serving any application route in production. Vercel
+// upgrades HTTP at the edge; direct deployments must terminate TLS first.
 app.use((req, res, next) => {
-  const secure = req.secure;
-  if (process.env.NODE_ENV === 'production' && !secure && /^\/api\/(auth|portal-auth)(\/|$)/i.test(req.path)) {
-    return res.status(400).json({ error: 'Secure HTTPS connection required for sign-in.' });
-  }
+  const rejection = httpsRejection(req);
+  if (rejection) return res.status(rejection.status).json(rejection.body);
   next();
 });
 app.use(authDiagnostics({ hasSessionCookie: req => Boolean(readCookies(req.headers.cookie)[SESSION_COOKIE]) }));
@@ -484,9 +483,8 @@ app.use(['/api/auth', '/api/portal-auth'], (req, res, next) => {
   next();
 });
 
-// Keep missing-account sign-ins on the same versioned scrypt work path.
+// Keep missing-account sign-ins on the same Argon2id work path.
 const DUMMY_LOGIN_PASSWORD_HASH = hashPassword(crypto.randomBytes(32).toString('hex'));
-const passwordIsStrong = password => passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'));
 
 const SESSION_COOKIE = 'getafe_session';
 
@@ -1177,7 +1175,7 @@ const loginUser = async (req, res) => {
       return res.json({ passwordExpired: true });
     }
     if (passwordCheck.needsRehash) {
-      try { await replacePassword(user.id, kind, password, { touchUpdatedAt: false, expectedAccount: user }); }
+      try { await replacePassword(user.id, kind, password, { touchUpdatedAt: false, expectedAccount: user, enforcePolicy: false }); }
       catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
     }
     if (config.get('authentication.authenticatorMfaEnabled') !== false && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
@@ -1517,7 +1515,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
       return res.redirect(`${loginDestination(intended)}#email-verification=${encodeURIComponent(challengeId)}`);
     }
     if (action !== 'create') return res.redirect(loginDestination(intended, { google: action }));
-    const user = await createPortalUser(profile.name || profile.email, profile.email, crypto.randomBytes(32).toString('hex'));
+    const user = await createPortalUser(profile.name || profile.email, profile.email, crypto.randomBytes(32).toString('hex'), { generatedPassword: true });
     await rememberGoogleProfile(user, profile);
     if (config.get('authentication.mfaEnabled')) {
       const challengeId = await issueCode(user.email, 'login', { id: user.id, kind, updatedAt: sessionUpdatedAt(user), remember, googleMailbox: user.email, proofKey: oauthState.proofKey });
@@ -1553,7 +1551,7 @@ app.patch('/api/account/password', admin, async (req, res) => {
     const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
     const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
     if (!currentPassword || !newPassword) return res.status(422).json({ error: 'Enter your current password and a new password.' });
-    if (currentPassword.length > 1024 || newPassword.length > 1024) return res.status(422).json({ error: 'Passwords must be 1,024 characters or fewer.' });
+    if (currentPassword.length > 1024) return res.status(422).json({ error: 'Current password is invalid.' });
     const throttle = await actionThrottle('cms-password-change', `${req.admin.id}:${resolveClient(req).value}`, 5, 15 * 60 * 1000);
     if (!throttle.allowed) {
       res.setHeader('Retry-After', String(throttle.retryAfter));
@@ -1563,9 +1561,6 @@ app.patch('/api/account/password', admin, async (req, res) => {
     const account = await getCmsUserById(req.admin.id);
     const passwordCheck = await verifyPassword(currentPassword, account?.password, await DUMMY_LOGIN_PASSWORD_HASH);
     if (!account || !passwordCheck.valid) return res.status(401).json({ error: 'Current password is incorrect.' });
-    if (!passwordIsStrong(newPassword) || newPassword.length < config.get('authentication.passwordMinLength')) {
-      return res.status(422).json({ error: 'Your new password does not meet the password requirements.' });
-    }
     if (newPassword === currentPassword) return res.status(422).json({ error: 'Your new password must be different from your current password.' });
 
     const session = authenticated(req);
@@ -1584,7 +1579,7 @@ app.patch('/api/account/password', admin, async (req, res) => {
     res.json({ ok: true });
   } catch (error) {
     console.error(JSON.stringify({ event: 'cms_password_change_failed', error: error?.name || 'Error' }));
-    res.status(503).json({ error: 'Unable to change your password. Please try again.' });
+    res.status(error.status || 503).json({ error: error.status ? error.message : 'Unable to change your password. Please try again.' });
   }
 });
 
@@ -1718,11 +1713,10 @@ app.post('/api/auth/change-password', resident, async (req, res) => {
     const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!currentPassword || !password) return res.status(422).json({ error: 'Enter your current password and a new password.' });
-    if (currentPassword.length > 1024 || password.length > 1024) return res.status(422).json({ error: 'Passwords must be 1,024 characters or fewer.' });
+    if (currentPassword.length > 1024) return res.status(422).json({ error: 'Current password is invalid.' });
     const throttle = await actionThrottle('portal-password-change', `${req.resident.id}:${resolveClient(req).value}`, 5, 15 * 60 * 1000);
     if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429).json({ error: 'Too many attempts. Please try again later.', retryAfter: throttle.retryAfter }); }
     if (!(await verifyPassword(currentPassword, req.resident.password, await DUMMY_LOGIN_PASSWORD_HASH)).valid) return res.status(401).json({ error: 'Current password is incorrect.' });
-    if (!passwordIsStrong(password) || password.length < config.get('authentication.passwordMinLength')) return res.status(422).json({ error: 'Choose a stronger password with uppercase and lowercase letters, a number, and a special character.' });
     if (password === currentPassword) return res.status(422).json({ error: 'Choose a different password.' });
     const session = authenticated(req);
     if (!session) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
@@ -1735,7 +1729,7 @@ app.post('/api/auth/change-password', resident, async (req, res) => {
     await setSessionCookie(res, makeToken(updated, 'portal', remember, undefined, false, session.proofKey), remember);
     res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
-  } catch (error) { console.error(JSON.stringify({ event: 'password_change_failed', error: error?.name || 'Error' })); res.status(503).json({ error: 'Password could not be changed.' }); }
+  } catch (error) { console.error(JSON.stringify({ event: 'password_change_failed', error: error?.name || 'Error' })); res.status(error.status || 503).json({ error: error.status ? error.message : 'Password could not be changed.' }); }
 });
 
 app.post('/api/auth/mfa/setup', resident, async (req, res) => {
@@ -2084,21 +2078,25 @@ app.post('/api/auth/forgot-password/verify', async (req, res) => {
 });
 app.post('/api/auth/renew-password', async (req, res) => {
   try {
-    const password = String(req.body.password || '');
-    if (!passwordIsStrong(password) || password.length < config.get('authentication.passwordMinLength')) return res.status(422).json({ error: 'Choose a stronger password with uppercase and lowercase letters, a number, and a special character.' });
-    const payload = await consumeState(stateKey('passwordReset', readCookies(req.headers.cookie).getafe_password_reset || ''));
-    setPasswordResetCookie(res, '', 0);
-    const expired = () => res.status(401).json({ error: 'Password renewal expired. Sign in again.' });
+    const password = typeof req.body?.password === 'string' ? req.body.password : null;
+    if (!passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'))) return res.status(422).json({ error: 'Choose a password that meets the current security requirements.' });
+    const resetKey = stateKey('passwordReset', readCookies(req.headers.cookie).getafe_password_reset || '');
+    const payload = await readState(resetKey);
+    const expired = () => { setPasswordResetCookie(res, '', 0); return res.status(401).json({ error: 'Password renewal expired. Sign in again.' }); };
     const proofKey = normalizeProofPublicKey(req.body?.proofKey);
     if (!payload?.proof || !['cms', 'portal'].includes(payload.kind) || !proofKey
       || proofKeyThumbprint(proofKey) !== proofKeyThumbprint(payload.proofKey) || !verifyBrowserProof(req, payload.proofKey)) return expired();
     const account = await (payload.kind === 'cms' ? getCmsUserById : getPortalUserById)(payload.id);
     if (!account || account.role === 'disabled' || passwordResetProof(account, payload.kind, secret) !== payload.proof) return expired();
-    if (!await replacePassword(payload.id, payload.kind, password, { expectedAccount: account })) return expired();
+    const passwordValidation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'));
+    if (!passwordValidation.ok) return res.status(passwordValidation.status).json({ error: passwordValidation.error });
+    if (!await consumeState(resetKey)) return expired();
+    setPasswordResetCookie(res, '', 0);
+    if (!await replacePassword(payload.id, payload.kind, password, { expectedAccount: account, passwordValidated: true })) return expired();
     await consumeState(stateKey('admin-password-reset', `${payload.kind}:${payload.id}`));
     await putState(stateKey('passwordAge', payload.id), Date.now(), 3153600000000);
     res.json({ ok: true });
-  } catch { res.status(503).json({ error: 'Password renewal failed. Sign in and try again.' }); }
+  } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Password renewal failed. Sign in and try again.' }); }
 });
 app.post("/api/portal-auth/register", async (req, res) => {
   try {
@@ -2123,18 +2121,19 @@ app.post("/api/portal-auth/register", async (req, res) => {
       if (!token) return res.status(422).json({ error: 'Please complete the reCAPTCHA verification.' });
       if (!(await verifyRecaptchaToken(token, 'register'))) return res.status(422).json({ error: 'reCAPTCHA verification failed. Please try again.' });
     }
-    const name = String(req.body.name || "").trim(),
-      email = String(req.body.email || "").trim().toLowerCase(),
-      password = String(req.body.password || "");
-    if (password.length > 1024) return res.status(422).json({ error: 'Password must be 1,024 characters or fewer.' });
-    if (!name || name.length > 160 || email.length > 255 || !isValidEmail(email) || !passwordIsStrong(password) || password.length < config.get('authentication.passwordMinLength'))
-      return res.status(422).json({ error: `Enter a name, a valid email address, and a stronger password of at least ${config.get('authentication.passwordMinLength')} characters.` });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '',
+      email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '',
+      password = typeof req.body?.password === 'string' ? req.body.password : null;
+    if (!name || name.length > 160 || email.length > 255 || !isValidEmail(email))
+      return res.status(422).json({ error: 'Enter a valid name and email address.' });
+    const passwordValidation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'));
+    if (!passwordValidation.ok) return res.status(passwordValidation.status).json({ error: passwordValidation.error });
 
     if (await getCmsUserByEmail(email) || await getPortalUserByEmail(email)) {
       return res.status(409).json({ error: "An account with that email already exists." });
     }
 
-    const user = await createPortalUser(name, email, password);
+    const user = await createPortalUser(name, email, password, { passwordValidated: true });
     await putState(stateKey('passwordAge', user.id), Date.now(), 3153600000000);
     if (config.get('authentication.requireEmailVerification') || config.get('authentication.mfaEnabled')) {
       const challengeId = await issueCode(user.email, 'login', { id: user.id, kind: 'portal', remember: true, proofKey });

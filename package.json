@@ -12,9 +12,11 @@
     "worker:managed": "node server/managed-worker.js",
     "test:infrastructure-ui": "node scripts/test-infrastructure-status-ui.mjs",
     "test:newsletter": "node --test scripts/test-newsletter-workflow.mjs scripts/test-newsletter-delivery.mjs",
+    "test:password-security": "node --test scripts/test-password-security.mjs",
+    "test:auth-hardening": "node --experimental-test-module-mocks --test scripts/test-auth-hardening.mjs",
     "test:barangay-workflow": "node --test scripts/test-barangay-workflow.mjs",
     "test:production": "node --experimental-test-module-mocks --test --test-concurrency=4 scripts/test-production-runtime.mjs scripts/test-config-service.mjs scripts/test-scheduled-jobs.mjs scripts/test-postgres-pooling.mjs scripts/test-storage-runtime.mjs scripts/test-storage-selection.mjs scripts/test-deployment-contracts.mjs scripts/test-cloud-connections.mjs scripts/test-database-recovery.mjs",
-    "test": "node --experimental-test-module-mocks --test --test-concurrency=4 scripts/test-api-versioning.mjs scripts/test-appointment-scheduling.mjs scripts/test-csrf-security.mjs scripts/test-error-handling.mjs scripts/test-emergency-directory.mjs scripts/test-google-oauth.mjs scripts/test-login.mjs scripts/test-header-navigation.mjs scripts/test-media-upload-paths.mjs scripts/test-resolutions.mjs scripts/test-policy-editor.mjs scripts/test-policy-workspace.mjs scripts/test-postgres-lease.mjs scripts/test-readiness-probe.mjs scripts/test-request-cache.mjs scripts/test-resident-preferences.mjs scripts/test-route-inventory.mjs scripts/test-routing.mjs scripts/test-session-deadline.mjs scripts/test-settings-navigation.mjs scripts/test-start-runner-preflight.mjs scripts/test-statistics-service.mjs scripts/test-supabase-setup.mjs scripts/test-time-aware-officials.mjs scripts/test-session-endpoint.mjs scripts/test-session-renewal-race.mjs scripts/test-storage-selection.mjs scripts/test-storage-runtime.mjs scripts/test-dev-lifecycle.mjs scripts/test-psgc-startup-cache.mjs scripts/test-dependency-preflight.mjs scripts/test-qa-tester.mjs scripts/test-qa-tester-schema.mjs scripts/test-getafe-pass-core.mjs scripts/test-getafe-pass-schema.mjs scripts/test-getafe-pass-service.mjs",
+    "test": "node --experimental-test-module-mocks --test --test-concurrency=4 scripts/test-api-versioning.mjs scripts/test-appointment-scheduling.mjs scripts/test-csrf-security.mjs scripts/test-error-handling.mjs scripts/test-emergency-directory.mjs scripts/test-google-oauth.mjs scripts/test-login.mjs scripts/test-password-security.mjs scripts/test-auth-hardening.mjs scripts/test-header-navigation.mjs scripts/test-media-upload-paths.mjs scripts/test-resolutions.mjs scripts/test-policy-editor.mjs scripts/test-policy-workspace.mjs scripts/test-postgres-lease.mjs scripts/test-readiness-probe.mjs scripts/test-request-cache.mjs scripts/test-resident-preferences.mjs scripts/test-route-inventory.mjs scripts/test-routing.mjs scripts/test-session-deadline.mjs scripts/test-settings-navigation.mjs scripts/test-start-runner-preflight.mjs scripts/test-statistics-service.mjs scripts/test-supabase-setup.mjs scripts/test-time-aware-officials.mjs scripts/test-session-endpoint.mjs scripts/test-session-renewal-race.mjs scripts/test-storage-selection.mjs scripts/test-storage-runtime.mjs scripts/test-dev-lifecycle.mjs scripts/test-psgc-startup-cache.mjs scripts/test-dependency-preflight.mjs scripts/test-qa-tester.mjs scripts/test-qa-tester-schema.mjs scripts/test-getafe-pass-core.mjs scripts/test-getafe-pass-schema.mjs scripts/test-getafe-pass-service.mjs",
     "test:qa-tester": "node --test scripts/test-qa-tester.mjs",
     "test:qa-tester-schema": "node --test scripts/test-qa-tester-schema.mjs",
     "test:getafe-pass-core": "node --test scripts/test-getafe-pass-core.mjs",
@@ -157,7 +159,7 @@
     "vite": "^8.3.8"
   },
   "engines": {
-    "node": "24.x",
+    "node": ">=24.7.0 <25",
     "npm": "11.x"
   },
   "packageManager": "npm@11.21.0"

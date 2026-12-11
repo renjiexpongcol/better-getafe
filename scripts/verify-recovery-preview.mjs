@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import dotenv from 'dotenv';
 import {chromium} from 'playwright';
 import {totp} from '../server/src/services/mfa.js';
+import {decryptInitialAdminPassword} from '../server/src/database/firstAdminSetup.js';
 
 const index=process.argv.indexOf('--base-url'),origin=new URL(index<0?'https://better-getafe-mgywdjnur-lgu-getafe.vercel.app':process.argv[index+1]).origin;
 if(!process.argv.includes('--confirm-isolated-preview')||!/^https:\/\/better-getafe-[a-z0-9]+-lgu-getafe\.vercel\.app$/.test(origin))throw Error('Explicitly confirm the verified isolated Preview before using its initial administrator fixture.');
@@ -18,7 +19,8 @@ try{
   const ready=await get('/api/ready');assert.equal(ready.status(),200);const health=await ready.json();assert.equal(health.ready,true);assert.equal(Object.hasOwn(health,'dependencies'),false);assert.equal(Object.hasOwn(health,'databaseSchema'),false);
   results.push({name:'Cloud database, Redis and Azure readiness',passed:true,health});
   csrf=(await(await get('/api/auth/csrf')).json()).token;
-  const login=await(await post('/api/auth/login',{email:setup.email,password:setup.password,remember:false})).json();assert.equal(login.mfaRequired,true);
+  const setupSecret=env.AUTH_SESSION_SECRET||env.CMS_SESSION_SECRET||env.SESSION_SECRET;
+  const login=await(await post('/api/auth/login',{email:setup.email,password:decryptInitialAdminPassword(setup.passwordEncrypted,setupSecret),remember:false})).json();assert.equal(login.mfaRequired,true);
   const verify=await post('/api/auth/mfa/verify',{challengeId:login.mfaChallengeId,code:totp(new URL(setup.authenticatorUri).searchParams.get('secret'),Math.floor(Date.now()/30000))});assert.equal(verify.status(),200);
   csrf=(await(await get('/api/auth/csrf')).json()).token;
   const sessionCookies=(await context.cookies(origin+'/api')).filter(cookie=>cookie.name==='getafe_session'&&cookie.httpOnly);

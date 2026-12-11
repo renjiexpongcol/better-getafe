@@ -2,16 +2,15 @@ import crypto from 'node:crypto'
 import { config } from '../server/src/config/index.js'
 import { getCmsPool } from '../server/src/services/database.js'
 import { hashPassword } from '../server/src/services/passwordHashing.js'
-import { passwordMeetsPolicy } from '../server/src/services/passwordPolicy.js'
+import { validatePasswordForStorage } from '../server/src/services/passwordPolicy.js'
 import { getPortalUserByEmail } from '../server/src/repositories/portalUserRepository.js'
 import { qaTesterModules } from '../server/src/services/authorizationService.js'
 
 const email = 'qatester@bettergetafe.org'
 const name = 'QA Tester'
 const password = process.env.QA_TESTER_INITIAL_PASSWORD || ''
-if (!passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'))) {
-  throw new Error('Set QA_TESTER_INITIAL_PASSWORD in the deployment or local secret environment before provisioning.')
-}
+const passwordValidation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'))
+if (!passwordValidation.ok) throw new Error(passwordValidation.error)
 if (await getPortalUserByEmail(email)) throw new Error('A resident account already uses the QA tester email; no account was changed.')
 
 const pool = await getCmsPool()

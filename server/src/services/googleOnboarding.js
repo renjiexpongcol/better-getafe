@@ -2,6 +2,7 @@ import { getPortalPool } from './database.js'
 import { hashPassword } from './passwordHashing.js'
 import { validMobile } from '../../../src/data/residentContact.js'
 import { config } from '../config/index.js'
+import { validatePasswordForStorage } from './passwordPolicy.js'
 
 export { validMobile } from '../../../src/data/residentContact.js'
 
@@ -25,6 +26,8 @@ export async function googleOnboarding(user) {
 
 export async function markGooglePasswordSet(userId) { await (await getPortalPool()).execute('UPDATE google_profiles SET password_set = TRUE, completed = FALSE WHERE user_id = ?', [userId]) }
 export async function setGoogleInitialPassword(userId, password) {
+  const validation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'))
+  if (!validation.ok) throw Object.assign(new Error(validation.error), { status: validation.status, code: 'PASSWORD_POLICY_REJECTED' })
   const encoded = await hashPassword(password)
   const connection = await (await getPortalPool()).getConnection()
   try {

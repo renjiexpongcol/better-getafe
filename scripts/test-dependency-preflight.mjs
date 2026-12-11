@@ -26,7 +26,9 @@ test('production preflight accepts omitted build tools and development preflight
   const resolve = name => { if (name === 'vite') throw new Error('omitted'); return require.resolve(name); };
   assert.doesNotThrow(() => checkInstalledDependencies({ resolve }));
   assert.throws(() => checkInstalledDependencies({ resolve, development: true }), error => error.dependencies.includes('vite') && error.message.includes('npm ci --include=dev'));
-  assert.throws(() => checkInstalledDependencies({ version: '26.0.0' }), /Node.js 24.x/);
+  assert.doesNotThrow(() => checkInstalledDependencies({ version: '24.7.0', resolve }));
+  assert.throws(() => checkInstalledDependencies({ version: '24.6.0' }), /Node.js 24.7/);
+  assert.throws(() => checkInstalledDependencies({ version: '26.0.0' }), /Node.js 24.7/);
 });
 
 test('dev startup reports missing pg once with root install instructions before database setup', async t => {
