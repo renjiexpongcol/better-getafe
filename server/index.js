@@ -98,7 +98,7 @@ import { systemStatus } from './src/services/runtimeConfiguration.js';
 import { emailHealth, activateEmail, retryEmailVerification } from './src/services/email.js';
 import { evaluateDependencies, reportStartup, dependencyReason } from './src/services/startupDiagnostics.js';
 import { createUploadUrl, uploadObject, createDownloadUrl, deleteObject, getObjectMetadata, readObject, imageSignatureMatches, validateImageUpload, validateMediaUpload, validateObjectKey, storageIsLocal, storageLocation, storageHealth, refreshStorageHealth, initializeStorage, writePrivateFile, readPrivateFile, deletePrivateFile, isStorageNotFoundError, newsInlineMediaLimit } from "./src/services/storage.js";
-import { MEDIA_EXTENSIONS, MEDIA_TYPES, IMAGE_MEDIA_TYPES, DOCUMENT_MEDIA_TYPES, INLINE_MEDIA_TYPES } from './src/services/supportedMedia.js';
+import { MEDIA_EXTENSIONS, MEDIA_TYPES, IMAGE_MEDIA_TYPES, DOCUMENT_MEDIA_TYPES, INLINE_MEDIA_TYPES, mediaUploadLimit, mediaSignatureMatches } from './src/services/supportedMedia.js';
 
 import { getCategories, createCategory, updateCategory, deleteCategory } from "./src/repositories/categoryRepository.js";
 import { getPopularServices } from "./src/repositories/popularServicesRepository.js";
@@ -3200,9 +3200,10 @@ app.post('/api/media/register', admin, permission('content.media.manage'), async
     if (existing?.status === 'active') return res.json({ ...existing, preview_url: await createDownloadUrl(key, location.bucket) });
     const size = Number(metadata.ContentLength);
     const type = metadata.ContentType;
-    const limit = config.get('storage.maxUploadMb') * 1024 * 1024;
-    if (!Object.hasOwn(MEDIA_EXTENSIONS, type) || !Number.isSafeInteger(size) || size < 1 || size > limit
-        || !validateMediaUpload(await readAzureMediaVersion(key, size, metadata.ETag), type, limit)) {
+    const limit = mediaUploadLimit(type, config.get('storage.maxUploadMb') * 1024 * 1024, config.get('storage.maxVideoUploadMb') * 1024 * 1024);
+    const signature = Object.hasOwn(MEDIA_EXTENSIONS, type) && Number.isSafeInteger(size) && size > 0
+      && size <= limit ? await readAzureMediaVersion(key, size, metadata.ETag) : null;
+    if (!signature || !mediaSignatureMatches(signature, type)) {
       return res.status(422).json({ error: 'This blob is not a supported media file within the size limit.' });
     }
     const item = await registerAzureMedia({ key, bucket: location.bucket, contentType: type, size, uploadedBy: req.admin.id });
@@ -3306,7 +3307,10 @@ app.post("/api/storage/upload-url", admin, permission('content.media.manage'), m
     return res.status(422).json({ error: "The filename extension must match the content type." });
   }
 
-  const configuredLimit = config.get('storage.maxUploadMb') * 1024 * 1024;
+  const defaultLimit = config.get('storage.maxUploadMb') * 1024 * 1024;
+  const configuredLimit = requestedStorageProvider === 'azure'
+    ? mediaUploadLimit(contentType, defaultLimit, config.get('storage.maxVideoUploadMb') * 1024 * 1024)
+    : defaultLimit;
   const contextLimit = context === 'news-inline' ? newsInlineMediaLimit(contentType) : configuredLimit;
   if (context === 'news-inline' && !contextLimit) return res.status(415).json({ error: 'Choose JPEG, PNG, WebP, MP3, WAV, OGG, MP4, or WebM media.' });
   if (fileSize > Math.min(configuredLimit, contextLimit)) {
@@ -3424,8 +3428,8 @@ app.post("/api/media/complete", admin, permission('content.media.manage'), media
   const pending = await getPendingUpload(storagePath, req.admin.id, storageProviderName, bucketName);
   if (!pending) return res.status(403).json({ error: "Upload was not issued to this administrator or has expired." });
 
-  // Verify the object exists and read the authoritative bytes. Hashing the
-  // server-side object prevents a client from claiming a different checksum.
+  // Verify authoritative Azure metadata and only read a small signature prefix.
+  // Large direct-to-Azure uploads must not be buffered in the function memory.
   const storageMetadata = isLocalStorage ? null : await getObjectMetadata(storagePath);
   let uploadedBytes;
   if (isLocalStorage) {
@@ -3456,13 +3460,20 @@ app.post("/api/media/complete", admin, permission('content.media.manage'), media
   } catch {
     return res.status(404).json({ error: "Uploaded file could not be read. Upload may have failed." });
   }
-  if (!validateMediaUpload(uploadedBytes, pending.content_type, config.get('storage.maxUploadMb') * 1024 * 1024)) {
+  const isAzureMedia = storageProviderName === 'azure';
+  const uploadLimit = isAzureMedia
+    ? mediaUploadLimit(pending.content_type, config.get('storage.maxUploadMb') * 1024 * 1024, config.get('storage.maxVideoUploadMb') * 1024 * 1024)
+    : config.get('storage.maxUploadMb') * 1024 * 1024;
+  const validUploadedMedia = verifiedFileSize <= uploadLimit && (isAzureMedia
+    ? mediaSignatureMatches(uploadedBytes, pending.content_type)
+    : validateMediaUpload(uploadedBytes, pending.content_type, uploadLimit));
+  if (!validUploadedMedia) {
     await deleteObject(storagePath, bucketName).catch(() => {});
     await deletePendingUpload(storagePath).catch(() => {});
     return res.status(422).json({ error: 'The uploaded file is not a valid supported media file.' });
   }
   const actualChecksum = crypto.createHash('sha256').update(uploadedBytes).digest('hex');
-  if (requestedChecksum && requestedChecksum !== actualChecksum) {
+  if (requestedChecksum && !azureUpload && requestedChecksum !== actualChecksum) {
     await deleteObject(storagePath, bucketName).catch(() => {});
     await deletePendingUpload(storagePath).catch(() => {});
     return res.status(422).json({ error: 'The uploaded file checksum does not match the selected file.' });

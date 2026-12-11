@@ -3,7 +3,7 @@ import path from 'node:path';
 import { config } from '../config/index.js';
 import { BlobServiceClient, BlobSASPermissions } from '@azure/storage-blob';
 import { azureCredential, testAzureStorage } from './azureStorageTest.js';
-import { validateMediaUpload, newsInlineMediaLimit } from './supportedMedia.js';
+import { validateMediaUpload, newsInlineMediaLimit, MEDIA_SIGNATURE_BYTES } from './supportedMedia.js';
 
 const maxDirectUploadSeconds = 900;
 let activeStorage = { provider: null, client: null, bucket: null, root: null };
@@ -227,7 +227,7 @@ export async function createDownloadUrl(objectKey, targetBucket, targetProvider)
 
 export async function readAzureMediaVersion(key, length, etag) {
   if (storageProvider() !== 'azure' || !validObjectKey(key) || !etag) throw storageUnavailable();
-  return azureBlob(key).downloadToBuffer(0, length, { conditions: { ifMatch: etag } });
+  return azureBlob(key).downloadToBuffer(0, Math.min(length, MEDIA_SIGNATURE_BYTES), { conditions: { ifMatch: etag } });
 }
 
 export async function getObjectMetadata(objectKey, targetBucket = activeStorage.bucket) {

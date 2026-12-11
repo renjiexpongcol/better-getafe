@@ -28,6 +28,8 @@ export const MEDIA_EXTENSIONS = Object.freeze({
 })
 
 export const MEDIA_TYPES = Object.freeze(Object.keys(MEDIA_EXTENSIONS))
+export const MAX_VIDEO_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
+export const MEDIA_SIGNATURE_BYTES = 64 * 1024
 export const INLINE_MEDIA_TYPES = new Set(MEDIA_TYPES.filter(type =>
   type.startsWith('image/') || type.startsWith('video/') || type.startsWith('audio/') || type === 'application/pdf'))
 export const IMAGE_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
@@ -39,9 +41,17 @@ export const NEWS_INLINE_MEDIA_LIMITS = Object.freeze({
   'audio/mpeg': 20 * 1024 * 1024,
   'audio/wav': 20 * 1024 * 1024,
   'audio/ogg': 20 * 1024 * 1024,
-  'video/mp4': 100 * 1024 * 1024,
-  'video/webm': 100 * 1024 * 1024,
+  'video/mp4': MAX_VIDEO_UPLOAD_BYTES,
+  'video/webm': MAX_VIDEO_UPLOAD_BYTES,
 })
+
+export function mediaUploadLimit(contentType, defaultLimitBytes, videoLimitBytes = MAX_VIDEO_UPLOAD_BYTES) {
+  if (contentType?.startsWith('video/')) {
+    const configuredVideoLimit = Number(videoLimitBytes)
+    return Math.min(MAX_VIDEO_UPLOAD_BYTES, Number.isSafeInteger(configuredVideoLimit) && configuredVideoLimit > 0 ? configuredVideoLimit : MAX_VIDEO_UPLOAD_BYTES)
+  }
+  return defaultLimitBytes
+}
 
 export function newsInlineMediaLimit(contentType) {
   return NEWS_INLINE_MEDIA_LIMITS[contentType] || 0

@@ -13,7 +13,7 @@ import './RichContentEditor.css'
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const AUDIO_TYPES = new Set(['audio/mpeg', 'audio/wav', 'audio/ogg'])
 const VIDEO_TYPES = new Set(['video/mp4', 'video/webm'])
-const TYPE_LIMITS = { image: 5, audio: 20, video: 100 }
+const TYPE_LIMITS = { image: 5, audio: 20, video: 2048 }
 const MEDIA_REFERENCE_PATTERN = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
 const NewsImage = Image.extend({
@@ -274,6 +274,6 @@ export default function RichContentEditor({ value = '', onChange, uploadFile, on
       onChange={event => { const files = [...event.currentTarget.files]; event.currentTarget.value = ''; if (files.length && editor) void uploadFiles(editor, files, null, kind) }} />)}
     <div className="cms-rich-editor-frame" aria-busy={Boolean(uploadState)}><EditorContent editor={editor} /></div>
     {error && <p className="cms-rich-editor-error" role="alert">{error}</p>}
-    {!error && <p className="cms-rich-editor-help">{allowMedia ? 'Images up to 5 MB, audio up to 20 MB, and video up to 100 MB.' : 'Select text, choose Add link, and enter a portal path such as /barangays/pandanon or /discover/pandanon-island. Add an optional short description to show on hover.'}{figureImages ? ' Place the cursor in the description and choose Insert figure to add a numbered image at that point.' : ''}</p>}
+    {!error && <p className="cms-rich-editor-help">{allowMedia ? 'Images up to 5 MB, audio up to 20 MB, and video up to 2 GB.' : 'Select text, choose Add link, and enter a portal path such as /barangays/pandanon or /discover/pandanon-island. Add an optional short description to show on hover.'}{figureImages ? ' Place the cursor in the description and choose Insert figure to add a numbered image at that point.' : ''}</p>}
   </div>
 }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isMediaUploadPath, newMediaFolderKey } from '../server/src/services/mediaUploadPath.js'
+import { MAX_VIDEO_UPLOAD_BYTES, mediaUploadLimit, newsInlineMediaLimit } from '../server/src/services/supportedMedia.js'
 
 const uuid = '3fb2c0f4-b937-4a02-8f52-d7ed9a37f417'
 
@@ -25,4 +26,14 @@ test('media upload proxy rejects mismatched prefixes and malformed keys', () => 
   assert.equal(isMediaUploadPath(`media/2026/09/${uuid}.jpg`, 'public/news'), false)
   assert.equal(isMediaUploadPath(`public/news/2026/13/${uuid}.jpg`, 'public/news'), false)
   assert.equal(isMediaUploadPath(`public/news/2026/09/not-a-uuid.jpg`, 'public/news'), false)
+})
+
+test('video uploads allow up to 2 GiB while non-video media keeps the configured limit', () => {
+  const configuredLimit = 100 * 1024 * 1024
+  assert.equal(MAX_VIDEO_UPLOAD_BYTES, 2 * 1024 * 1024 * 1024)
+  assert.equal(mediaUploadLimit('video/mp4', configuredLimit), MAX_VIDEO_UPLOAD_BYTES)
+  assert.equal(mediaUploadLimit('video/webm', configuredLimit), MAX_VIDEO_UPLOAD_BYTES)
+  assert.equal(mediaUploadLimit('image/jpeg', configuredLimit), configuredLimit)
+  assert.equal(newsInlineMediaLimit('video/mp4'), MAX_VIDEO_UPLOAD_BYTES)
+  assert.equal(newsInlineMediaLimit('video/webm'), MAX_VIDEO_UPLOAD_BYTES)
 })

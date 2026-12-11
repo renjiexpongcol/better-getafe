@@ -69,7 +69,7 @@ const layouts = {
   ],
   storage: [
     ['Storage provider', 'Choose and test a provider. Activation is a separate deployment step.', Folder, ['configuredProvider', 'azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString', 'localPath']],
-    ['Shared storage settings', 'Set the media folder, upload rules, and link lifetime.', Image, ['prefix', 'maxUploadMb', 'allowedTypes', 'signedUrlMinutes']],
+    ['Shared storage settings', 'Set the media folder, upload rules, and link lifetime.', Image, ['prefix', 'maxUploadMb', 'maxVideoUploadMb', 'allowedTypes', 'signedUrlMinutes']],
   ],
   email: [
     ['SMTP configuration', 'Connect your mail server for application email.', Mail, ['enabled', 'smtpHost', 'smtpPort', 'security', 'username', 'password']],

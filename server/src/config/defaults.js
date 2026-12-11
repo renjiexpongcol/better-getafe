@@ -46,6 +46,7 @@ export const definitions = {
   'storage.azureConnectionString': secret('Connection string', 'AZURE_STORAGE_CONNECTION_STRING'),
   'storage.signedUrlMinutes': number('Signed URL lifetime (minutes)', '', 15, 1, 10080),
   'storage.maxUploadMb': number('Maximum upload (MB)', '', 100, 1, 500),
+  'storage.maxVideoUploadMb': number('Maximum video upload (MB)', '', 2048, 1, 2048),
   'storage.allowedTypes': text('Allowed media MIME types (comma separated)', '', MEDIA_TYPES.join(',')),
   'storage.prefix': text('Storage folder', '', 'media'),
   'email.enabled': bool('Enable SMTP', 'SMTP_ENABLED'),
