@@ -350,7 +350,7 @@ app.use(async (req, res, next) => {
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   if (process.env.NODE_ENV === 'production') {
     if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; media-src 'self' https://*.blob.core.windows.net; style-src 'self' 'unsafe-inline' https:; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'");
   }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && /^\/api\//i.test(req.path)) {
     const cookies = readCookies(req.headers.cookie);
@@ -859,8 +859,8 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
   const relationships = lookups?.media ? lookups.media.get(article.id) || [] : article.id ? await getContentMedia('news', article.id) : [];
   const featuredRelationship = relationships.find((item) => item.role === 'featured');
   const galleryRelationships = new Map(relationships.filter((item) => item.role === 'gallery').map((item) => [item.storage_path, item]));
-  const publicImageUrl = (url, selector) => publicRequest && activeAzureImageKey(url)
-    ? `/api/news/${encodeURIComponent(article.slug || article.id)}?image=${selector}`
+  const publicImageUrl = (url, selector, mediaType) => publicRequest && activeAzureImageKey(url)
+    ? mediaType?.startsWith('video/') ? url : `/api/news/${encodeURIComponent(article.slug || article.id)}?image=${selector}`
     : url;
   const publicAttachmentUrl = (url, mediaId) => publicRequest && activeAzureImageKey(url)
     ? `/api/news/${encodeURIComponent(article.slug || article.id)}?attachment=${encodeURIComponent(mediaId)}`
@@ -881,9 +881,10 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
     show_in_events: article.show_in_events === true || article.show_in_events === 1,
     show_on_homepage: article.show_on_homepage === true || article.show_on_homepage === 1,
     content: inlineUrls ? (publicRequest ? renderNewsMedia(content, inlineUrls) : hydrateNewsMediaForEditor(content, inlineUrls)) : content,
-    featured_image: publicImageUrl(await articleImageUrl(article.featured_image, featuredRelationship), 'featured'),
+    featured_image: publicImageUrl(await articleImageUrl(article.featured_image, featuredRelationship), 'featured', featuredRelationship?.content_type),
     featured_image_path: article.featured_image,
     featured_media_id: featuredRelationship?.media_id || null,
+    featured_media_type: featuredRelationship?.content_type || null,
     gallery_images: await Promise.all((Array.isArray(article.gallery_images) ? article.gallery_images : []).map(async (image, index) => {
       const relationship = galleryRelationships.get(image.storage_path) || relationships.find(item => item.role === 'gallery' && item.media_id === image.media_id);
       const download = await articleImageUrl(image.storage_path || image.url || '', relationship);
@@ -3136,12 +3137,14 @@ app.get('/api/media/folders', admin, permission('content.media.manage'), async (
   const opened = req.query.folder !== undefined;
   const kind = req.query.kind || 'images';
   const location = storageLocation();
-  if (!isMediaFolderKey(folder, root) || !['images', 'documents', 'all'].includes(kind)) return res.status(422).json({ error: 'Invalid media folder.' });
+  if (!isMediaFolderKey(folder, root) || !['images', 'documents', 'all', 'featured'].includes(kind)) return res.status(422).json({ error: 'Invalid media folder.' });
   res.set('Cache-Control', 'private, no-store');
   try {
     const prefix = folder + '/';
     const validFile = key => validateObjectKey(key) && key.startsWith(prefix) && !key.slice(prefix.length).includes('/');
-    const accepts = type => kind === 'all' || (kind === 'images' ? mediaImageTypes.has(type) : DOCUMENT_MEDIA_TYPES.has(type));
+    const accepts = type => kind === 'all' || (kind === 'featured'
+      ? mediaImageTypes.has(type) || type.startsWith('video/')
+      : kind === 'images' ? mediaImageTypes.has(type) : DOCUMENT_MEDIA_TYPES.has(type));
     let folders, items, next, rootFiles;
     if (location.provider === 'azure') {
       const page = await listAzureMediaFolder(prefix, cursor || undefined);

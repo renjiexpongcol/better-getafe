@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileVideo } from 'lucide-react'
 import ImageLightbox from './ImageLightbox'
 import './ArticleGallery.css'
 
@@ -11,7 +11,7 @@ export default function ArticleGallery({ article }) {
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
 
   if (article.featured_image && !gallery.some(image => (image.storage_path || image.url) === (article.featured_image_path || article.featured_image))) {
-    gallery.unshift({ url: article.featured_image, storage_path: article.featured_image_path, alt: article.title, position: -1 })
+    gallery.unshift({ url: article.featured_image, storage_path: article.featured_image_path, alt: article.title, content_type: article.featured_media_type, position: -1 })
   }
 
   const images = gallery.map(image => ({
@@ -46,17 +46,17 @@ export default function ArticleGallery({ article }) {
     >
       <div className="article-gallery-stage">
         {multi && <button type="button" className="article-gallery-arrow previous" aria-label="Previous image" onClick={() => move(-1)} data-icon-button="ghost"><ChevronLeft size={24} aria-hidden="true" /></button>}
-        <button
-          ref={openButton}
-          type="button"
-          className="article-gallery-open"
-          aria-haspopup="dialog"
-          aria-expanded={lightboxOpen}
-          aria-label={`Open image ${index + 1} in larger view`}
-          onClick={event => { openButton.current = event.currentTarget; setLightboxOpen(true) }}
-        >
-          <img src={image.url} alt={image.alt} loading={index === 0 ? 'eager' : 'lazy'} decoding="async" />
-        </button>
+        {image.content_type?.startsWith('video/')
+          ? <video className="article-gallery-video" src={image.url} controls playsInline preload="metadata" aria-label={`Featured video: ${image.alt}`} />
+          : <button
+            ref={openButton}
+            type="button"
+            className="article-gallery-open"
+            aria-haspopup="dialog"
+            aria-expanded={lightboxOpen}
+            aria-label={`Open image ${index + 1} in larger view`}
+            onClick={event => { openButton.current = event.currentTarget; setLightboxOpen(true) }}
+          ><img src={image.url} alt={image.alt} loading={index === 0 ? 'eager' : 'lazy'} decoding="async" /></button>}
         {multi && <button type="button" className="article-gallery-arrow next" aria-label="Next image" onClick={() => move(1)} data-icon-button="ghost"><ChevronRight size={24} aria-hidden="true" /></button>}
         {multi && <span className="article-gallery-count" aria-live="polite">{index + 1} / {images.length}</span>}
       </div>
@@ -69,7 +69,7 @@ export default function ArticleGallery({ article }) {
           })}
         </div>
         <div className="article-gallery-thumbnails" aria-label="Article image thumbnails">
-          {images.map((item, thumb) => <button key={`${item.id || item.storage_path}-thumb-${thumb}`} type="button" aria-label={`View image ${thumb + 1} of ${images.length}: ${item.alt}`} aria-current={index === thumb ? 'true' : undefined} onClick={() => setIndex(thumb)}><img src={item.thumbnail_url || item.url} alt="" loading="lazy" /></button>)}
+          {images.map((item, thumb) => <button key={`${item.id || item.storage_path}-thumb-${thumb}`} type="button" aria-label={`View ${item.content_type?.startsWith('video/') ? 'video' : 'image'} ${thumb + 1} of ${images.length}: ${item.alt}`} aria-current={index === thumb ? 'true' : undefined} onClick={() => setIndex(thumb)}>{item.content_type?.startsWith('video/') ? <FileVideo size={22} aria-hidden="true" /> : <img src={item.thumbnail_url || item.url} alt="" loading="lazy" />}</button>)}
         </div>
       </>}
     </section>

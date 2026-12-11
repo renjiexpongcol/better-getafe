@@ -135,7 +135,7 @@ export function MediaFolderBrowser({ onSelect, onDelete, onBrowse, multiple = fa
         {folder !== null && <label className="media-folder-upload">
         <Upload size={17} aria-hidden="true" />{busy ? 'Working…' : kind === 'images' ? 'Upload images' : kind === 'documents' ? 'Upload office files' : 'Upload media files'}
         {kind !== 'images' && data.provider === 'azure' && <span className="media-folder-upload-hint">Videos up to 2 GB</span>}
-        <input type="file" accept={kind === 'images' ? 'image/jpeg,image/png,image/webp,image/avif' : kind === 'documents' ? documentFileTypes : mediaFileTypes} multiple disabled={busy} onChange={event => {
+        <input type="file" accept={kind === 'images' ? 'image/jpeg,image/png,image/webp,image/avif' : kind === 'featured' ? 'image/jpeg,image/png,image/webp,image/avif,video/mp4,video/x-m4v,video/webm,video/quicktime' : kind === 'documents' ? documentFileTypes : mediaFileTypes} multiple disabled={busy} onChange={event => {
           const files = [...event.target.files]
           event.target.value = ''
           if (files.length) run(async () => {

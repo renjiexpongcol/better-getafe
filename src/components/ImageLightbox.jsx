@@ -30,7 +30,7 @@ export default function ImageLightbox({ images, currentIndex, articleTitle, cont
 
   const closeFromBackground = event => {
     const target = event.target
-    if (target === event.currentTarget || (target instanceof Element && target.closest('.article-gallery-lightbox-stage') && !target.closest('button, img'))) close()
+    if (target === event.currentTarget || (target instanceof Element && target.closest('.article-gallery-lightbox-stage') && !target.closest('button, img, video'))) close()
   }
 
   const handleKeyDown = event => {
@@ -61,7 +61,9 @@ export default function ImageLightbox({ images, currentIndex, articleTitle, cont
       <figure className="article-gallery-lightbox-figure">
         <div className="article-gallery-lightbox-stage">
           {multi && <button type="button" className="article-gallery-arrow previous" aria-label="Previous image" onClick={onPrevious} data-icon-button="ghost"><ChevronLeft size={24} aria-hidden="true" /></button>}
-          <img className="article-gallery-lightbox-image" src={image.url} alt={imageAlt} />
+          {image.content_type?.startsWith('video/')
+            ? <video className="article-gallery-lightbox-image" src={image.url} controls playsInline autoPlay aria-label={`Article video: ${imageAlt}`} />
+            : <img className="article-gallery-lightbox-image" src={image.url} alt={imageAlt} />}
           {multi && <button type="button" className="article-gallery-arrow next" aria-label="Next image" onClick={onNext} data-icon-button="ghost"><ChevronRight size={24} aria-hidden="true" /></button>}
         </div>
         {hasFooter && <figcaption className="article-gallery-lightbox-caption" id={captionId}>

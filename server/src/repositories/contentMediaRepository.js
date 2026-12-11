@@ -59,7 +59,7 @@ export async function syncContentMediaWithConnection(connection, contentType, co
   const mediaByPath = new Map();
   if (paths.length) {
     const [media] = await connection.execute(
-      'SELECT id, storage_path FROM media WHERE storage_path = ANY(?)',
+      'SELECT id, storage_path, content_type FROM media WHERE storage_path = ANY(?)',
       [paths],
     );
     media.forEach((item) => mediaByPath.set(item.storage_path, item));
@@ -70,7 +70,11 @@ export async function syncContentMediaWithConnection(connection, contentType, co
   const now = new Date().toISOString();
   const rows = [];
   const featured = mediaByPath.get(featuredImage);
-  if (featured) rows.push([contentType, contentId, featured.id, 'featured', 0, '', '']);
+  if (featured) {
+    const supportedFeaturedType = featured.content_type?.startsWith('image/') || (contentType === 'news' && featured.content_type?.startsWith('video/'));
+    if (!supportedFeaturedType) throw new Error('Featured media must be an image or, for news articles, a video.');
+    rows.push([contentType, contentId, featured.id, 'featured', 0, '', '']);
+  }
 
   (Array.isArray(galleryImages) ? galleryImages : []).forEach((image, index) => {
     const media = mediaByPath.get(image?.storage_path);

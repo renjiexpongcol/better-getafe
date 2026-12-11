@@ -214,6 +214,7 @@ export function toPublicNews(article) {
     excerpt: text(article.excerpt, 1000),
     content: sanitizeRichText(article.content),
     featured_image: publicUrl(article.featured_image),
+    featured_media_type: /^(?:image\/(?:jpeg|png|webp|avif|gif)|video\/(?:mp4|x-m4v|webm|quicktime))$/.test(article.featured_media_type || '') ? article.featured_media_type : null,
     gallery_images: (Array.isArray(article.gallery_images) ? article.gallery_images : [])
       .map(toPublicGalleryImage)
       .filter(Boolean),

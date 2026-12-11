@@ -68,7 +68,8 @@ export function createNewsletterDelivery({
       if (kind === 'news' && !truthy(article.show_in_news) || kind === 'event' && !truthy(article.show_in_events) && !truthy(article.show_in_upcoming)) continue;
       const campaignId = createId();
       const readUrl = `${values.websiteUrl}/news/${encodeURIComponent(article.slug)}`;
-      const imageUrl = absoluteUrl(article.featured_image, values.websiteUrl);
+      const isFeaturedVideo = /\.(?:mp4|m4v|webm|mov)(?:[?#]|$)/i.test(article.featured_image || '');
+      const imageUrl = isFeaturedVideo ? '' : absoluteUrl(article.featured_image, values.websiteUrl);
       const templateKey = kind === 'event' ? 'event' : kind === 'announcement' ? 'announcement' : 'news';
       const templateOptions = { ...values, title: article.title, excerpt: article.excerpt, publishedAt: article.published_at, imageUrl, readUrl };
       const message = applyNewsletterTemplate(templates[templateKey], templateOptions) || announcementNewsletterEmail(templateOptions);

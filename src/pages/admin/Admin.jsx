@@ -579,6 +579,7 @@ export default function Admin() {
     ...article,
     gallery_images: article.gallery_images || [],
     featured_image: article.featured_image_path || article.featured_image || '',
+    featured_image_type: article.featured_media_type || '',
     featured_image_preview: article.featured_image_path && article.featured_image !== article.featured_image_path ? article.featured_image : '',
     published_at: toLocalDateTimeInput(article.published_at),
     event_start_at: toLocalDateTimeInput(article.event_start_at),
@@ -930,7 +931,7 @@ export default function Admin() {
     return {
       ...current,
       gallery_images: next,
-      ...(featuredWasRemoved ? { featured_image: '', featured_image_preview: '' } : {}),
+      ...(featuredWasRemoved ? { featured_image: '', featured_image_type: '', featured_image_preview: '' } : {}),
     };
   });
   const setFeaturedGalleryImage = index => setForm(current => {
@@ -939,11 +940,12 @@ export default function Admin() {
     return {
       ...current,
       featured_image: image.storage_path,
+      featured_image_type: image.content_type || 'image/jpeg',
       featured_image_preview: image.preview || image.url || image.preview_url || '',
     };
   });
   const setFeaturedMedia = item => {
-    setForm(current => ({ ...current, featured_image: item.storage_path, featured_image_preview: item.preview_url }));
+    setForm(current => ({ ...current, featured_image: item.storage_path, featured_image_type: item.content_type || '', featured_image_preview: item.preview_url }));
     setFeaturedPickerOpen(false);
   };
   const addSelectedMediaToGallery = items => {
@@ -1022,7 +1024,7 @@ export default function Admin() {
   const newsUploadControl = (target, label) => can('content.media.manage') && (
     <label className="media-folder-upload">
       <Plus size={16} aria-hidden="true" />{newsMediaUpload === target ? 'Uploading…' : label}
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple={target !== 'featured'}
+      <input type="file" accept={target === 'featured' ? 'image/jpeg,image/png,image/webp,image/avif,video/mp4,video/x-m4v,video/webm,video/quicktime' : 'image/jpeg,image/png,image/webp,image/avif'} multiple={target !== 'featured'}
         disabled={Boolean(newsMediaUpload) || saving} onChange={event => uploadNewsMedia(event, target)} />
     </label>
   );
@@ -1390,19 +1392,15 @@ export default function Admin() {
             {form.content_type !== 'resolution' && <fieldset className="cms-form-section">
               <legend>Media</legend>
             <div className="cms-news-media-actions">
-              <strong>Featured image</strong>
-              {newsUploadControl('featured', 'Upload featured image')}
-              <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedPickerOpen(true)}>Choose featured image</button>
+              <strong>Featured image or video</strong>
+              {newsUploadControl('featured', 'Upload featured media')}
+              <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedPickerOpen(true)}>Choose featured media</button>
             </div>
-            {featuredPickerOpen && <MediaFolderPicker title="Choose featured image" onClose={() => setFeaturedPickerOpen(false)} onSelect={([item]) => setFeaturedMedia(item)} />}
+            {featuredPickerOpen && <MediaFolderPicker title="Choose featured media" kind="featured" onClose={() => setFeaturedPickerOpen(false)} onSelect={([item]) => setFeaturedMedia(item)} />}
             {form.featured_image && (
-              <img
-                key={form.featured_image_preview || form.featured_image}
-                className="cms-preview"
-                src={form.featured_image_preview || form.featured_image}
-                alt="Selected"
-                onError={(event) => { event.currentTarget.style.display = "none" }}
-              />
+              form.featured_image_type?.startsWith('video/')
+                ? <video key={form.featured_image_preview || form.featured_image} className="cms-preview" src={form.featured_image_preview || form.featured_image} controls preload="metadata" />
+                : <img key={form.featured_image_preview || form.featured_image} className="cms-preview" src={form.featured_image_preview || form.featured_image} alt="Selected" onError={(event) => { event.currentTarget.style.display = "none" }} />
             )}
             <div className="cms-gallery-field">
               <div className="cms-gallery-header">

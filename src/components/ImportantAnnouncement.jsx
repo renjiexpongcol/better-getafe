@@ -95,7 +95,9 @@ function AnnouncementDialog({ notice, onDismiss }) {
       <div className={`important-announcement-body${image ? ' has-image' : ' no-image'}`}>
         {image && (
           <div className="important-announcement-media">
-            <img className="important-announcement-image" src={image} alt={`Announcement artwork for ${notice.title}`} />
+            {notice.featured_media_type?.startsWith('video/')
+              ? <video className="important-announcement-image" src={image} controls playsInline preload="metadata" aria-label={`Featured video for ${notice.title}`} />
+              : <img className="important-announcement-image" src={image} alt={`Announcement artwork for ${notice.title}`} />}
           </div>
         )}
 
