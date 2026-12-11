@@ -5,9 +5,9 @@ import { usePublicConfig } from '../context/PublicConfig.jsx'
 import './ResidentAiAssistant.css'
 
 const copy = {
-  en: { placeholder: 'Ask me about municipal services…', send: 'Send message', reset: 'New conversation', close: 'Close assistant', moreQuestions: 'More questions', welcome: 'Ask me about Getafe municipal services and published information.', suggestions: ['How do I apply for a business permit?', 'Where can I find municipal services?', 'How do I pay municipal fees?', 'Where can I report a public concern?'], sources: 'Official portal sources', contact: 'Contact the Municipality', helpful: 'Helpful', notHelpful: 'Not helpful', working: 'Searching published information…', unavailable: 'I can’t connect right now. Please try again or contact the Municipality.', privacy: 'AI responses can be incomplete. Do not enter personal or sensitive information.', listen: 'Read response aloud', stop: 'Stop reading', voice: 'Use voice input', retry: 'Try this question again', timestamp: 'Sent' },
-  fil: { placeholder: 'Magtanong tungkol sa serbisyo ng munisipyo…', send: 'Ipadala', reset: 'Bagong usapan', close: 'Isara ang assistant', moreQuestions: 'Iba pang tanong', welcome: 'Magtanong tungkol sa mga serbisyo at impormasyong inilathala ng Getafe.', suggestions: ['Paano mag-apply para sa business permit?', 'Saan makikita ang mga serbisyo ng munisipyo?', 'Paano magbayad ng bayarin sa munisipyo?', 'Saan mag-uulat ng problema sa komunidad?'], sources: 'Mga opisyal na sanggunian', contact: 'Makipag-ugnayan sa Munisipyo', helpful: 'Nakatulong', notHelpful: 'Hindi nakatulong', working: 'Naghahanap sa mga inilathalang impormasyon…', unavailable: 'Hindi ako makakonekta ngayon. Subukan ulit o makipag-ugnayan sa Munisipyo.', privacy: 'Maaaring hindi kumpleto ang sagot ng AI. Huwag maglagay ng personal o sensitibong impormasyon.', listen: 'Basahin nang malakas', stop: 'Itigil ang pagbasa', voice: 'Gumamit ng boses', retry: 'Ulitin ang tanong', timestamp: 'Ipinadala' },
-  ceb: { placeholder: 'Pangutana bahin sa serbisyo sa munisipyo…', send: 'Ipadala', reset: 'Bag-ong panag-istorya', close: 'Sirad-i ang assistant', moreQuestions: 'Dugang pangutana', welcome: 'Pangutana bahin sa mga serbisyo ug gipatik nga impormasyon sa Getafe.', suggestions: ['Unsaon pag-apply og business permit?', 'Asa makita ang mga serbisyo sa munisipyo?', 'Unsaon pagbayad sa bayronon sa munisipyo?', 'Asa ireport ang problema sa komunidad?'], sources: 'Opisyal nga mga tinubdan', contact: 'Kontaka ang Munisipyo', helpful: 'Makatabang', notHelpful: 'Dili makatabang', working: 'Nangita sa gipatik nga impormasyon…', unavailable: 'Dili ko makakonekta karon. Sulayi pag-usab o kontaka ang Munisipyo.', privacy: 'Mahimong dili kompleto ang tubag sa AI. Ayaw pagbutang og personal o sensitibong impormasyon.', listen: 'Basaha og kusog', stop: 'Hunonga ang pagbasa', voice: 'Gamita ang tingog', retry: 'Sulayi pag-usab ang pangutana', timestamp: 'Gipadala' },
+  en: { placeholder: 'Ask me about municipal services…', send: 'Send message', reset: 'New conversation', close: 'Close assistant', welcome: 'Ask me about Getafe municipal services and published information.', suggestions: ['How do I apply for a business permit?', 'Where can I find municipal services?', 'How do I pay municipal fees?', 'Where can I report a public concern?'], sources: 'Official portal sources', contact: 'Contact the Municipality', helpful: 'Helpful', notHelpful: 'Not helpful', working: 'Searching published information…', unavailable: 'I can’t connect right now. Please try again or contact the Municipality.', privacy: 'AI responses can be incomplete. Do not enter personal or sensitive information.', listen: 'Read response aloud', stop: 'Stop reading', voice: 'Use voice input', retry: 'Try this question again', timestamp: 'Sent' },
+  fil: { placeholder: 'Magtanong tungkol sa serbisyo ng munisipyo…', send: 'Ipadala', reset: 'Bagong usapan', close: 'Isara ang assistant', welcome: 'Magtanong tungkol sa mga serbisyo at impormasyong inilathala ng Getafe.', suggestions: ['Paano mag-apply para sa business permit?', 'Saan makikita ang mga serbisyo ng munisipyo?', 'Paano magbayad ng bayarin sa munisipyo?', 'Saan mag-uulat ng problema sa komunidad?'], sources: 'Mga opisyal na sanggunian', contact: 'Makipag-ugnayan sa Munisipyo', helpful: 'Nakatulong', notHelpful: 'Hindi nakatulong', working: 'Naghahanap sa mga inilathalang impormasyon…', unavailable: 'Hindi ako makakonekta ngayon. Subukan ulit o makipag-ugnayan sa Munisipyo.', privacy: 'Maaaring hindi kumpleto ang sagot ng AI. Huwag maglagay ng personal o sensitibong impormasyon.', listen: 'Basahin nang malakas', stop: 'Itigil ang pagbasa', voice: 'Gumamit ng boses', retry: 'Ulitin ang tanong', timestamp: 'Ipinadala' },
+  ceb: { placeholder: 'Pangutana bahin sa serbisyo sa munisipyo…', send: 'Ipadala', reset: 'Bag-ong panag-istorya', close: 'Sirad-i ang assistant', welcome: 'Pangutana bahin sa mga serbisyo ug gipatik nga impormasyon sa Getafe.', suggestions: ['Unsaon pag-apply og business permit?', 'Asa makita ang mga serbisyo sa munisipyo?', 'Unsaon pagbayad sa bayronon sa munisipyo?', 'Asa ireport ang problema sa komunidad?'], sources: 'Opisyal nga mga tinubdan', contact: 'Kontaka ang Munisipyo', helpful: 'Makatabang', notHelpful: 'Dili makatabang', working: 'Nangita sa gipatik nga impormasyon…', unavailable: 'Dili ko makakonekta karon. Sulayi pag-usab o kontaka ang Munisipyo.', privacy: 'Mahimong dili kompleto ang tubag sa AI. Ayaw pagbutang og personal o sensitibong impormasyon.', listen: 'Basaha og kusog', stop: 'Hunonga ang pagbasa', voice: 'Gamita ang tingog', retry: 'Sulayi pag-usab ang pangutana', timestamp: 'Gipadala' },
 }
 
 const extraSuggestions = {
@@ -62,6 +62,7 @@ export default function ResidentAiAssistant() {
   const [error, setError] = useState('')
   const [failedAttempts, setFailedAttempts] = useState(0)
   const [suggestionRound, setSuggestionRound] = useState(0)
+  const [suggestionsPaused, setSuggestionsPaused] = useState(false)
   const [listening, setListening] = useState(false)
   const [speakingId, setSpeakingId] = useState(null)
   const panelRef = useRef(null)
@@ -98,6 +99,14 @@ export default function ResidentAiAssistant() {
     window.addEventListener('keydown', escape)
     return () => { clearTimeout(timer); window.removeEventListener('keydown', escape) }
   }, [open])
+
+  useEffect(() => {
+    if (!open || messages.length || suggestionsPaused) return undefined
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setSuggestionRound(round => round + 1)
+    }, 8000)
+    return () => window.clearInterval(timer)
+  }, [open, messages.length, suggestionsPaused])
 
   useEffect(() => {
     if (open && panelRef.current) panelRef.current.scrollTop = panelRef.current.scrollHeight
@@ -201,7 +210,7 @@ export default function ResidentAiAssistant() {
       </header>
       <div className="resident-ai-messages" ref={panelRef} aria-live="polite">
         {!messages.length && <div className="resident-ai-welcome"><span className="resident-ai-welcome-icon"><Sparkles size={20}/></span><p>{welcome}</p><small>Answers are based on currently published portal information.</small>
-          {!!suggestions?.length && <div className="resident-ai-suggestions"><div className="resident-ai-suggestion-list" key={suggestionRound}>{suggestions.map(question => <button type="button" key={question} disabled={streaming} onClick={() => submit(question)}>{question}</button>)}</div><button type="button" className="resident-ai-more-questions" onClick={() => setSuggestionRound(round => round + 1)}><RefreshCw size={13} aria-hidden="true"/>{labels.moreQuestions}</button></div>}
+          {!!suggestions?.length && <div className="resident-ai-suggestions" onMouseEnter={() => setSuggestionsPaused(true)} onMouseLeave={() => setSuggestionsPaused(false)} onFocus={() => setSuggestionsPaused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSuggestionsPaused(false) }}><div className="resident-ai-suggestion-list" key={suggestionRound}>{suggestions.map(question => <button type="button" key={question} disabled={streaming} onClick={() => submit(question)}>{question}</button>)}</div></div>}
         </div>}
         {messages.map(item => <article className={`resident-ai-message ${item.role}`} key={item.id}>
           {item.role === 'assistant' && <span className="resident-ai-message-avatar"><img src={portalLogo} alt="" onError={handleLogoError}/></span>}

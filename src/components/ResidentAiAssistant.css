@@ -28,8 +28,6 @@
 .resident-ai-suggestions button { width:100%; padding:10px 13px; border:0; border-radius:13px; background:#eeeeef; color:#46505d; box-shadow:none; font:inherit; font-size:13px; line-height:1.45; text-align:left; cursor:pointer; }
 .resident-ai-suggestions button:hover:not(:disabled) { background:#e5e6e8; box-shadow:none; transform:none; }
 .resident-ai-suggestions button:active:not(:disabled) { box-shadow:none; transform:none; }
-.resident-ai-suggestions .resident-ai-more-questions { display:inline-flex; align-items:center; justify-self:end; gap:6px; width:auto; min-height:32px; padding:5px 8px; border:0; border-radius:8px; background:transparent; color:#285986; font-size:12px; }
-.resident-ai-suggestions .resident-ai-more-questions:hover { background:#eff6fc; color:#174b85; }
 .resident-ai-followups { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 14px 35px; }
 .resident-ai-followups button { max-width:100%; padding:7px 9px; border:1px solid #d7e5f4; border-radius:999px; background:#fff; color:#285986; font:inherit; font-size:11px; line-height:1.35; text-align:left; cursor:pointer; }
 .resident-ai-followups button:hover { border-color:#aecce9; background:#eff7ff; }

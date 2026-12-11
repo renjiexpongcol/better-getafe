@@ -1,6 +1,6 @@
 import { useDataRevision } from '../hooks/usePublicResource'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, MapPin, X } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Clock3, Download, MapPin, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ModalDialog from './ModalDialog'
 import { publicApi } from '../services/apiClient'
@@ -106,7 +106,7 @@ export default function EventsSection() {
   return <section className="section home-events-section"><div className="container"><div className="home-subsection-head"><div><p className="eyebrow">Mark your calendar</p><h2>Upcoming events &amp; meetings</h2></div><Link to="/events">View full calendar <ArrowRight size={15} aria-hidden="true"/></Link></div>
     <div className="home-events-layout"><div className="home-calendar-column"><Calendar month={month} selected={selected} today={today} itemsByDate={itemsByDate} onMonth={changeMonth} onSelect={setSelected}/></div>
       <section className="home-selected-events" aria-label="Events and holidays this month"><div className="home-events-list-head"><h3>Events &amp; holidays</h3><span className="public-calendar-month-label">{monthLabel(month)}</span></div>
-        <div className="home-events-scroll" ref={listRef} tabIndex={0} role="region" aria-label={`${monthLabel(month)} events and holidays`} aria-live="polite"><p className="home-selected-date"><CalendarDays size={15} aria-hidden="true"/><time dateTime={selected}>{displayDay(selected)} · {selectedItems.length} {selectedItems.length===1?'item':'items'} selected</time></p>
+        <div className="home-events-scroll" ref={listRef} tabIndex={0} role="region" aria-label={`${monthLabel(month)} events and holidays`} aria-live="polite">
           {loading?<p className="home-events-state" role="status">Loading calendar…</p>:error?<div className="home-selected-empty" role="alert"><strong>Calendar unavailable</strong><p>{error}</p><button type="button" onClick={()=>setRetry(value=>value+1)}>Try again</button></div>:monthItems.length?<div className="public-calendar-month-events">{monthItems.map(({item,date},index)=><div className={`public-calendar-event-wrap ${date===selected?'selected-date-event':''}`} key={`${item.id}:${date}:${index}`}><p className="public-calendar-date-heading">{date===selected?'Selected date · ':''}{displayDay(date)}</p><EventItem item={item} date={date} onDetails={setDetail}/></div>)}</div>:<div className="home-selected-empty"><strong>No events published this month</strong><p>There are no verified holidays, fiestas, or public events scheduled in {monthLabel(month)}.</p></div>}
           {!loading&&!error&&monthItems.length>0&&!selectedItems.length&&<p className="public-calendar-empty-selected">No items are scheduled for {displayDay(selected)}.</p>}
         </div>
