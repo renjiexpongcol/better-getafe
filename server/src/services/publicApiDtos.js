@@ -214,7 +214,9 @@ export function toPublicNews(article) {
     excerpt: text(article.excerpt, 1000),
     content: sanitizeRichText(article.content),
     featured_image: publicUrl(article.featured_image),
+    featured_video: publicUrl(article.featured_video),
     featured_media_type: /^(?:image\/(?:jpeg|png|webp|avif|gif)|video\/(?:mp4|x-m4v|webm|quicktime))$/.test(article.featured_media_type || '') ? article.featured_media_type : null,
+    featured_video_type: /^(?:video\/(?:mp4|x-m4v|webm|quicktime))$/.test(article.featured_video_type || '') ? article.featured_video_type : null,
     gallery_images: (Array.isArray(article.gallery_images) ? article.gallery_images : [])
       .map(toPublicGalleryImage)
       .filter(Boolean),

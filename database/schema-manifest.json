@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "e11cce63dee5fc954a729b1185138ea64cbeafea2f9ae101ee8643539bbd1194",
+  "migrationDigest": "becf8c67008cb69c6113826f4a2730f532174f36fe2fa71ddcab5cef324d080f",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -301,6 +301,10 @@
     {
       "version": "073_municipal_calendar.sql",
       "checksum": "fc6170c65f6be6acc1107b679f8f449227bcd88372ad03d1150dcad4ff8b4db0"
+    },
+    {
+      "version": "074_news_featured_video.sql",
+      "checksum": "1a434da7a8a7028e153a0af950d016f43400b8ce1e96e04ddf089e2db8822f83"
     }
   ],
   "catalog": {
@@ -13813,6 +13817,17 @@
       },
       {
         "schema": "public",
+        "table": "news",
+        "name": "featured_video",
+        "type": "character varying(1024)",
+        "not_null": true,
+        "default": "''::character varying",
+        "identity": "",
+        "generated": "",
+        "ordinal": 26
+      },
+      {
+        "schema": "public",
         "table": "newsletter_audit_log",
         "name": "id",
         "type": "text",
@@ -22911,7 +22926,7 @@
         "table": "content_media",
         "name": "content_media_role_check",
         "type": "c",
-        "definition": "CHECK (role::text = ANY (ARRAY['featured'::character varying, 'gallery'::character varying, 'inline'::character varying, 'cover'::character varying]::text[]))"
+        "definition": "CHECK (role::text = ANY (ARRAY['featured'::character varying, 'featured_video'::character varying, 'gallery'::character varying, 'inline'::character varying, 'cover'::character varying]::text[]))"
       },
       {
         "schema": "public",
@@ -27850,6 +27865,12 @@
         "table": "content_media",
         "name": "content_media_one_featured_idx",
         "definition": "CREATE UNIQUE INDEX content_media_one_featured_idx ON public.content_media USING btree (content_type, content_id) WHERE ((role)::text = 'featured'::text)"
+      },
+      {
+        "schema": "public",
+        "table": "content_media",
+        "name": "content_media_one_featured_video_idx",
+        "definition": "CREATE UNIQUE INDEX content_media_one_featured_video_idx ON public.content_media USING btree (content_type, content_id) WHERE ((role)::text = 'featured_video'::text)"
       },
       {
         "schema": "public",

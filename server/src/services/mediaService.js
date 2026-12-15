@@ -115,6 +115,7 @@ export async function findMediaReferences(objectKey) {
   articles.forEach((article) => {
     const baseReference = { contentType: 'news', contentId: article.id, title: article.title || 'Untitled article' };
     if (article.featured_image === objectKey) addReference(references, { ...baseReference, role: 'Featured image' });
+    if (article.featured_video === objectKey) addReference(references, { ...baseReference, role: 'Featured video' });
     if (Array.isArray(article.gallery_images) && article.gallery_images.some((image) => image.storage_path === objectKey)) addReference(references, { ...baseReference, role: 'Article gallery' });
     if (typeof article.content === 'string' && article.content.includes(objectKey)) addReference(references, { ...baseReference, role: 'Page content' });
   });
@@ -167,6 +168,8 @@ export async function clearMediaReferences(objectKey) {
     await connection.execute("UPDATE destinations SET featured_image = '', published = FALSE, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?", [objectKey]);
     const [newsResult] = await connection.execute('UPDATE news SET featured_image = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?', ['', objectKey]);
     cleared += newsResult.rowCount || newsResult.affectedRows || 0;
+    const [newsVideoResult] = await connection.execute('UPDATE news SET featured_video = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_video = ?', ['', objectKey]);
+    cleared += newsVideoResult.rowCount || newsVideoResult.affectedRows || 0;
 
     const [galleryRows] = await connection.execute('SELECT id, gallery_images FROM news WHERE gallery_images::text LIKE ? FOR UPDATE', [`%${objectKey}%`]);
     for (const article of galleryRows) {

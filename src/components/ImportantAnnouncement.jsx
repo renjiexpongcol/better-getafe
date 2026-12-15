@@ -95,9 +95,7 @@ function AnnouncementDialog({ notice, onDismiss }) {
       <div className={`important-announcement-body${image ? ' has-image' : ' no-image'}`}>
         {image && (
           <div className="important-announcement-media">
-            {notice.featured_media_type?.startsWith('video/')
-              ? <video className="important-announcement-image" src={image} autoPlay muted loop playsInline preload="auto" controlsList="nodownload noplaybackrate" disablePictureInPicture disableRemotePlayback onContextMenu={event => event.preventDefault()} aria-label={`Featured video for ${notice.title}`} />
-              : <img className="important-announcement-image" src={image} alt={`Announcement artwork for ${notice.title}`} />}
+            <img className="important-announcement-image" src={image} alt={`Announcement artwork for ${notice.title}`} />
           </div>
         )}
 

@@ -257,6 +257,7 @@ const blank = {
   published_at: "",
   ai_generation_id: "",
   featured_image: "",
+  featured_video: "",
   gallery_images: [],
 };
 const articleMediaMarkup = item => {
@@ -306,7 +307,7 @@ const checksumFile = async (file) => {
   const digest = await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer());
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 };
-const editorDraftPayload = ({ featured_image_preview: _preview, ...value }) => ({
+const editorDraftPayload = ({ featured_image_preview: _imagePreview, featured_video_preview: _videoPreview, featured_image_type: _imageType, featured_media_type: _mediaType, featured_video_type: _videoType, featured_media_id: _mediaId, featured_video_media_id: _videoId, ...value }) => ({
   ...value,
   gallery_images: (value.gallery_images || []).map(({ preview, url, thumbnail_url, ...image }) => image),
   published_at: toIsoDateTime(value.published_at),
@@ -314,7 +315,7 @@ const editorDraftPayload = ({ featured_image_preview: _preview, ...value }) => (
   event_end_at: toIsoDateTime(value.event_end_at),
 });
 const hasDraftContent = (value) => Boolean(
-  value.title?.trim() || value.excerpt?.trim() || value.content?.trim() || value.featured_image || value.gallery_images?.length,
+  value.title?.trim() || value.excerpt?.trim() || value.content?.trim() || value.featured_image || value.featured_video || value.gallery_images?.length,
 );
 const formatFileSize = (bytes) => {
   const value = Number(bytes);
@@ -438,6 +439,7 @@ export default function Admin() {
     [galleryLibraryOpen, setGalleryLibraryOpen] = useState(false),
     [contentLibraryOpen, setContentLibraryOpen] = useState(false),
     [featuredPickerOpen, setFeaturedPickerOpen] = useState(false),
+    [featuredVideoPickerOpen, setFeaturedVideoPickerOpen] = useState(false),
     [mediaFolderRevision, setMediaFolderRevision] = useState(0),
     [galleryMenuOpen, setGalleryMenuOpen] = useState(null),
     [galleryPreviewIndex, setGalleryPreviewIndex] = useState(null),
@@ -579,8 +581,9 @@ export default function Admin() {
     ...article,
     gallery_images: article.gallery_images || [],
     featured_image: article.featured_image_path || article.featured_image || '',
-    featured_image_type: article.featured_media_type || '',
     featured_image_preview: article.featured_image_path && article.featured_image !== article.featured_image_path ? article.featured_image : '',
+    featured_video: article.featured_video_path || article.featured_video || '',
+    featured_video_preview: article.featured_video_path && article.featured_video !== article.featured_video_path ? article.featured_video : '',
     published_at: toLocalDateTimeInput(article.published_at),
     event_start_at: toLocalDateTimeInput(article.event_start_at),
     event_end_at: toLocalDateTimeInput(article.event_end_at),
@@ -629,6 +632,7 @@ export default function Admin() {
             ...current,
             autosave_version: saved.autosave_version,
             ...(savedPath ? { featured_image: savedPath } : {}),
+            ...(saved.featured_video_path || saved.featured_video ? { featured_video: saved.featured_video_path || saved.featured_video } : {}),
           }));
           setArticles((current) => current.some((article) => article.id === saved.id)
             ? current.map((article) => article.id === saved.id ? saved : article)
@@ -679,12 +683,15 @@ export default function Admin() {
         const recovered = raw ? JSON.parse(raw) : null;
         if (recovered?.form && hasDraftContent(recovered.form)) {
           const featuredPath = recovered.form.featured_image || '';
+          const videoPath = recovered.form.featured_video || '';
           const urls = new Map((article.gallery_images || []).map(image => [image.storage_path, image.url]));
           recoveredArticle = {
             ...article,
             ...recovered.form,
             featured_image_path: featuredPath,
             featured_image: featuredPath === article.featured_image_path ? article.featured_image : featuredPath,
+            featured_video_path: videoPath,
+            featured_video: videoPath === article.featured_video_path ? article.featured_video : videoPath,
             gallery_images: (recovered.form.gallery_images || []).map(image => ({ ...image, url: urls.get(image.storage_path) })),
           };
         }
@@ -931,7 +938,7 @@ export default function Admin() {
     return {
       ...current,
       gallery_images: next,
-      ...(featuredWasRemoved ? { featured_image: '', featured_image_type: '', featured_image_preview: '' } : {}),
+      ...(featuredWasRemoved ? { featured_image: '', featured_image_preview: '' } : {}),
     };
   });
   const setFeaturedGalleryImage = index => setForm(current => {
@@ -940,13 +947,16 @@ export default function Admin() {
     return {
       ...current,
       featured_image: image.storage_path,
-      featured_image_type: image.content_type || 'image/jpeg',
       featured_image_preview: image.preview || image.url || image.preview_url || '',
     };
   });
   const setFeaturedMedia = item => {
-    setForm(current => ({ ...current, featured_image: item.storage_path, featured_image_type: item.content_type || '', featured_image_preview: item.preview_url }));
+    setForm(current => ({ ...current, featured_image: item.storage_path, featured_image_preview: item.preview_url }));
     setFeaturedPickerOpen(false);
+  };
+  const setFeaturedVideo = item => {
+    setForm(current => ({ ...current, featured_video: item.storage_path, featured_video_preview: item.preview_url }));
+    setFeaturedVideoPickerOpen(false);
   };
   const addSelectedMediaToGallery = items => {
     setForm(current => {
@@ -995,6 +1005,7 @@ export default function Admin() {
             const item = await uploadMediaFile(file, { context: 'news' });
             if (!input.isConnected) break;
             if (target === 'featured') setFeaturedMedia(item);
+            else if (target === 'featured-video') setFeaturedVideo(item);
             else addSelectedMediaToGallery([item]);
             completed = true;
           } catch (error) {
@@ -1024,7 +1035,7 @@ export default function Admin() {
   const newsUploadControl = (target, label) => can('content.media.manage') && (
     <label className="media-folder-upload">
       <Plus size={16} aria-hidden="true" />{newsMediaUpload === target ? 'Uploading…' : label}
-      <input type="file" accept={target === 'featured' ? 'image/jpeg,image/png,image/webp,image/avif,video/mp4,video/x-m4v,video/webm,video/quicktime' : 'image/jpeg,image/png,image/webp,image/avif'} multiple={target !== 'featured'}
+      <input type="file" accept={target === 'featured-video' ? 'video/mp4,video/x-m4v,video/webm,video/quicktime' : 'image/jpeg,image/png,image/webp,image/avif'} multiple={target === 'gallery'}
         disabled={Boolean(newsMediaUpload) || saving} onChange={event => uploadNewsMedia(event, target)} />
     </label>
   );
@@ -1392,16 +1403,24 @@ export default function Admin() {
             {form.content_type !== 'resolution' && <fieldset className="cms-form-section">
               <legend>Media</legend>
             <div className="cms-news-media-actions">
-              <strong>Featured image or video</strong>
-              {newsUploadControl('featured', 'Upload featured media')}
-              <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedPickerOpen(true)}>Choose featured media</button>
+              <strong>Cover image</strong>
+              {newsUploadControl('featured', 'Upload cover image')}
+              <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedPickerOpen(true)}>Choose cover image</button>
             </div>
-            {featuredPickerOpen && <MediaFolderPicker title="Choose featured media" kind="featured" onClose={() => setFeaturedPickerOpen(false)} onSelect={([item]) => setFeaturedMedia(item)} />}
+            {featuredPickerOpen && <MediaFolderPicker title="Choose cover image" kind="images" onClose={() => setFeaturedPickerOpen(false)} onSelect={([item]) => setFeaturedMedia(item)} />}
             {form.featured_image && (
-              form.featured_image_type?.startsWith('video/')
-                ? <video key={form.featured_image_preview || form.featured_image} className="cms-preview" src={form.featured_image_preview || form.featured_image} controls preload="metadata" />
-                : <img key={form.featured_image_preview || form.featured_image} className="cms-preview" src={form.featured_image_preview || form.featured_image} alt="Selected" onError={(event) => { event.currentTarget.style.display = "none" }} />
+              <img key={form.featured_image_preview || form.featured_image} className="cms-preview" src={form.featured_image_preview || form.featured_image} alt="Selected cover image" onError={(event) => { event.currentTarget.style.display = "none" }} />
             )}
+            <div className="cms-news-media-actions">
+              <strong>Article video (shown below the title)</strong>
+              {newsUploadControl('featured-video', 'Upload article video')}
+              <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedVideoPickerOpen(true)}>Choose article video</button>
+            </div>
+            {featuredVideoPickerOpen && <MediaFolderPicker title="Choose article video" kind="videos" onClose={() => setFeaturedVideoPickerOpen(false)} onSelect={([item]) => setFeaturedVideo(item)} />}
+            {form.featured_video && <div className="cms-news-featured-video-preview">
+              <video key={form.featured_video_preview || form.featured_video} className="cms-preview" src={form.featured_video_preview || form.featured_video} controls preload="metadata" />
+              <button type="button" className="cms-gallery-danger" onClick={() => setForm(current => ({ ...current, featured_video: '', featured_video_preview: '' }))}>Remove article video</button>
+            </div>}
             <div className="cms-gallery-field">
               <div className="cms-gallery-header">
                 <div>

@@ -2,8 +2,9 @@ import { getCmsPool } from '../services/database.js';
 import { isGcp } from './postgresCompatibility.js';
 import { MEDIA_TYPES } from '../services/supportedMedia.js';
 
-const uniquePaths = (featuredImage, galleryImages) => [...new Set([
+const uniquePaths = (featuredImage, featuredVideo, galleryImages) => [...new Set([
   featuredImage,
+  featuredVideo,
   ...(Array.isArray(galleryImages) ? galleryImages.map((image) => image?.storage_path) : []),
 ].filter((value) => typeof value === 'string' && value.trim()))];
 
@@ -53,9 +54,9 @@ export async function deleteContentMediaForContent(connection, contentType, cont
   );
 }
 
-export async function syncContentMediaWithConnection(connection, contentType, contentId, { featuredImage = '', galleryImages = [], inlineIds = [] } = {}) {
+export async function syncContentMediaWithConnection(connection, contentType, contentId, { featuredImage = '', featuredVideo = '', galleryImages = [], inlineIds = [] } = {}) {
   if (!isGcp() || !contentType || !contentId) return;
-  const paths = uniquePaths(featuredImage, galleryImages);
+  const paths = uniquePaths(featuredImage, featuredVideo, galleryImages);
   const mediaByPath = new Map();
   if (paths.length) {
     const [media] = await connection.execute(
@@ -71,9 +72,13 @@ export async function syncContentMediaWithConnection(connection, contentType, co
   const rows = [];
   const featured = mediaByPath.get(featuredImage);
   if (featured) {
-    const supportedFeaturedType = featured.content_type?.startsWith('image/') || (contentType === 'news' && featured.content_type?.startsWith('video/'));
-    if (!supportedFeaturedType) throw new Error('Featured media must be an image or, for news articles, a video.');
+    if (!featured.content_type?.startsWith('image/')) throw new Error('An article cover must be an image.');
     rows.push([contentType, contentId, featured.id, 'featured', 0, '', '']);
+  }
+  const video = mediaByPath.get(featuredVideo);
+  if (video) {
+    if (contentType !== 'news' || !video.content_type?.startsWith('video/')) throw new Error('Article video must be a supported video.');
+    rows.push([contentType, contentId, video.id, 'featured_video', 0, '', '']);
   }
 
   (Array.isArray(galleryImages) ? galleryImages : []).forEach((image, index) => {

@@ -696,6 +696,10 @@ function validateNewsPayload(body, res, { allowEmpty = false } = {}) {
     res.status(422).json({ error: 'Featured image reference is invalid.' });
     return false;
   }
+  if (body.featured_video !== undefined && (typeof body.featured_video !== 'string' || body.featured_video.length > 2048)) {
+    res.status(422).json({ error: 'Featured video reference is invalid.' });
+    return false;
+  }
   if (body.category_id !== undefined && body.category_id !== null && (typeof body.category_id !== 'string' || body.category_id.length > 160)) {
     res.status(422).json({ error: 'Category reference is invalid.' });
     return false;
@@ -858,9 +862,10 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
   }))();
   const relationships = lookups?.media ? lookups.media.get(article.id) || [] : article.id ? await getContentMedia('news', article.id) : [];
   const featuredRelationship = relationships.find((item) => item.role === 'featured');
+  const featuredVideoRelationship = relationships.find((item) => item.role === 'featured_video');
   const galleryRelationships = new Map(relationships.filter((item) => item.role === 'gallery').map((item) => [item.storage_path, item]));
   const publicImageUrl = (url, selector, mediaType) => publicRequest && activeAzureImageKey(url)
-    ? mediaType?.startsWith('video/') ? url : `/api/news/${encodeURIComponent(article.slug || article.id)}?image=${selector}`
+    ? selector === 'featured-video' || mediaType?.startsWith('video/') ? url : `/api/news/${encodeURIComponent(article.slug || article.id)}?image=${selector}`
     : url;
   const publicAttachmentUrl = (url, mediaId) => publicRequest && activeAzureImageKey(url)
     ? `/api/news/${encodeURIComponent(article.slug || article.id)}?attachment=${encodeURIComponent(mediaId)}`
@@ -884,7 +889,11 @@ const decorate = async (article, lookups = null, publicRequest = false) => {
     featured_image: publicImageUrl(await articleImageUrl(article.featured_image, featuredRelationship), 'featured', featuredRelationship?.content_type),
     featured_image_path: article.featured_image,
     featured_media_id: featuredRelationship?.media_id || null,
-    featured_media_type: featuredRelationship?.content_type || null,
+    featured_media_type: featuredRelationship?.content_type?.startsWith('image/') ? featuredRelationship.content_type : null,
+    featured_video: publicImageUrl(await articleImageUrl(article.featured_video || '', featuredVideoRelationship), 'featured-video', featuredVideoRelationship?.content_type),
+    featured_video_path: article.featured_video || '',
+    featured_video_media_id: featuredVideoRelationship?.media_id || null,
+    featured_video_type: featuredVideoRelationship?.content_type?.startsWith('video/') ? featuredVideoRelationship.content_type : null,
     gallery_images: await Promise.all((Array.isArray(article.gallery_images) ? article.gallery_images : []).map(async (image, index) => {
       const relationship = galleryRelationships.get(image.storage_path) || relationships.find(item => item.role === 'gallery' && item.media_id === image.media_id);
       const download = await articleImageUrl(image.storage_path || image.url || '', relationship);
@@ -3137,12 +3146,12 @@ app.get('/api/media/folders', admin, permission('content.media.manage'), async (
   const opened = req.query.folder !== undefined;
   const kind = req.query.kind || 'images';
   const location = storageLocation();
-  if (!isMediaFolderKey(folder, root) || !['images', 'documents', 'all', 'featured'].includes(kind)) return res.status(422).json({ error: 'Invalid media folder.' });
+  if (!isMediaFolderKey(folder, root) || !['images', 'videos', 'documents', 'all', 'featured'].includes(kind)) return res.status(422).json({ error: 'Invalid media folder.' });
   res.set('Cache-Control', 'private, no-store');
   try {
     const prefix = folder + '/';
     const validFile = key => validateObjectKey(key) && key.startsWith(prefix) && !key.slice(prefix.length).includes('/');
-    const accepts = type => kind === 'all' || (kind === 'featured'
+    const accepts = type => kind === 'all' || (kind === 'videos' ? type.startsWith('video/') : kind === 'featured'
       ? mediaImageTypes.has(type) || type.startsWith('video/')
       : kind === 'images' ? mediaImageTypes.has(type) : DOCUMENT_MEDIA_TYPES.has(type));
     let folders, items, next, rootFiles;

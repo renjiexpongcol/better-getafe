@@ -58,10 +58,13 @@ export async function getNewsArticles() {
   }
   const categories = await getCategories();
   return rows.map((article) => {
+    const legacyVideoCover = !article.featured_video && /\.(?:mp4|m4v|webm|mov)(?:[?#]|$)/i.test(article.featured_image || '');
     const category = categories.find((item) => item.id === article.category_id);
     const legacyEvent = category && ['event', 'events'].includes(String(category.slug || category.name).toLowerCase());
     return {
       ...article,
+      featured_image: legacyVideoCover ? '' : article.featured_image || '',
+      featured_video: article.featured_video || (legacyVideoCover ? article.featured_image : ''),
       content_type: article.content_type || (legacyEvent ? 'event' : 'news'),
       event_start_at: article.event_start_at || null,
       event_end_at: article.event_end_at || null,
@@ -96,6 +99,7 @@ export async function createNewsArticle(b, author_id) {
     excerpt: b.excerpt.trim(),
     content: b.content.trim(),
     featured_image: b.featured_image || "",
+    featured_video: b.featured_video || "",
     gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : [],
     category_id: b.category_id || null,
     content_origin: contentOrigin(b.content_origin),
@@ -113,11 +117,12 @@ export async function createNewsArticle(b, author_id) {
   if (isGcp()) {
     const insert = async (connection) => {
       await connection.execute(
-    "INSERT INTO news (id, title, slug, excerpt, content, featured_image, gallery_images, category_id, content_origin, author_id, status, published_at, created_at, updated_at, is_important, content_type, event_start_at, event_end_at, show_in_news, show_in_upcoming, show_in_events, show_on_homepage, send_to_newsletter, autosave_version, last_autosaved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ",
-        [article.id, article.title, article.slug, article.excerpt, article.content, article.featured_image, JSON.stringify(article.gallery_images), article.category_id, article.content_origin, article.author_id, article.status, article.published_at, article.created_at, article.updated_at, article.is_important, article.content_type, article.event_start_at, article.event_end_at, article.show_in_news, article.show_in_upcoming, article.show_in_events, article.show_on_homepage, article.send_to_newsletter, article.autosave_version, article.last_autosaved_at]
+        "INSERT INTO news (id, title, slug, excerpt, content, featured_image, featured_video, gallery_images, category_id, content_origin, author_id, status, published_at, created_at, updated_at, is_important, content_type, event_start_at, event_end_at, show_in_news, show_in_upcoming, show_in_events, show_on_homepage, send_to_newsletter, autosave_version, last_autosaved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ",
+        [article.id, article.title, article.slug, article.excerpt, article.content, article.featured_image, article.featured_video, JSON.stringify(article.gallery_images), article.category_id, article.content_origin, article.author_id, article.status, article.published_at, article.created_at, article.updated_at, article.is_important, article.content_type, article.event_start_at, article.event_end_at, article.show_in_news, article.show_in_upcoming, article.show_in_events, article.show_on_homepage, article.send_to_newsletter, article.autosave_version, article.last_autosaved_at]
       );
       await syncContentMediaWithConnection(connection, 'news', article.id, {
         featuredImage: article.featured_image,
+        featuredVideo: article.featured_video,
         galleryImages: article.gallery_images,
         inlineIds: inlineNewsMediaIds(article.content),
       });
@@ -164,13 +169,14 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
   if (isGcp()) {
     const update = async (connection) => {
       const [rows, result] = await connection.execute(
-        `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, gallery_images=?, category_id=?, content_origin=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, send_to_newsletter=?, autosave_version=autosave_version+1, last_autosaved_at=?
+        `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, featured_video=?, gallery_images=?, category_id=?, content_origin=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, send_to_newsletter=?, autosave_version=autosave_version+1, last_autosaved_at=?
          WHERE id=?${expectedVersion === null ? '' : ' AND autosave_version=?'}`,
-        [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, placement.send_to_newsletter, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
+        [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", b.featured_video ?? existing.featured_video ?? "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, placement.send_to_newsletter, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
       );
       if (!result.rowCount) throw Object.assign(new Error('This draft was changed in another window. Reload it before saving.'), { status: 409, code: 'DRAFT_CONFLICT' });
       await syncContentMediaWithConnection(connection, 'news', articleId, {
         featuredImage: b.featured_image || '',
+        featuredVideo: b.featured_video ?? existing.featured_video ?? '',
         galleryImages: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [],
         inlineIds: inlineNewsMediaIds(b.content),
       });
@@ -188,13 +194,13 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
     db.news[index] = { 
       ...existing, 
       title: b.title.trim(), slug: finalSlug, excerpt: b.excerpt.trim(), content: b.content.trim(),
-      featured_image: b.featured_image || "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null, content_origin: contentOrigin(b.content_origin, contentOrigin(existing.content_origin)),
+      featured_image: b.featured_image || "", featured_video: b.featured_video ?? existing.featured_video ?? "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null, content_origin: contentOrigin(b.content_origin, contentOrigin(existing.content_origin)),
       status: newStatus, published_at: newPublishedAt, updated_at: updated, is_important: important, autosave_version: Number(existing.autosave_version || 0) + 1, last_autosaved_at: updated, ...placement
     };
     await saveLocalDb(db);
   }
 
-  return { ...existing, title: b.title.trim(), slug: finalSlug, excerpt: b.excerpt.trim(), content: b.content.trim(), featured_image: b.featured_image || "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null, content_origin: contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), status: newStatus, published_at: newPublishedAt, updated_at: updated, is_important: important, autosave_version: Number(existing.autosave_version || 0) + 1, last_autosaved_at: updated, ...placement };
+  return { ...existing, title: b.title.trim(), slug: finalSlug, excerpt: b.excerpt.trim(), content: b.content.trim(), featured_image: b.featured_image || "", featured_video: b.featured_video ?? existing.featured_video ?? "", gallery_images: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [], category_id: b.category_id || null, content_origin: contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), status: newStatus, published_at: newPublishedAt, updated_at: updated, is_important: important, autosave_version: Number(existing.autosave_version || 0) + 1, last_autosaved_at: updated, ...placement };
 }
 
 export async function deleteNewsArticle(articleId) {

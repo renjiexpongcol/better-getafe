@@ -7,6 +7,7 @@ const checksum = (bytes) => crypto.createHash('sha256').update(bytes).digest('he
 
 async function migrateLegacyReferences(connection, duplicatePath, canonicalPath) {
   await connection.execute('UPDATE news SET featured_image = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?', [canonicalPath, duplicatePath]);
+  await connection.execute('UPDATE news SET featured_video = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_video = ?', [canonicalPath, duplicatePath]);
   const [articles] = await connection.execute('SELECT id, gallery_images FROM news WHERE gallery_images::text LIKE ?', [`%${duplicatePath}%`]);
   for (const article of articles) {
     const gallery = Array.isArray(article.gallery_images) ? article.gallery_images : [];
