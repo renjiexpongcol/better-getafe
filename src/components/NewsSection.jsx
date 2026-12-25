@@ -5,6 +5,10 @@ import { publicApi } from '../services/apiClient'
 
 const NEWS_CACHE_KEY = 'better-getafe:homepage-news:v2'
 
+const SIDE_PAGE_SIZE = 2
+// Older updates are on the News page, linked above the section.
+const MAX_SIDE_PAGES = 4
+
 function readCachedNews() {
   try {
     const cached = JSON.parse(window.sessionStorage.getItem(NEWS_CACHE_KEY) || '[]')
@@ -61,11 +65,15 @@ export default function NewsSection({ socialCard = null }) {
     </article>
   )
 
-  const sideArticles = articles.slice(1)
-  const sidePageSize = 2
-  const sidePageCount = Math.ceil(sideArticles.length / sidePageSize)
-  const visibleSideArticles = sideArticles.slice(sidePage * sidePageSize, (sidePage + 1) * sidePageSize)
-  const moveSide = direction => setSidePage(current => (current + direction + sidePageCount) % sidePageCount)
+  // The story marked Important leads the section; the rest follow newest first.
+  const newestFirst = [...articles].sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0))
+  const featuredArticle = newestFirst.find(article => article.is_important) || newestFirst[0]
+  const sideArticles = newestFirst.filter(article => article !== featuredArticle).slice(0, SIDE_PAGE_SIZE * MAX_SIDE_PAGES)
+  const sidePageCount = Math.ceil(sideArticles.length / SIDE_PAGE_SIZE)
+  // A refresh can return fewer updates than the cached list.
+  const currentSidePage = Math.min(sidePage, Math.max(0, sidePageCount - 1))
+  const visibleSideArticles = sideArticles.slice(currentSidePage * SIDE_PAGE_SIZE, (currentSidePage + 1) * SIDE_PAGE_SIZE)
+  const moveSide = direction => setSidePage((currentSidePage + direction + sidePageCount) % sidePageCount)
   const secondaryContent = sideArticles.length > 0 && (
     <section className="home-news-secondary" aria-labelledby="more-updates-title">
       <div className="home-news-secondary-head">
@@ -81,7 +89,7 @@ export default function NewsSection({ socialCard = null }) {
     </section>
   )
   const pagination = sidePageCount > 1 && <div className="home-news-dots" aria-label="News update pages">
-    {Array.from({ length: sidePageCount }, (_, index) => <button type="button" className={index === sidePage ? 'active' : ''} onClick={() => setSidePage(index)} aria-label={`Show updates page ${index + 1}`} aria-current={index === sidePage ? 'page' : undefined} key={index} />)}
+    {Array.from({ length: sidePageCount }, (_, index) => <button type="button" className={index === currentSidePage ? 'active' : ''} onClick={() => setSidePage(index)} aria-label={`Show updates page ${index + 1}`} aria-current={index === currentSidePage ? 'page' : undefined} key={index} />)}
   </div>
 
   return (
@@ -95,7 +103,7 @@ export default function NewsSection({ socialCard = null }) {
           <div className="home-news-featured-column">
             {loading && !articles.length ? <p className="home-news-state" role="status">Loading the latest updates…</p>
               : error ? <div className="home-news-error" role="status" aria-live="polite"><strong>News is temporarily unavailable</strong><p>We could not load the latest news right now. Please try again in a moment.</p></div>
-              : articles.length ? <>{renderCard(articles[0], true)}{secondaryContent}</>
+              : articles.length ? <>{renderCard(featuredArticle, true)}{secondaryContent}</>
               : <div className="home-news-empty"><Newspaper size={22} /><p>No new municipal announcements are published yet.</p><Link to="/news">Visit News &amp; Updates</Link></div>}
           </div>
           {socialCard}
