@@ -121,7 +121,7 @@ import { decorateLegacyOfficials, getOfficialDirectory, syncLegacyOfficials, syn
 import { getPostgresRuntime } from './src/repositories/postgresRuntime.js';
 import { renderNewsMedia, hydrateNewsMediaForEditor, sanitizeRichText, sanitizeOfficials, sanitizeBarangays } from './src/services/sanitizeHtml.js';
 import { id as createId, now as dbNow } from './src/services/identifiers.js';
-import { createPkcePair, getGoogleRedirectUri, googleAccountAction, googleRedirectFromState, publicRegistrationAllowed } from './src/services/googleOAuth.js';
+import { createPkcePair, getGoogleRedirectUri, googleAccountAction, googleRedirectFromState, publicRegistrationAllowed, mailboxSignInAllowed } from './src/services/googleOAuth.js';
 import { verifyRecaptchaToken } from './src/services/recaptchaVerification.js';
 import { isMediaUploadPath, isMediaFolderKey, newMediaFolderKey, isAzureMediaUploadPath } from './src/services/mediaUploadPath.js';
 import { createApiCorsMiddleware, createApiSecurityMiddleware, installApiRegistrationGuard, resolveApiRoutePolicy } from './src/services/apiRoutePolicy.js';
@@ -1429,22 +1429,26 @@ const googleCredentialsFor = () => ({
   redirectUri: config.get('google.redirectUri'),
 });
 
+// Every refused Google sign-in records its reason. Without this a refusal looks
+// the same in the logs as a successful redirect.
+const logGoogleRefusal = (req, reason, details = {}) => console.warn(JSON.stringify({ event: 'google_sign_in_refused', request_id: req.requestId || null, reason, ...details }));
+
 app.get('/api/auth/google', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const intended = safeReturnPath(req.query.returnUrl);
-  const unavailable = () => res.redirect(loginDestination(intended, { google: 'unavailable' }));
+  const unavailable = reason => { logGoogleRefusal(req, reason); res.redirect(loginDestination(intended, { google: 'unavailable' })); };
   const { clientId, clientSecret, redirectUri } = googleCredentialsFor();
-  if (!clientId || !clientSecret) return unavailable();
+  if (!clientId || !clientSecret) return unavailable('not_configured');
   const intent = req.query.intent === 'signup' ? 'signup' : 'signin';
   let proofKey = null;
   try { proofKey = normalizeProofPublicKey(JSON.parse(String(req.query.proofKey || ''))); } catch { /* invalid key is rejected below */ }
-  if (!proofKey) return unavailable();
+  if (!proofKey) return unavailable('invalid_browser_key');
   const proofTargetUrl = new URL(req.originalUrl || req.url, 'https://localhost');
   proofTargetUrl.searchParams.delete('proof');
   proofTargetUrl.searchParams.sort();
   // OAuth starts with a top-level browser navigation, so the proof must travel
   // in the query string. The proof itself is excluded from the signed target.
-  if (!verifyBrowserProof(req, proofKey, `${proofTargetUrl.pathname}${proofTargetUrl.search}`, req.query.proof)) return unavailable();
+  if (!verifyBrowserProof(req, proofKey, `${proofTargetUrl.pathname}${proofTargetUrl.search}`, req.query.proof)) return unavailable('invalid_browser_proof');
   const state = crypto.randomBytes(24).toString('hex');
   const pkce = createPkcePair();
   const remember = intent === 'signup' ? true : req.query.remember === 'true';
@@ -1464,7 +1468,7 @@ app.get('/api/auth/google', async (req, res) => {
   } catch (error) {
     clearGoogleOAuthStateCookie(res, req.secure);
     console.error('Google OAuth configuration invalid:', error.message);
-    unavailable();
+    unavailable('start_failed');
   }
 });
 app.get('/api/auth/google/callback', async (req, res) => {
@@ -1480,11 +1484,16 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const oauthState = await consumeState(stateKey('google-oauth-state', String(req.query.state)));
     if (!oauthState || oauthState.intent !== cookieIntent) return expired();
     intended = safeReturnPath(oauthState.returnUrl);
-    if (req.query.error) return res.redirect(loginDestination(intended, { google: req.query.error === 'access_denied' ? 'cancelled' : 'unavailable' }));
+    if (req.query.error) {
+      const cancelled = req.query.error === 'access_denied';
+      if (!cancelled) logGoogleRefusal(req, 'google_error', { google_error: String(req.query.error).replace(/[^a-z_]/gi, '').slice(0, 60) });
+      return res.redirect(loginDestination(intended, { google: cancelled ? 'cancelled' : 'unavailable' }));
+    }
     if (typeof req.query.code !== 'string' || !req.query.code) return expired();
     const intent = oauthState.intent;
     const { clientId, clientSecret, redirectUri } = googleCredentialsFor();
     if (!clientId || !clientSecret || (oauthState.clientId && oauthState.clientId !== clientId)) {
+      logGoogleRefusal(req, 'configuration_changed');
       return res.redirect(loginDestination(intended, { google: 'unavailable' }));
     }
     const redirect = googleRedirectFromState({
@@ -1519,10 +1528,13 @@ app.get('/api/auth/google/callback', async (req, res) => {
     });
     const remember = oauthState.remember === true;
     if (action === 'verify_mailbox') {
-      const eligible = cmsUser
-        ? ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(existing.role)
-        : existing.role === 'resident';
-      if (!eligible) return res.redirect(loginDestination(intended, { google: 'unavailable' }));
+      if (!mailboxSignInAllowed(kind, existing)) {
+        // Trying again will not help a disabled account or an inactive tester,
+        // so the sign-in page says so.
+        if (existing.role === 'qa_tester') await recordQaTesterAudit({ targetId: existing.id, action: 'QA_TESTER_LOGIN_FAILED', details: { reason: existing.qa_active === false || existing.qa_active === 0 ? 'account_disabled' : 'account_expired' } });
+        logGoogleRefusal(req, 'account_not_eligible', { account_kind: kind, role: existing.role });
+        return res.redirect(loginDestination(intended, { google: 'account' }));
+      }
       if (cmsUser && intent === 'signup') return res.redirect(loginDestination(intended, { google: 'existing' }));
       const throttle = await actionThrottle('google-login-email', `${kind}:${existing.id}`, 3, 15 * 60 * 1000);
       if (!throttle.allowed) return res.redirect(loginDestination(intended, { google: 'verification_limited' }));
@@ -1974,10 +1986,7 @@ app.post('/api/auth/verify-code', async (req, res) => {
       || !verifyBrowserProof(req, payload.proofKey)) return res.status(401).json({ error: 'This verification must continue in the browser where sign-in started.' });
     if (!['cms', 'portal'].includes(payload.kind)) return ended();
     const user = payload.kind === 'cms' ? await getCmsUserById(payload.id) : await getPortalUserById(payload.id);
-    const eligible = payload.kind === 'cms'
-      ? ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user?.role)
-      : user?.role === 'resident';
-    if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return ended();
+    if (!mailboxSignInAllowed(payload.kind, user) || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return ended();
     if (payload.googleMailbox && user.email !== payload.googleMailbox) return ended();
     if (payload.googleMailbox && config.get('authentication.authenticatorMfaEnabled') !== false && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
       if (!authenticatorEnrolled(user)) {
@@ -1989,6 +1998,7 @@ app.post('/api/auth/verify-code', async (req, res) => {
       if (trustedBrowser) {
         await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, sessionId, true, payload.proofKey), payload.remember, true);
         res.append('Set-Cookie', trustedBrowserCookie(trustedBrowser.token, undefined, trustedBrowser.expiresAt));
+        if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'trusted_authenticator' } });
         return res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
       }
       const mfaChallengeId = crypto.randomBytes(32).toString('hex');
@@ -2005,6 +2015,7 @@ app.post('/api/auth/verify-code', async (req, res) => {
     await putState(stateKey('verified', user.id), true, 3153600000000);
     if (payload.kind === 'portal') await (await getPortalPool()).execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [user.id]);
     await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, undefined, false, payload.proofKey), payload.remember, true);
+    if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'google' } });
     res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
   } catch { res.status(503).json({ error: 'Verification is temporarily unavailable.' }); }
 });
@@ -2019,10 +2030,7 @@ app.post('/api/auth/resend-code', async (req, res) => {
     if (!challenge || !payload || !['cms', 'portal'].includes(payload.kind) || !payload.id) return res.status(401).json(sameChallengeError);
     if (!verifyBrowserProof(req, payload.proofKey)) return res.status(401).json(sameChallengeError);
     const user = payload.kind === 'cms' ? await getCmsUserById(payload.id) : await getPortalUserById(payload.id);
-    const eligible = payload.kind === 'cms'
-      ? ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user?.role)
-      : user?.role === 'resident';
-    if (!user || !eligible || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return res.status(401).json(sameChallengeError);
+    if (!mailboxSignInAllowed(payload.kind, user) || (payload.updatedAt && payload.updatedAt !== sessionUpdatedAt(user))) return res.status(401).json(sameChallengeError);
     const accountIdentity = crypto.createHmac('sha256', secret).update(`${payload.kind}:${payload.id}`).digest('hex');
     const result = await resendCode(challengeId, 'login', user.email, { accountIdentity });
     if (!result?.ok) {

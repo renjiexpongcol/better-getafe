@@ -20,6 +20,18 @@ export function googleAccountAction({ profile, existingAccount, registrationAllo
     ? 'create' : 'external_email';
 }
 
+const EMPLOYEE_ROLES = ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'];
+
+// Whether an existing account may sign in with Google and the emailed code that
+// follows. QA Testers may while their account is active and has not expired.
+export function mailboxSignInAllowed(kind, user, now = Date.now()) {
+  if (!user) return false;
+  if (kind !== 'cms') return user.role === 'resident';
+  if (user.role !== 'qa_tester') return EMPLOYEE_ROLES.includes(user.role);
+  return user.qa_active !== false && user.qa_active !== 0
+    && !(user.qa_expires_at && Date.parse(user.qa_expires_at) <= now);
+}
+
 export function createPkcePair(verifier = crypto.randomBytes(32).toString('base64url')) {
   return {
     verifier,
