@@ -34,6 +34,20 @@ export const ROUTE_SEO = Object.freeze({
   '/legal/cookies': { title: 'Cookie Policy', description: 'How the Better Getafe municipal portal uses cookies and local storage.' },
 })
 
+// Mirrors DYNAMIC_ROUTES in server/src/services/homepageMetadata.js: public
+// detail pages render metadata from the loaded record, so they are indexable
+// even without a ROUTE_SEO entry. Anything else is an unknown path.
+const DYNAMIC_ROUTES = [
+  /^\/news\/[^/]+$/, /^\/events\/[^/]+$/, /^\/resolutions\/[^/]+$/,
+  /^\/discover\/[^/]+$/, /^\/departments\/[^/]+$/, /^\/officials\/[^/]+$/,
+  /^\/tourism\/[^/]+$/, /^\/barangays\/[^/]+(?:\/officials?(?:\/[^/]+)?)?$/,
+  /^\/services\/(?:offices|e-services|barangay)\/[^/]+$/,
+]
+
+export function isKnownRoute(pathname) {
+  return Boolean(ROUTE_SEO[pathname]) || DYNAMIC_ROUTES.some(pattern => pattern.test(pathname))
+}
+
 // Mirrors the server graph: one Organization and one WebSite on stable @id
 // values that every WebPage node references.
 export function siteGraph(origin, settings = {}) {

@@ -721,6 +721,10 @@
       "passed": true
     },
     {
+      "name": "syntax server/src/services/searchLanguageFilter.js",
+      "passed": true
+    },
+    {
       "name": "syntax server/src/services/searchRoutes.js",
       "passed": true
     },

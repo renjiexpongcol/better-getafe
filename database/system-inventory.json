@@ -6,7 +6,7 @@
     "No endpoint is marked operational merely because it was discovered."
   ],
   "summary": {
-    "scannedFiles": 729,
+    "scannedFiles": 731,
     "handlers": 861,
     "sqlQueries": 1820,
     "applicationSQL": 1702,
@@ -1162,14 +1162,14 @@
       "method": "GET",
       "path": "/api/auth/csrf",
       "file": "server/index.js",
-      "line": 452,
+      "line": 456,
       "guards": ", createCsrfTokenEndpoint({\n  csrf,\n  configuredOrigin: () => config.get('general.url'),\n  isTrustedProxy: isTrustedProxyAddress,\n  secretAvailable: () => authSecretConfigured,\n  secure: () => process.env.NODE_ENV === 'production',\n}))",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:454",
-          "server/index.js#anonymous:456",
-          "server/index.js#anonymous:457",
+          "server/index.js#anonymous:458",
+          "server/index.js#anonymous:460",
+          "server/index.js#anonymous:461",
           "server/src/services/csrf.js#createCsrfTokenEndpoint",
           "server/src/services/trafficProtection.js#isTrustedProxyAddress"
         ],
@@ -1388,14 +1388,14 @@
       "method": "POST",
       "path": "/api/client-errors",
       "file": "server/index.js",
-      "line": 460,
+      "line": 464,
       "guards": ", async (req, res) => {\n  const message = String(req.body?.message || '').slice(0, 2000);\n  const stack = String(req.body?.stack || '').slice(0, 12000);\n  const componentStack = String(req.body?.componentStack || '').slice(0, 12000);\n  if (",
       "dependencies": {
         "tables": [
           "system_error_groups"
         ],
         "services": [
-          "server/index.js#anonymous:460",
+          "server/index.js#anonymous:464",
           "server/src/repositories/postgresRuntime.js#getPostgresRuntime",
           "server/src/services/database.js#getCmsPool",
           "server/src/services/database.js#getPortalPool",
@@ -1631,12 +1631,12 @@
       "method": "GET",
       "path": "/api/public/exchange-rates",
       "file": "server/index.js",
-      "line": 472,
+      "line": 476,
       "guards": ", async (req, res) => {\n  try {\n    const rates = await getHeaderExchangeRates();\n    res.set('Cache-Control', rates.stale ? 'public, max-age=300' : 'public, max-age=3600').json(rates);\n  } catch {\n    res.set('Cache-Control', 'no-store').s",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:472",
+          "server/index.js#anonymous:476",
           "server/src/services/headerExchangeRates.js#getHeaderExchangeRates",
           "server/src/services/headerExchangeRates.js#loadRates",
           "server/src/services/headerExchangeRates.js#newest"
@@ -1852,7 +1852,7 @@
       "method": "GET",
       "path": "/rss.xml",
       "file": "server/index.js",
-      "line": 1007,
+      "line": 1011,
       "guards": ", async (req, res) => {\n  try {\n    const baseUrl = siteUrl(req);\n    const published = (await getNewsArticles())\n      .filter((article) => article.content_type !== 'resolution' && article.status === 'published' && (article.show_in_news ==",
       "dependencies": {
         "tables": [
@@ -1860,10 +1860,10 @@
           "news"
         ],
         "services": [
-          "server/index.js#anonymous:1007",
           "server/index.js#anonymous:1011",
-          "server/index.js#anonymous:1012",
-          "server/index.js#anonymous:1014",
+          "server/index.js#anonymous:1015",
+          "server/index.js#anonymous:1016",
+          "server/index.js#anonymous:1018",
           "server/index.js#siteUrl",
           "server/index.js#xmlEscape",
           "server/src/repositories/categoryRepository.js#getCategories",
@@ -1904,14 +1904,14 @@
       "method": "POST",
       "path": "/api/feedback/article",
       "file": "server/index.js",
-      "line": 1044,
+      "line": 1048,
       "guards": ", async (req, res) => {\n  try {\n    const throttle = await actionThrottle('article-feedback', visitorIdentity(req), 3, 60 * 60 * 1000);\n    if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429)",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1044",
-          "server/index.js#anonymous:1073",
-          "server/index.js#anonymous:1086",
+          "server/index.js#anonymous:1048",
+          "server/index.js#anonymous:1077",
+          "server/index.js#anonymous:1090",
           "server/index.js#visitorIdentity",
           "server/src/services/authSecurity.js#actionThrottle",
           "server/src/services/authState.js#stateKey",
@@ -2146,7 +2146,7 @@
       "method": "POST",
       "path": "/api/auth/login",
       "file": "server/index.js",
-      "line": 1236,
+      "line": 1240,
       "guards": ", loginUser)",
       "dependencies": {
         "tables": [
@@ -2301,7 +2301,7 @@
       "method": "POST",
       "path": "/api/auth/mfa/enroll/setup",
       "file": "server/index.js",
-      "line": 1238,
+      "line": 1242,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const challengeId = String(req.body?.challengeId || '');\n    if (!/^[a-f0-9]{64}$/i.test(challengeId)) return res.status(401).json({ error: 'This enr",
       "dependencies": {
         "tables": [
@@ -2311,7 +2311,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1238",
+          "server/index.js#anonymous:1242",
           "server/index.js#authenticatorEnrolled",
           "server/index.js#sessionUpdatedAt",
           "server/index.js#verifyBrowserProof",
@@ -2389,7 +2389,7 @@
       "method": "POST",
       "path": "/api/auth/mfa/enroll/activate",
       "file": "server/index.js",
-      "line": 1269,
+      "line": 1273,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const challengeId = String(req.body?.challengeId || '');\n    const enrollmentId = String(req.body?.enrollmentId || '');\n    const code = String(req.b",
       "dependencies": {
         "tables": [
@@ -2401,8 +2401,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1269",
-          "server/index.js#anonymous:1289",
+          "server/index.js#anonymous:1273",
+          "server/index.js#anonymous:1293",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -2498,7 +2498,7 @@
       "method": "POST",
       "path": "/api/auth/mfa/verify",
       "file": "server/index.js",
-      "line": 1319,
+      "line": 1323,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  const restart = error => res.status(401).json({ error, code: 'mfa_restart_required' });\n  try {\n    const challengeId = String(req.body.challengeId || '');\n   ",
       "dependencies": {
         "tables": [
@@ -2510,9 +2510,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1319",
-          "server/index.js#anonymous:1339",
-          "server/index.js#anonymous:1359",
+          "server/index.js#anonymous:1323",
+          "server/index.js#anonymous:1343",
+          "server/index.js#anonymous:1363",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#makeToken",
@@ -2613,12 +2613,12 @@
       "method": "POST",
       "path": "/api/auth/mfa/browser",
       "file": "server/index.js",
-      "line": 1392,
+      "line": 1396,
       "guards": ", async (req, res) => {\n  const { offerId, remember, suppressPrompt = false } = req.body;\n  if (typeof remember !== 'boolean' || typeof suppressPrompt !== 'boolean' || typeof offerId !== 'string') {\n    return res.status(422).json({ error: ",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1392",
+          "server/index.js#anonymous:1396",
           "server/index.js#browserTrustToken",
           "server/index.js#readCookies",
           "server/index.js#writeSessionCookie",
@@ -2659,12 +2659,12 @@
       "method": "GET",
       "path": "/api/auth/google",
       "file": "server/index.js",
-      "line": 1428,
+      "line": 1432,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store');\n  const intended = safeReturnPath(req.query.returnUrl);\n  const unavailable = () => res.redirect(loginDestination(intended, { google: 'unavailable' }));\n  const { clientI",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1428",
+          "server/index.js#anonymous:1432",
           "server/index.js#clearGoogleOAuthStateCookie",
           "server/index.js#googleCredentialsFor",
           "server/index.js#setGoogleOAuthStateCookie",
@@ -2716,7 +2716,7 @@
       "method": "GET",
       "path": "/api/auth/google/callback",
       "file": "server/index.js",
-      "line": 1466,
+      "line": 1470,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store');\n  let intended = null;\n  let stage = 'state';\n  try {\n    const cookies = readCookies(req.headers.cookie);\n    const [savedState, cookieIntent = 'signin'] = String(cookie",
       "dependencies": {
         "tables": [
@@ -2728,7 +2728,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1466",
+          "server/index.js#anonymous:1470",
           "server/index.js#clearGoogleOAuthStateCookie",
           "server/index.js#expired",
           "server/index.js#googleCredentialsFor",
@@ -2858,12 +2858,12 @@
       "method": "GET",
       "path": "/auth/callback",
       "file": "server/index.js",
-      "line": 1544,
+      "line": 1548,
       "guards": ", (req, res) => {\n  const query = String(req.originalUrl || req.url || '').split('?')[1];\n  res.redirect(302, `/api/auth/google/callback${query ? `?${query}` : ''}`);\n})",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1544"
+          "server/index.js#anonymous:1548"
         ],
         "sql": [],
         "configuration": [
@@ -2892,12 +2892,12 @@
       "method": "GET",
       "path": "/auth/callback/",
       "file": "server/index.js",
-      "line": 1544,
+      "line": 1548,
       "guards": ", (req, res) => {\n  const query = String(req.originalUrl || req.url || '').split('?')[1];\n  res.redirect(302, `/api/auth/google/callback${query ? `?${query}` : ''}`);\n})",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1544"
+          "server/index.js#anonymous:1548"
         ],
         "sql": [],
         "configuration": [
@@ -2926,7 +2926,7 @@
       "method": "GET",
       "path": "/api/auth/me",
       "file": "server/index.js",
-      "line": 1549,
+      "line": 1553,
       "guards": ", createSessionEndpoint({ authenticated, readCookies, SESSION_COOKIE, config, clearSessionCookie, tokenIsRevoked, getCmsUserById, getPortalUserById, sessionUpdatedAt, effectiveAccessFor, googleOnboarding, logApiFailure }))",
       "dependencies": {
         "tables": [
@@ -3029,12 +3029,12 @@
       "method": "POST",
       "path": "/api/auth/renew",
       "file": "server/index.js",
-      "line": 1551,
+      "line": 1555,
       "guards": ", (req, res) => {\n  const session = req.apiSession;\n  if (!session || session.exp <= Date.now() || (session.idleExpiresAt != null && session.idleExpiresAt <= Date.now())) return res.status(401).json({ error: 'Your session has expired. Sign ",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1551"
+          "server/index.js#anonymous:1555"
         ],
         "sql": [],
         "configuration": [
@@ -3066,7 +3066,7 @@
       "method": "PATCH",
       "path": "/api/account/password",
       "file": "server/index.js",
-      "line": 1560,
+      "line": 1564,
       "guards": ", admin, async (req, res) => {\n  try {\n    const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';\n    const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';\n ",
       "dependencies": {
         "tables": [
@@ -3075,7 +3075,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1560",
+          "server/index.js#anonymous:1564",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -3184,7 +3184,7 @@
       "method": "POST",
       "path": "/api/account/avatar",
       "file": "server/index.js",
-      "line": 1597,
+      "line": 1601,
       "guards": ", admin, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '5mb' }), async (req, res) => {\n  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();\n  const bytes = req.body;\n  const extension",
       "dependencies": {
         "tables": [
@@ -3194,9 +3194,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1597",
-          "server/index.js#anonymous:1613",
-          "server/index.js#anonymous:1616",
+          "server/index.js#anonymous:1601",
+          "server/index.js#anonymous:1617",
+          "server/index.js#anonymous:1620",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -3267,7 +3267,7 @@
       "method": "GET",
       "path": "/api/account/avatar",
       "file": "server/index.js",
-      "line": 1625,
+      "line": 1629,
       "guards": ", admin, async (req, res) => {\n  try {\n    const account = await getCmsUserById(req.admin.id);\n    if (!account?.avatar_storage_path) {\n      res.set('Cache-Control', 'no-store, private');\n      return res.sendStatus(404);\n    }\n    const b",
       "dependencies": {
         "tables": [
@@ -3277,8 +3277,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1625",
-          "server/index.js#anonymous:1647",
+          "server/index.js#anonymous:1629",
+          "server/index.js#anonymous:1651",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -3350,7 +3350,7 @@
       "method": "GET",
       "path": "/api/account/mfa",
       "file": "server/index.js",
-      "line": 1665,
+      "line": 1669,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {const account=await getCmsUserById(req.admin.id);res.json({enabled:Boolean(account.mfa_enabled),verifiedAt:account.mfa_verified_at||null});}\n  catch {res.status",
       "dependencies": {
         "tables": [
@@ -3359,7 +3359,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1665",
+          "server/index.js#anonymous:1669",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -3411,7 +3411,7 @@
       "method": "POST",
       "path": "/api/account/mfa/setup",
       "file": "server/index.js",
-      "line": 1670,
+      "line": 1674,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {\n    const account=await cmsMfaAccount(req,res);if(!account)return;\n    if(account.mfa_enabled)return res.status(409).json({error:'Authenticator verification is",
       "dependencies": {
         "tables": [
@@ -3420,7 +3420,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1670",
+          "server/index.js#anonymous:1674",
           "server/index.js#authenticated",
           "server/index.js#cmsMfaAccount",
           "server/index.js#readCookies",
@@ -3487,7 +3487,7 @@
       "method": "POST",
       "path": "/api/account/mfa/activate",
       "file": "server/index.js",
-      "line": 1683,
+      "line": 1687,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {\n    const account=await cmsMfaAccount(req,res);if(!account)return;\n    if(account.mfa_enabled)return res.status(409).json({error:'Authenticator verification is",
       "dependencies": {
         "tables": [
@@ -3496,9 +3496,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1683",
-          "server/index.js#anonymous:1689",
-          "server/index.js#anonymous:1696",
+          "server/index.js#anonymous:1687",
+          "server/index.js#anonymous:1693",
+          "server/index.js#anonymous:1700",
           "server/index.js#authenticated",
           "server/index.js#cmsMfaAccount",
           "server/index.js#makeToken",
@@ -3569,7 +3569,7 @@
       "method": "POST",
       "path": "/api/account/mfa/disable",
       "file": "server/index.js",
-      "line": 1702,
+      "line": 1706,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {\n    const account=await cmsMfaAccount(req,res);if(!account)return;\n    if(!account.mfa_enabled)return res.status(409).json({error:'Authenticator verification i",
       "dependencies": {
         "tables": [
@@ -3578,7 +3578,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1702",
+          "server/index.js#anonymous:1706",
           "server/index.js#authenticated",
           "server/index.js#cmsMfaAccount",
           "server/index.js#makeToken",
@@ -3657,7 +3657,7 @@
       "method": "GET",
       "path": "/api/auth/mfa/status",
       "file": "server/index.js",
-      "line": 1717,
+      "line": 1721,
       "guards": ", resident, (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  res.json({ enabled: req.resident.mfa_enabled === true || req.resident.mfa_enabled === 1, verifiedAt: req.resident.mfa_verified_at || null });\n})",
       "dependencies": {
         "tables": [
@@ -3666,7 +3666,7 @@
           "resident_profiles"
         ],
         "services": [
-          "server/index.js#anonymous:1717",
+          "server/index.js#anonymous:1721",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#resident",
@@ -3721,7 +3721,7 @@
       "method": "POST",
       "path": "/api/auth/change-password",
       "file": "server/index.js",
-      "line": 1722,
+      "line": 1726,
       "guards": ", resident, async (req, res) => {\n  try {\n    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';\n    const password = typeof req.body?.password === 'string' ? req.body.password : '';\n    i",
       "dependencies": {
         "tables": [
@@ -3731,7 +3731,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1722",
+          "server/index.js#anonymous:1726",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -3840,7 +3840,7 @@
       "method": "POST",
       "path": "/api/auth/mfa/setup",
       "file": "server/index.js",
-      "line": 1746,
+      "line": 1750,
       "guards": ", resident, async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    if (req.resident.mfa_enabled === true || req.resident.mfa_enabled === 1) return res.status(409).json({ error: 'MFA is already enabled.' });",
       "dependencies": {
         "tables": [
@@ -3849,7 +3849,7 @@
           "resident_profiles"
         ],
         "services": [
-          "server/index.js#anonymous:1746",
+          "server/index.js#anonymous:1750",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#resident",
@@ -3913,7 +3913,7 @@
       "method": "POST",
       "path": "/api/auth/mfa/activate",
       "file": "server/index.js",
-      "line": 1762,
+      "line": 1766,
       "guards": ", resident, async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const key = stateKey('mfa-enrollment', String(req.body.enrollmentId || ''));\n    const result = await stateTransaction(key, async current =",
       "dependencies": {
         "tables": [
@@ -3923,9 +3923,9 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1762",
           "server/index.js#anonymous:1766",
-          "server/index.js#anonymous:1776",
+          "server/index.js#anonymous:1770",
+          "server/index.js#anonymous:1780",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -4000,7 +4000,7 @@
       "method": "POST",
       "path": "/api/auth/mfa/disable/request",
       "file": "server/index.js",
-      "line": 1785,
+      "line": 1789,
       "guards": ", resident, async (req, res) => {\n  try {\n    if (!(req.resident.mfa_enabled === true || req.resident.mfa_enabled === 1)) return res.status(409).json({ error: 'MFA is not enabled.' });\n    const throttle = await actionThrottle('mfa-disable-",
       "dependencies": {
         "tables": [
@@ -4009,7 +4009,7 @@
           "resident_profiles"
         ],
         "services": [
-          "server/index.js#anonymous:1785",
+          "server/index.js#anonymous:1789",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#resident",
@@ -4091,7 +4091,7 @@
       "method": "POST",
       "path": "/api/auth/mfa/disable/confirm",
       "file": "server/index.js",
-      "line": 1795,
+      "line": 1799,
       "guards": ", resident, async (req, res) => {\n  try {\n    const payload = await verifyCode(String(req.body.challengeId || ''), String(req.body.code || ''), 'mfa-disable');\n    if (!payload || payload.userId !== req.resident.id) return res.status(401).j",
       "dependencies": {
         "tables": [
@@ -4101,7 +4101,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1795",
+          "server/index.js#anonymous:1799",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -4170,12 +4170,12 @@
       "method": "POST",
       "path": "/api/auth/logout",
       "file": "server/index.js",
-      "line": 1807,
+      "line": 1811,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store');\n  const cookieSession = authenticated(req);\n  for (const session of [cookieSession].filter(Boolean)) {\n    const remaining = Math.max(1, session.exp - Date.now());\n    tr",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1807",
+          "server/index.js#anonymous:1811",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#clearSessionCookie",
@@ -4231,7 +4231,7 @@
       "method": "GET",
       "path": "/api/auth/sessions",
       "file": "server/index.js",
-      "line": 1847,
+      "line": 1851,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const context = await ownedSessionContext(req);\n    if (!context) return res.status(401).json({ error: 'Authentication required.' });\n    const remem",
       "dependencies": {
         "tables": [
@@ -4240,7 +4240,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1847",
+          "server/index.js#anonymous:1851",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#ownedSessionContext",
@@ -4312,12 +4312,12 @@
       "method": "DELETE",
       "path": "/api/auth/remembered-browsers/:id",
       "file": "server/index.js",
-      "line": 1885,
+      "line": 1889,
       "guards": ", async (req, res) => {\n  try {\n    const result = await trustedMfaBrowser.forget({\n      user: req.apiAccount, kind: req.apiSession.kind, id: req.params.id, token: browserTrustToken(req),\n    });\n    if (!result) return res.status(404).jso",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1885",
+          "server/index.js#anonymous:1889",
           "server/index.js#browserTrustToken",
           "server/index.js#readCookies",
           "server/src/services/trustedMfaBrowser.js#trustedBrowserCookie",
@@ -4352,7 +4352,7 @@
       "method": "DELETE",
       "path": "/api/auth/sessions/:sessionId",
       "file": "server/index.js",
-      "line": 1898,
+      "line": 1902,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const context = await ownedSessionContext(req);\n    if (!context) return res.status(401).json({ error: 'Authentication required.' });\n    if (!isRedi",
       "dependencies": {
         "tables": [
@@ -4361,7 +4361,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1898",
+          "server/index.js#anonymous:1902",
           "server/index.js#authenticated",
           "server/index.js#clearSessionCookie",
           "server/index.js#ownedSessionContext",
@@ -4435,7 +4435,7 @@
       "method": "DELETE",
       "path": "/api/auth/sessions",
       "file": "server/index.js",
-      "line": 1925,
+      "line": 1929,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const context = await ownedSessionContext(req);\n    if (!context) return res.status(401).json({ error: 'Authentication required.' });\n    if (!isRedi",
       "dependencies": {
         "tables": [
@@ -4444,7 +4444,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1925",
+          "server/index.js#anonymous:1929",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#clearSessionCookie",
@@ -4519,7 +4519,7 @@
       "method": "POST",
       "path": "/api/portal-auth/login",
       "file": "server/index.js",
-      "line": 1957,
+      "line": 1961,
       "guards": ", loginUser)",
       "dependencies": {
         "tables": [
@@ -4674,7 +4674,7 @@
       "method": "POST",
       "path": "/api/auth/verify-code",
       "file": "server/index.js",
-      "line": 1958,
+      "line": 1962,
       "guards": ", async (req, res) => {\n  try {\n    const { challengeId, code } = req.body || {};\n    const ended = () => res.status(401).json({ error: 'This verification request has expired. Sign in again.', code: 'email_challenge_ended' });\n    if (typeo",
       "dependencies": {
         "tables": [
@@ -4685,7 +4685,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1958",
+          "server/index.js#anonymous:1962",
           "server/index.js#authenticated",
           "server/index.js#authenticatorEnrolled",
           "server/index.js#browserTrustToken",
@@ -4781,7 +4781,7 @@
       "method": "POST",
       "path": "/api/auth/resend-code",
       "file": "server/index.js",
-      "line": 2007,
+      "line": 2011,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const { challengeId } = req.body || {};\n    const sameChallengeError = { error: 'This verification request has expired. Sign in again.' };\n    if (ty",
       "dependencies": {
         "tables": [
@@ -4791,7 +4791,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:2007",
+          "server/index.js#anonymous:2011",
           "server/index.js#sessionUpdatedAt",
           "server/index.js#verifyBrowserProof",
           "server/src/config/DatabaseSettingsProvider.js#getConfigPool",
@@ -4885,7 +4885,7 @@
       "method": "POST",
       "path": "/api/auth/forgot-password",
       "file": "server/index.js",
-      "line": 2040,
+      "line": 2044,
       "guards": ", async (req, res) => {\n  try {\n    const proofKey = normalizeProofPublicKey(req.body?.proofKey);\n    if (!proofKey || !verifyBrowserProof(req, proofKey)) return res.status(422).json({ error: 'This browser could not establish a secure passw",
       "dependencies": {
         "tables": [
@@ -4894,7 +4894,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:2040",
+          "server/index.js#anonymous:2044",
           "server/index.js#isValidEmail",
           "server/index.js#verifyBrowserProof",
           "server/src/email/templates/verificationCode.js#escapeHtml",
@@ -4975,12 +4975,12 @@
       "method": "POST",
       "path": "/api/auth/forgot-password/verify",
       "file": "server/index.js",
-      "line": 2078,
+      "line": 2082,
       "guards": ", async (req, res) => {\n  try {\n    const payload = await verifyCode(String(req.body.challengeId || ''), String(req.body.code || ''), 'password-reset');\n    if (!payload) return res.status(401).json({ error: 'Invalid or expired verification",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:2078",
+          "server/index.js#anonymous:2082",
           "server/index.js#setPasswordResetCookie",
           "server/index.js#verifyBrowserProof",
           "server/src/services/authSecurity.js#verifyCode",
@@ -5023,7 +5023,7 @@
       "method": "POST",
       "path": "/api/auth/renew-password",
       "file": "server/index.js",
-      "line": 2090,
+      "line": 2094,
       "guards": ", async (req, res) => {\n  try {\n    const password = typeof req.body?.password === 'string' ? req.body.password : null;\n    if (!passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'))) return res.status(422).json({ er",
       "dependencies": {
         "tables": [
@@ -5033,7 +5033,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:2090",
+          "server/index.js#anonymous:2094",
           "server/index.js#expired",
           "server/index.js#readCookies",
           "server/index.js#setPasswordResetCookie",
@@ -5122,7 +5122,7 @@
       "method": "POST",
       "path": "/api/portal-auth/register",
       "file": "server/index.js",
-      "line": 2112,
+      "line": 2116,
       "guards": ", async (req, res) => {\n  try {\n    if (!publicRegistrationAllowed(config)) return res.status(403).json({ error: 'Public registration is disabled.' });\n    const proofKey = normalizeProofPublicKey(req.body?.proofKey);\n    if (!proofKey || !",
       "dependencies": {
         "tables": [
@@ -5133,8 +5133,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2112",
-          "server/index.js#anonymous:2118",
+          "server/index.js#anonymous:2116",
+          "server/index.js#anonymous:2122",
           "server/index.js#authenticated",
           "server/index.js#isValidEmail",
           "server/index.js#makeToken",
@@ -5271,12 +5271,12 @@
       "method": "GET",
       "path": "/api/internal/jobs/:name",
       "file": "server/index.js",
-      "line": 2165,
+      "line": 2169,
       "guards": ", async (req, res) => {\n  const { authorizedCron, runScheduledJob } = await import('./src/services/scheduledJobs.js');\n  if (!authorizedCron(req.get('authorization'))) return res.status(401).json({ error: 'Scheduler authentication required.",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:2165"
+          "server/index.js#anonymous:2169"
         ],
         "sql": [],
         "configuration": [
@@ -5305,7 +5305,7 @@
       "method": "POST",
       "path": "/api/newsletter/subscriptions",
       "file": "server/index.js",
-      "line": 2222,
+      "line": 2226,
       "guards": ", newsletterHandlers.subscribe)",
       "dependencies": {
         "tables": [],
@@ -5507,7 +5507,7 @@
       "method": "POST",
       "path": "/api/newsletter/confirm/:token",
       "file": "server/index.js",
-      "line": 2223,
+      "line": 2227,
       "guards": ", newsletterHandlers.confirm)",
       "dependencies": {
         "tables": [],
@@ -5529,7 +5529,7 @@
       "method": "GET",
       "path": "/api/newsletter/unsubscribe/:token",
       "file": "server/index.js",
-      "line": 2224,
+      "line": 2228,
       "guards": ", newsletterHandlers.unsubscribe)",
       "dependencies": {
         "tables": [],
@@ -5551,15 +5551,15 @@
       "method": "GET",
       "path": "/api/public/config",
       "file": "server/index.js",
-      "line": 2238,
+      "line": 2242,
       "guards": ", async (req, res) => {\n  // This response contains only intentionally public bootstrap settings. Do\n  // not treat browser navigation, Referer, Origin, or Fetch Metadata headers\n  // as an authorization mechanism; CORS is applied centrally",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:2238",
-          "server/index.js#anonymous:2247",
-          "server/index.js#anonymous:2249",
+          "server/index.js#anonymous:2242",
           "server/index.js#anonymous:2251",
+          "server/index.js#anonymous:2253",
+          "server/index.js#anonymous:2255",
           "server/src/services/publicCache.js#publicCacheHeaders",
           "server/src/services/websiteAnalyticsRoutes.js#isAnalyticsCollectionEnabled"
         ],
@@ -5644,7 +5644,7 @@
       "method": "GET",
       "path": "/api/admin/reports",
       "file": "server/index.js",
-      "line": 2278,
+      "line": 2282,
       "guards": ", admin, permission('reports.view'), async (req, res) => {\n  if (!config.get('features.reports')) return res.status(403).json({ error: 'Reports are disabled.' });\n  try { const articles = await getNewsArticles(); res.json({ generatedAt: new",
       "dependencies": {
         "tables": [
@@ -5655,8 +5655,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2278",
-          "server/index.js#anonymous:2280",
+          "server/index.js#anonymous:2282",
+          "server/index.js#anonymous:2284",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -5711,7 +5711,7 @@
       "method": "GET",
       "path": "/api/admin/privacy-requests",
       "file": "server/index.js",
-      "line": 2288,
+      "line": 2292,
       "guards": ", admin, privacyAdmin, async (req, res) => {\n  const pool = await getPortalPool(), [requests] = await pool.execute('SELECT * FROM privacy_requests ORDER BY created_at DESC');\n  const result = await Promise.all(requests.map(async request => ",
       "dependencies": {
         "tables": [
@@ -5722,8 +5722,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2288",
-          "server/index.js#anonymous:2290",
+          "server/index.js#anonymous:2292",
+          "server/index.js#anonymous:2294",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -5777,7 +5777,7 @@
       "method": "PATCH",
       "path": "/api/admin/privacy-requests/:id",
       "file": "server/index.js",
-      "line": 2293,
+      "line": 2297,
       "guards": ", admin, privacyAdmin, async (req, res) => {\n  const allowed = new Set(['submitted', 'identity_verified', 'under_review', 'processing', 'completed', 'additional_information_required', 'partially_completed', 'rejected_unable_to_delete', 'can",
       "dependencies": {
         "tables": [
@@ -5788,7 +5788,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2293",
+          "server/index.js#anonymous:2297",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -5845,7 +5845,7 @@
       "method": "POST",
       "path": "/api/admin/integrations/test",
       "file": "server/index.js",
-      "line": 2305,
+      "line": 2309,
       "guards": ", admin, permission('system.settings.manage'), async (req, res) => {\n  try { await integrationRequest('health'); res.json({ ok: true }); }\n  catch { res.status(422).json({ error: 'Integration health check failed. Check configuration and cre",
       "dependencies": {
         "tables": [
@@ -5854,7 +5854,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2305",
+          "server/index.js#anonymous:2309",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -5910,7 +5910,7 @@
       "method": "POST",
       "path": "/api/admin/notifications/test",
       "file": "server/index.js",
-      "line": 2309,
+      "line": 2313,
       "guards": ", admin, permission('system.settings.manage'), async (req, res) => {\n  if (!config.get('notifications.enabled') || !config.get('notifications.emailEnabled')) return res.status(403).json({ error: 'Email notifications are disabled.' });\n  try",
       "dependencies": {
         "tables": [
@@ -5919,7 +5919,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2309",
+          "server/index.js#anonymous:2313",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -5981,7 +5981,7 @@
       "method": "GET",
       "path": "/api/notifications",
       "file": "server/index.js",
-      "line": 2314,
+      "line": 2318,
       "guards": ", async (req, res) => {\n  if (!config.get('notifications.enabled')) return res.status(403).json({ error: 'Notifications are disabled.' });\n  try {\n    const notifications = await cacheService.getOrSetStale('notifications', 'latest', async (",
       "dependencies": {
         "tables": [
@@ -5989,11 +5989,11 @@
           "news"
         ],
         "services": [
-          "server/index.js#anonymous:2314",
-          "server/index.js#anonymous:2317",
           "server/index.js#anonymous:2318",
-          "server/index.js#anonymous:2319",
           "server/index.js#anonymous:2321",
+          "server/index.js#anonymous:2322",
+          "server/index.js#anonymous:2323",
+          "server/index.js#anonymous:2325",
           "server/src/repositories/categoryRepository.js#getCategories",
           "server/src/repositories/newsRepository.js#getNewsArticles",
           "server/src/repositories/postgresCompatibility.js#getLocalDb",
@@ -6032,7 +6032,7 @@
       "method": "GET",
       "path": "/api/news",
       "file": "server/index.js",
-      "line": 2329,
+      "line": 2333,
       "guards": ", async (req, res) => {\n  const debugPublicNews = String(process.env.PUBLIC_CONTENT_DEBUG || '').toLowerCase() === 'true';\n  const logPublicNews = (event, details = {}) => {\n    if (!debugPublicNews) return;\n    console.info(JSON.stringify(",
       "dependencies": {
         "tables": [
@@ -6057,31 +6057,31 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2329",
-          "server/index.js#anonymous:2354",
-          "server/index.js#anonymous:2355",
-          "server/index.js#anonymous:2357",
-          "server/index.js#anonymous:2363",
-          "server/index.js#anonymous:2368",
-          "server/index.js#anonymous:2371",
+          "server/index.js#anonymous:2333",
+          "server/index.js#anonymous:2358",
+          "server/index.js#anonymous:2359",
+          "server/index.js#anonymous:2361",
+          "server/index.js#anonymous:2367",
           "server/index.js#anonymous:2372",
-          "server/index.js#anonymous:2373",
+          "server/index.js#anonymous:2375",
           "server/index.js#anonymous:2376",
           "server/index.js#anonymous:2377",
-          "server/index.js#anonymous:2382",
-          "server/index.js#anonymous:2384",
-          "server/index.js#anonymous:2385",
-          "server/index.js#anonymous:2387",
+          "server/index.js#anonymous:2380",
+          "server/index.js#anonymous:2381",
+          "server/index.js#anonymous:2386",
+          "server/index.js#anonymous:2388",
           "server/index.js#anonymous:2389",
+          "server/index.js#anonymous:2391",
           "server/index.js#anonymous:2393",
           "server/index.js#anonymous:2397",
-          "server/index.js#anonymous:2399",
-          "server/index.js#anonymous:2400",
           "server/index.js#anonymous:2401",
-          "server/index.js#anonymous:2402",
           "server/index.js#anonymous:2403",
+          "server/index.js#anonymous:2404",
+          "server/index.js#anonymous:2405",
           "server/index.js#anonymous:2406",
+          "server/index.js#anonymous:2407",
           "server/index.js#anonymous:2410",
+          "server/index.js#anonymous:2414",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#buildResponse",
@@ -6394,7 +6394,7 @@
       "method": "GET",
       "path": "/api/admin/news",
       "file": "server/index.js",
-      "line": 2329,
+      "line": 2333,
       "guards": ", async (req, res) => {\n  const debugPublicNews = String(process.env.PUBLIC_CONTENT_DEBUG || '').toLowerCase() === 'true';\n  const logPublicNews = (event, details = {}) => {\n    if (!debugPublicNews) return;\n    console.info(JSON.stringify(",
       "dependencies": {
         "tables": [
@@ -6419,31 +6419,31 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2329",
-          "server/index.js#anonymous:2354",
-          "server/index.js#anonymous:2355",
-          "server/index.js#anonymous:2357",
-          "server/index.js#anonymous:2363",
-          "server/index.js#anonymous:2368",
-          "server/index.js#anonymous:2371",
+          "server/index.js#anonymous:2333",
+          "server/index.js#anonymous:2358",
+          "server/index.js#anonymous:2359",
+          "server/index.js#anonymous:2361",
+          "server/index.js#anonymous:2367",
           "server/index.js#anonymous:2372",
-          "server/index.js#anonymous:2373",
+          "server/index.js#anonymous:2375",
           "server/index.js#anonymous:2376",
           "server/index.js#anonymous:2377",
-          "server/index.js#anonymous:2382",
-          "server/index.js#anonymous:2384",
-          "server/index.js#anonymous:2385",
-          "server/index.js#anonymous:2387",
+          "server/index.js#anonymous:2380",
+          "server/index.js#anonymous:2381",
+          "server/index.js#anonymous:2386",
+          "server/index.js#anonymous:2388",
           "server/index.js#anonymous:2389",
+          "server/index.js#anonymous:2391",
           "server/index.js#anonymous:2393",
           "server/index.js#anonymous:2397",
-          "server/index.js#anonymous:2399",
-          "server/index.js#anonymous:2400",
           "server/index.js#anonymous:2401",
-          "server/index.js#anonymous:2402",
           "server/index.js#anonymous:2403",
+          "server/index.js#anonymous:2404",
+          "server/index.js#anonymous:2405",
           "server/index.js#anonymous:2406",
+          "server/index.js#anonymous:2407",
           "server/index.js#anonymous:2410",
+          "server/index.js#anonymous:2414",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#buildResponse",
@@ -6574,7 +6574,7 @@
       "method": "GET",
       "path": "/api/news/:slug",
       "file": "server/index.js",
-      "line": 2557,
+      "line": 2561,
       "guards": ", async (req, res) => {\n  const identifier = queryValue(req.params.slug).trim();\n  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(identifier)) return res.status(404).json({ error: 'Article not found.' });\n  try {\n    // Public links normally",
       "dependencies": {
         "tables": [
@@ -6598,8 +6598,8 @@
           "website_content_view_daily"
         ],
         "services": [
-          "server/index.js#anonymous:2557",
-          "server/index.js#anonymous:2573",
+          "server/index.js#anonymous:2561",
+          "server/index.js#anonymous:2577",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -6904,7 +6904,7 @@
       "method": "GET",
       "path": "/api/admin/news/:slug",
       "file": "server/index.js",
-      "line": 2557,
+      "line": 2561,
       "guards": ", async (req, res) => {\n  const identifier = queryValue(req.params.slug).trim();\n  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(identifier)) return res.status(404).json({ error: 'Article not found.' });\n  try {\n    // Public links normally",
       "dependencies": {
         "tables": [
@@ -6928,8 +6928,8 @@
           "website_content_view_daily"
         ],
         "services": [
-          "server/index.js#anonymous:2557",
-          "server/index.js#anonymous:2573",
+          "server/index.js#anonymous:2561",
+          "server/index.js#anonymous:2577",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -7052,7 +7052,7 @@
       "method": "POST",
       "path": "/api/news",
       "file": "server/index.js",
-      "line": 2610,
+      "line": 2614,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  if (!validateArticle(req.body, res)) return;\n  const categories = await getCategories();\n  if (req.body.category_id && !categories.some((category) => category.id === req.bo",
       "dependencies": {
         "tables": [
@@ -7067,8 +7067,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2610",
-          "server/index.js#anonymous:2613",
+          "server/index.js#anonymous:2614",
+          "server/index.js#anonymous:2617",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -7354,7 +7354,7 @@
       "method": "POST",
       "path": "/api/news/drafts",
       "file": "server/index.js",
-      "line": 2623,
+      "line": 2627,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  const body = { ...req.body, status: 'draft' };\n  if (!validateDraft(body, res)) return;\n  try {\n    const categories = await getCategories();\n    if (body.category_id && !c",
       "dependencies": {
         "tables": [
@@ -7368,8 +7368,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2623",
-          "server/index.js#anonymous:2628",
+          "server/index.js#anonymous:2627",
+          "server/index.js#anonymous:2632",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -7467,7 +7467,7 @@
       "method": "PUT",
       "path": "/api/news/:id",
       "file": "server/index.js",
-      "line": 2646,
+      "line": 2650,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  if (!validateArticle(req.body, res)) return;\n  const categories = await getCategories();\n  if (req.body.category_id && !categories.some((category) => category.id === req.bo",
       "dependencies": {
         "tables": [
@@ -7482,8 +7482,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2646",
-          "server/index.js#anonymous:2649",
+          "server/index.js#anonymous:2650",
+          "server/index.js#anonymous:2653",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -7768,7 +7768,7 @@
       "method": "PATCH",
       "path": "/api/news/:id/draft",
       "file": "server/index.js",
-      "line": 2660,
+      "line": 2664,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  const body = { ...req.body, status: 'draft', published_at: null };\n  if (!validateDraft(body, res)) return;\n  const categories = await getCategories();\n  if (body.category_",
       "dependencies": {
         "tables": [
@@ -7782,8 +7782,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2660",
           "server/index.js#anonymous:2664",
+          "server/index.js#anonymous:2668",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -8060,7 +8060,7 @@
       "method": "DELETE",
       "path": "/api/news/:id",
       "file": "server/index.js",
-      "line": 2686,
+      "line": 2690,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  await deleteNewsArticle(req.params.id);\n  await invalidatePublicNewsCaches();\n  res.status(204).end();\n})",
       "dependencies": {
         "tables": [
@@ -8071,7 +8071,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2686",
+          "server/index.js#anonymous:2690",
           "server/index.js#authenticated",
           "server/index.js#invalidatePublicNewsCaches",
           "server/index.js#permission",
@@ -8313,7 +8313,7 @@
       "method": "POST",
       "path": "/api/news/bulk",
       "file": "server/index.js",
-      "line": 2692,
+      "line": 2696,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  try {\n    const { ids, action } = req.body || {};\n    if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: \"Select at least one article\" });\n    if ",
       "dependencies": {
         "tables": [
@@ -8324,7 +8324,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2692",
+          "server/index.js#anonymous:2696",
           "server/index.js#authenticated",
           "server/index.js#invalidatePublicNewsCaches",
           "server/index.js#permission",
@@ -8386,16 +8386,16 @@
       "method": "GET",
       "path": "/api/categories",
       "file": "server/index.js",
-      "line": 2707,
+      "line": 2711,
       "guards": ", async (req, res) => {\n  try {\n    const categories = await cacheService.getOrSetStale('categories-public', 'public', async () => {\n      const connectionString = getActiveDatabaseConnectionOptions('database')?.connectionString;\n      cons",
       "dependencies": {
         "tables": [
           "categories"
         ],
         "services": [
-          "server/index.js#anonymous:2707",
-          "server/index.js#anonymous:2709",
           "server/index.js#anonymous:2711",
+          "server/index.js#anonymous:2713",
+          "server/index.js#anonymous:2715",
           "server/index.js#logApiFailure",
           "server/src/repositories/categoryRepository.js#getCategories",
           "server/src/repositories/postgresCompatibility.js#getLocalDb",
@@ -8440,15 +8440,15 @@
       "method": "GET",
       "path": "/api/popular-services",
       "file": "server/index.js",
-      "line": 2725,
+      "line": 2729,
       "guards": ", async (req, res) => {\n  const requestedLimit = Number(queryValue(req.query.limit, '3'));\n  if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 6) {\n    return res.status(400).json({ error: 'The limit must be an",
       "dependencies": {
         "tables": [
           "popular_services"
         ],
         "services": [
-          "server/index.js#anonymous:2725",
-          "server/index.js#anonymous:2734",
+          "server/index.js#anonymous:2729",
+          "server/index.js#anonymous:2738",
           "server/index.js#queryValue",
           "server/src/repositories/popularServicesRepository.js#getPopularServices",
           "server/src/services/database.js#getCmsPool",
@@ -8486,7 +8486,7 @@
       "method": "GET",
       "path": "/api/officials/directory",
       "file": "server/index.js",
-      "line": 2754,
+      "line": 2758,
       "guards": ", async (req, res) => {\n  try {\n    const status = ['all', 'current', 'previous', 'future', 'unknown'].includes(req.query.status) ? req.query.status : 'all';\n    const barangayId = typeof req.query.barangay === 'string' && /^[a-z0-9-]{1,120",
       "dependencies": {
         "tables": [
@@ -8496,8 +8496,8 @@
           "site_pages"
         ],
         "services": [
-          "server/index.js#anonymous:2754",
-          "server/index.js#anonymous:2759",
+          "server/index.js#anonymous:2758",
+          "server/index.js#anonymous:2763",
           "server/src/repositories/governmentOfficialsRepository.js#assignmentRows",
           "server/src/repositories/governmentOfficialsRepository.js#filterItems",
           "server/src/repositories/governmentOfficialsRepository.js#getOfficialDirectory",
@@ -8542,7 +8542,7 @@
       "method": "GET",
       "path": "/api/officials",
       "file": "server/index.js",
-      "line": 2764,
+      "line": 2768,
       "guards": ", async (req, res) => {\n  try {\n    const content = await cacheService.getOrSetStale('officials-public', 'public', async () => {\n    const content = await decorateLegacyOfficials(sanitizeOfficials(await getOfficials()) || {});\n    const gro",
       "dependencies": {
         "tables": [
@@ -8552,8 +8552,8 @@
           "site_pages"
         ],
         "services": [
-          "server/index.js#anonymous:2764",
-          "server/index.js#anonymous:2766",
+          "server/index.js#anonymous:2768",
+          "server/index.js#anonymous:2770",
           "server/index.js#refreshPhoto",
           "server/index.js#refreshStoredPhoto",
           "server/src/repositories/governmentOfficialsRepository.js#assignmentRows",
@@ -8617,7 +8617,7 @@
       "method": "PUT",
       "path": "/api/officials",
       "file": "server/index.js",
-      "line": 2794,
+      "line": 2798,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    if (!req.body || typeof req.body !== 'object') return res.status(422).json({ error: 'Invalid officials content.' });\n    // `directory` is a read model added to GET ",
       "dependencies": {
         "tables": [
@@ -8634,7 +8634,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2794",
+          "server/index.js#anonymous:2798",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -8734,7 +8734,7 @@
       "method": "GET",
       "path": "/api/admin/officials/data-quality",
       "file": "server/index.js",
-      "line": 2811,
+      "line": 2815,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try { res.json(await officialsDataQuality()); }\n  catch (error) { console.error('Officials data-quality lookup failed:', error.message); res.status(503).json({ error: 'Officia",
       "dependencies": {
         "tables": [
@@ -8747,7 +8747,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2811",
+          "server/index.js#anonymous:2815",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -8806,7 +8806,7 @@
       "method": "POST",
       "path": "/api/admin/official-assignments",
       "file": "server/index.js",
-      "line": 2815,
+      "line": 2819,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const official = await createHistoricalOfficeAssignment(req.body || {}, req.admin.id);\n    await auditDirectoryAction(req, 'HISTORICAL_OFFICIAL_ASSIGNMENT_CREATED', ",
       "dependencies": {
         "tables": [
@@ -8819,7 +8819,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2815",
+          "server/index.js#anonymous:2819",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -8902,7 +8902,7 @@
       "method": "GET",
       "path": "/api/admin/official-assignments/:id/matches",
       "file": "server/index.js",
-      "line": 2822,
+      "line": 2826,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id); if (!assignmentId) return res.status(422).json({ error: 'Invalid official assignment.' });\n    const year = Numbe",
       "dependencies": {
         "tables": [
@@ -8916,7 +8916,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2822",
+          "server/index.js#anonymous:2826",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -8993,7 +8993,7 @@
       "method": "POST",
       "path": "/api/admin/official-assignments/:id/connect",
       "file": "server/index.js",
-      "line": 2829,
+      "line": 2833,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id);\n    const { person_id: personId, contest_id: contestId, year } = req.body || {};\n    if (!assignmentId || typeof ",
       "dependencies": {
         "tables": [
@@ -9009,7 +9009,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2829",
+          "server/index.js#anonymous:2833",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -9100,7 +9100,7 @@
       "method": "POST",
       "path": "/api/admin/official-assignments/:id/refresh",
       "file": "server/index.js",
-      "line": 2840,
+      "line": 2844,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id); if (!assignmentId) return res.status(422).json({ error: 'Invalid official assignment.' });\n    const previous = a",
       "dependencies": {
         "tables": [
@@ -9116,7 +9116,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2840",
+          "server/index.js#anonymous:2844",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -9204,7 +9204,7 @@
       "method": "POST",
       "path": "/api/admin/official-assignments/:id/disconnect",
       "file": "server/index.js",
-      "line": 2849,
+      "line": 2853,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id); if (!assignmentId) return res.status(422).json({ error: 'Invalid official assignment.' });\n    const previous = a",
       "dependencies": {
         "tables": [
@@ -9217,7 +9217,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2849",
+          "server/index.js#anonymous:2853",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -9292,7 +9292,7 @@
       "method": "POST",
       "path": "/api/admin/official-assignments/:id/reject",
       "file": "server/index.js",
-      "line": 2858,
+      "line": 2862,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id);\n    const { person_id: personId, contest_id: contestId, year } = req.body || {};\n    if (!assignmentId || typeof ",
       "dependencies": {
         "tables": [
@@ -9307,7 +9307,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2858",
+          "server/index.js#anonymous:2862",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -9392,7 +9392,7 @@
       "method": "GET",
       "path": "/api/barangays",
       "file": "server/index.js",
-      "line": 2869,
+      "line": 2873,
       "guards": ", async (req, res) => {\n  try {\n    const decorated = await cacheService.getOrSetStale('barangays-public-v3', 'public', async () => {\n    const records = sanitizeBarangays(await getBarangays());\n    const psgcReferences = await getLocalGeta",
       "dependencies": {
         "tables": [
@@ -9400,11 +9400,11 @@
           "site_pages"
         ],
         "services": [
-          "server/index.js#anonymous:2869",
-          "server/index.js#anonymous:2871",
-          "server/index.js#anonymous:2874",
+          "server/index.js#anonymous:2873",
           "server/index.js#anonymous:2875",
-          "server/index.js#anonymous:2876",
+          "server/index.js#anonymous:2878",
+          "server/index.js#anonymous:2879",
+          "server/index.js#anonymous:2880",
           "server/src/repositories/barangaysRepository.js#completeDirectory",
           "server/src/repositories/barangaysRepository.js#getBarangays",
           "server/src/repositories/barangaysRepository.js#normalizeRecords",
@@ -9458,7 +9458,7 @@
       "method": "POST",
       "path": "/api/admin/psgc/sync",
       "file": "server/index.js",
-      "line": 2899,
+      "line": 2903,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  const result = await syncGetafePsgc({ force: true });\n  if (!result.synced) return res.status(502).json({ error: result.error, requestedVersion: result.requestedVersion, activ",
       "dependencies": {
         "tables": [
@@ -9467,7 +9467,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2899",
+          "server/index.js#anonymous:2903",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -9519,7 +9519,7 @@
       "method": "PUT",
       "path": "/api/barangays",
       "file": "server/index.js",
-      "line": 2904,
+      "line": 2908,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    if (!Array.isArray(req.body)) return res.status(422).json({ error: 'Invalid barangays content.' });\n    const aiGenerations = new Map(req.body.filter(item => item &&",
       "dependencies": {
         "tables": [
@@ -9538,10 +9538,10 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2904",
-          "server/index.js#anonymous:2907",
-          "server/index.js#anonymous:2922",
-          "server/index.js#anonymous:2927",
+          "server/index.js#anonymous:2908",
+          "server/index.js#anonymous:2911",
+          "server/index.js#anonymous:2926",
+          "server/index.js#anonymous:2931",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -9635,7 +9635,7 @@
       "method": "GET",
       "path": "/api/admin/barangays",
       "file": "server/index.js",
-      "line": 2944,
+      "line": 2948,
       "guards": ", admin, permission('directory.manage'), async (_req, res) => {\n  try {\n    const records = await getAdminBarangays();\n    const decorated = await Promise.all(records.map(decorateAdminBarangay));\n    res.set('Cache-Control', 'no-store, max-",
       "dependencies": {
         "tables": [
@@ -9645,7 +9645,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2944",
+          "server/index.js#anonymous:2948",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
           "server/index.js#permission",
@@ -9713,7 +9713,7 @@
       "method": "PATCH",
       "path": "/api/barangays/:id",
       "file": "server/index.js",
-      "line": 2969,
+      "line": 2973,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const id = String(req.params.id || '').trim();\n    const { patch, version } = req.body || {};\n    if (!id || id.length > 128 || !patch || typeof patch !== 'object' |",
       "dependencies": {
         "tables": [
@@ -9732,8 +9732,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2969",
-          "server/index.js#anonymous:2976",
+          "server/index.js#anonymous:2973",
+          "server/index.js#anonymous:2980",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -9836,7 +9836,7 @@
       "method": "POST",
       "path": "/api/admin/barangays/boundary-drafts",
       "file": "server/index.js",
-      "line": 3033,
+      "line": 3037,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const { boundaries, versions } = req.body || {};\n    if (!Array.isArray(boundaries) || !boundaries.length || boundaries.length > 200 || !versions || typeof versions ",
       "dependencies": {
         "tables": [
@@ -9848,9 +9848,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3033",
           "server/index.js#anonymous:3037",
-          "server/index.js#anonymous:3043",
+          "server/index.js#anonymous:3041",
+          "server/index.js#anonymous:3047",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -9918,7 +9918,7 @@
       "method": "POST",
       "path": "/api/admin/barangays/boundaries/publish",
       "file": "server/index.js",
-      "line": 3048,
+      "line": 3052,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const { items } = req.body || {};\n    if (!Array.isArray(items) || !items.length || items.length > 200) return res.status(422).json({ error: 'Select between 1 and 20",
       "dependencies": {
         "tables": [
@@ -9930,11 +9930,11 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3048",
           "server/index.js#anonymous:3052",
-          "server/index.js#anonymous:3053",
+          "server/index.js#anonymous:3056",
           "server/index.js#anonymous:3057",
-          "server/index.js#anonymous:3069",
+          "server/index.js#anonymous:3061",
+          "server/index.js#anonymous:3073",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -10016,7 +10016,7 @@
       "method": "POST",
       "path": "/api/admin/barangays/:id/boundary/publish",
       "file": "server/index.js",
-      "line": 3074,
+      "line": 3078,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const records = await getAdminBarangays();\n    const current = records.find(item => String(item.id) === String(req.params.id));\n    const geographic = current?.resea",
       "dependencies": {
         "tables": [
@@ -10030,8 +10030,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3074",
-          "server/index.js#anonymous:3077",
+          "server/index.js#anonymous:3078",
+          "server/index.js#anonymous:3081",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -10120,7 +10120,7 @@
       "method": "POST",
       "path": "/api/admin/barangays/:id/boundary-draft/discard",
       "file": "server/index.js",
-      "line": 3093,
+      "line": 3097,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const records = await getAdminBarangays();\n    const current = records.find(item => String(item.id) === String(req.params.id));\n    const geographic = current?.resea",
       "dependencies": {
         "tables": [
@@ -10134,8 +10134,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3093",
-          "server/index.js#anonymous:3096",
+          "server/index.js#anonymous:3097",
+          "server/index.js#anonymous:3100",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -10223,7 +10223,7 @@
       "method": "POST",
       "path": "/api/categories",
       "file": "server/index.js",
-      "line": 3111,
+      "line": 3115,
       "guards": ", admin, permission('content.categories.manage'), async (req, res) => {\n  const name = req.body.name?.trim();\n  if (!name) return res.status(422).json({ error: \"A category name is required.\" });\n  const all = await getCategories();\n  if (al",
       "dependencies": {
         "tables": [
@@ -10233,8 +10233,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3111",
           "server/index.js#anonymous:3115",
+          "server/index.js#anonymous:3119",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10295,7 +10295,7 @@
       "method": "PUT",
       "path": "/api/categories/:id",
       "file": "server/index.js",
-      "line": 3124,
+      "line": 3128,
       "guards": ", admin, permission('content.categories.manage'), async (req, res) => {\n  const name = req.body.name?.trim();\n  if (!name) return res.status(422).json({ error: \"A category name is required.\" });\n\n  const item = await updateCategory(req.para",
       "dependencies": {
         "tables": [
@@ -10305,7 +10305,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3124",
+          "server/index.js#anonymous:3128",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10365,7 +10365,7 @@
       "method": "DELETE",
       "path": "/api/categories/:id",
       "file": "server/index.js",
-      "line": 3135,
+      "line": 3139,
       "guards": ", admin, permission('content.categories.manage'), async (req, res) => {\n  const articles = await getNewsArticles();\n  if (articles.some((n) => n.category_id === req.params.id))\n    return res.status(409).json({ error: \"This category is used",
       "dependencies": {
         "tables": [
@@ -10376,8 +10376,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3135",
-          "server/index.js#anonymous:3137",
+          "server/index.js#anonymous:3139",
+          "server/index.js#anonymous:3141",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10437,7 +10437,7 @@
       "method": "POST",
       "path": "/api/media/folders",
       "file": "server/index.js",
-      "line": 3159,
+      "line": 3163,
       "guards": ", admin, permission('content.media.manage'), mediaWriteRoute(async (req, res) => {\n  const key = newMediaFolderKey(req.body?.parent, req.body?.name, config.get('storage.prefix'));\n  if (!key) return res.status(422).json({ error: 'Enter a fo",
       "dependencies": {
         "tables": [
@@ -10446,7 +10446,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3159",
+          "server/index.js#anonymous:3163",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10513,7 +10513,7 @@
       "method": "GET",
       "path": "/api/media/folders",
       "file": "server/index.js",
-      "line": 3171,
+      "line": 3175,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  const root = config.get('storage.prefix');\n  const folder = req.query.folder ?? root;\n  const cursor = req.query.cursor;\n  const opened = req.query.folder !== undefined;\n ",
       "dependencies": {
         "tables": [
@@ -10525,13 +10525,13 @@
         "services": [
           "server/index.js#accepts",
           "server/index.js#admin",
-          "server/index.js#anonymous:3171",
-          "server/index.js#anonymous:3189",
-          "server/index.js#anonymous:3190",
+          "server/index.js#anonymous:3175",
           "server/index.js#anonymous:3193",
-          "server/index.js#anonymous:3217",
-          "server/index.js#anonymous:3219",
-          "server/index.js#anonymous:3220",
+          "server/index.js#anonymous:3194",
+          "server/index.js#anonymous:3197",
+          "server/index.js#anonymous:3221",
+          "server/index.js#anonymous:3223",
+          "server/index.js#anonymous:3224",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10605,7 +10605,7 @@
       "method": "POST",
       "path": "/api/media/register",
       "file": "server/index.js",
-      "line": 3230,
+      "line": 3234,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  const key = req.body?.key;\n  const root = config.get('storage.prefix');\n  const location = storageLocation();\n  if (location.provider !== 'azure') return res.status(409).j",
       "dependencies": {
         "tables": [
@@ -10615,7 +10615,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3230",
+          "server/index.js#anonymous:3234",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10697,7 +10697,7 @@
       "method": "GET",
       "path": "/api/media",
       "file": "server/index.js",
-      "line": 3258,
+      "line": 3262,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  try {\n    const page = await getMediaPage({\n      page: req.query.page,\n      limit: req.query.limit,\n      search: req.query.search,\n      usage: req.query.usage,\n      s",
       "dependencies": {
         "tables": [
@@ -10708,8 +10708,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3258",
-          "server/index.js#anonymous:3269",
+          "server/index.js#anonymous:3262",
+          "server/index.js#anonymous:3273",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10789,7 +10789,7 @@
       "method": "POST",
       "path": "/api/storage/upload-url",
       "file": "server/index.js",
-      "line": 3310,
+      "line": 3314,
       "guards": ", admin, permission('content.media.manage'), mediaWriteRoute(async (req, res) => {\n  if (process.env.MEDIA_MIGRATION_FREEZE === 'true') return res.status(503).json({ error: 'Media writes are paused for Azure migration.' });\n  if (!config.ge",
       "dependencies": {
         "tables": [
@@ -10800,11 +10800,11 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3310",
-          "server/index.js#anonymous:3338",
-          "server/index.js#anonymous:3340",
-          "server/index.js#anonymous:3341",
-          "server/index.js#anonymous:3400",
+          "server/index.js#anonymous:3314",
+          "server/index.js#anonymous:3342",
+          "server/index.js#anonymous:3344",
+          "server/index.js#anonymous:3345",
+          "server/index.js#anonymous:3404",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -10886,7 +10886,7 @@
       "method": "PUT",
       "path": "/api/media/upload-proxy",
       "file": "server/index.js",
-      "line": 3406,
+      "line": 3410,
       "guards": ", admin, permission('content.media.manage'), express.raw({ type: MEDIA_TYPES, limit: `${config.get('storage.maxUploadMb')}mb` }), mediaWriteRoute(async (req, res) => {\n  const storagePath = String(req.query.storagePath || '');\n  const conte",
       "dependencies": {
         "tables": [],
@@ -10906,7 +10906,7 @@
       "method": "POST",
       "path": "/api/media/complete",
       "file": "server/index.js",
-      "line": 3437,
+      "line": 3441,
       "guards": ", admin, permission('content.media.manage'), mediaWriteRoute(async (req, res) => {\n  if (process.env.MEDIA_MIGRATION_FREEZE === 'true') return res.status(503).json({ error: 'Media writes are paused for Azure migration.' });\n  const storageP",
       "dependencies": {
         "tables": [
@@ -10917,15 +10917,15 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3437",
-          "server/index.js#anonymous:3465",
-          "server/index.js#anonymous:3489",
-          "server/index.js#anonymous:3490",
-          "server/index.js#anonymous:3512",
-          "server/index.js#anonymous:3513",
-          "server/index.js#anonymous:3518",
-          "server/index.js#anonymous:3519",
-          "server/index.js#anonymous:3539",
+          "server/index.js#anonymous:3441",
+          "server/index.js#anonymous:3469",
+          "server/index.js#anonymous:3493",
+          "server/index.js#anonymous:3494",
+          "server/index.js#anonymous:3516",
+          "server/index.js#anonymous:3517",
+          "server/index.js#anonymous:3522",
+          "server/index.js#anonymous:3523",
+          "server/index.js#anonymous:3543",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -11029,7 +11029,7 @@
       "method": "DELETE",
       "path": "/api/media",
       "file": "server/index.js",
-      "line": 3559,
+      "line": 3563,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  const ids = req.body?.ids;\n  const force = req.body?.force === undefined ? false : req.body.force;\n  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some",
       "dependencies": {
         "tables": [
@@ -11044,8 +11044,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3559",
-          "server/index.js#anonymous:3562",
+          "server/index.js#anonymous:3563",
+          "server/index.js#anonymous:3566",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -11148,7 +11148,7 @@
       "method": "DELETE",
       "path": "/api/media/:id",
       "file": "server/index.js",
-      "line": 3580,
+      "line": 3584,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  try {\n    const force = req.body?.force === undefined ? false : req.body.force;\n    const deleted = await deleteMediaAsset({ mediaId: req.params.id, force, actorId: req.ad",
       "dependencies": {
         "tables": [
@@ -11163,7 +11163,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3580",
+          "server/index.js#anonymous:3584",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -11265,7 +11265,7 @@
       "method": "GET",
       "path": "/api/admin/dashboard",
       "file": "server/index.js",
-      "line": 3593,
+      "line": 3597,
       "guards": ", admin, permission('admin.dashboard.view'), async (req, res) => {\n  const allNews = await getNewsArticles();\n  const decoratedNews = await Promise.all(allNews.map(n => decorate(n)));\n  res.json({\n    published: decoratedNews.filter((n) => ",
       "dependencies": {
         "tables": [
@@ -11278,11 +11278,11 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3593",
-          "server/index.js#anonymous:3595",
           "server/index.js#anonymous:3597",
-          "server/index.js#anonymous:3598",
           "server/index.js#anonymous:3599",
+          "server/index.js#anonymous:3601",
+          "server/index.js#anonymous:3602",
+          "server/index.js#anonymous:3603",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -11359,7 +11359,7 @@
       "method": "GET",
       "path": "/api/admin/infrastructure/redis",
       "file": "server/index.js",
-      "line": 3605,
+      "line": 3609,
       "guards": ", admin, permission('system.infrastructure.view'), async (req, res) => {\n  let queues = { email: 0, notifications: 0 };\n  if (isRedisReady()) {\n    try {\n      const [email, notifications] = await Promise.all([\n        redis.lLen(redisKeys.",
       "dependencies": {
         "tables": [
@@ -11368,7 +11368,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3605",
+          "server/index.js#anonymous:3609",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -11429,7 +11429,7 @@
       "method": "GET",
       "path": "/api/health/storage",
       "file": "server/index.js",
-      "line": 3619,
+      "line": 3623,
       "guards": ", admin, permission('system.infrastructure.view'), (req, res) => {\n  const health = storageHealth();\n  const healthy = health.status === 'healthy' && serviceStatus.storage === 'connected';\n  res.status(healthy ? 200 : 503).json({ status: he",
       "dependencies": {
         "tables": [
@@ -11438,7 +11438,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3619",
+          "server/index.js#anonymous:3623",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -11493,7 +11493,7 @@
       "method": "GET",
       "path": "/api/health",
       "file": "server/index.js",
-      "line": 3625,
+      "line": 3629,
       "guards": ", admin, permission('system.infrastructure.view'), async (_req, res) => {\n  const ready = available();\n  const healthy = ready && lifecycle !== 'DEGRADED';\n  res.status(ready ? 200 : 503).json({\n    status: !ready ? 'unhealthy' : healthy ? ",
       "dependencies": {
         "tables": [
@@ -11502,8 +11502,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3625",
-          "server/index.js#anonymous:3636",
+          "server/index.js#anonymous:3629",
+          "server/index.js#anonymous:3640",
           "server/index.js#authenticated",
           "server/index.js#available",
           "server/index.js#permission",
@@ -11556,7 +11556,7 @@
       "method": "GET",
       "path": "/api/health/database",
       "file": "server/index.js",
-      "line": 3640,
+      "line": 3644,
       "guards": ", admin, permission('system.infrastructure.view'), async (req, res) => {\n  const health = await databaseHealth('database');\n  res.status(health.status === 'healthy' || health.status === 'local' ? 200 : 503).json({ status: health.status === ",
       "dependencies": {
         "tables": [
@@ -11565,7 +11565,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3640",
+          "server/index.js#anonymous:3644",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -11620,7 +11620,7 @@
       "path": "/api/storage/local-upload/*",
       "regex": "^\\/api\\/storage\\/local-upload\\/(.+)$",
       "file": "server/index.js",
-      "line": 3645,
+      "line": 3649,
       "guards": ", admin, permission('content.media.manage'), express.raw({ type: '*/*', limit: `${config.get('storage.maxUploadMb')}mb` }), async (req, res) => {\n  const relative = req.params[0];\n  if (!relative || relative.includes('..') || relative.inclu",
       "dependencies": {
         "tables": [],
@@ -11638,7 +11638,7 @@
       "method": "GET",
       "path": "/sitemap.xml",
       "file": "server/index.js",
-      "line": 3690,
+      "line": 3694,
       "guards": ", async (req, res) => {\n  // The canonical origin prevents a preview deployment from publishing a\n  // sitemap of URLs on a hostname that must not be indexed.\n  const origin = siteUrl(req);\n  const entries = crawlableRoutes.map((route) => (",
       "dependencies": {
         "tables": [
@@ -11647,11 +11647,11 @@
           "site_pages"
         ],
         "services": [
-          "server/index.js#anonymous:3690",
           "server/index.js#anonymous:3694",
-          "server/index.js#anonymous:3697",
-          "server/index.js#anonymous:3703",
-          "server/index.js#anonymous:3710",
+          "server/index.js#anonymous:3698",
+          "server/index.js#anonymous:3701",
+          "server/index.js#anonymous:3707",
+          "server/index.js#anonymous:3714",
           "server/index.js#siteUrl",
           "server/index.js#xmlEscape",
           "server/src/repositories/barangaysRepository.js#completeDirectory",
@@ -11696,12 +11696,12 @@
       "method": "GET",
       "path": "/robots.txt",
       "file": "server/index.js",
-      "line": 3716,
+      "line": 3720,
       "guards": ", (req, res) => {\n  // The canonical origin keeps the advertised sitemap on the indexed hostname\n  // even when a preview or apex host serves the request.\n  const origin = siteUrl(req);\n  res.type('text/plain').set('Cache-Control', 'public,",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:3716",
+          "server/index.js#anonymous:3720",
           "server/index.js#siteUrl"
         ],
         "sql": [],
@@ -11731,16 +11731,17 @@
       "method": "GET",
       "path": "/",
       "file": "server/index.js",
-      "line": 3783,
+      "line": 3787,
       "guards": ", (req, res, next) => renderDocument(req, res, next, '/'))",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:3783",
+          "server/index.js#anonymous:3787",
           "server/index.js#renderDocument",
           "server/index.js#siteUrl",
           "server/src/services/homepageMetadata.js#escape",
           "server/src/services/homepageMetadata.js#homepageMetadata",
+          "server/src/services/homepageMetadata.js#isKnownRoute",
           "server/src/services/homepageMetadata.js#json",
           "server/src/services/homepageMetadata.js#metadataForPath",
           "server/src/services/homepageMetadata.js#resolveOrigin",
@@ -14371,6 +14372,7 @@
           "server/src/services/database.js#getCmsPool",
           "server/src/services/openAiClient.js#openAiClient",
           "server/src/services/optionalWork.js#withOptionalWork",
+          "server/src/services/searchLanguageFilter.js#keepSupportedLanguages",
           "server/src/services/trafficProtection.js#createServiceSignature",
           "server/src/services/trafficProtection.js#hash",
           "server/src/services/trafficProtection.js#isTrustedProxyAddress",
@@ -30581,15 +30583,15 @@
       "method": "GET",
       "path": "/api/v1/auth/csrf",
       "file": "server/index.js",
-      "line": 452,
+      "line": 456,
       "guards": ", createCsrfTokenEndpoint({\n  csrf,\n  configuredOrigin: () => config.get('general.url'),\n  isTrustedProxy: isTrustedProxyAddress,\n  secretAvailable: () => authSecretConfigured,\n  secure: () => process.env.NODE_ENV === 'production',\n}))",
       "aliasOf": "/api/auth/csrf",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:454",
-          "server/index.js#anonymous:456",
-          "server/index.js#anonymous:457",
+          "server/index.js#anonymous:458",
+          "server/index.js#anonymous:460",
+          "server/index.js#anonymous:461",
           "server/src/services/csrf.js#createCsrfTokenEndpoint",
           "server/src/services/trafficProtection.js#isTrustedProxyAddress"
         ],
@@ -30625,7 +30627,7 @@
       "method": "POST",
       "path": "/api/v1/client-errors",
       "file": "server/index.js",
-      "line": 460,
+      "line": 464,
       "guards": ", async (req, res) => {\n  const message = String(req.body?.message || '').slice(0, 2000);\n  const stack = String(req.body?.stack || '').slice(0, 12000);\n  const componentStack = String(req.body?.componentStack || '').slice(0, 12000);\n  if (",
       "aliasOf": "/api/client-errors",
       "dependencies": {
@@ -30633,7 +30635,7 @@
           "system_error_groups"
         ],
         "services": [
-          "server/index.js#anonymous:460",
+          "server/index.js#anonymous:464",
           "server/src/repositories/postgresRuntime.js#getPostgresRuntime",
           "server/src/services/database.js#getCmsPool",
           "server/src/services/database.js#getPortalPool",
@@ -30685,13 +30687,13 @@
       "method": "GET",
       "path": "/api/v1/public/exchange-rates",
       "file": "server/index.js",
-      "line": 472,
+      "line": 476,
       "guards": ", async (req, res) => {\n  try {\n    const rates = await getHeaderExchangeRates();\n    res.set('Cache-Control', rates.stale ? 'public, max-age=300' : 'public, max-age=3600').json(rates);\n  } catch {\n    res.set('Cache-Control', 'no-store').s",
       "aliasOf": "/api/public/exchange-rates",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:472",
+          "server/index.js#anonymous:476",
           "server/src/services/headerExchangeRates.js#getHeaderExchangeRates",
           "server/src/services/headerExchangeRates.js#loadRates",
           "server/src/services/headerExchangeRates.js#newest"
@@ -30723,15 +30725,15 @@
       "method": "POST",
       "path": "/api/v1/feedback/article",
       "file": "server/index.js",
-      "line": 1044,
+      "line": 1048,
       "guards": ", async (req, res) => {\n  try {\n    const throttle = await actionThrottle('article-feedback', visitorIdentity(req), 3, 60 * 60 * 1000);\n    if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429)",
       "aliasOf": "/api/feedback/article",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1044",
-          "server/index.js#anonymous:1073",
-          "server/index.js#anonymous:1086",
+          "server/index.js#anonymous:1048",
+          "server/index.js#anonymous:1077",
+          "server/index.js#anonymous:1090",
           "server/index.js#visitorIdentity",
           "server/src/services/authSecurity.js#actionThrottle",
           "server/src/services/authState.js#stateKey",
@@ -30782,7 +30784,7 @@
       "method": "POST",
       "path": "/api/v1/auth/login",
       "file": "server/index.js",
-      "line": 1236,
+      "line": 1240,
       "guards": ", loginUser)",
       "aliasOf": "/api/auth/login",
       "dependencies": {
@@ -30938,7 +30940,7 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/enroll/setup",
       "file": "server/index.js",
-      "line": 1238,
+      "line": 1242,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const challengeId = String(req.body?.challengeId || '');\n    if (!/^[a-f0-9]{64}$/i.test(challengeId)) return res.status(401).json({ error: 'This enr",
       "aliasOf": "/api/auth/mfa/enroll/setup",
       "dependencies": {
@@ -30949,7 +30951,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1238",
+          "server/index.js#anonymous:1242",
           "server/index.js#authenticatorEnrolled",
           "server/index.js#sessionUpdatedAt",
           "server/index.js#verifyBrowserProof",
@@ -31027,7 +31029,7 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/enroll/activate",
       "file": "server/index.js",
-      "line": 1269,
+      "line": 1273,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const challengeId = String(req.body?.challengeId || '');\n    const enrollmentId = String(req.body?.enrollmentId || '');\n    const code = String(req.b",
       "aliasOf": "/api/auth/mfa/enroll/activate",
       "dependencies": {
@@ -31040,8 +31042,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1269",
-          "server/index.js#anonymous:1289",
+          "server/index.js#anonymous:1273",
+          "server/index.js#anonymous:1293",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -31137,7 +31139,7 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/verify",
       "file": "server/index.js",
-      "line": 1319,
+      "line": 1323,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  const restart = error => res.status(401).json({ error, code: 'mfa_restart_required' });\n  try {\n    const challengeId = String(req.body.challengeId || '');\n   ",
       "aliasOf": "/api/auth/mfa/verify",
       "dependencies": {
@@ -31150,9 +31152,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1319",
-          "server/index.js#anonymous:1339",
-          "server/index.js#anonymous:1359",
+          "server/index.js#anonymous:1323",
+          "server/index.js#anonymous:1343",
+          "server/index.js#anonymous:1363",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#makeToken",
@@ -31253,13 +31255,13 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/browser",
       "file": "server/index.js",
-      "line": 1392,
+      "line": 1396,
       "guards": ", async (req, res) => {\n  const { offerId, remember, suppressPrompt = false } = req.body;\n  if (typeof remember !== 'boolean' || typeof suppressPrompt !== 'boolean' || typeof offerId !== 'string') {\n    return res.status(422).json({ error: ",
       "aliasOf": "/api/auth/mfa/browser",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1392",
+          "server/index.js#anonymous:1396",
           "server/index.js#browserTrustToken",
           "server/index.js#readCookies",
           "server/index.js#writeSessionCookie",
@@ -31300,13 +31302,13 @@
       "method": "GET",
       "path": "/api/v1/auth/google",
       "file": "server/index.js",
-      "line": 1428,
+      "line": 1432,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store');\n  const intended = safeReturnPath(req.query.returnUrl);\n  const unavailable = () => res.redirect(loginDestination(intended, { google: 'unavailable' }));\n  const { clientI",
       "aliasOf": "/api/auth/google",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1428",
+          "server/index.js#anonymous:1432",
           "server/index.js#clearGoogleOAuthStateCookie",
           "server/index.js#googleCredentialsFor",
           "server/index.js#setGoogleOAuthStateCookie",
@@ -31354,7 +31356,7 @@
       "method": "GET",
       "path": "/api/v1/auth/google/callback",
       "file": "server/index.js",
-      "line": 1466,
+      "line": 1470,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store');\n  let intended = null;\n  let stage = 'state';\n  try {\n    const cookies = readCookies(req.headers.cookie);\n    const [savedState, cookieIntent = 'signin'] = String(cookie",
       "aliasOf": "/api/auth/google/callback",
       "dependencies": {
@@ -31367,7 +31369,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1466",
+          "server/index.js#anonymous:1470",
           "server/index.js#clearGoogleOAuthStateCookie",
           "server/index.js#expired",
           "server/index.js#googleCredentialsFor",
@@ -31494,7 +31496,7 @@
       "method": "GET",
       "path": "/api/v1/auth/me",
       "file": "server/index.js",
-      "line": 1549,
+      "line": 1553,
       "guards": ", createSessionEndpoint({ authenticated, readCookies, SESSION_COOKIE, config, clearSessionCookie, tokenIsRevoked, getCmsUserById, getPortalUserById, sessionUpdatedAt, effectiveAccessFor, googleOnboarding, logApiFailure }))",
       "aliasOf": "/api/auth/me",
       "dependencies": {
@@ -31598,13 +31600,13 @@
       "method": "POST",
       "path": "/api/v1/auth/renew",
       "file": "server/index.js",
-      "line": 1551,
+      "line": 1555,
       "guards": ", (req, res) => {\n  const session = req.apiSession;\n  if (!session || session.exp <= Date.now() || (session.idleExpiresAt != null && session.idleExpiresAt <= Date.now())) return res.status(401).json({ error: 'Your session has expired. Sign ",
       "aliasOf": "/api/auth/renew",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1551"
+          "server/index.js#anonymous:1555"
         ],
         "sql": [],
         "configuration": [
@@ -31633,7 +31635,7 @@
       "method": "PATCH",
       "path": "/api/v1/account/password",
       "file": "server/index.js",
-      "line": 1560,
+      "line": 1564,
       "guards": ", admin, async (req, res) => {\n  try {\n    const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';\n    const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';\n ",
       "aliasOf": "/api/account/password",
       "dependencies": {
@@ -31643,7 +31645,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1560",
+          "server/index.js#anonymous:1564",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -31731,7 +31733,7 @@
       "method": "POST",
       "path": "/api/v1/account/avatar",
       "file": "server/index.js",
-      "line": 1597,
+      "line": 1601,
       "guards": ", admin, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '5mb' }), async (req, res) => {\n  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();\n  const bytes = req.body;\n  const extension",
       "aliasOf": "/api/account/avatar",
       "dependencies": {
@@ -31742,9 +31744,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1597",
-          "server/index.js#anonymous:1613",
-          "server/index.js#anonymous:1616",
+          "server/index.js#anonymous:1601",
+          "server/index.js#anonymous:1617",
+          "server/index.js#anonymous:1620",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -31812,7 +31814,7 @@
       "method": "GET",
       "path": "/api/v1/account/avatar",
       "file": "server/index.js",
-      "line": 1625,
+      "line": 1629,
       "guards": ", admin, async (req, res) => {\n  try {\n    const account = await getCmsUserById(req.admin.id);\n    if (!account?.avatar_storage_path) {\n      res.set('Cache-Control', 'no-store, private');\n      return res.sendStatus(404);\n    }\n    const b",
       "aliasOf": "/api/account/avatar",
       "dependencies": {
@@ -31823,8 +31825,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1625",
-          "server/index.js#anonymous:1647",
+          "server/index.js#anonymous:1629",
+          "server/index.js#anonymous:1651",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -31893,7 +31895,7 @@
       "method": "GET",
       "path": "/api/v1/account/mfa",
       "file": "server/index.js",
-      "line": 1665,
+      "line": 1669,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {const account=await getCmsUserById(req.admin.id);res.json({enabled:Boolean(account.mfa_enabled),verifiedAt:account.mfa_verified_at||null});}\n  catch {res.status",
       "aliasOf": "/api/account/mfa",
       "dependencies": {
@@ -31903,7 +31905,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1665",
+          "server/index.js#anonymous:1669",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -31953,7 +31955,7 @@
       "method": "POST",
       "path": "/api/v1/account/mfa/setup",
       "file": "server/index.js",
-      "line": 1670,
+      "line": 1674,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {\n    const account=await cmsMfaAccount(req,res);if(!account)return;\n    if(account.mfa_enabled)return res.status(409).json({error:'Authenticator verification is",
       "aliasOf": "/api/account/mfa/setup",
       "dependencies": {
@@ -31963,7 +31965,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1670",
+          "server/index.js#anonymous:1674",
           "server/index.js#authenticated",
           "server/index.js#cmsMfaAccount",
           "server/index.js#readCookies",
@@ -32028,7 +32030,7 @@
       "method": "POST",
       "path": "/api/v1/account/mfa/activate",
       "file": "server/index.js",
-      "line": 1683,
+      "line": 1687,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {\n    const account=await cmsMfaAccount(req,res);if(!account)return;\n    if(account.mfa_enabled)return res.status(409).json({error:'Authenticator verification is",
       "aliasOf": "/api/account/mfa/activate",
       "dependencies": {
@@ -32038,9 +32040,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1683",
-          "server/index.js#anonymous:1689",
-          "server/index.js#anonymous:1696",
+          "server/index.js#anonymous:1687",
+          "server/index.js#anonymous:1693",
+          "server/index.js#anonymous:1700",
           "server/index.js#authenticated",
           "server/index.js#cmsMfaAccount",
           "server/index.js#makeToken",
@@ -32109,7 +32111,7 @@
       "method": "POST",
       "path": "/api/v1/account/mfa/disable",
       "file": "server/index.js",
-      "line": 1702,
+      "line": 1706,
       "guards": ",admin,async(req,res)=>{\n  res.set('Cache-Control','no-store, private');\n  try {\n    const account=await cmsMfaAccount(req,res);if(!account)return;\n    if(!account.mfa_enabled)return res.status(409).json({error:'Authenticator verification i",
       "aliasOf": "/api/account/mfa/disable",
       "dependencies": {
@@ -32119,7 +32121,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1702",
+          "server/index.js#anonymous:1706",
           "server/index.js#authenticated",
           "server/index.js#cmsMfaAccount",
           "server/index.js#makeToken",
@@ -32196,7 +32198,7 @@
       "method": "GET",
       "path": "/api/v1/auth/mfa/status",
       "file": "server/index.js",
-      "line": 1717,
+      "line": 1721,
       "guards": ", resident, (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  res.json({ enabled: req.resident.mfa_enabled === true || req.resident.mfa_enabled === 1, verifiedAt: req.resident.mfa_verified_at || null });\n})",
       "aliasOf": "/api/auth/mfa/status",
       "dependencies": {
@@ -32206,7 +32208,7 @@
           "resident_profiles"
         ],
         "services": [
-          "server/index.js#anonymous:1717",
+          "server/index.js#anonymous:1721",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#resident",
@@ -32259,7 +32261,7 @@
       "method": "POST",
       "path": "/api/v1/auth/change-password",
       "file": "server/index.js",
-      "line": 1722,
+      "line": 1726,
       "guards": ", resident, async (req, res) => {\n  try {\n    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';\n    const password = typeof req.body?.password === 'string' ? req.body.password : '';\n    i",
       "aliasOf": "/api/auth/change-password",
       "dependencies": {
@@ -32270,7 +32272,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1722",
+          "server/index.js#anonymous:1726",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -32361,7 +32363,7 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/setup",
       "file": "server/index.js",
-      "line": 1746,
+      "line": 1750,
       "guards": ", resident, async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    if (req.resident.mfa_enabled === true || req.resident.mfa_enabled === 1) return res.status(409).json({ error: 'MFA is already enabled.' });",
       "aliasOf": "/api/auth/mfa/setup",
       "dependencies": {
@@ -32371,7 +32373,7 @@
           "resident_profiles"
         ],
         "services": [
-          "server/index.js#anonymous:1746",
+          "server/index.js#anonymous:1750",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#resident",
@@ -32433,7 +32435,7 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/activate",
       "file": "server/index.js",
-      "line": 1762,
+      "line": 1766,
       "guards": ", resident, async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const key = stateKey('mfa-enrollment', String(req.body.enrollmentId || ''));\n    const result = await stateTransaction(key, async current =",
       "aliasOf": "/api/auth/mfa/activate",
       "dependencies": {
@@ -32444,9 +32446,9 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1762",
           "server/index.js#anonymous:1766",
-          "server/index.js#anonymous:1776",
+          "server/index.js#anonymous:1770",
+          "server/index.js#anonymous:1780",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -32519,7 +32521,7 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/disable/request",
       "file": "server/index.js",
-      "line": 1785,
+      "line": 1789,
       "guards": ", resident, async (req, res) => {\n  try {\n    if (!(req.resident.mfa_enabled === true || req.resident.mfa_enabled === 1)) return res.status(409).json({ error: 'MFA is not enabled.' });\n    const throttle = await actionThrottle('mfa-disable-",
       "aliasOf": "/api/auth/mfa/disable/request",
       "dependencies": {
@@ -32529,7 +32531,7 @@
           "resident_profiles"
         ],
         "services": [
-          "server/index.js#anonymous:1785",
+          "server/index.js#anonymous:1789",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#resident",
@@ -32609,7 +32611,7 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/disable/confirm",
       "file": "server/index.js",
-      "line": 1795,
+      "line": 1799,
       "guards": ", resident, async (req, res) => {\n  try {\n    const payload = await verifyCode(String(req.body.challengeId || ''), String(req.body.code || ''), 'mfa-disable');\n    if (!payload || payload.userId !== req.resident.id) return res.status(401).j",
       "aliasOf": "/api/auth/mfa/disable/confirm",
       "dependencies": {
@@ -32620,7 +32622,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1795",
+          "server/index.js#anonymous:1799",
           "server/index.js#authenticated",
           "server/index.js#makeToken",
           "server/index.js#readCookies",
@@ -32687,13 +32689,13 @@
       "method": "POST",
       "path": "/api/v1/auth/logout",
       "file": "server/index.js",
-      "line": 1807,
+      "line": 1811,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store');\n  const cookieSession = authenticated(req);\n  for (const session of [cookieSession].filter(Boolean)) {\n    const remaining = Math.max(1, session.exp - Date.now());\n    tr",
       "aliasOf": "/api/auth/logout",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1807",
+          "server/index.js#anonymous:1811",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#clearSessionCookie",
@@ -32749,7 +32751,7 @@
       "method": "GET",
       "path": "/api/v1/auth/sessions",
       "file": "server/index.js",
-      "line": 1847,
+      "line": 1851,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const context = await ownedSessionContext(req);\n    if (!context) return res.status(401).json({ error: 'Authentication required.' });\n    const remem",
       "aliasOf": "/api/auth/sessions",
       "dependencies": {
@@ -32759,7 +32761,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1847",
+          "server/index.js#anonymous:1851",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#ownedSessionContext",
@@ -32828,13 +32830,13 @@
       "method": "DELETE",
       "path": "/api/v1/auth/remembered-browsers/:id",
       "file": "server/index.js",
-      "line": 1885,
+      "line": 1889,
       "guards": ", async (req, res) => {\n  try {\n    const result = await trustedMfaBrowser.forget({\n      user: req.apiAccount, kind: req.apiSession.kind, id: req.params.id, token: browserTrustToken(req),\n    });\n    if (!result) return res.status(404).jso",
       "aliasOf": "/api/auth/remembered-browsers/:id",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:1885",
+          "server/index.js#anonymous:1889",
           "server/index.js#browserTrustToken",
           "server/index.js#readCookies",
           "server/src/services/trustedMfaBrowser.js#trustedBrowserCookie",
@@ -32867,7 +32869,7 @@
       "method": "DELETE",
       "path": "/api/v1/auth/sessions/:sessionId",
       "file": "server/index.js",
-      "line": 1898,
+      "line": 1902,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const context = await ownedSessionContext(req);\n    if (!context) return res.status(401).json({ error: 'Authentication required.' });\n    if (!isRedi",
       "aliasOf": "/api/auth/sessions/:sessionId",
       "dependencies": {
@@ -32877,7 +32879,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1898",
+          "server/index.js#anonymous:1902",
           "server/index.js#authenticated",
           "server/index.js#clearSessionCookie",
           "server/index.js#ownedSessionContext",
@@ -32948,7 +32950,7 @@
       "method": "DELETE",
       "path": "/api/v1/auth/sessions",
       "file": "server/index.js",
-      "line": 1925,
+      "line": 1929,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const context = await ownedSessionContext(req);\n    if (!context) return res.status(401).json({ error: 'Authentication required.' });\n    if (!isRedi",
       "aliasOf": "/api/auth/sessions",
       "dependencies": {
@@ -32958,7 +32960,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:1925",
+          "server/index.js#anonymous:1929",
           "server/index.js#authenticated",
           "server/index.js#browserTrustToken",
           "server/index.js#clearSessionCookie",
@@ -33030,7 +33032,7 @@
       "method": "POST",
       "path": "/api/v1/portal-auth/login",
       "file": "server/index.js",
-      "line": 1957,
+      "line": 1961,
       "guards": ", loginUser)",
       "aliasOf": "/api/portal-auth/login",
       "dependencies": {
@@ -33186,7 +33188,7 @@
       "method": "POST",
       "path": "/api/v1/auth/verify-code",
       "file": "server/index.js",
-      "line": 1958,
+      "line": 1962,
       "guards": ", async (req, res) => {\n  try {\n    const { challengeId, code } = req.body || {};\n    const ended = () => res.status(401).json({ error: 'This verification request has expired. Sign in again.', code: 'email_challenge_ended' });\n    if (typeo",
       "aliasOf": "/api/auth/verify-code",
       "dependencies": {
@@ -33198,7 +33200,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:1958",
+          "server/index.js#anonymous:1962",
           "server/index.js#authenticated",
           "server/index.js#authenticatorEnrolled",
           "server/index.js#browserTrustToken",
@@ -33292,7 +33294,7 @@
       "method": "POST",
       "path": "/api/v1/auth/resend-code",
       "file": "server/index.js",
-      "line": 2007,
+      "line": 2011,
       "guards": ", async (req, res) => {\n  res.setHeader('Cache-Control', 'no-store, private');\n  try {\n    const { challengeId } = req.body || {};\n    const sameChallengeError = { error: 'This verification request has expired. Sign in again.' };\n    if (ty",
       "aliasOf": "/api/auth/resend-code",
       "dependencies": {
@@ -33303,7 +33305,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:2007",
+          "server/index.js#anonymous:2011",
           "server/index.js#sessionUpdatedAt",
           "server/index.js#verifyBrowserProof",
           "server/src/config/DatabaseSettingsProvider.js#getConfigPool",
@@ -33395,7 +33397,7 @@
       "method": "POST",
       "path": "/api/v1/auth/forgot-password",
       "file": "server/index.js",
-      "line": 2040,
+      "line": 2044,
       "guards": ", async (req, res) => {\n  try {\n    const proofKey = normalizeProofPublicKey(req.body?.proofKey);\n    if (!proofKey || !verifyBrowserProof(req, proofKey)) return res.status(422).json({ error: 'This browser could not establish a secure passw",
       "aliasOf": "/api/auth/forgot-password",
       "dependencies": {
@@ -33405,7 +33407,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:2040",
+          "server/index.js#anonymous:2044",
           "server/index.js#isValidEmail",
           "server/index.js#verifyBrowserProof",
           "server/src/email/templates/verificationCode.js#escapeHtml",
@@ -33484,13 +33486,13 @@
       "method": "POST",
       "path": "/api/v1/auth/forgot-password/verify",
       "file": "server/index.js",
-      "line": 2078,
+      "line": 2082,
       "guards": ", async (req, res) => {\n  try {\n    const payload = await verifyCode(String(req.body.challengeId || ''), String(req.body.code || ''), 'password-reset');\n    if (!payload) return res.status(401).json({ error: 'Invalid or expired verification",
       "aliasOf": "/api/auth/forgot-password/verify",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:2078",
+          "server/index.js#anonymous:2082",
           "server/index.js#setPasswordResetCookie",
           "server/index.js#verifyBrowserProof",
           "server/src/services/authSecurity.js#verifyCode",
@@ -33531,7 +33533,7 @@
       "method": "POST",
       "path": "/api/v1/auth/renew-password",
       "file": "server/index.js",
-      "line": 2090,
+      "line": 2094,
       "guards": ", async (req, res) => {\n  try {\n    const password = typeof req.body?.password === 'string' ? req.body.password : null;\n    if (!passwordMeetsPolicy(password, config.get('authentication.passwordMinLength'))) return res.status(422).json({ er",
       "aliasOf": "/api/auth/renew-password",
       "dependencies": {
@@ -33542,7 +33544,7 @@
           "users"
         ],
         "services": [
-          "server/index.js#anonymous:2090",
+          "server/index.js#anonymous:2094",
           "server/index.js#expired",
           "server/index.js#readCookies",
           "server/index.js#setPasswordResetCookie",
@@ -33628,7 +33630,7 @@
       "method": "POST",
       "path": "/api/v1/portal-auth/register",
       "file": "server/index.js",
-      "line": 2112,
+      "line": 2116,
       "guards": ", async (req, res) => {\n  try {\n    if (!publicRegistrationAllowed(config)) return res.status(403).json({ error: 'Public registration is disabled.' });\n    const proofKey = normalizeProofPublicKey(req.body?.proofKey);\n    if (!proofKey || !",
       "aliasOf": "/api/portal-auth/register",
       "dependencies": {
@@ -33640,8 +33642,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2112",
-          "server/index.js#anonymous:2118",
+          "server/index.js#anonymous:2116",
+          "server/index.js#anonymous:2122",
           "server/index.js#authenticated",
           "server/index.js#isValidEmail",
           "server/index.js#makeToken",
@@ -33778,13 +33780,13 @@
       "method": "GET",
       "path": "/api/v1/internal/jobs/:name",
       "file": "server/index.js",
-      "line": 2165,
+      "line": 2169,
       "guards": ", async (req, res) => {\n  const { authorizedCron, runScheduledJob } = await import('./src/services/scheduledJobs.js');\n  if (!authorizedCron(req.get('authorization'))) return res.status(401).json({ error: 'Scheduler authentication required.",
       "aliasOf": "/api/internal/jobs/:name",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:2165"
+          "server/index.js#anonymous:2169"
         ],
         "sql": [],
         "configuration": [
@@ -33813,7 +33815,7 @@
       "method": "POST",
       "path": "/api/v1/newsletter/subscriptions",
       "file": "server/index.js",
-      "line": 2222,
+      "line": 2226,
       "guards": ", newsletterHandlers.subscribe)",
       "aliasOf": "/api/newsletter/subscriptions",
       "dependencies": {
@@ -33832,7 +33834,7 @@
       "method": "POST",
       "path": "/api/v1/newsletter/confirm/:token",
       "file": "server/index.js",
-      "line": 2223,
+      "line": 2227,
       "guards": ", newsletterHandlers.confirm)",
       "aliasOf": "/api/newsletter/confirm/:token",
       "dependencies": {
@@ -33851,7 +33853,7 @@
       "method": "GET",
       "path": "/api/v1/newsletter/unsubscribe/:token",
       "file": "server/index.js",
-      "line": 2224,
+      "line": 2228,
       "guards": ", newsletterHandlers.unsubscribe)",
       "aliasOf": "/api/newsletter/unsubscribe/:token",
       "dependencies": {
@@ -33870,16 +33872,16 @@
       "method": "GET",
       "path": "/api/v1/public/config",
       "file": "server/index.js",
-      "line": 2238,
+      "line": 2242,
       "guards": ", async (req, res) => {\n  // This response contains only intentionally public bootstrap settings. Do\n  // not treat browser navigation, Referer, Origin, or Fetch Metadata headers\n  // as an authorization mechanism; CORS is applied centrally",
       "aliasOf": "/api/public/config",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:2238",
-          "server/index.js#anonymous:2247",
-          "server/index.js#anonymous:2249",
+          "server/index.js#anonymous:2242",
           "server/index.js#anonymous:2251",
+          "server/index.js#anonymous:2253",
+          "server/index.js#anonymous:2255",
           "server/src/services/publicCache.js#publicCacheHeaders",
           "server/src/services/websiteAnalyticsRoutes.js#isAnalyticsCollectionEnabled"
         ],
@@ -33914,7 +33916,7 @@
       "method": "GET",
       "path": "/api/v1/admin/reports",
       "file": "server/index.js",
-      "line": 2278,
+      "line": 2282,
       "guards": ", admin, permission('reports.view'), async (req, res) => {\n  if (!config.get('features.reports')) return res.status(403).json({ error: 'Reports are disabled.' });\n  try { const articles = await getNewsArticles(); res.json({ generatedAt: new",
       "aliasOf": "/api/admin/reports",
       "dependencies": {
@@ -33926,8 +33928,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2278",
-          "server/index.js#anonymous:2280",
+          "server/index.js#anonymous:2282",
+          "server/index.js#anonymous:2284",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -33982,7 +33984,7 @@
       "method": "GET",
       "path": "/api/v1/admin/privacy-requests",
       "file": "server/index.js",
-      "line": 2288,
+      "line": 2292,
       "guards": ", admin, privacyAdmin, async (req, res) => {\n  const pool = await getPortalPool(), [requests] = await pool.execute('SELECT * FROM privacy_requests ORDER BY created_at DESC');\n  const result = await Promise.all(requests.map(async request => ",
       "aliasOf": "/api/admin/privacy-requests",
       "dependencies": {
@@ -33994,8 +33996,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2288",
-          "server/index.js#anonymous:2290",
+          "server/index.js#anonymous:2292",
+          "server/index.js#anonymous:2294",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -34047,7 +34049,7 @@
       "method": "PATCH",
       "path": "/api/v1/admin/privacy-requests/:id",
       "file": "server/index.js",
-      "line": 2293,
+      "line": 2297,
       "guards": ", admin, privacyAdmin, async (req, res) => {\n  const allowed = new Set(['submitted', 'identity_verified', 'under_review', 'processing', 'completed', 'additional_information_required', 'partially_completed', 'rejected_unable_to_delete', 'can",
       "aliasOf": "/api/admin/privacy-requests/:id",
       "dependencies": {
@@ -34059,7 +34061,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2293",
+          "server/index.js#anonymous:2297",
           "server/index.js#authenticated",
           "server/index.js#readCookies",
           "server/index.js#sessionUpdatedAt",
@@ -34114,7 +34116,7 @@
       "method": "POST",
       "path": "/api/v1/admin/integrations/test",
       "file": "server/index.js",
-      "line": 2305,
+      "line": 2309,
       "guards": ", admin, permission('system.settings.manage'), async (req, res) => {\n  try { await integrationRequest('health'); res.json({ ok: true }); }\n  catch { res.status(422).json({ error: 'Integration health check failed. Check configuration and cre",
       "aliasOf": "/api/admin/integrations/test",
       "dependencies": {
@@ -34124,7 +34126,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2305",
+          "server/index.js#anonymous:2309",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -34180,7 +34182,7 @@
       "method": "POST",
       "path": "/api/v1/admin/notifications/test",
       "file": "server/index.js",
-      "line": 2309,
+      "line": 2313,
       "guards": ", admin, permission('system.settings.manage'), async (req, res) => {\n  if (!config.get('notifications.enabled') || !config.get('notifications.emailEnabled')) return res.status(403).json({ error: 'Email notifications are disabled.' });\n  try",
       "aliasOf": "/api/admin/notifications/test",
       "dependencies": {
@@ -34190,7 +34192,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2309",
+          "server/index.js#anonymous:2313",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -34252,7 +34254,7 @@
       "method": "GET",
       "path": "/api/v1/notifications",
       "file": "server/index.js",
-      "line": 2314,
+      "line": 2318,
       "guards": ", async (req, res) => {\n  if (!config.get('notifications.enabled')) return res.status(403).json({ error: 'Notifications are disabled.' });\n  try {\n    const notifications = await cacheService.getOrSetStale('notifications', 'latest', async (",
       "aliasOf": "/api/notifications",
       "dependencies": {
@@ -34261,11 +34263,11 @@
           "news"
         ],
         "services": [
-          "server/index.js#anonymous:2314",
-          "server/index.js#anonymous:2317",
           "server/index.js#anonymous:2318",
-          "server/index.js#anonymous:2319",
           "server/index.js#anonymous:2321",
+          "server/index.js#anonymous:2322",
+          "server/index.js#anonymous:2323",
+          "server/index.js#anonymous:2325",
           "server/src/repositories/categoryRepository.js#getCategories",
           "server/src/repositories/newsRepository.js#getNewsArticles",
           "server/src/repositories/postgresCompatibility.js#getLocalDb",
@@ -34304,7 +34306,7 @@
       "method": "GET",
       "path": "/api/v1/news",
       "file": "server/index.js",
-      "line": 2329,
+      "line": 2333,
       "guards": ", async (req, res) => {\n  const debugPublicNews = String(process.env.PUBLIC_CONTENT_DEBUG || '').toLowerCase() === 'true';\n  const logPublicNews = (event, details = {}) => {\n    if (!debugPublicNews) return;\n    console.info(JSON.stringify(",
       "aliasOf": "/api/news",
       "dependencies": {
@@ -34330,31 +34332,31 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2329",
-          "server/index.js#anonymous:2354",
-          "server/index.js#anonymous:2355",
-          "server/index.js#anonymous:2357",
-          "server/index.js#anonymous:2363",
-          "server/index.js#anonymous:2368",
-          "server/index.js#anonymous:2371",
+          "server/index.js#anonymous:2333",
+          "server/index.js#anonymous:2358",
+          "server/index.js#anonymous:2359",
+          "server/index.js#anonymous:2361",
+          "server/index.js#anonymous:2367",
           "server/index.js#anonymous:2372",
-          "server/index.js#anonymous:2373",
+          "server/index.js#anonymous:2375",
           "server/index.js#anonymous:2376",
           "server/index.js#anonymous:2377",
-          "server/index.js#anonymous:2382",
-          "server/index.js#anonymous:2384",
-          "server/index.js#anonymous:2385",
-          "server/index.js#anonymous:2387",
+          "server/index.js#anonymous:2380",
+          "server/index.js#anonymous:2381",
+          "server/index.js#anonymous:2386",
+          "server/index.js#anonymous:2388",
           "server/index.js#anonymous:2389",
+          "server/index.js#anonymous:2391",
           "server/index.js#anonymous:2393",
           "server/index.js#anonymous:2397",
-          "server/index.js#anonymous:2399",
-          "server/index.js#anonymous:2400",
           "server/index.js#anonymous:2401",
-          "server/index.js#anonymous:2402",
           "server/index.js#anonymous:2403",
+          "server/index.js#anonymous:2404",
+          "server/index.js#anonymous:2405",
           "server/index.js#anonymous:2406",
+          "server/index.js#anonymous:2407",
           "server/index.js#anonymous:2410",
+          "server/index.js#anonymous:2414",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#buildResponse",
@@ -34482,7 +34484,7 @@
       "method": "GET",
       "path": "/api/v1/admin/news",
       "file": "server/index.js",
-      "line": 2329,
+      "line": 2333,
       "guards": ", async (req, res) => {\n  const debugPublicNews = String(process.env.PUBLIC_CONTENT_DEBUG || '').toLowerCase() === 'true';\n  const logPublicNews = (event, details = {}) => {\n    if (!debugPublicNews) return;\n    console.info(JSON.stringify(",
       "aliasOf": "/api/admin/news",
       "dependencies": {
@@ -34508,31 +34510,31 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2329",
-          "server/index.js#anonymous:2354",
-          "server/index.js#anonymous:2355",
-          "server/index.js#anonymous:2357",
-          "server/index.js#anonymous:2363",
-          "server/index.js#anonymous:2368",
-          "server/index.js#anonymous:2371",
+          "server/index.js#anonymous:2333",
+          "server/index.js#anonymous:2358",
+          "server/index.js#anonymous:2359",
+          "server/index.js#anonymous:2361",
+          "server/index.js#anonymous:2367",
           "server/index.js#anonymous:2372",
-          "server/index.js#anonymous:2373",
+          "server/index.js#anonymous:2375",
           "server/index.js#anonymous:2376",
           "server/index.js#anonymous:2377",
-          "server/index.js#anonymous:2382",
-          "server/index.js#anonymous:2384",
-          "server/index.js#anonymous:2385",
-          "server/index.js#anonymous:2387",
+          "server/index.js#anonymous:2380",
+          "server/index.js#anonymous:2381",
+          "server/index.js#anonymous:2386",
+          "server/index.js#anonymous:2388",
           "server/index.js#anonymous:2389",
+          "server/index.js#anonymous:2391",
           "server/index.js#anonymous:2393",
           "server/index.js#anonymous:2397",
-          "server/index.js#anonymous:2399",
-          "server/index.js#anonymous:2400",
           "server/index.js#anonymous:2401",
-          "server/index.js#anonymous:2402",
           "server/index.js#anonymous:2403",
+          "server/index.js#anonymous:2404",
+          "server/index.js#anonymous:2405",
           "server/index.js#anonymous:2406",
+          "server/index.js#anonymous:2407",
           "server/index.js#anonymous:2410",
+          "server/index.js#anonymous:2414",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#buildResponse",
@@ -34660,7 +34662,7 @@
       "method": "GET",
       "path": "/api/v1/news/:slug",
       "file": "server/index.js",
-      "line": 2557,
+      "line": 2561,
       "guards": ", async (req, res) => {\n  const identifier = queryValue(req.params.slug).trim();\n  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(identifier)) return res.status(404).json({ error: 'Article not found.' });\n  try {\n    // Public links normally",
       "aliasOf": "/api/news/:slug",
       "dependencies": {
@@ -34685,8 +34687,8 @@
           "website_content_view_daily"
         ],
         "services": [
-          "server/index.js#anonymous:2557",
-          "server/index.js#anonymous:2573",
+          "server/index.js#anonymous:2561",
+          "server/index.js#anonymous:2577",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -34806,7 +34808,7 @@
       "method": "GET",
       "path": "/api/v1/admin/news/:slug",
       "file": "server/index.js",
-      "line": 2557,
+      "line": 2561,
       "guards": ", async (req, res) => {\n  const identifier = queryValue(req.params.slug).trim();\n  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(identifier)) return res.status(404).json({ error: 'Article not found.' });\n  try {\n    // Public links normally",
       "aliasOf": "/api/admin/news/:slug",
       "dependencies": {
@@ -34831,8 +34833,8 @@
           "website_content_view_daily"
         ],
         "services": [
-          "server/index.js#anonymous:2557",
-          "server/index.js#anonymous:2573",
+          "server/index.js#anonymous:2561",
+          "server/index.js#anonymous:2577",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -34952,7 +34954,7 @@
       "method": "POST",
       "path": "/api/v1/news",
       "file": "server/index.js",
-      "line": 2610,
+      "line": 2614,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  if (!validateArticle(req.body, res)) return;\n  const categories = await getCategories();\n  if (req.body.category_id && !categories.some((category) => category.id === req.bo",
       "aliasOf": "/api/news",
       "dependencies": {
@@ -34968,8 +34970,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2610",
-          "server/index.js#anonymous:2613",
+          "server/index.js#anonymous:2614",
+          "server/index.js#anonymous:2617",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -35070,7 +35072,7 @@
       "method": "POST",
       "path": "/api/v1/news/drafts",
       "file": "server/index.js",
-      "line": 2623,
+      "line": 2627,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  const body = { ...req.body, status: 'draft' };\n  if (!validateDraft(body, res)) return;\n  try {\n    const categories = await getCategories();\n    if (body.category_id && !c",
       "aliasOf": "/api/news/drafts",
       "dependencies": {
@@ -35085,8 +35087,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2623",
-          "server/index.js#anonymous:2628",
+          "server/index.js#anonymous:2627",
+          "server/index.js#anonymous:2632",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -35181,7 +35183,7 @@
       "method": "PUT",
       "path": "/api/v1/news/:id",
       "file": "server/index.js",
-      "line": 2646,
+      "line": 2650,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  if (!validateArticle(req.body, res)) return;\n  const categories = await getCategories();\n  if (req.body.category_id && !categories.some((category) => category.id === req.bo",
       "aliasOf": "/api/news/:id",
       "dependencies": {
@@ -35197,8 +35199,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2646",
-          "server/index.js#anonymous:2649",
+          "server/index.js#anonymous:2650",
+          "server/index.js#anonymous:2653",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -35298,7 +35300,7 @@
       "method": "PATCH",
       "path": "/api/v1/news/:id/draft",
       "file": "server/index.js",
-      "line": 2660,
+      "line": 2664,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  const body = { ...req.body, status: 'draft', published_at: null };\n  if (!validateDraft(body, res)) return;\n  const categories = await getCategories();\n  if (body.category_",
       "aliasOf": "/api/news/:id/draft",
       "dependencies": {
@@ -35313,8 +35315,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2660",
           "server/index.js#anonymous:2664",
+          "server/index.js#anonymous:2668",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -35406,7 +35408,7 @@
       "method": "DELETE",
       "path": "/api/v1/news/:id",
       "file": "server/index.js",
-      "line": 2686,
+      "line": 2690,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  await deleteNewsArticle(req.params.id);\n  await invalidatePublicNewsCaches();\n  res.status(204).end();\n})",
       "aliasOf": "/api/news/:id",
       "dependencies": {
@@ -35418,7 +35420,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2686",
+          "server/index.js#anonymous:2690",
           "server/index.js#authenticated",
           "server/index.js#invalidatePublicNewsCaches",
           "server/index.js#permission",
@@ -35475,7 +35477,7 @@
       "method": "POST",
       "path": "/api/v1/news/bulk",
       "file": "server/index.js",
-      "line": 2692,
+      "line": 2696,
       "guards": ", admin, permission('content.news.manage'), async (req, res) => {\n  try {\n    const { ids, action } = req.body || {};\n    if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: \"Select at least one article\" });\n    if ",
       "aliasOf": "/api/news/bulk",
       "dependencies": {
@@ -35487,7 +35489,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2692",
+          "server/index.js#anonymous:2696",
           "server/index.js#authenticated",
           "server/index.js#invalidatePublicNewsCaches",
           "server/index.js#permission",
@@ -35546,7 +35548,7 @@
       "method": "GET",
       "path": "/api/v1/categories",
       "file": "server/index.js",
-      "line": 2707,
+      "line": 2711,
       "guards": ", async (req, res) => {\n  try {\n    const categories = await cacheService.getOrSetStale('categories-public', 'public', async () => {\n      const connectionString = getActiveDatabaseConnectionOptions('database')?.connectionString;\n      cons",
       "aliasOf": "/api/categories",
       "dependencies": {
@@ -35554,9 +35556,9 @@
           "categories"
         ],
         "services": [
-          "server/index.js#anonymous:2707",
-          "server/index.js#anonymous:2709",
           "server/index.js#anonymous:2711",
+          "server/index.js#anonymous:2713",
+          "server/index.js#anonymous:2715",
           "server/index.js#logApiFailure",
           "server/src/repositories/categoryRepository.js#getCategories",
           "server/src/repositories/postgresCompatibility.js#getLocalDb",
@@ -35599,7 +35601,7 @@
       "method": "GET",
       "path": "/api/v1/popular-services",
       "file": "server/index.js",
-      "line": 2725,
+      "line": 2729,
       "guards": ", async (req, res) => {\n  const requestedLimit = Number(queryValue(req.query.limit, '3'));\n  if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 6) {\n    return res.status(400).json({ error: 'The limit must be an",
       "aliasOf": "/api/popular-services",
       "dependencies": {
@@ -35607,8 +35609,8 @@
           "popular_services"
         ],
         "services": [
-          "server/index.js#anonymous:2725",
-          "server/index.js#anonymous:2734",
+          "server/index.js#anonymous:2729",
+          "server/index.js#anonymous:2738",
           "server/index.js#queryValue",
           "server/src/repositories/popularServicesRepository.js#getPopularServices",
           "server/src/services/database.js#getCmsPool",
@@ -35644,7 +35646,7 @@
       "method": "GET",
       "path": "/api/v1/officials/directory",
       "file": "server/index.js",
-      "line": 2754,
+      "line": 2758,
       "guards": ", async (req, res) => {\n  try {\n    const status = ['all', 'current', 'previous', 'future', 'unknown'].includes(req.query.status) ? req.query.status : 'all';\n    const barangayId = typeof req.query.barangay === 'string' && /^[a-z0-9-]{1,120",
       "aliasOf": "/api/officials/directory",
       "dependencies": {
@@ -35655,8 +35657,8 @@
           "site_pages"
         ],
         "services": [
-          "server/index.js#anonymous:2754",
-          "server/index.js#anonymous:2759",
+          "server/index.js#anonymous:2758",
+          "server/index.js#anonymous:2763",
           "server/src/repositories/governmentOfficialsRepository.js#assignmentRows",
           "server/src/repositories/governmentOfficialsRepository.js#filterItems",
           "server/src/repositories/governmentOfficialsRepository.js#getOfficialDirectory",
@@ -35699,7 +35701,7 @@
       "method": "GET",
       "path": "/api/v1/officials",
       "file": "server/index.js",
-      "line": 2764,
+      "line": 2768,
       "guards": ", async (req, res) => {\n  try {\n    const content = await cacheService.getOrSetStale('officials-public', 'public', async () => {\n    const content = await decorateLegacyOfficials(sanitizeOfficials(await getOfficials()) || {});\n    const gro",
       "aliasOf": "/api/officials",
       "dependencies": {
@@ -35710,8 +35712,8 @@
           "site_pages"
         ],
         "services": [
-          "server/index.js#anonymous:2764",
-          "server/index.js#anonymous:2766",
+          "server/index.js#anonymous:2768",
+          "server/index.js#anonymous:2770",
           "server/index.js#refreshPhoto",
           "server/index.js#refreshStoredPhoto",
           "server/src/repositories/governmentOfficialsRepository.js#assignmentRows",
@@ -35773,7 +35775,7 @@
       "method": "PUT",
       "path": "/api/v1/officials",
       "file": "server/index.js",
-      "line": 2794,
+      "line": 2798,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    if (!req.body || typeof req.body !== 'object') return res.status(422).json({ error: 'Invalid officials content.' });\n    // `directory` is a read model added to GET ",
       "aliasOf": "/api/officials",
       "dependencies": {
@@ -35791,7 +35793,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2794",
+          "server/index.js#anonymous:2798",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -35889,7 +35891,7 @@
       "method": "GET",
       "path": "/api/v1/admin/officials/data-quality",
       "file": "server/index.js",
-      "line": 2811,
+      "line": 2815,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try { res.json(await officialsDataQuality()); }\n  catch (error) { console.error('Officials data-quality lookup failed:', error.message); res.status(503).json({ error: 'Officia",
       "aliasOf": "/api/admin/officials/data-quality",
       "dependencies": {
@@ -35903,7 +35905,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2811",
+          "server/index.js#anonymous:2815",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -35960,7 +35962,7 @@
       "method": "POST",
       "path": "/api/v1/admin/official-assignments",
       "file": "server/index.js",
-      "line": 2815,
+      "line": 2819,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const official = await createHistoricalOfficeAssignment(req.body || {}, req.admin.id);\n    await auditDirectoryAction(req, 'HISTORICAL_OFFICIAL_ASSIGNMENT_CREATED', ",
       "aliasOf": "/api/admin/official-assignments",
       "dependencies": {
@@ -35974,7 +35976,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2815",
+          "server/index.js#anonymous:2819",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -36055,7 +36057,7 @@
       "method": "GET",
       "path": "/api/v1/admin/official-assignments/:id/matches",
       "file": "server/index.js",
-      "line": 2822,
+      "line": 2826,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id); if (!assignmentId) return res.status(422).json({ error: 'Invalid official assignment.' });\n    const year = Numbe",
       "aliasOf": "/api/admin/official-assignments/:id/matches",
       "dependencies": {
@@ -36070,7 +36072,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2822",
+          "server/index.js#anonymous:2826",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -36145,7 +36147,7 @@
       "method": "POST",
       "path": "/api/v1/admin/official-assignments/:id/connect",
       "file": "server/index.js",
-      "line": 2829,
+      "line": 2833,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id);\n    const { person_id: personId, contest_id: contestId, year } = req.body || {};\n    if (!assignmentId || typeof ",
       "aliasOf": "/api/admin/official-assignments/:id/connect",
       "dependencies": {
@@ -36162,7 +36164,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2829",
+          "server/index.js#anonymous:2833",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -36251,7 +36253,7 @@
       "method": "POST",
       "path": "/api/v1/admin/official-assignments/:id/refresh",
       "file": "server/index.js",
-      "line": 2840,
+      "line": 2844,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id); if (!assignmentId) return res.status(422).json({ error: 'Invalid official assignment.' });\n    const previous = a",
       "aliasOf": "/api/admin/official-assignments/:id/refresh",
       "dependencies": {
@@ -36268,7 +36270,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2840",
+          "server/index.js#anonymous:2844",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -36354,7 +36356,7 @@
       "method": "POST",
       "path": "/api/v1/admin/official-assignments/:id/disconnect",
       "file": "server/index.js",
-      "line": 2849,
+      "line": 2853,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id); if (!assignmentId) return res.status(422).json({ error: 'Invalid official assignment.' });\n    const previous = a",
       "aliasOf": "/api/admin/official-assignments/:id/disconnect",
       "dependencies": {
@@ -36368,7 +36370,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2849",
+          "server/index.js#anonymous:2853",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -36441,7 +36443,7 @@
       "method": "POST",
       "path": "/api/v1/admin/official-assignments/:id/reject",
       "file": "server/index.js",
-      "line": 2858,
+      "line": 2862,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const assignmentId = safeOfficialId(req.params.id);\n    const { person_id: personId, contest_id: contestId, year } = req.body || {};\n    if (!assignmentId || typeof ",
       "aliasOf": "/api/admin/official-assignments/:id/reject",
       "dependencies": {
@@ -36457,7 +36459,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2858",
+          "server/index.js#anonymous:2862",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -36540,7 +36542,7 @@
       "method": "GET",
       "path": "/api/v1/barangays",
       "file": "server/index.js",
-      "line": 2869,
+      "line": 2873,
       "guards": ", async (req, res) => {\n  try {\n    const decorated = await cacheService.getOrSetStale('barangays-public-v3', 'public', async () => {\n    const records = sanitizeBarangays(await getBarangays());\n    const psgcReferences = await getLocalGeta",
       "aliasOf": "/api/barangays",
       "dependencies": {
@@ -36549,11 +36551,11 @@
           "site_pages"
         ],
         "services": [
-          "server/index.js#anonymous:2869",
-          "server/index.js#anonymous:2871",
-          "server/index.js#anonymous:2874",
+          "server/index.js#anonymous:2873",
           "server/index.js#anonymous:2875",
-          "server/index.js#anonymous:2876",
+          "server/index.js#anonymous:2878",
+          "server/index.js#anonymous:2879",
+          "server/index.js#anonymous:2880",
           "server/src/repositories/barangaysRepository.js#completeDirectory",
           "server/src/repositories/barangaysRepository.js#getBarangays",
           "server/src/repositories/barangaysRepository.js#normalizeRecords",
@@ -36605,7 +36607,7 @@
       "method": "POST",
       "path": "/api/v1/admin/psgc/sync",
       "file": "server/index.js",
-      "line": 2899,
+      "line": 2903,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  const result = await syncGetafePsgc({ force: true });\n  if (!result.synced) return res.status(502).json({ error: result.error, requestedVersion: result.requestedVersion, activ",
       "aliasOf": "/api/admin/psgc/sync",
       "dependencies": {
@@ -36615,7 +36617,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2899",
+          "server/index.js#anonymous:2903",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -36667,7 +36669,7 @@
       "method": "PUT",
       "path": "/api/v1/barangays",
       "file": "server/index.js",
-      "line": 2904,
+      "line": 2908,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    if (!Array.isArray(req.body)) return res.status(422).json({ error: 'Invalid barangays content.' });\n    const aiGenerations = new Map(req.body.filter(item => item &&",
       "aliasOf": "/api/barangays",
       "dependencies": {
@@ -36687,10 +36689,10 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2904",
-          "server/index.js#anonymous:2907",
-          "server/index.js#anonymous:2922",
-          "server/index.js#anonymous:2927",
+          "server/index.js#anonymous:2908",
+          "server/index.js#anonymous:2911",
+          "server/index.js#anonymous:2926",
+          "server/index.js#anonymous:2931",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -36782,7 +36784,7 @@
       "method": "GET",
       "path": "/api/v1/admin/barangays",
       "file": "server/index.js",
-      "line": 2944,
+      "line": 2948,
       "guards": ", admin, permission('directory.manage'), async (_req, res) => {\n  try {\n    const records = await getAdminBarangays();\n    const decorated = await Promise.all(records.map(decorateAdminBarangay));\n    res.set('Cache-Control', 'no-store, max-",
       "aliasOf": "/api/admin/barangays",
       "dependencies": {
@@ -36793,7 +36795,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2944",
+          "server/index.js#anonymous:2948",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
           "server/index.js#permission",
@@ -36859,7 +36861,7 @@
       "method": "PATCH",
       "path": "/api/v1/barangays/:id",
       "file": "server/index.js",
-      "line": 2969,
+      "line": 2973,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const id = String(req.params.id || '').trim();\n    const { patch, version } = req.body || {};\n    if (!id || id.length > 128 || !patch || typeof patch !== 'object' |",
       "aliasOf": "/api/barangays/:id",
       "dependencies": {
@@ -36879,8 +36881,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:2969",
-          "server/index.js#anonymous:2976",
+          "server/index.js#anonymous:2973",
+          "server/index.js#anonymous:2980",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -36981,7 +36983,7 @@
       "method": "POST",
       "path": "/api/v1/admin/barangays/boundary-drafts",
       "file": "server/index.js",
-      "line": 3033,
+      "line": 3037,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const { boundaries, versions } = req.body || {};\n    if (!Array.isArray(boundaries) || !boundaries.length || boundaries.length > 200 || !versions || typeof versions ",
       "aliasOf": "/api/admin/barangays/boundary-drafts",
       "dependencies": {
@@ -36994,9 +36996,9 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3033",
           "server/index.js#anonymous:3037",
-          "server/index.js#anonymous:3043",
+          "server/index.js#anonymous:3041",
+          "server/index.js#anonymous:3047",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#permission",
@@ -37062,7 +37064,7 @@
       "method": "POST",
       "path": "/api/v1/admin/barangays/boundaries/publish",
       "file": "server/index.js",
-      "line": 3048,
+      "line": 3052,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const { items } = req.body || {};\n    if (!Array.isArray(items) || !items.length || items.length > 200) return res.status(422).json({ error: 'Select between 1 and 20",
       "aliasOf": "/api/admin/barangays/boundaries/publish",
       "dependencies": {
@@ -37075,11 +37077,11 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3048",
           "server/index.js#anonymous:3052",
-          "server/index.js#anonymous:3053",
+          "server/index.js#anonymous:3056",
           "server/index.js#anonymous:3057",
-          "server/index.js#anonymous:3069",
+          "server/index.js#anonymous:3061",
+          "server/index.js#anonymous:3073",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -37159,7 +37161,7 @@
       "method": "POST",
       "path": "/api/v1/admin/barangays/:id/boundary/publish",
       "file": "server/index.js",
-      "line": 3074,
+      "line": 3078,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const records = await getAdminBarangays();\n    const current = records.find(item => String(item.id) === String(req.params.id));\n    const geographic = current?.resea",
       "aliasOf": "/api/admin/barangays/:id/boundary/publish",
       "dependencies": {
@@ -37174,8 +37176,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3074",
-          "server/index.js#anonymous:3077",
+          "server/index.js#anonymous:3078",
+          "server/index.js#anonymous:3081",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -37262,7 +37264,7 @@
       "method": "POST",
       "path": "/api/v1/admin/barangays/:id/boundary-draft/discard",
       "file": "server/index.js",
-      "line": 3093,
+      "line": 3097,
       "guards": ", admin, permission('directory.manage'), async (req, res) => {\n  try {\n    const records = await getAdminBarangays();\n    const current = records.find(item => String(item.id) === String(req.params.id));\n    const geographic = current?.resea",
       "aliasOf": "/api/admin/barangays/:id/boundary-draft/discard",
       "dependencies": {
@@ -37277,8 +37279,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3093",
-          "server/index.js#anonymous:3096",
+          "server/index.js#anonymous:3097",
+          "server/index.js#anonymous:3100",
           "server/index.js#auditDirectoryAction",
           "server/index.js#authenticated",
           "server/index.js#decorateAdminBarangay",
@@ -37364,7 +37366,7 @@
       "method": "POST",
       "path": "/api/v1/categories",
       "file": "server/index.js",
-      "line": 3111,
+      "line": 3115,
       "guards": ", admin, permission('content.categories.manage'), async (req, res) => {\n  const name = req.body.name?.trim();\n  if (!name) return res.status(422).json({ error: \"A category name is required.\" });\n  const all = await getCategories();\n  if (al",
       "aliasOf": "/api/categories",
       "dependencies": {
@@ -37375,8 +37377,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3111",
           "server/index.js#anonymous:3115",
+          "server/index.js#anonymous:3119",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37435,7 +37437,7 @@
       "method": "PUT",
       "path": "/api/v1/categories/:id",
       "file": "server/index.js",
-      "line": 3124,
+      "line": 3128,
       "guards": ", admin, permission('content.categories.manage'), async (req, res) => {\n  const name = req.body.name?.trim();\n  if (!name) return res.status(422).json({ error: \"A category name is required.\" });\n\n  const item = await updateCategory(req.para",
       "aliasOf": "/api/categories/:id",
       "dependencies": {
@@ -37446,7 +37448,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3124",
+          "server/index.js#anonymous:3128",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37504,7 +37506,7 @@
       "method": "DELETE",
       "path": "/api/v1/categories/:id",
       "file": "server/index.js",
-      "line": 3135,
+      "line": 3139,
       "guards": ", admin, permission('content.categories.manage'), async (req, res) => {\n  const articles = await getNewsArticles();\n  if (articles.some((n) => n.category_id === req.params.id))\n    return res.status(409).json({ error: \"This category is used",
       "aliasOf": "/api/categories/:id",
       "dependencies": {
@@ -37516,8 +37518,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3135",
-          "server/index.js#anonymous:3137",
+          "server/index.js#anonymous:3139",
+          "server/index.js#anonymous:3141",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37575,7 +37577,7 @@
       "method": "POST",
       "path": "/api/v1/media/folders",
       "file": "server/index.js",
-      "line": 3159,
+      "line": 3163,
       "guards": ", admin, permission('content.media.manage'), mediaWriteRoute(async (req, res) => {\n  const key = newMediaFolderKey(req.body?.parent, req.body?.name, config.get('storage.prefix'));\n  if (!key) return res.status(422).json({ error: 'Enter a fo",
       "aliasOf": "/api/media/folders",
       "dependencies": {
@@ -37585,7 +37587,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3159",
+          "server/index.js#anonymous:3163",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37647,7 +37649,7 @@
       "method": "GET",
       "path": "/api/v1/media/folders",
       "file": "server/index.js",
-      "line": 3171,
+      "line": 3175,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  const root = config.get('storage.prefix');\n  const folder = req.query.folder ?? root;\n  const cursor = req.query.cursor;\n  const opened = req.query.folder !== undefined;\n ",
       "aliasOf": "/api/media/folders",
       "dependencies": {
@@ -37660,13 +37662,13 @@
         "services": [
           "server/index.js#accepts",
           "server/index.js#admin",
-          "server/index.js#anonymous:3171",
-          "server/index.js#anonymous:3189",
-          "server/index.js#anonymous:3190",
+          "server/index.js#anonymous:3175",
           "server/index.js#anonymous:3193",
-          "server/index.js#anonymous:3217",
-          "server/index.js#anonymous:3219",
-          "server/index.js#anonymous:3220",
+          "server/index.js#anonymous:3194",
+          "server/index.js#anonymous:3197",
+          "server/index.js#anonymous:3221",
+          "server/index.js#anonymous:3223",
+          "server/index.js#anonymous:3224",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37735,7 +37737,7 @@
       "method": "POST",
       "path": "/api/v1/media/register",
       "file": "server/index.js",
-      "line": 3230,
+      "line": 3234,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  const key = req.body?.key;\n  const root = config.get('storage.prefix');\n  const location = storageLocation();\n  if (location.provider !== 'azure') return res.status(409).j",
       "aliasOf": "/api/media/register",
       "dependencies": {
@@ -37746,7 +37748,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3230",
+          "server/index.js#anonymous:3234",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37823,7 +37825,7 @@
       "method": "GET",
       "path": "/api/v1/media",
       "file": "server/index.js",
-      "line": 3258,
+      "line": 3262,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  try {\n    const page = await getMediaPage({\n      page: req.query.page,\n      limit: req.query.limit,\n      search: req.query.search,\n      usage: req.query.usage,\n      s",
       "aliasOf": "/api/media",
       "dependencies": {
@@ -37835,8 +37837,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3258",
-          "server/index.js#anonymous:3269",
+          "server/index.js#anonymous:3262",
+          "server/index.js#anonymous:3273",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37907,7 +37909,7 @@
       "method": "POST",
       "path": "/api/v1/storage/upload-url",
       "file": "server/index.js",
-      "line": 3310,
+      "line": 3314,
       "guards": ", admin, permission('content.media.manage'), mediaWriteRoute(async (req, res) => {\n  if (process.env.MEDIA_MIGRATION_FREEZE === 'true') return res.status(503).json({ error: 'Media writes are paused for Azure migration.' });\n  if (!config.ge",
       "aliasOf": "/api/storage/upload-url",
       "dependencies": {
@@ -37919,11 +37921,11 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3310",
-          "server/index.js#anonymous:3338",
-          "server/index.js#anonymous:3340",
-          "server/index.js#anonymous:3341",
-          "server/index.js#anonymous:3400",
+          "server/index.js#anonymous:3314",
+          "server/index.js#anonymous:3342",
+          "server/index.js#anonymous:3344",
+          "server/index.js#anonymous:3345",
+          "server/index.js#anonymous:3404",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -37996,7 +37998,7 @@
       "method": "PUT",
       "path": "/api/v1/media/upload-proxy",
       "file": "server/index.js",
-      "line": 3406,
+      "line": 3410,
       "guards": ", admin, permission('content.media.manage'), express.raw({ type: MEDIA_TYPES, limit: `${config.get('storage.maxUploadMb')}mb` }), mediaWriteRoute(async (req, res) => {\n  const storagePath = String(req.query.storagePath || '');\n  const conte",
       "aliasOf": "/api/media/upload-proxy",
       "dependencies": {
@@ -38015,7 +38017,7 @@
       "method": "POST",
       "path": "/api/v1/media/complete",
       "file": "server/index.js",
-      "line": 3437,
+      "line": 3441,
       "guards": ", admin, permission('content.media.manage'), mediaWriteRoute(async (req, res) => {\n  if (process.env.MEDIA_MIGRATION_FREEZE === 'true') return res.status(503).json({ error: 'Media writes are paused for Azure migration.' });\n  const storageP",
       "aliasOf": "/api/media/complete",
       "dependencies": {
@@ -38027,15 +38029,15 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3437",
-          "server/index.js#anonymous:3465",
-          "server/index.js#anonymous:3489",
-          "server/index.js#anonymous:3490",
-          "server/index.js#anonymous:3512",
-          "server/index.js#anonymous:3513",
-          "server/index.js#anonymous:3518",
-          "server/index.js#anonymous:3519",
-          "server/index.js#anonymous:3539",
+          "server/index.js#anonymous:3441",
+          "server/index.js#anonymous:3469",
+          "server/index.js#anonymous:3493",
+          "server/index.js#anonymous:3494",
+          "server/index.js#anonymous:3516",
+          "server/index.js#anonymous:3517",
+          "server/index.js#anonymous:3522",
+          "server/index.js#anonymous:3523",
+          "server/index.js#anonymous:3543",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -38130,7 +38132,7 @@
       "method": "DELETE",
       "path": "/api/v1/media",
       "file": "server/index.js",
-      "line": 3559,
+      "line": 3563,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  const ids = req.body?.ids;\n  const force = req.body?.force === undefined ? false : req.body.force;\n  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some",
       "aliasOf": "/api/media",
       "dependencies": {
@@ -38146,8 +38148,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3559",
-          "server/index.js#anonymous:3562",
+          "server/index.js#anonymous:3563",
+          "server/index.js#anonymous:3566",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -38241,7 +38243,7 @@
       "method": "DELETE",
       "path": "/api/v1/media/:id",
       "file": "server/index.js",
-      "line": 3580,
+      "line": 3584,
       "guards": ", admin, permission('content.media.manage'), async (req, res) => {\n  try {\n    const force = req.body?.force === undefined ? false : req.body.force;\n    const deleted = await deleteMediaAsset({ mediaId: req.params.id, force, actorId: req.ad",
       "aliasOf": "/api/media/:id",
       "dependencies": {
@@ -38257,7 +38259,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3580",
+          "server/index.js#anonymous:3584",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -38350,7 +38352,7 @@
       "method": "GET",
       "path": "/api/v1/admin/dashboard",
       "file": "server/index.js",
-      "line": 3593,
+      "line": 3597,
       "guards": ", admin, permission('admin.dashboard.view'), async (req, res) => {\n  const allNews = await getNewsArticles();\n  const decoratedNews = await Promise.all(allNews.map(n => decorate(n)));\n  res.json({\n    published: decoratedNews.filter((n) => ",
       "aliasOf": "/api/admin/dashboard",
       "dependencies": {
@@ -38364,11 +38366,11 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3593",
-          "server/index.js#anonymous:3595",
           "server/index.js#anonymous:3597",
-          "server/index.js#anonymous:3598",
           "server/index.js#anonymous:3599",
+          "server/index.js#anonymous:3601",
+          "server/index.js#anonymous:3602",
+          "server/index.js#anonymous:3603",
           "server/index.js#articleImageUrl",
           "server/index.js#authenticated",
           "server/index.js#decorate",
@@ -38445,7 +38447,7 @@
       "method": "GET",
       "path": "/api/v1/admin/infrastructure/redis",
       "file": "server/index.js",
-      "line": 3605,
+      "line": 3609,
       "guards": ", admin, permission('system.infrastructure.view'), async (req, res) => {\n  let queues = { email: 0, notifications: 0 };\n  if (isRedisReady()) {\n    try {\n      const [email, notifications] = await Promise.all([\n        redis.lLen(redisKeys.",
       "aliasOf": "/api/admin/infrastructure/redis",
       "dependencies": {
@@ -38455,7 +38457,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3605",
+          "server/index.js#anonymous:3609",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -38516,7 +38518,7 @@
       "method": "GET",
       "path": "/api/v1/health/storage",
       "file": "server/index.js",
-      "line": 3619,
+      "line": 3623,
       "guards": ", admin, permission('system.infrastructure.view'), (req, res) => {\n  const health = storageHealth();\n  const healthy = health.status === 'healthy' && serviceStatus.storage === 'connected';\n  res.status(healthy ? 200 : 503).json({ status: he",
       "aliasOf": "/api/health/storage",
       "dependencies": {
@@ -38526,7 +38528,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3619",
+          "server/index.js#anonymous:3623",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -38581,7 +38583,7 @@
       "method": "GET",
       "path": "/api/v1/health",
       "file": "server/index.js",
-      "line": 3625,
+      "line": 3629,
       "guards": ", admin, permission('system.infrastructure.view'), async (_req, res) => {\n  const ready = available();\n  const healthy = ready && lifecycle !== 'DEGRADED';\n  res.status(ready ? 200 : 503).json({\n    status: !ready ? 'unhealthy' : healthy ? ",
       "aliasOf": "/api/health",
       "dependencies": {
@@ -38591,8 +38593,8 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3625",
-          "server/index.js#anonymous:3636",
+          "server/index.js#anonymous:3629",
+          "server/index.js#anonymous:3640",
           "server/index.js#authenticated",
           "server/index.js#available",
           "server/index.js#permission",
@@ -38645,7 +38647,7 @@
       "method": "GET",
       "path": "/api/v1/health/database",
       "file": "server/index.js",
-      "line": 3640,
+      "line": 3644,
       "guards": ", admin, permission('system.infrastructure.view'), async (req, res) => {\n  const health = await databaseHealth('database');\n  res.status(health.status === 'healthy' || health.status === 'local' ? 200 : 503).json({ status: health.status === ",
       "aliasOf": "/api/health/database",
       "dependencies": {
@@ -38655,7 +38657,7 @@
         ],
         "services": [
           "server/index.js#admin",
-          "server/index.js#anonymous:3640",
+          "server/index.js#anonymous:3644",
           "server/index.js#authenticated",
           "server/index.js#permission",
           "server/index.js#readCookies",
@@ -38710,7 +38712,7 @@
       "path": "/api/v1/storage/local-upload/*",
       "regex": "^\\/api\\/storage\\/local-upload\\/(.+)$",
       "file": "server/index.js",
-      "line": 3645,
+      "line": 3649,
       "guards": ", admin, permission('content.media.manage'), express.raw({ type: '*/*', limit: `${config.get('storage.maxUploadMb')}mb` }), async (req, res) => {\n  const relative = req.params[0];\n  if (!relative || relative.includes('..') || relative.inclu",
       "aliasOf": "/api/storage/local-upload/*",
       "dependencies": {
@@ -40847,6 +40849,7 @@
           "server/src/services/database.js#getCmsPool",
           "server/src/services/openAiClient.js#openAiClient",
           "server/src/services/optionalWork.js#withOptionalWork",
+          "server/src/services/searchLanguageFilter.js#keepSupportedLanguages",
           "server/src/services/trafficProtection.js#createServiceSignature",
           "server/src/services/trafficProtection.js#hash",
           "server/src/services/trafficProtection.js#isTrustedProxyAddress",
@@ -54156,7 +54159,7 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 647,
+      "line": 651,
       "function": "setSessionCookie",
       "tables": [
         "users"
@@ -54167,7 +54170,7 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 788,
+      "line": 792,
       "function": "markAiContentPublished",
       "tables": [
         "ai_content_generations"
@@ -54178,7 +54181,7 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 790,
+      "line": 794,
       "function": "markAiContentPublished",
       "tables": [
         "ai_content_generations"
@@ -54189,7 +54192,7 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 794,
+      "line": 798,
       "function": "markAiContentPublished",
       "tables": [
         "ai_audit_logs"
@@ -54200,7 +54203,7 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 808,
+      "line": 812,
       "function": "linkAiContentDraft",
       "tables": [
         "ai_content_generations"
@@ -54211,7 +54214,7 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 932,
+      "line": 936,
       "function": "getNewsViewCounts",
       "tables": [
         "website_content_view_daily"
@@ -54222,8 +54225,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 1068,
-      "function": "anonymous:1044",
+      "line": 1072,
+      "function": "anonymous:1048",
       "tables": [],
       "dynamic": false,
       "text": "The screenshot could not be attached. Please select Include screenshot and try again."
@@ -54231,8 +54234,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2002,
-      "function": "anonymous:1958",
+      "line": 2006,
+      "function": "anonymous:1962",
       "tables": [
         "portal_users"
       ],
@@ -54242,8 +54245,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2289,
-      "function": "anonymous:2288",
+      "line": 2293,
+      "function": "anonymous:2292",
       "tables": [
         "privacy_requests"
       ],
@@ -54253,8 +54256,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2290,
-      "function": "anonymous:2290",
+      "line": 2294,
+      "function": "anonymous:2294",
       "tables": [
         "privacy_request_events"
       ],
@@ -54264,8 +54267,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2298,
-      "function": "anonymous:2293",
+      "line": 2302,
+      "function": "anonymous:2297",
       "tables": [
         "privacy_requests"
       ],
@@ -54275,8 +54278,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2301,
-      "function": "anonymous:2293",
+      "line": 2305,
+      "function": "anonymous:2297",
       "tables": [
         "privacy_requests"
       ],
@@ -54286,8 +54289,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2302,
-      "function": "anonymous:2293",
+      "line": 2306,
+      "function": "anonymous:2297",
       "tables": [
         "privacy_request_events"
       ],
@@ -54297,7 +54300,7 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2356,
+      "line": 2360,
       "function": "buildResponse",
       "tables": [
         "users"
@@ -54308,8 +54311,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2695,
-      "function": "anonymous:2692",
+      "line": 2699,
+      "function": "anonymous:2696",
       "tables": [],
       "dynamic": false,
       "text": "Select at least one article"
@@ -54317,8 +54320,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2915,
-      "function": "anonymous:2904",
+      "line": 2919,
+      "function": "anonymous:2908",
       "tables": [
         "ai_content_generations"
       ],
@@ -54328,8 +54331,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2917,
-      "function": "anonymous:2904",
+      "line": 2921,
+      "function": "anonymous:2908",
       "tables": [
         "ai_content_generations"
       ],
@@ -54339,8 +54342,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2919,
-      "function": "anonymous:2904",
+      "line": 2923,
+      "function": "anonymous:2908",
       "tables": [
         "ai_audit_logs"
       ],
@@ -54350,8 +54353,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2998,
-      "function": "anonymous:2969",
+      "line": 3002,
+      "function": "anonymous:2973",
       "tables": [
         "ai_content_generations"
       ],
@@ -54361,8 +54364,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 2999,
-      "function": "anonymous:2969",
+      "line": 3003,
+      "function": "anonymous:2973",
       "tables": [
         "ai_audit_logs"
       ],
@@ -54372,8 +54375,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 3051,
-      "function": "anonymous:3048",
+      "line": 3055,
+      "function": "anonymous:3052",
       "tables": [],
       "dynamic": false,
       "text": "Select between 1 and 200 barangay boundary drafts to publish."
@@ -54381,8 +54384,8 @@
     {
       "file": "server/index.js",
       "scope": "application",
-      "line": 3563,
-      "function": "anonymous:3559",
+      "line": 3567,
+      "function": "anonymous:3563",
       "tables": [],
       "dynamic": false,
       "text": "Select between one and 100 media items."
@@ -80226,6 +80229,11 @@
           "target": "server/src/services/homepageMetadata.js"
         },
         {
+          "local": "isKnownRoute",
+          "imported": "isKnownRoute",
+          "target": "server/src/services/homepageMetadata.js"
+        },
+        {
           "local": "safeReturnPath",
           "imported": "safeReturnPath",
           "target": "src/authNavigation.js"
@@ -84174,6 +84182,11 @@
           "local": "resolveClient",
           "imported": "resolveClient",
           "target": "server/src/services/trafficProtection.js"
+        },
+        {
+          "local": "keepSupportedLanguages",
+          "imported": "keepSupportedLanguages",
+          "target": "server/src/services/searchLanguageFilter.js"
         }
       ],
       "configuration": []
@@ -87380,6 +87393,11 @@
           "target": "server/src/services/schoolAccess.js"
         }
       ],
+      "configuration": []
+    },
+    {
+      "file": "server/src/services/searchLanguageFilter.js",
+      "imports": [],
       "configuration": []
     },
     {
@@ -93715,6 +93733,11 @@
         {
           "local": "SITE_NAME",
           "imported": "SITE_NAME",
+          "target": "src/seo/siteMetadata.js"
+        },
+        {
+          "local": "isKnownRoute",
+          "imported": "isKnownRoute",
           "target": "src/seo/siteMetadata.js"
         },
         {
@@ -107367,6 +107390,40 @@
       "configuration": []
     },
     {
+      "file": "scripts/test-search-language.mjs",
+      "imports": [
+        {
+          "local": "test",
+          "imported": "default",
+          "target": null,
+          "package": "node:test"
+        },
+        {
+          "local": "assert",
+          "imported": "default",
+          "target": null,
+          "package": "node:assert/strict"
+        },
+        {
+          "local": "readFile",
+          "imported": "readFile",
+          "target": null,
+          "package": "node:fs/promises"
+        },
+        {
+          "local": "isLikelySpanish",
+          "imported": "isLikelySpanish",
+          "target": "server/src/services/searchLanguageFilter.js"
+        },
+        {
+          "local": "keepSupportedLanguages",
+          "imported": "keepSupportedLanguages",
+          "target": "server/src/services/searchLanguageFilter.js"
+        }
+      ],
+      "configuration": []
+    },
+    {
       "file": "scripts/test-seo-metadata.mjs",
       "imports": [
         {
@@ -107403,6 +107460,11 @@
           "target": "server/src/services/homepageMetadata.js"
         },
         {
+          "local": "isKnownRoute",
+          "imported": "isKnownRoute",
+          "target": "server/src/services/homepageMetadata.js"
+        },
+        {
           "local": "metadataForPath",
           "imported": "metadataForPath",
           "target": "server/src/services/homepageMetadata.js"
@@ -107415,6 +107477,11 @@
         {
           "local": "ROUTE_SEO",
           "imported": "ROUTE_SEO",
+          "target": "src/seo/siteMetadata.js"
+        },
+        {
+          "local": "clientKnownRoute",
+          "imported": "isKnownRoute",
           "target": "src/seo/siteMetadata.js"
         },
         {

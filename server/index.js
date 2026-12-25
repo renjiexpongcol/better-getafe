@@ -21,7 +21,7 @@ import { installEserviceRoutes, drainEserviceOutbox } from './src/services/eserv
 import { registerDestinationRoutes } from './src/services/destinationRoutes.js';
 import { rememberGoogleProfile, googleOnboarding } from './src/services/googleOnboarding.js';
 import { installCitizenRoutes } from './src/services/citizenRoutes.js';
-import { homepageMetadata } from './src/services/homepageMetadata.js';
+import { homepageMetadata, isKnownRoute } from './src/services/homepageMetadata.js';
 import { safeReturnPath, loginDestination, resolvePostAuthDestination } from '../src/authNavigation.js';
 // Continuing to serve requests after an uncaught exception or unhandled
 // rejection can leave shared state partially updated. Log the fatal error and
@@ -351,7 +351,11 @@ app.use(async (req, res, next) => {
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   if (process.env.NODE_ENV === 'production') {
     if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; media-src 'self' https://*.blob.core.windows.net; style-src 'self' 'unsafe-inline' https:; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'");
+    // The document carries a small inline bootstrap script. A per-request
+    // nonce authorizes exactly that script without weakening the policy for
+    // anything else, and survives whitespace changes that break a hash.
+    res.locals.cspNonce = crypto.randomBytes(16).toString('base64');
+    res.setHeader('Content-Security-Policy', `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; media-src 'self' https://*.blob.core.windows.net; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'nonce-${res.locals.cspNonce}' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'`);
   }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && /^\/api\//i.test(req.path)) {
     const cookies = readCookies(req.headers.cookie);
@@ -3773,17 +3777,26 @@ app.use('/assets', express.static(path.join(distDirectory, 'assets'), {
 }));
 // Crawlers index the HTML they are served without executing the SPA, so every
 // document response carries the metadata and structured data for its own route.
-const renderDocument = async (req, res, next, pathname) => {
+const renderDocument = async (req, res, next, pathname, status = 200) => {
   try {
     const html = await (await import('node:fs/promises')).readFile(path.join(distDirectory, 'index.html'), 'utf8');
     const settings = Object.fromEntries(publicConfigKeys.map(key => [key, config.get(key)]));
-    res.set('Cache-Control', 'no-store').type('html').send(homepageMetadata(html, siteUrl(req), settings, pathname));
+    res.status(status).set('Cache-Control', 'no-store').type('html').send(homepageMetadata(html, siteUrl(req), settings, pathname, res.locals.cspNonce));
   } catch (error) { next(error); }
 };
 app.get('/', (req, res, next) => renderDocument(req, res, next, '/'));
+// Every HTML document must go through the renderer so it receives the
+// per-request CSP nonce and its own route metadata. Serving the raw shell
+// would ship an inline script the policy then blocks, so requests for it are
+// sent to the homepage instead.
+app.use((req, res, next) => {
+  if (/^\/index\.html$/i.test(req.path)) return res.redirect(308, '/');
+  return next();
+});
 app.use(express.static(distDirectory, {
   maxAge: process.env.NODE_ENV === 'production' ? '1y' : 0,
   immutable: process.env.NODE_ENV === 'production',
+  index: false,
   setHeaders: (res, filePath) => {
     if (path.basename(filePath) === 'index.html') res.set('Cache-Control', 'no-store');
     else if (readCookies(res.req.headers.cookie).getafe_cache === 'off') res.set('Cache-Control', 'no-store, max-age=0');
@@ -3796,7 +3809,11 @@ app.use((req, res, next) => {
   if (!['GET', 'HEAD'].includes(req.method) || !req.accepts('html')) {
     return res.status(404).type('text/plain').send('Not found');
   }
-  return renderDocument(req, res, next, req.path);
+  // An unknown path is a real 404: returning 200 would let search engines
+  // index unlimited soft-404 duplicates of the portal. The SPA still receives
+  // the document and renders its "page not found" view.
+  const known = isKnownRoute(req.path) || /^\/(auth|app|admin)(\/|$)/.test(req.path);
+  return renderDocument(req, res, next, req.path, known ? 200 : 404);
 });
 
 // Keep parser and route failures in the JSON API contract. This must follow

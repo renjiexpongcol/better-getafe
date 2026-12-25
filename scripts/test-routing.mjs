@@ -223,7 +223,7 @@ test('production fallback preserves API and asset 404s before serving the SPA', 
   const assetStatic = serverSource.indexOf("app.use('/assets'")
   // The SPA fallback renders the document through the SEO metadata layer, so
   // crawlers receive per-route metadata instead of the unmodified shell.
-  const spaFallback = serverSource.indexOf('return renderDocument(req, res, next, req.path)')
+  const spaFallback = serverSource.indexOf('return renderDocument(req, res, next, req.path,')
   assert.ok(apiFallback >= 0)
   assert.ok(assetStatic > apiFallback)
   assert.ok(spaFallback > assetStatic)

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { routeTitles } from '../routes';
 import { usePublicConfig } from '../context/PublicConfig';
-import { ROUTE_SEO, SITE_NAME, siteGraph } from '../seo/siteMetadata';
+import { ROUTE_SEO, SITE_NAME, isKnownRoute, siteGraph } from '../seo/siteMetadata';
 
 export default function PageTitleManager() {
   const { pathname } = useLocation();
@@ -17,7 +17,11 @@ export default function PageTitleManager() {
       element.content = value;
       element.dataset.seo = 'true';
     };
-    setMeta('name', 'robots', privatePage ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+    // An unknown path is a 404. Leaving the server's noindex in place keeps
+    // search engines from indexing unlimited soft-404 duplicates.
+    const unknownPage = !privatePage && !isKnownRoute(pathname);
+    const noindex = privatePage || unknownPage;
+    setMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
 
     let origin = window.location.origin;
     try { const configured = new URL(settings['general.url']); if (['https:', 'http:'].includes(configured.protocol) && !configured.username && !configured.password) origin = configured.origin; } catch { /* Use the current public origin. */ }
@@ -34,11 +38,17 @@ export default function PageTitleManager() {
     const image = origin + '/assets/Getafe_Bohol_1.jpg';
     const imageAlt = 'Getafe, Bohol - Municipality of Getafe';
 
+    // A page that must not be indexed must not claim a canonical URL either.
     let canonical = document.head.querySelector('link[rel="canonical"]');
-    if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
-    canonical.href = canonicalHref;
+    if (noindex) {
+      canonical?.remove();
+      canonical = null;
+    } else {
+      if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+      canonical.href = canonicalHref;
+    }
 
-    if (title && description && !privatePage) {
+    if (title && description && !noindex) {
       document.title = title;
       setMeta('name', 'description', description);
       setMeta('name', 'twitter:card', 'summary_large_image');
@@ -59,7 +69,7 @@ export default function PageTitleManager() {
     // second conflicting Organization or WebSite declaration.
     const previous = document.head.querySelector('script[type="application/ld+json"][data-seo]');
     if (previous) previous.remove();
-    if (!privatePage) {
+    if (!noindex) {
       const graph = siteGraph(origin, settings);
       if (title && description) {
         graph.push({
