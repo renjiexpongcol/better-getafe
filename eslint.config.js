@@ -1,7 +1,7 @@
 const readonly = names => Object.fromEntries(names.split(/\s+/).map(name => [name, 'readonly']))
 
 const shared = readonly('AbortController AbortSignal Blob console crypto DOMException Event fetch FormData Headers Intl queueMicrotask Request Response setInterval clearInterval setTimeout clearTimeout structuredClone TextEncoder URL URLSearchParams')
-const browser = readonly('BroadcastChannel cancelAnimationFrame createImageBitmap CustomEvent document DOMParser Element File FileReader getComputedStyle HTMLElement HTMLImageElement Image IntersectionObserver localStorage MutationObserver navigator requestAnimationFrame ResizeObserver sessionStorage window XMLHttpRequest')
+const browser = readonly('BroadcastChannel cancelAnimationFrame createImageBitmap CustomEvent document DOMParser Element File FileReader getComputedStyle HTMLAudioElement HTMLElement HTMLImageElement HTMLMediaElement HTMLVideoElement Image IntersectionObserver localStorage MutationObserver navigator requestAnimationFrame ResizeObserver sessionStorage window XMLHttpRequest')
 
 export default [
   { ignores: ['**/dist/**', '**/build/**', '**/coverage/**', 'artifacts/**', 'better-getafe-uploads/**', 'data/**', '.npm-cache/**', '.vercel/**'] },

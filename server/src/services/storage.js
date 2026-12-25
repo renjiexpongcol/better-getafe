@@ -59,7 +59,7 @@ export async function buildStorage(values, { startupCheck = false } = {}) {
       const check = await testAzureStorage(values);
       if (!check.ok) throw new Error(`Storage test failed. ${check.error || 'Azure must pass the write, read, and delete checks before activation.'}`);
     }
-    return { provider, client, bucket };
+    return { provider, client, bucket, service };
   }
   throw new Error(`Unsupported storage provider: ${provider || '(empty)'}.`);
 }
@@ -104,7 +104,46 @@ export function refreshStorageHealth(now = Date.now()) {
 export async function initializeStorage() {
   const resource = await buildStorage(config.values, { startupCheck: true });
   activateStorage(resource);
+  if (resource?.service) ensureUploadCors(resource.service).catch(error => console.warn(JSON.stringify({ event: 'storage_cors_check_failed', code: error?.code || error?.statusCode || 'unknown' })));
   return resource;
+}
+
+// Browsers upload media straight to Azure with a create-only SAS link, which
+// needs a Blob service CORS rule for the portal's own origins. Existing rules
+// are kept; a rule is added only when an origin is missing.
+const UPLOAD_CORS = { allowedMethods: 'PUT,OPTIONS', allowedHeaders: 'content-type,x-ms-blob-type,x-ms-blob-content-type,x-ms-version,x-ms-client-request-id', exposedHeaders: 'etag,x-ms-request-id', maxAgeInSeconds: 3600 };
+export function portalOrigins(env = process.env) {
+  const origins = new Set();
+  for (const value of [env.APP_URL, env.PUBLIC_SITE_URL, env.CORS_ORIGIN, env.VERCEL_PROJECT_PRODUCTION_URL && `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`]) {
+    for (const item of String(value || '').split(',')) {
+      try {
+        const url = new URL(item.trim());
+        if (url.protocol !== 'https:') continue;
+        origins.add(url.origin);
+        // Cover both the apex and www host of the public site.
+        const host = url.hostname.startsWith('www.') ? url.hostname.slice(4) : `www.${url.hostname}`;
+        if (host.split('.').length >= 2 && !url.hostname.endsWith('.vercel.app')) origins.add(`https://${host}`);
+      } catch { /* not a URL */ }
+    }
+  }
+  return [...origins].sort();
+}
+let corsChecked = null;
+export async function ensureUploadCors(service, origins = portalOrigins()) {
+  if (!origins.length) return { changed: false, origins };
+  const key = origins.join(',');
+  if (corsChecked === key) return { changed: false, origins };
+  const properties = await service.getProperties({ abortSignal: AbortSignal.timeout(8000) });
+  const rules = properties.cors || [];
+  const covered = origin => rules.some(rule => /\bPUT\b/i.test(rule.allowedMethods) && rule.allowedOrigins.split(',').map(value => value.trim()).some(value => value === '*' || value === origin) && /x-ms-blob-type|\*/i.test(rule.allowedHeaders));
+  const missing = origins.filter(origin => !covered(origin));
+  if (missing.length) {
+    if (rules.length >= 5) throw Object.assign(new Error('The storage account already has the maximum number of CORS rules.'), { code: 'CORS_RULE_LIMIT' });
+    await service.setProperties({ cors: [...rules, { ...UPLOAD_CORS, allowedOrigins: missing.join(',') }] }, { abortSignal: AbortSignal.timeout(8000) });
+    console.info(JSON.stringify({ event: 'storage_upload_cors_added', origins: missing }));
+  }
+  corsChecked = key;
+  return { changed: Boolean(missing.length), origins, added: missing };
 }
 export function runMediaWrite(operation) {
   if (!activeStorage.provider || activeStorage.provider === 'degraded') throw storageUnavailable();

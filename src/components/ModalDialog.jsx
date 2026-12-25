@@ -20,6 +20,9 @@ function actionKind(button) {
   const className = typeof button.className === 'string' ? button.className : ''
   if (/danger|destructive|modal-delete|revoke/i.test(className) || /^(delete|remove|revoke)\b/i.test(label)) return 'destructive'
   if (/^(cancel|close|back|continue editing)\b/i.test(label)) return 'secondary'
+  // Respect the component's own styling intent: a button classed as
+  // secondary/ghost/outline must not be repainted as the primary action.
+  if (/(^|[-_\s])(secondary|ghost|outline|subtle|tertiary)([-_\s]|$)/i.test(className)) return 'secondary'
   return 'primary'
 }
 

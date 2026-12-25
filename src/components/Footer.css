@@ -236,12 +236,15 @@
   .page-shell .footer-newsletter-copy h2 { font-size:1.2rem; line-height:1.35; }
   .page-shell .footer-newsletter-copy p { font-size:1rem; line-height:1.5; }
   .page-shell .footer-newsletter-form { flex-direction:column; gap:10px; }
-  .page-shell .footer-newsletter-form input { height:48px; font-size:16px; }
+  .page-shell .footer-newsletter-form input { flex:0 0 48px; width:100%; height:48px; font-size:16px; }
   .page-shell .footer-newsletter-form button { flex:0 0 48px; width:100%; height:48px; font-size:.9rem; }
   .page-shell .site-footer .footer-grid { grid-template-columns: 1fr; gap: 29px; }
   .page-shell .site-footer .footer-about { grid-column: auto; }
   .page-shell .site-footer .footer-utility-row { flex-wrap: wrap; gap: 20px 28px; }
   .page-shell .site-footer .footer-navigation h4 { margin-bottom: 12px; font-size:.9rem; }
   .page-shell .site-footer .footer-navigation a { min-height:44px; font-size:.9rem; }
+  /* Two columns keep 44px touch targets without a very long footer. */
+  .page-shell .site-footer .footer-navigation ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; row-gap: 0; }
+  .page-shell .site-footer .footer-navigation a { line-height: 1.3; }
   .page-shell .site-footer .footer-legal { justify-content: center; margin-top: 31px; line-height: 1.5; }
 }
