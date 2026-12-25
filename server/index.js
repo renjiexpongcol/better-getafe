@@ -5,7 +5,7 @@ import { persistentMfaSession, signSessionToken, verifySessionToken } from './sr
 import { normalizeProofPublicKey, proofKeyThumbprint, verifySessionProof } from './src/services/sessionProof.js';
 import { saveCmsMfa, consumeCmsRecoveryCode } from './src/services/cmsMfa.js';
 import { pipeline } from 'node:stream/promises';
-import { activeAzureImageKey, openAzureArticleImage, activateStorage } from './src/services/storage.js';
+import { activeAzureImageKey, openAzureArticleImage, activateStorage, createPublicMediaUrl, PUBLIC_MEDIA_WINDOW_MS } from './src/services/storage.js';
 import { validatePasswordLogin } from '../src/services/loginValidation.js';
 import { sendStartupPage } from './src/services/startupPage.js';
 import { drainStaffNotifications, markStaffEmailDelivery, validateStaffEmailDelivery } from './src/services/staffNotifications.js';
@@ -2440,6 +2440,27 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
   }
 });
 
+// Redirect a published article image or attachment to a read-only Azure link
+// so the bytes never pass through this function (Fast Origin Transfer) and
+// video seeking uses Azure byte ranges. Returns true when a response was sent;
+// false falls back to streaming. The redirect is cached for well under the
+// link lifetime (at least PUBLIC_MEDIA_WINDOW_MS), and purged with the
+// news-public tag when articles change.
+async function redirectToPublishedMedia(req, res, key, { allowedTypes, contentType, contentDisposition }) {
+  let media;
+  try { media = await createPublicMediaUrl(key, { contentType, contentDisposition }); }
+  catch (error) {
+    if (isStorageNotFoundError(error)) { res.sendStatus(404); return true; }
+    logApiFailure(req, 'published_media_redirect', error, 503);
+    return false;
+  }
+  if (!media || !allowedTypes.includes(media.contentType)) { res.sendStatus(404); return true; }
+  const browserSeconds = Math.floor(PUBLIC_MEDIA_WINDOW_MS / 4000), cdnSeconds = Math.floor(PUBLIC_MEDIA_WINDOW_MS / 2000);
+  res.set({ 'Cache-Control': `public, max-age=${browserSeconds}`, 'Vercel-CDN-Cache-Control': `public, s-maxage=${cdnSeconds}`, 'Vercel-Cache-Tag': 'news-public', 'Referrer-Policy': 'no-referrer' });
+  res.redirect(302, media.url);
+  return true;
+}
+
 async function sendPublishedArticleImage(req, res, article, selector) {
   if (storageLocation().provider !== 'azure' || article.status !== 'published' || !article.published_at || new Date(article.published_at) > new Date()) return res.sendStatus(404);
   const relationships = await getContentMedia('news', article.id);
@@ -2458,6 +2479,7 @@ async function sendPublishedArticleImage(req, res, article, selector) {
   }
   const key = activeAzureImageKey(url);
   if (!key) return res.sendStatus(404);
+  if (await redirectToPublishedMedia(req, res, key, { allowedTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] })) return;
   const controller = new AbortController();
   res.once('close', () => controller.abort());
   const deadline = setTimeout(() => controller.abort(), 15000);
@@ -2496,6 +2518,11 @@ async function sendPublishedArticleAttachment(req, res, article, mediaId) {
   const downloadUrl = await articleImageUrl(null, item).catch(() => null);
   const key = activeAzureImageKey(downloadUrl);
   if (!key) return res.sendStatus(404);
+  {
+    const filename = String(item.original_filename || `attachment.${item.content_type.split('/')[1] || 'bin'}`).replace(/[\r\n"\\]/g, '_').slice(0, 180);
+    const disposition = `${INLINE_MEDIA_TYPES.has(item.content_type) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename)}`;
+    if (await redirectToPublishedMedia(req, res, key, { allowedTypes: [item.content_type], contentType: item.content_type, contentDisposition: disposition })) return;
+  }
   const controller = new AbortController();
   res.once('close', () => controller.abort());
   const deadline = setTimeout(() => controller.abort(), 30000);

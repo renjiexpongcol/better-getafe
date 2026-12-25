@@ -104,6 +104,8 @@ export const definitions = {
   'integrations.cloudflareStreamWebhookSecret': secret('Cloudflare Stream webhook signing secret', 'CLOUDFLARE_STREAM_WEBHOOK_SECRET'),
   'integrations.cloudflareStreamNotificationSecret': secret('Cloudflare live input notification secret', 'CLOUDFLARE_STREAM_NOTIFICATION_SECRET'),
   'ai.openaiApiKey': secret('OpenAI API key', 'OPENAI_API_KEY'),
+  'ai.anthropicApiKey': secret('Anthropic API key', 'ANTHROPIC_API_KEY'),
+  'ai.vercelAiGatewayApiKey': secret('Vercel AI Gateway API key', 'AI_GATEWAY_API_KEY'),
   'ai.defaultModel': text('Default OpenAI model', '', 'gpt-4.1-mini'),
   'ai.monthlyBudgetUsd': number('Monthly AI budget (USD)', '', 0, 0, 1000000),
   'features.uploads': bool('File uploads', '', true),

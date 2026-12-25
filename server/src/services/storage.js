@@ -203,6 +203,27 @@ export function openAzureArticleImage(key, abortSignal) {
   return azureBlob(key).download(0, undefined, { abortSignal });
 }
 
+// Published article media is delivered straight from Azure with a read-only
+// SAS link instead of streaming the bytes through the Vercel function (which is
+// billed as Fast Origin Transfer and cannot serve byte ranges for video). The
+// expiry is aligned to a fixed window so every visitor in that window gets the
+// same URL, letting browsers and the CDN reuse the redirect and Azure reuse
+// cached bytes. Each link is valid for at least one window and at most two.
+export const PUBLIC_MEDIA_WINDOW_MS = 20 * 60000
+export async function createPublicMediaUrl(key, { contentType, contentDisposition, now = Date.now() } = {}) {
+  if (storageProvider() !== 'azure' || !validObjectKey(key) || /^(citizen-private|profiles|eservices)\//i.test(key)) return null
+  const properties = await azureBlob(key).getProperties()
+  if (contentType && properties.contentType !== contentType) return null
+  const expiresOn = new Date((Math.floor(now / PUBLIC_MEDIA_WINDOW_MS) + 2) * PUBLIC_MEDIA_WINDOW_MS)
+  const url = await azureBlob(key).generateSasUrl({
+    permissions: BlobSASPermissions.parse('r'), expiresOn, protocol: 'https',
+    contentType: properties.contentType,
+    ...(contentDisposition ? { contentDisposition } : {}),
+    cacheControl: 'public, max-age=3600',
+  })
+  return { url, contentType: properties.contentType, contentLength: properties.contentLength }
+}
+
 export async function createDownloadUrl(objectKey, targetBucket, targetProvider) {
   if (!objectKey) return null;
   if (/^https?:\/\//i.test(objectKey)) return objectKey;

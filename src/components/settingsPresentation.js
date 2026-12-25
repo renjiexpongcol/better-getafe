@@ -75,7 +75,7 @@ const layouts = {
     ['SMTP configuration', 'Connect your mail server for application email.', Mail, ['enabled', 'smtpHost', 'smtpPort', 'security', 'username', 'password']],
     ['Sender identity', 'Choose the sender and reply-to details for outgoing email.', Users, ['senderName', 'senderEmail', 'replyTo']],
   ],
-  ai: [['OpenAI provider', 'Store the provider credential securely on the server and configure conservative defaults.', KeyRound, ['openaiApiKey', 'defaultModel', 'monthlyBudgetUsd']]],
+  ai: [['AI providers', 'Store provider credentials securely on the server. Manage providers, models and modules in AI Management.', KeyRound, ['openaiApiKey', 'anthropicApiKey', 'vercelAiGatewayApiKey', 'defaultModel', 'monthlyBudgetUsd']]],
   integrations: [
     ['External integration', 'Connect an external service using its existing API credentials.', Plug, ['enabled', 'baseUrl', 'clientId', 'clientSecret', 'apiKey', 'oauthClientSecret']],
     ['PSA PSGC data', 'Refresh Getafe barangay references through PSA’s official token-authenticated PSGC API. The token is stored as a protected server secret.', KeyRound, ['psgcApiVersion', 'psgcApiToken']],

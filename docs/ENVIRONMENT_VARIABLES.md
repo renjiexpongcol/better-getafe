@@ -26,7 +26,9 @@ Vercel injects infrastructure values directly; production does not load a .env f
 | GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI | Optional sign-in tuple; exact APP_URL/auth/callback, separately registered per environment. |
 | MFA_ENCRYPTION_KEY | Optional dedicated stable MFA key; existing signing key fallback retained. |
 | SMTP_ENABLED / SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD / SMTP_FROM | Optional SMTP; all needed for enabled delivery. Missing SMTP must not authorize sign-in or bypass required verification. |
-| OPENAI_API_KEY | Optional, server-only. AI flags and budgets remain controlled by AI Management. |
+| OPENAI_API_KEY | Optional, server-only. AI flags and budgets remain controlled by AI Management. Also used for Knowledge Base embeddings. |
+| ANTHROPIC_API_KEY | Optional, server-only Anthropic API key (Claude Console). Overrides the key saved in AI Management. Subscriptions and sign-in sessions are not supported. |
+| AI_GATEWAY_API_KEY | Optional, server-only Vercel AI Gateway API key. Overrides the key saved in AI Management; usage bills that team's AI Gateway credits. |
 | RECAPTCHA_SITE_KEY / RECAPTCHA_SECRET_KEY | Optional public site key and server-only secret for enabled CAPTCHA. |
 | INTEGRATION_VAULT_KEYS / INTEGRATION_VAULT_VERSION / INTEGRATION_ALLOWED_HOSTS | Required only for enabled external connectors; stable encryption keyring and exact approved hosts. |
 | VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY | Public-only browser client values. Backing data still needs explicit public grants/RLS. |
@@ -119,7 +121,9 @@ The following inventory includes retained compatibility, local/test and operatio
 | `MY_REDIS_REDIS_URL` | `server/src/infrastructure/redis/redisConfiguration.js` |
 | `NODE_ENV` | `server/index.js`, `server/src/config/bootstrap.js`, `server/src/config/ConfigService.js` |
 | `OAUTH_CLIENT_SECRET` | `setting: integrations.oauthClientSecret` |
-| `OPENAI_API_KEY` | `setting: ai.openaiApiKey`, `server/src/services/aiManagement.js` |
+| `OPENAI_API_KEY` | `setting: ai.openaiApiKey`, `server/src/services/aiProviders.js` |
+| `ANTHROPIC_API_KEY` | `setting: ai.anthropicApiKey`, `server/src/services/aiProviders.js` |
+| `AI_GATEWAY_API_KEY` | `setting: ai.vercelAiGatewayApiKey`, `server/src/services/aiProviders.js` |
 | `OPENWEATHER_API_KEY` | `setting: weather.openWeatherApiKey` |
 | `OTP_RATE_LIMIT_BURST` | `server/src/services/trafficProtection.js` |
 | `OTP_RATE_LIMIT_MAX` | `server/src/services/trafficProtection.js` |

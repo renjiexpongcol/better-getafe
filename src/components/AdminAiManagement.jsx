@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Activity, Bot, BrainCircuit, CheckCircle2, CircleOff, Database, Gauge, KeyRound, RefreshCw, ShieldCheck, Wrench } from 'lucide-react'
-import { apiFetch } from '../services/apiTransport.js'
+import { AiProviderPanel, AiUsagePanel, STATUS_LABELS, aiRequest } from './AiProviderPanel.jsx'
 import './AdminAiManagement.css'
 
 const MODULE_LABELS = {
@@ -18,26 +18,15 @@ const MODULE_LABELS = {
   workflow_automation: 'AI Workflow Automation',
   barangay_geographic_analysis: 'Barangay Geographic Data Analysis',
 }
+const draftFrom = body => ({ enabled: body.enabled, defaultProvider: body.defaultProvider || 'openai', defaultModel: body.defaultModel, monthlyBudgetUsd: body.monthlyBudgetUsd })
 const KNOWLEDGE_WORKER_LABELS = { starting: 'Starting', waiting: 'Waiting for dependencies', running: 'Processing', ready: 'Ready', scheduled: 'Scheduled worker', disabled: 'Disabled', degraded: 'Degraded', stopped: 'Stopped' }
-
-async function aiRequest(path, options = {}) {
-  const response = await apiFetch(`/api/admin/ai${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.error || 'The AI request could not be completed.')
-  return body
-}
 
 export default function AdminAiManagement({ canManage = false, canManageKnowledge = canManage, canConfigureSecret = false }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
-  const [draft, setDraft] = useState({ enabled: false, defaultModel: 'gpt-4.1-mini', monthlyBudgetUsd: 0 })
-  const [apiKey, setApiKey] = useState('')
+  const [draft, setDraft] = useState({ enabled: false, defaultProvider: 'openai', defaultModel: 'gpt-4.1-mini', monthlyBudgetUsd: 0 })
   const [section, setSection] = useState('Overview')
   const [expandedModule, setExpandedModule] = useState(null)
   const [knowledge, setKnowledge] = useState(null)
@@ -50,7 +39,7 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
     try {
       const body = await aiRequest('/overview')
       setData(body)
-      setDraft({ enabled: body.enabled, defaultModel: body.defaultModel, monthlyBudgetUsd: body.monthlyBudgetUsd })
+      setDraft(draftFrom(body))
     } catch (error) {
       setMessage({ error: true, text: error.message })
     } finally {
@@ -71,7 +60,7 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
     try {
       const body = await aiRequest('/settings', { method: 'PUT', body: JSON.stringify(settings) })
       setData(body)
-      setDraft({ enabled: body.enabled, defaultModel: body.defaultModel, monthlyBudgetUsd: body.monthlyBudgetUsd })
+      setDraft(draftFrom(body))
       setMessage({ text: 'AI settings saved.' })
     } catch (error) {
       setMessage({ error: true, text: error.message })
@@ -80,27 +69,12 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
     }
   }
 
-  const saveCredential = async () => {
-    if (!apiKey.trim()) return
-    setBusy(true)
-    setMessage(null)
-    try {
-      const response = await apiFetch('/api/admin/settings/ai', {
-        credentials: 'include',
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values: { 'ai.openaiApiKey': apiKey.trim() } }),
-      })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(body.error || 'The API key could not be saved.')
-      setApiKey('')
-      setMessage({ text: 'OpenAI credential saved securely.' })
-      await load()
-    } catch (error) {
-      setMessage({ error: true, text: error.message })
-    } finally {
-      setBusy(false)
-    }
+  // Runs an admin action, then reloads the overview so cards show fresh status.
+  const run = async (action, successText, reload = true) => {
+    setBusy(true); setMessage(null)
+    try { await action(); if (reload) await load(); if (successText) setMessage({ text: successText }) }
+    catch (error) { setMessage({ error: true, text: error.message }); if (reload) await load() }
+    finally { setBusy(false) }
   }
 
   const toggleModule = async (key, enabled) => {
@@ -109,7 +83,7 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
     try {
       const body = await aiRequest(`/modules/${encodeURIComponent(key)}`, {
         method: 'PUT',
-        body: JSON.stringify({ enabled, model: data.modules[key]?.model || data.defaultModel, configuration: data.modules[key]?.configuration || {} }),
+        body: JSON.stringify({ enabled, provider: data.modules[key]?.provider || null, model: data.modules[key]?.model || '', configuration: data.modules[key]?.configuration || {} }),
       })
       setData(body)
     } catch (error) {
@@ -121,35 +95,31 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
 
   const saveModuleConfiguration = async (key, patch) => {
     const module = data.modules[key] || {}
-    const model = patch.model ?? module.model ?? data.defaultModel
-    const { model: _model, ...configurationPatch } = patch
+    const model = patch.model ?? module.model ?? ''
+    const provider = patch.provider === undefined ? module.provider || null : patch.provider || null
+    const { model: _model, provider: _provider, ...configurationPatch } = patch
     setBusy(true); setMessage(null)
     try {
-      const body = await aiRequest(`/modules/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify({ enabled: module.enabled, model, configuration: { ...(module.configuration || {}), ...configurationPatch } }) })
+      const body = await aiRequest(`/modules/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify({ enabled: module.enabled, provider, model, configuration: { ...(module.configuration || {}), ...configurationPatch } }) })
       setData(body); setMessage({ text: `${MODULE_LABELS[key]} settings saved.` })
     } catch (error) { setMessage({ error: true, text: error.message }) }
     finally { setBusy(false) }
   }
 
-  const testConnection = async () => {
-    setBusy(true)
-    setMessage(null)
-    try {
-      const body = await aiRequest('/test-connection', { method: 'POST', body: JSON.stringify({ model: draft.defaultModel }) })
-      setMessage({ text: `Connection successful. ${body.latencyMs} ms.` })
-      await load()
-    } catch (error) {
-      setMessage({ error: true, text: error.message })
-      await load()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   if (loading) return <section className="ai-management" aria-busy="true"><div className="settings-skeleton" /><div className="settings-skeleton tall" /></section>
 
-  const providerStatus = data?.provider?.status || 'not_configured'
-  const statusLabel = providerStatus === 'connected' ? 'Connected' : providerStatus === 'degraded' ? 'Degraded' : providerStatus === 'unavailable' ? 'Unavailable' : 'Not configured'
+  const providers = data?.providers || []
+  const providerLabel = key => providers.find(item => item.key === key)?.label || key
+  const usableProviders = providers.filter(item => item.enabled && item.keyConfigured)
+  const modelsOf = key => providers.find(item => item.key === key)?.selectedModels || []
+  const effectiveProvider = module => module?.provider || data?.defaultProvider || 'openai'
+  const defaultModelOf = key => providers.find(item => item.key === key)?.defaultModel || (key === data?.defaultProvider ? data?.defaultModel : '')
+  const modelList = key => <datalist id={`ai-model-options-${key}`}>{modelsOf(key).map(model => <option key={model.id} value={model.id}>{model.name}</option>)}</datalist>
+  const defaultProviderFields = <>
+    <label>Default provider<select value={draft.defaultProvider} disabled={!canManage || busy} onChange={event => { const next = event.target.value; setDraft(value => ({ ...value, defaultProvider: next, defaultModel: defaultModelOf(next) || value.defaultModel })) }}>{providers.map(item => { const ready = item.key === 'openai' || (item.enabled && item.keyConfigured); return <option key={item.key} value={item.key} disabled={!ready}>{item.label}{ready ? '' : ' (connect first)'}</option> })}</select></label>
+    <label>Default model<input value={draft.defaultModel} list={`ai-model-options-${draft.defaultProvider}`} disabled={!canManage || busy} onChange={event => setDraft(value => ({ ...value, defaultModel: event.target.value }))}/>{modelList(draft.defaultProvider)}</label>
+    <label>Monthly budget (USD)<input type="number" min="0" step="0.01" value={draft.monthlyBudgetUsd} disabled={!canManage || busy} onChange={event => setDraft(value => ({ ...value, monthlyBudgetUsd: Number(event.target.value) }))}/></label>
+  </>
 
   return (
     <section className="ai-management" aria-labelledby="ai-management-title">
@@ -176,18 +146,15 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
             <span><strong>Enable Artificial Intelligence</strong><small>Public and administrative AI operations</small></span>
             <input type="checkbox" checked={draft.enabled} disabled={!canManage || busy} onChange={event => saveSettings({ ...draft, enabled: event.target.checked })}/>
           </label>
-          <div className="ai-control-fields">
-            <label>Default model<input value={draft.defaultModel} disabled={!canManage || busy} onChange={event => setDraft(value => ({ ...value, defaultModel: event.target.value }))}/></label>
-            <label>Monthly budget (USD)<input type="number" min="0" step="0.01" value={draft.monthlyBudgetUsd} disabled={!canManage || busy} onChange={event => setDraft(value => ({ ...value, monthlyBudgetUsd: Number(event.target.value) }))}/></label>
-          </div>
+          <div className="ai-control-fields">{defaultProviderFields}</div>
+          <small>A monthly budget of 0 means no global limit. Costs are estimates from token counts.</small>
           {canManage && <button type="button" className="ai-primary-button" disabled={busy} onClick={() => saveSettings()}>{busy ? 'Saving…' : 'Save AI settings'}</button>}
         </article>
 
         <article className="ai-health-card">
-          <div className="ai-card-heading"><div className="ai-card-icon"><KeyRound size={20}/></div><div><h2>OpenAI connection</h2><p>Server-side provider status</p></div></div>
-          <div className={`ai-health-value ${providerStatus}`}><span>{statusLabel}</span><small>{data?.provider?.status_detail || (data?.keyConfigured ? 'Credentials configured; connection not tested' : 'OPENAI_API_KEY is not configured')}</small></div>
-          {canConfigureSecret && <div className="ai-control-fields ai-api-key-field"><label>OpenAI API key<input type="password" autoComplete="off" value={apiKey} disabled={busy} placeholder={data?.keyConfigured ? 'Configured - enter a replacement' : 'sk-...'} onChange={event => setApiKey(event.target.value)}/></label><button type="button" className="ai-secondary-button" disabled={busy || !apiKey.trim()} onClick={saveCredential}>Save key</button></div>}
-          {canManage && <button type="button" className="ai-secondary-button" disabled={busy} onClick={testConnection}><RefreshCw size={16} aria-hidden="true"/>{busy ? 'Testing…' : 'Test connection'}</button>}
+          <div className="ai-card-heading"><div className="ai-card-icon"><KeyRound size={20}/></div><div><h2>AI providers</h2><p>Server-side connections. Keys are never shown.</p></div></div>
+          <ul className="ai-provider-summary">{providers.map(item => <li key={item.key}><span><strong>{item.label}</strong>{item.isDefault && <small> · default</small>}</span><span className={`ai-provider-status ${item.status}`}>{item.enabled ? STATUS_LABELS[item.status] || item.status : 'Disabled'}</span></li>)}</ul>
+          <button type="button" className="ai-secondary-button" onClick={() => setSection('Models & Providers')}><RefreshCw size={16} aria-hidden="true"/> Manage providers</button>
         </article>
       </div>
 
@@ -212,7 +179,22 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
                   <span/>
                 </label>
                 {expandedModule === key && draft.enabled && module.enabled && <div className="ai-module-settings">
-                  <label>Assigned model<input value={module.model || data.defaultModel} disabled={!canManage || busy} onChange={event => setData(current => ({ ...current, modules: { ...current.modules, [key]: { ...current.modules[key], model: event.target.value } } }))} onBlur={event => saveModuleConfiguration(key, { model: event.target.value })}/></label>
+                  <label>Provider<select value={module.provider || ''} disabled={!canManage || busy} onChange={event => saveModuleConfiguration(key, { provider: event.target.value || null, model: '' })}><option value="">Default ({providerLabel(data.defaultProvider)})</option>{usableProviders.filter(item => !module.embeddingsOnly || item.supportsEmbeddings).map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
+                  <label>Model<input value={module.model || ''} placeholder={defaultModelOf(effectiveProvider(module)) || 'Provider default'} list={`ai-model-options-${effectiveProvider(module)}`} disabled={!canManage || busy} onChange={event => setData(current => ({ ...current, modules: { ...current.modules, [key]: { ...current.modules[key], model: event.target.value } } }))} onBlur={event => saveModuleConfiguration(key, { model: event.target.value })}/>{modelList(effectiveProvider(module))}</label>
+                  {module.embeddingsOnly && <small>The Knowledge Base builds its search index with OpenAI embeddings. Anthropic has no embeddings API.</small>}
+                  {!module.embeddingsOnly && <>
+                    <label>Additional system instructions<textarea maxLength={4000} defaultValue={module.configuration?.systemInstructions || ''} placeholder="Optional. Added after the built-in safety rules, which they cannot override." disabled={!canManage || busy} onBlur={event => saveModuleConfiguration(key, { systemInstructions: event.target.value })}/></label>
+                    <div className="ai-module-limits">
+                      <label>Monthly request limit<input type="number" min="0" defaultValue={module.configuration?.monthlyRequestLimit ?? ''} placeholder="No limit" disabled={!canManage || busy} onBlur={event => saveModuleConfiguration(key, { monthlyRequestLimit: event.target.value === '' ? null : Number(event.target.value) })}/></label>
+                      <label>Monthly budget (USD)<input type="number" min="0" step="0.01" defaultValue={module.configuration?.monthlyBudgetUsd ?? ''} placeholder="No limit" disabled={!canManage || busy} onBlur={event => saveModuleConfiguration(key, { monthlyBudgetUsd: event.target.value === '' ? null : Number(event.target.value) })}/></label>
+                      {effectiveProvider(module) === 'anthropic' && <label>Claude effort<select defaultValue={module.configuration?.effort || ''} disabled={!canManage || busy} onChange={event => saveModuleConfiguration(key, { effort: event.target.value })}><option value="">Low (default)</option><option value="medium">Medium</option><option value="high">High</option></select></label>}
+                    </div>
+                    <div className="ai-module-limits">
+                      <label>Fallback provider<select defaultValue={module.configuration?.fallbackProvider || ''} disabled={!canManage || busy} onChange={event => saveModuleConfiguration(key, { fallbackProvider: event.target.value })}><option value="">None (fail clearly)</option>{usableProviders.filter(item => item.key !== effectiveProvider(module)).map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
+                      <label>Fallback model<input defaultValue={module.configuration?.fallbackModel || ''} list={`ai-model-options-${module.configuration?.fallbackProvider || 'none'}`} disabled={!canManage || busy || !module.configuration?.fallbackProvider} onBlur={event => saveModuleConfiguration(key, { fallbackModel: event.target.value })}/>{module.configuration?.fallbackProvider && modelList(module.configuration.fallbackProvider)}</label>
+                    </div>
+                    <small>A fallback runs only after a rate limit, timeout or outage, and is billed by that provider.</small>
+                  </>}
                   {key === 'resident_assistant' && <>
                     <label>Assistant name<input defaultValue={module.configuration?.assistantName || 'Getafe Assistant'} disabled={!canManage || busy} onBlur={event => saveModuleConfiguration(key, { assistantName: event.target.value })}/></label>
                     <label>Welcome message<textarea defaultValue={module.configuration?.welcomeMessage || ''} placeholder="Welcome residents and explain what the assistant can help with." disabled={!canManage || busy} onBlur={event => saveModuleConfiguration(key, { welcomeMessage: event.target.value })}/></label>
@@ -232,16 +214,16 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
         </div>
       </section>
       </>}
-      {section !== 'Overview' && <section className="ai-section-panel"><h2>{section}</h2><p>{section === 'Audit Logs' ? 'Recent administrator actions and AI operation records.' : section === 'Usage & Analytics' ? 'Current month request, token, cost, and provider activity.' : section === 'Safety & Policies' ? 'Configure module-level safeguards and review rules.' : section === 'Settings' ? 'Global defaults and platform controls.' : 'Configure AI capabilities and their assigned modules.'}</p>
+      {section !== 'Overview' && <section className="ai-section-panel"><h2>{section}</h2><p>{section === 'Audit Logs' ? 'Recent administrator actions and AI operation records.' : section === 'Usage & Analytics' ? 'Requests, tokens and estimated cost by provider, model, module and day.' : section === 'Safety & Policies' ? 'Configure module-level safeguards and review rules.' : section === 'Settings' ? 'Global defaults and platform controls.' : 'Configure AI capabilities and their assigned modules.'}</p>
         {section === 'AI Assistant' && <div className="ai-module-grid">{['resident_assistant','administrative_assistant'].map(key => <button className="ai-nav-card" key={key} onClick={() => { setExpandedModule(key); setSection('Overview') }}>{MODULE_LABELS[key]} · {data.modules[key]?.enabled ? 'Enabled' : 'Disabled'}</button>)}</div>}
         {section === 'Content Studio' && <div className="ai-section-link"><p>AI content generation is controlled by CMS Content Generation, AI Writing Assistant, and AI Translation.</p><button type="button" onClick={() => { setExpandedModule('cms_content'); setSection('Overview') }}>Configure content generation</button></div>}
         {section === 'Smart Search' && <button type="button" className="ai-nav-card" onClick={() => { setExpandedModule('smart_search'); setSection('Overview') }}>Configure AI Smart Search · {data.modules.smart_search?.enabled ? 'Enabled' : 'Disabled'}</button>}
         {section === 'Knowledge Base' && <><p>Sources are indexed only after explicit municipal approval. Unpublished or restricted content is excluded from public retrieval.</p>{knowledgeLoading && <p role="status">Loading index status…</p>}{knowledge && <><div className={`ai-worker-status ${knowledge.worker?.state || 'unknown'}`} role="status"><strong>Knowledge worker: {KNOWLEDGE_WORKER_LABELS[knowledge.worker?.state] || 'Status unavailable'}</strong>{knowledge.worker?.reason && knowledge.worker.reason !== 'feature_disabled' && <small>Diagnostic: {knowledge.worker.reason}</small>}{knowledge.worker?.lastRunAt && <small>Last worker check: {new Date(knowledge.worker.lastRunAt).toLocaleString()}</small>}</div><div className="ai-stat-grid"><article><span><small>Indexed documents</small><strong>{knowledge.metrics?.indexedDocuments || 0}</strong></span></article><article><span><small>Pending jobs</small><strong>{knowledge.metrics?.pendingJobs || 0}</strong></span></article><article><span><small>Failed jobs</small><strong>{knowledge.metrics?.failedJobs || 0}</strong></span></article><article><span><small>Retrieval</small><strong>{knowledge.metrics?.vectorAvailable ? 'pgvector + text search' : 'PostgreSQL text search'}</strong></span></article></div><p>Last successful synchronization: {knowledge.metrics?.lastSuccessfulSync ? new Date(knowledge.metrics.lastSuccessfulSync).toLocaleString() : 'Not yet synchronized'}</p><button className="ai-primary-button" disabled={!canManage || busy} onClick={() => reindexKnowledge((knowledge.sources || []).map(source => source.sourceKey))}><RefreshCw size={16}/> Rebuild approved sources</button><button className="ai-secondary-button" onClick={loadKnowledge}>Refresh diagnostics</button><div className="ai-module-grid">{(knowledge.sources || []).map(source => <article className="ai-control-card" key={source.sourceKey}><h3>{source.label}</h3><p>{source.description}</p><p>{source.documentCount} documents</p><label className="ai-toggle-row"><span><strong>Approved</strong></span><input type="checkbox" checked={source.approved} disabled={!canManage || busy} onChange={event => saveKnowledgeSource(source, { approved: event.target.checked })}/></label><label className="ai-toggle-row"><span><strong>Enabled</strong></span><input type="checkbox" checked={source.enabled} disabled={!canManageKnowledge || busy || !source.approved} onChange={event => saveKnowledgeSource(source, { enabled: event.target.checked })}/></label><div className="ai-source-actions"><label>Visibility<select value={source.visibility} disabled={!canManage || busy} onChange={event => saveKnowledgeSource(source, { visibility: event.target.value })}><option value="public">Public</option><option value="internal">Internal</option><option value="private">Private</option></select></label><button type="button" className="ai-secondary-button" disabled={!canManageKnowledge || busy || !source.approved || source.visibility !== 'public'} onClick={() => reindexKnowledge([source.sourceKey])}>Reindex source</button></div></article>)}</div>{!!knowledge.failures?.length && <div className="ai-table-wrap"><h3>Failed indexing jobs</h3><table><thead><tr><th>Source</th><th>Record</th><th>Attempts</th><th>Diagnostic</th></tr></thead><tbody>{knowledge.failures.map(job => <tr key={job.id}><td>{job.sourceKey}</td><td>{job.sourceRecordId}</td><td>{job.attempts}</td><td>{job.lastError}</td></tr>)}</tbody></table></div>}</>}</>}
         {section === 'AI Automations' && <button type="button" className="ai-nav-card" onClick={() => { setExpandedModule('workflow_automation'); setSection('Overview') }}>Configure AI Workflow Automation · {data.modules.workflow_automation?.enabled ? 'Enabled' : 'Disabled'}</button>}
-        {section === 'Models & Providers' && <><p>Provider: {data.provider?.provider || 'OpenAI'} · {statusLabel}</p><div className="ai-stat-grid"><article><span><small>Default model</small><strong>{data.defaultModel}</strong></span></article><article><span><small>Credential</small><strong>{data.keyConfigured ? 'Configured' : 'Missing'}</strong></span></article></div>{canManage && <button type="button" className="ai-secondary-button" disabled={busy} onClick={testConnection}>Test provider connection</button>}</>}
-        {section === 'Usage & Analytics' && <><div className="ai-stat-grid"><article><span><small>Requests this month</small><strong>{Number(data.usage?.requests || 0).toLocaleString()}</strong></span></article><article><span><small>Estimated cost</small><strong>${Number(data.usage?.estimated_cost || 0).toFixed(2)}</strong></span></article><article><span><small>Successful / failed</small><strong>{data.usage?.successful || 0} / {data.usage?.failed || 0}</strong></span></article><article><span><small>Tokens in / out</small><strong>{Number(data.usage?.input_tokens || 0).toLocaleString()} / {Number(data.usage?.output_tokens || 0).toLocaleString()}</strong></span></article></div><div className="ai-table-wrap"><table><thead><tr><th>Time</th><th>Module</th><th>Status</th><th>Model</th><th>Duration</th></tr></thead><tbody>{(data.recentRequests || []).map(row => <tr key={row.id}><td>{new Date(row.created_at).toLocaleString()}</td><td>{MODULE_LABELS[row.module_key] || row.module_key}</td><td>{row.status}</td><td>{row.model || '—'}</td><td>{row.duration_ms || 0} ms</td></tr>)}</tbody></table></div></>}
+        {section === 'Models & Providers' && <AiProviderPanel data={data} canManage={canManage} canConfigureSecret={canConfigureSecret} busy={busy} run={run}/>}
+        {section === 'Usage & Analytics' && <AiUsagePanel data={data} moduleLabels={MODULE_LABELS}/>}
         {section === 'Safety & Policies' && <div className="ai-safety-note"><ShieldCheck size={20}/><p>All modules default to disabled. Content generation requires authorized CMS permissions and generated content remains a draft for staff review. Configure additional per-module safeguards in each enabled module’s settings.</p></div>}
-        {section === 'Settings' && <div className="ai-control-fields"><label>Default model<input value={draft.defaultModel} disabled={!canManage || busy} onChange={event => setDraft(value => ({ ...value, defaultModel: event.target.value }))}/></label><label>Monthly budget (USD)<input type="number" min="0" step="0.01" value={draft.monthlyBudgetUsd} disabled={!canManage || busy} onChange={event => setDraft(value => ({ ...value, monthlyBudgetUsd: Number(event.target.value) }))}/></label>{canManage && <button className="ai-primary-button" type="button" disabled={busy} onClick={() => saveSettings()}>Save settings</button>}</div>}
+        {section === 'Settings' && <div className="ai-control-fields">{defaultProviderFields}{canManage && <button className="ai-primary-button" type="button" disabled={busy} onClick={() => saveSettings()}>Save settings</button>}</div>}
         {section === 'Audit Logs' && <div className="ai-table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Module</th><th>Actor</th><th>Details</th></tr></thead><tbody>{(data.auditLogs || []).map(row => <tr key={row.id}><td>{new Date(row.created_at).toLocaleString()}</td><td>{row.action}</td><td>{row.module_key || '—'}</td><td>{row.user_id || '—'}</td><td><code>{JSON.stringify(row.details || {})}</code></td></tr>)}</tbody></table></div>}
       </section>}
     </section>

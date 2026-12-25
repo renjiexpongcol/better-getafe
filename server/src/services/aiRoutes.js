@@ -1,5 +1,6 @@
 import { requirePermission } from '../config/permissions.js';
-import { aiOverview, generateCmsContent, isAiOperationEnabled, testOpenAiConnection, updateAiModule, updateAiSettings } from './aiManagement.js';
+import { aiOverview, disconnectProvider, discoverProviderModels, generateCmsContent, isAiOperationEnabled, saveProviderCredential, setDefaultProvider, testOpenAiConnection, testProvider, updateAiModule, updateAiSettings, updateProvider, usageAnalytics } from './aiManagement.js';
+import { actionThrottle } from './authSecurity.js';
 import { analyzeGeographyMetadata } from './aiServiceClient.js';
 import { recordAssistantFeedback, residentAssistantPublicConfig, streamResidentAnswer } from './aiResidentAssistant.js';
 import { deleteManualKnowledgeDocument, knowledgeDashboard, queueKnowledgeDocuments, queueKnowledgeSourceRebuild, saveManualKnowledgeDocument, updateKnowledgeSourcePolicy } from './aiKnowledgeBase.js';
@@ -86,6 +87,7 @@ export function installAiRoutes(app, admin) {
       await updateAiSettings({
         enabled: body.enabled,
         defaultModel: body.defaultModel,
+        defaultProvider: body.defaultProvider,
         monthlyBudgetUsd: Number(body.monthlyBudgetUsd),
       }, { ...req.admin, ip: req.ip });
       res.json(await aiOverview());
@@ -134,6 +136,44 @@ export function installAiRoutes(app, admin) {
       if (Number(error.status) === 403) return res.json({ enabled: false, summary: 'AI suggestions are disabled for this feature. Continue with manual matching and geometry review.', recommendations: [], warnings: [] });
       res.status(error.status || 503).json({ error: error.status ? error.message : 'Geographic metadata analysis is unavailable.' });
     }
+  });
+
+  // Providers. Keys are write-only: the overview returns only a masked hint.
+  const actorOf = req => ({ ...req.admin, ip: req.ip });
+  const sendError = (res, error) => res.status(error.status || 422).json({ error: error.message || 'The AI provider request failed.' });
+  app.put('/api/admin/ai/providers/:providerKey', allowed('ai.provider.configure'), async (req, res) => {
+    try { await updateProvider(req.params.providerKey, req.body || {}, actorOf(req)); res.json(await aiOverview()); }
+    catch (error) { sendError(res, error); }
+  });
+  app.put('/api/admin/ai/providers/:providerKey/credential', allowed('ai.provider.configure'), allowed('settings.secrets.edit'), async (req, res) => {
+    try { await saveProviderCredential(req.params.providerKey, req.body?.apiKey, actorOf(req)); res.json(await aiOverview()); }
+    catch (error) { sendError(res, error); }
+  });
+  app.delete('/api/admin/ai/providers/:providerKey/credential', allowed('ai.provider.configure'), allowed('settings.secrets.edit'), async (req, res) => {
+    try { await disconnectProvider(req.params.providerKey, actorOf(req)); res.json(await aiOverview()); }
+    catch (error) { sendError(res, error); }
+  });
+  app.post('/api/admin/ai/providers/:providerKey/default', allowed('ai.management.update'), allowed('ai.models.manage'), async (req, res) => {
+    try { await setDefaultProvider(req.params.providerKey, req.body?.model, actorOf(req)); res.json(await aiOverview()); }
+    catch (error) { sendError(res, error); }
+  });
+  app.get('/api/admin/ai/providers/:providerKey/models', allowed('ai.models.manage'), async (req, res) => {
+    try {
+      const throttle = await actionThrottle('ai-provider-models', req.admin.id, 20, 60000);
+      if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429).json({ error: 'Too many model lookups. Try again shortly.' }); }
+      res.json(await withOptionalWork(() => discoverProviderModels(req.params.providerKey, actorOf(req))));
+    } catch (error) { sendError(res, error); }
+  });
+  app.post('/api/admin/ai/providers/:providerKey/test', allowed('ai.provider.configure'), async (req, res) => {
+    try {
+      const throttle = await actionThrottle('ai-provider-test', req.admin.id, 10, 60000);
+      if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429).json({ error: 'Too many provider tests. Try again shortly.' }); }
+      res.json(await withOptionalWork(() => testProvider(req.params.providerKey, { model: req.body?.model, generation: req.body?.generation === true }, actorOf(req))));
+    } catch (error) { sendError(res, error); }
+  });
+  app.get('/api/admin/ai/usage', allowed('ai.usage.view'), async (req, res) => {
+    try { res.json(await usageAnalytics(req.query || {})); }
+    catch (error) { sendError(res, error); }
   });
 
   app.post('/api/admin/ai/test-connection', allowed('ai.management.view'), allowed('ai.provider.configure'), async (req, res) => {

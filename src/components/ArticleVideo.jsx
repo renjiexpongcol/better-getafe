@@ -1,8 +1,17 @@
 import { useRef, useState } from 'react'
 import { Volume2, VolumeX } from 'lucide-react'
 
+// Autoplaying a looping video downloads the whole file on every visit. Skip
+// autoplay when the visitor has Data Saver on or a slow (2G/3G) connection, and
+// let them start it with the controls instead.
+const constrainedConnection = () => {
+  const connection = typeof navigator === 'undefined' ? null : navigator.connection
+  return Boolean(connection?.saveData || /(^|-)(2g|3g)$/.test(connection?.effectiveType || ''))
+}
+
 export default function ArticleVideo({ src, title, className = '' }) {
   const videoRef = useRef(null)
+  const [autoPlay] = useState(() => !constrainedConnection())
   const [soundEnabled, setSoundEnabled] = useState(false)
 
   const toggleSound = async () => {
@@ -32,11 +41,12 @@ export default function ArticleVideo({ src, title, className = '' }) {
       ref={videoRef}
       className={className}
       src={src}
-      autoPlay
+      autoPlay={autoPlay}
+      controls={!autoPlay}
       muted={!soundEnabled}
       loop
       playsInline
-      preload="auto"
+      preload={autoPlay ? 'auto' : 'none'}
       controlsList="nodownload noplaybackrate"
       disablePictureInPicture
       disableRemotePlayback
