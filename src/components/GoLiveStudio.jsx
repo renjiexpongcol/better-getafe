@@ -36,7 +36,7 @@ export default function GoLiveStudio({ user, dashboard, teams = [], onChanged, o
   const administrator = ['admin', 'super_admin'].includes(user?.role)
   const can = permission => administrator || Boolean(user?.permissions?.includes(permission))
   const allowed = can('streaming.broadcasts.create') && can('streaming.broadcasts.operate') && can('streaming.credentials.view')
-  const ready = Boolean(config?.is_active && config?.cloudflare_live_input_id && config?.accountConfigured && config?.tokenConfigured)
+  const ready = Boolean(config?.is_active && config?.cloudflare_live_input_id && (config?.customer_code || (config?.accountConfigured && config?.tokenConfigured)))
   const activeTeams = teams.filter(team => team.is_active !== false)
   const live = broadcast && !broadcast.restricted && ['preparing', 'live', 'interrupted'].includes(broadcast.status)
 
@@ -130,7 +130,7 @@ export default function GoLiveStudio({ user, dashboard, teams = [], onChanged, o
           {credential ? <>
             <label>Server URL<span className="go-live-copy"><input readOnly value={credential.server} onFocus={event => event.target.select()} /><button type="button" className="stream-button secondary" onClick={() => copy(credential.server, 'Server URL')}><Copy size={15} />Copy</button></span></label>
             <label>Stream key<span className="go-live-copy"><input readOnly type={showKey ? 'text' : 'password'} value={credential.streamKey} onFocus={event => event.target.select()} /><button type="button" className="stream-button secondary" aria-label={showKey ? 'Hide stream key' : 'Show stream key'} onClick={() => setShowKey(value => !value)}>{showKey ? <EyeOff size={15} /> : <Eye size={15} />}</button><button type="button" className="stream-button secondary" onClick={() => copy(credential.streamKey, 'Stream key')}><Copy size={15} />Copy</button></span></label>
-            <p className="stream-help">Never share the stream key. Anyone with it can broadcast as the municipality. {can('streaming.credentials.rotate') && <button type="button" className="stream-link-button" disabled={busy} onClick={rotateKey}>Reset key</button>}</p>
+            <p className="stream-help">Never share the stream key. Anyone with it can broadcast as the municipality. {can('streaming.credentials.rotate') && config?.tokenConfigured && <button type="button" className="stream-link-button" disabled={busy} onClick={rotateKey}>Reset key</button>}</p>
           </> : <button type="button" className="stream-button secondary" disabled={busy} onClick={loadKey}><KeyRound size={15} />Show server and stream key</button>}
           <ol className="stream-obs-steps"><li>In OBS open <strong>Settings → Stream</strong> and choose <strong>Custom</strong>.</li><li>Paste the server URL and stream key, then select <strong>Apply</strong>.</li><li>Select <strong>Start Streaming</strong>. This page switches to LIVE automatically.</li></ol>
         </div>

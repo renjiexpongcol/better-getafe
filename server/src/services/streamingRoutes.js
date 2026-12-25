@@ -127,6 +127,8 @@ async function liveState(inputId, customerCode) {
       const response = await fetch(`https://customer-${customerCode}.cloudflarestream.com/${inputId}/lifecycle`, { signal: AbortSignal.timeout(6000), cache: 'no-store' })
       if (response.ok) { const lifecycle = await response.json(); return { live: lifecycle.live === true, videoUID: lifecycle.videoUID || null } }
     } catch { /* Fall back to the API below. */ }
+    // Quick setup has no API token: report "not live yet" instead of failing.
+    if (cloudflareSettings().token.length < 20) return { live: false, videoUID: null }
   }
   const input = await cfInput(inputId)
   return { live: input?.status?.current?.state === 'connected', videoUID: null }
@@ -490,6 +492,36 @@ async function action(db, resource, itemId, actionName, req) {
     await logActivity(db,actor,'configuration.setup_completed','configuration','municipal',{liveInputId:input.uid,created},req.ip)
     await audit(db,actor,'streaming.configuration.setup_completed','streaming_configuration','municipal',before||null,{liveInputId:input.uid,created,customerCode:Boolean(values.customer)},req.requestId)
     return {item:safeConfig(item),credentials:credentialSettings(),message:created?'Streaming is ready. A municipal Live Input was created in Cloudflare.':'Streaming is ready and connected to Cloudflare.'}
+  }
+  if(resource==='config'&&itemId==='municipal'&&actionName==='manual-setup'){
+    // Quick setup without an API token: the admin pastes the Stream Player URL
+    // (or embed code), RTMPS URL and RTMPS key from the Cloudflare dashboard.
+    // The player URL holds the customer code and Live Input ID, and the public
+    // lifecycle endpoint confirms they are real before anything is saved.
+    await allowed(req,'streaming.config.manage')
+    const body=req.body||{}
+    if(!encryptionReady())throw fail('Set SETTINGS_ENCRYPTION_KEY in the server environment before saving a stream key.',503)
+    const player=String(body.playerUrl||'').slice(0,4000).match(/customer-([a-z\d]{4,64})\.cloudflarestream\.com\/([a-f\d]{32})/i)
+    if(!player)throw fail('Paste the Stream Player URL or embed code from Cloudflare. It looks like https://customer-…cloudflarestream.com/…/iframe.')
+    const [,customer,inputId]=player
+    const rtmpsUrl=String(body.rtmpsUrl||'').trim()
+    if(!/^rtmps:\/\/[a-z\d.-]+(:\d+)?\/[\w./-]*$/i.test(rtmpsUrl)||rtmpsUrl.length>300)throw fail('Enter the RTMPS URL from Cloudflare, for example rtmps://live.cloudflare.com:443/live/.')
+    const streamKey=String(body.streamKey||'').trim()
+    if(!/^[A-Za-z\d_-]{20,200}$/.test(streamKey))throw fail('Enter the RTMPS key from Cloudflare. Copy it with the copy button so no characters are missed.')
+    let lifecycle
+    try{const response=await fetch(`https://customer-${customer}.cloudflarestream.com/${inputId}/lifecycle`,{signal:AbortSignal.timeout(8000),cache:'no-store'});if(response.status===404)throw fail('Cloudflare does not recognise that Stream Player URL. Copy it again from the live input page.');if(response.status===401||response.status===403)lifecycle={signedOnly:true};else if(!response.ok)throw fail('Cloudflare could not be reached to check the Stream Player URL. Try again in a moment.',502);else lifecycle=await response.json()}
+    catch(error){if(error.status)throw error;throw fail('Cloudflare could not be reached to check the Stream Player URL. Try again in a moment.',502)}
+    if(lifecycle?.isInput===false)throw fail('That player URL is for a recorded video, not a live input. Use the Stream Player URL from the live input page.')
+    const before=(await rows(db,"SELECT * FROM streaming_configurations WHERE id='municipal'"))[0]
+    const recording=typeof body.recordingEnabled==='boolean'?body.recordingEnabled:before?.recording_enabled!==false
+    const visibility=['public','unlisted','private'].includes(body.defaultVisibility)?body.defaultVisibility:before?.default_visibility||'public'
+    const allowEvent=before?.allow_event_credentials===true
+    const item=(await rows(db,`INSERT INTO streaming_configurations(id,configuration_name,cloudflare_live_input_id,customer_code,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_by)
+      VALUES('municipal',$1,$2,$3,$4,$5,$6,$7,TRUE,$8) ON CONFLICT(id) DO UPDATE SET cloudflare_live_input_id=EXCLUDED.cloudflare_live_input_id,customer_code=EXCLUDED.customer_code,credential_mode=EXCLUDED.credential_mode,recording_enabled=EXCLUDED.recording_enabled,default_visibility=EXCLUDED.default_visibility,is_active=TRUE,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,[before?.configuration_name||'Municipal Cloudflare Stream',inputId,customer,allowEvent?'both':'persistent',recording,allowEvent,visibility,actor]))[0]
+    await saveCredential(db,{input:{uid:inputId,rtmps:{url:rtmpsUrl,streamKey}},type:'persistent',actorId:actor})
+    await logActivity(db,actor,'configuration.manual_setup_completed','configuration','municipal',{liveInputId:inputId},req.ip)
+    await audit(db,actor,'streaming.configuration.manual_setup_completed','streaming_configuration','municipal',before?{liveInputId:before.cloudflare_live_input_id,customerCode:Boolean(before.customer_code)}:null,{liveInputId:inputId,customerCode:true,mode:'manual'},req.requestId)
+    return {item:safeConfig(item),credentials:credentialSettings(),warning:lifecycle?.signedOnly?'signed_urls':null,message:lifecycle?.signedOnly?'Saved, but this live input has Require Signed URLs turned on, so the public player and live status cannot work. In Cloudflare open Stream → Live inputs → this input, turn off Require Signed URLs, then select Save and check again.':'Streaming is ready. Staff with streaming permission can now press Stream now on the Go Live tab.'}
   }
   if(resource==='config'&&itemId==='municipal'&&actionName==='test'){
     await allowed(req,'streaming.config.manage');const config=(await rows(db,"SELECT cloudflare_live_input_id FROM streaming_configurations WHERE id='municipal'"))[0]
