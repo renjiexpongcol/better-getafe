@@ -4,8 +4,8 @@ import { isAiOperationEnabled } from './aiManagement.js';
 import { enforceLimits, recordUsage, resolveModuleRoute, streamAi } from './aiExecution.js';
 import { retrieveKnowledge } from './aiKnowledgeBase.js';
 import { citationsForAnswer } from './assistantCitations.js';
-import { answerFromGovernmentSites, searchableSites } from './assistantWebSearch.js';
-import { sitesForQuestion } from './governmentSites.js';
+import { answerFromWeb, searchPlan } from './assistantWebSearch.js';
+import { publishedOfficials } from './assistantOfficials.js';
 import { sitesForSources } from './assistantSourceSites.js';
 import { actionThrottle } from './authSecurity.js';
 import { resolveClient } from './trafficProtection.js';
@@ -149,7 +149,7 @@ export async function streamResidentAnswer(req, res) {
   // phase keeps the wait legible instead of showing an unexplained animation.
   streamEvent(res, 'status', { phase: emergencyQuestion ? 'directory' : 'searching' });
   const emergencyDocs = emergencyQuestion ? await verifiedEmergencySources(question) : [];
-  const docs = emergencyQuestion ? emergencyDocs : await retrieveKnowledge(question, history, { relevantPlacesOnly: true });
+  const docs = emergencyQuestion ? emergencyDocs : (await Promise.all([publishedOfficials(question), retrieveKnowledge(question, history, { relevantPlacesOnly: true })])).flat();
   if (docs.length) streamEvent(res, 'status', { phase: 'reviewing', count: docs.length, sites: sitesForSources(docs) });
   // The full excerpt list, in the order the model is given it. Which of these
   // the resident sees is decided from the finished answer, not from retrieval.
@@ -160,10 +160,10 @@ export async function streamResidentAnswer(req, res) {
   const citationsRequired = !emergencyQuestion;
   const languageName = { en: 'English', fil: 'Filipino / Tagalog', ceb: 'Cebuano / Bisaya' }[language];
   let responseText = '';
-  // Replaces the portal's "can't verify this" with an answer from an approved
-  // government website, when search is on and the question names an agency.
-  const searchGovernmentSites = async (searchRoute, sites) => {
-    const answer = await answerFromGovernmentSites({ route: searchRoute, sites, question, history, languageName, visitor: clientIdentity, startedAt: start, requestId, onStatus: data => { if (!res.destroyed) streamEvent(res, 'status', data); } });
+  // Replaces the portal's "can't verify this" with an answer from the web, when
+  // search is on and the question suits it.
+  const searchWebFor = async (searchRoute, plan) => {
+    const answer = await answerFromWeb({ route: searchRoute, plan, question, history, language, languageName, visitor: clientIdentity, startedAt: start, requestId, onStatus: data => { if (!res.destroyed) streamEvent(res, 'status', data); } });
     if (!answer) return false;
     responseText = answer.text;
     retrieved = answer.sources;
@@ -180,10 +180,11 @@ export async function streamResidentAnswer(req, res) {
   } else if (!docs.length) {
     status = 'no_source';
     responseText = safeFallback;
-    if (sitesForQuestion(question, history).length) {
-      const searchRoute = await resolveModuleRoute('resident_assistant').catch(() => null);
-      if (searchRoute) await searchGovernmentSites(searchRoute, searchableSites(searchRoute, question, history));
-    }
+    const searchRoute = await resolveModuleRoute('resident_assistant').catch(() => null);
+    const plan = searchRoute && searchPlan(searchRoute, question, history);
+    // Nothing on the portal resembles it, so the words alone must show that it
+    // is a public matter.
+    if (plan?.sites || plan?.wider === 'yes') await searchWebFor(searchRoute, plan);
     streamEvent(res, 'delta', { text: responseText });
   } else {
     try { route = await resolveModuleRoute('resident_assistant'); await enforceLimits(route); }
@@ -200,8 +201,8 @@ export async function streamResidentAnswer(req, res) {
     const sourceContext = docs.map((item, index) => `[${index + 1}] ${item.title} (${item.type}; ${item.url})\n${item.text}`).join('\n\n');
     // While a search could still follow, a reply that is turning into one of
     // the two "no answer" messages is held back instead of shown and replaced.
-    const governmentSites = searchableSites(route, question, history);
-    let held = governmentSites.length > 0;
+    const plan = searchPlan(route, question, history);
+    let held = Boolean(plan);
     const declining = () => [safeFallback, scopeFallback].some(message => message.startsWith(responseText.trim()));
     try {
       if (!(await isAiOperationEnabled('resident_assistant')) || !(await isAiOperationEnabled('knowledge_base'))) throw Object.assign(new Error('AI is disabled.'), { code: 'ai_disabled' });
@@ -234,7 +235,8 @@ Conversational style, which never overrides the accuracy rules below:
       usage = step.value?.usage || usage;
       if (!responseText) { responseText = safeFallback; if (!held) streamEvent(res, 'delta', { text: responseText }); }
       if (held) {
-        if ([safeFallback, scopeFallback].includes(responseText.trim())) await searchGovernmentSites(route, governmentSites);
+        const reply = responseText.trim();
+        if (reply === safeFallback || (reply === scopeFallback && plan.wider !== 'maybe')) await searchWebFor(route, plan);
         if (!res.destroyed) streamEvent(res, 'delta', { text: responseText });
       }
     } catch (error) {

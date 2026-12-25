@@ -13,7 +13,7 @@ const ANNOUNCEMENT_INTERACTIONS = new Set(['impression', 'open', 'dismiss'])
 const NAVIGATION_VIEWPORTS = VIEWPORTS
 const PLACEMENT_KEY = /^(?:home\.[a-z0-9._-]{1,58}|header\.[a-z0-9_-]{1,48}|footer\.[a-z0-9_-]{1,48}|services\.[a-z0-9_-]{1,48})$/
 const DATASET_ID = /^[A-Za-z0-9][A-Za-z0-9._~:-]{0,191}$/
-const PUBLIC_ROUTE_ROOTS = new Set(['accessibility', 'barangays', 'community', 'contact', 'data', 'departments', 'discover', 'emergency-hotlines', 'events', 'info', 'legal', 'live', 'news', 'newsletter', 'officials', 'resolutions', 'search', 'services', 'tourism', 'weather'])
+const PUBLIC_ROUTE_ROOTS = new Set(['accessibility', 'barangays', 'community', 'contact', 'data', 'departments', 'discover', 'emergency-hotlines', 'events', 'help', 'info', 'legal', 'live', 'news', 'newsletter', 'officials', 'resolutions', 'search', 'services', 'tourism', 'weather'])
 const ROUTE_PARAMETER = /^:(?:id|kind|officialslug|slug|token)$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export const isAnalyticsCollectionEnabled = () => process.env.NODE_ENV === 'production' && process.env.WEBSITE_ANALYTICS_ENABLED !== 'false'
@@ -545,7 +545,7 @@ async function getReport({ range, from, to, days }) {
     dismissRate: item.impressions ? item.dismissals / item.impressions : null,
   })).sort((a, b) => b.impressions - a.impressions || String(a.title).localeCompare(String(b.title)))
   const topicLabels = new Map(topicMetadataRows.map(row => [String(row.id), row.label]))
-  const routeLabels = { '/': 'Homepage', '/accessibility': 'Accessibility', '/barangays': 'Barangays', '/community': 'Community', '/contact': 'Contact', '/data': 'Open Data', '/departments': 'Departments', '/discover': 'Discover Getafe', '/events': 'Events', '/info': 'Information', '/legal': 'Legal information', '/news': 'News & Updates', '/newsletter': 'Newsletter', '/officials': 'Officials', '/search': 'Search', '/services': 'Services', '/tourism': 'Tourism', '/weather': 'Weather', '/other': 'Other public destination', external: 'External website' }
+  const routeLabels = { '/': 'Homepage', '/accessibility': 'Accessibility', '/barangays': 'Barangays', '/community': 'Community', '/contact': 'Contact', '/data': 'Open Data', '/departments': 'Departments', '/discover': 'Discover Getafe', '/events': 'Events', '/help': 'Help', '/info': 'Information', '/legal': 'Legal information', '/news': 'News & Updates', '/newsletter': 'Newsletter', '/officials': 'Officials', '/search': 'Search', '/services': 'Services', '/tourism': 'Tourism', '/weather': 'Weather', '/other': 'Other public destination', external: 'External website' }
   const navigation = navigationRows.map(row => {
     const destinationTitle = row.destinationId.startsWith('topic:') ? topicLabels.get(row.destinationId.slice(6)) || row.destinationId
       : row.destinationId.startsWith('service:') ? metadata.get(row.destinationId.slice(8))?.title || row.destinationId

@@ -244,7 +244,7 @@ export function navigationDestinationId(value) {
     const url = new URL(String(value || ''), window.location.origin)
     if (url.origin !== window.location.origin) return 'external'
     const root = url.pathname.replace(/\/{2,}/g, '/').split('/').filter(Boolean)[0]?.toLowerCase()
-    const roots = new Set(['accessibility', 'barangays', 'community', 'contact', 'data', 'departments', 'discover', 'events', 'info', 'legal', 'news', 'newsletter', 'officials', 'search', 'services', 'tourism', 'weather'])
+    const roots = new Set(['accessibility', 'barangays', 'community', 'contact', 'data', 'departments', 'discover', 'events', 'help', 'info', 'legal', 'news', 'newsletter', 'officials', 'search', 'services', 'tourism', 'weather'])
     return root && roots.has(root) ? `/${root}` : url.pathname === '/' ? '/' : '/other'
   } catch { return '/other' }
 }

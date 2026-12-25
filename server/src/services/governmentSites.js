@@ -1,6 +1,6 @@
-// The government websites the assistant may search, and when. Administrators
-// choose among these in AI Management; nothing outside this list is searched
-// or shown as a source.
+// The websites the assistant may search, and when. A question that names one of
+// these agencies is searched on that agency's site only. Administrators choose
+// among them in AI Management. Other public questions may use the wider web.
 
 // `tested: false` marks sites that refused automated access when this list was
 // written. They can be selected in AI Management but are not on by default.
@@ -35,11 +35,21 @@ export const DEFAULT_DAILY_LIMIT = 50;
 // these, whichever agency the question also mentions.
 const LOCAL_MATTER = /\b(?:business|mayor'?s|building|occupancy|zoning|sanitary|tricycle) permit\b|\bcedula\b|community tax|real property tax|\bamilyar\b|\bbarangay\b|\bmunicipal(?:ity)?\b|\bmunisipyo\b|\bmunisipalidad\b/i;
 
+// Local procedures and charges, where a wrong answer from another website could
+// cost a resident money or a trip. Only the portal answers these.
+const LOCAL_SERVICE = /\b(?:business|mayor'?s|building|occupancy|zoning|sanitary|tricycle) permit\b|\bcedula\b|community tax|real property tax|\bamilyar\b|\bbusiness tax\b|\b(?:barangay|mayor'?s) (?:clearance|certificate|certification)\b|\bmunicipal (?:fees?|tax(?:es)?|charges?)\b/i;
+
+// Subjects a municipal assistant is expected to know about. Without this, any
+// trivia question would use up the daily searches.
+const PUBLIC_MATTER = /\b(?:getafe|jetafe|bohol(?:ano|anon)?|tagbilaran|philippines?|pilipinas|filipino|government|gobyerno|(?:vice[- ]?)?mayor|alkalde|governor|gobernador|congress(?:man|woman)?|senators?|president|pangulo|council(?:l?ors?)|konsehal|kagawad|kapitan|officials?|opisyal|municipal(?:ity)?|munisipyo|munisipalidad|barangay|province|probinsya|lalawigan|elections?|eleksyon|halalan|comelec|voters?|holidays?|national id|philsys|passports?|senior citizens?|pwd|solo parent|scholarships?|tesda|ched|republic act|ordinance|ordinansa|fiesta|pista|ferry|pier|tourist|island|isla|banacon)\b/i;
+
 export function webSearchSettings(configuration) {
   const selected = Array.isArray(configuration?.webSearchSites) ? configuration.webSearchSites : DEFAULT_SITE_KEYS;
   const limit = Number(configuration?.webSearchDailyLimit);
   return {
     enabled: configuration?.webSearchEnabled === true,
+    // On unless an administrator limits searches to the agencies above.
+    wider: configuration?.webSearchWider !== false,
     sites: SITES.filter(site => selected.includes(site.key)),
     dailyLimit: Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_DAILY_LIMIT,
   };
@@ -54,6 +64,17 @@ export function sitesForQuestion(question, history = [], sites = SITES) {
   if (String(question || '').trim().split(/\s+/).length > 8) return [];
   const previous = [...history].reverse().find(item => item?.role === 'user')?.content;
   return previous ? match(previous) || [] : [];
+}
+
+// Whether the wider web may be searched for a question: "no" for local
+// procedures and charges, "yes" for a public matter, and "maybe" when the words
+// alone do not tell. A short follow-up is read with the question before it.
+export function widerWebScope(question, history = []) {
+  const current = String(question || '').trim();
+  const previous = current.split(/\s+/).length <= 8 ? [...history].reverse().find(item => item?.role === 'user')?.content : '';
+  const text = `${previous || ''} ${current}`;
+  if (LOCAL_SERVICE.test(text)) return 'no';
+  return PUBLIC_MATTER.test(text) || SITES.some(site => site.topics.test(text)) ? 'yes' : 'maybe';
 }
 
 // Removes contact details and long ID numbers before anything is searched.
@@ -77,4 +98,19 @@ export function siteForUrl(value, sites = SITES) {
   const host = officialHost(url.hostname);
   if (TEST_HOST.test(host)) return null;
   return sites.find(site => site.domains.some(domain => host === domain || host === domain.replace(/^www\./, '') || host.endsWith(`.${domain}`))) || null;
+}
+
+// Pages anyone can post on are not a source for a public answer.
+const OPEN_POSTING = ['facebook.com', 'fb.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'youtube.com', 'reddit.com', 'quora.com', 'pinterest.com', 'medium.com', 'blogspot.com', 'wordpress.com', 'scribd.com', 'brainly.ph', 'brainly.com', 'coursehero.com'];
+export const OPEN_POSTING_SITES = Object.freeze(OPEN_POSTING);
+
+// How a page found on the wider web may be shown: as a government or a public
+// website, or null when it may not be used.
+export function publicPageType(value) {
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  const host = officialHost(url.hostname);
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port) return null;
+  if (!/\.[a-z]{2,}$/.test(host) || TEST_HOST.test(host) || OPEN_POSTING.some(site => host === site || host.endsWith(`.${site}`))) return null;
+  return /(?:^|\.)gov\.ph$/.test(host) ? 'Government website' : 'Public website';
 }

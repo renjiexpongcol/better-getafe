@@ -3698,7 +3698,7 @@ app.use('/uploads', (req, res, next) => {
 });
 app.use('/uploads', publicMediaAccess({ getMediaByStoragePath, validateObjectKey }));
 app.use('/uploads', express.static(path.resolve(config.values['storage.localPath'] || 'data/uploads')));
-const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/departments', '/info/sitemap', '/contact', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/services/hotlines', '/emergency-hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/weather', '/news', '/resolutions', '/data', '/discover', '/events'];
+const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/departments', '/info/sitemap', '/contact', '/help', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/services/hotlines', '/emergency-hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/weather', '/news', '/resolutions', '/data', '/discover', '/events'];
 app.get('/sitemap.xml', async (req, res) => {
   // The canonical origin prevents a preview deployment from publishing a
   // sitemap of URLs on a hostname that must not be indexed.

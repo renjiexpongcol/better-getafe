@@ -321,7 +321,8 @@ export async function* stream(providerKey, params) {
 // Web search
 //
 // searchWeb(key, params) -> { text, citations: [{ url, title }], model, usage }
-//   extra params: { domains, blockedDomains (OpenAI only), maxSearches, signal, onResults(urls) }
+//   extra params: { domains (omit to search the whole web), blockedDomains (sent
+//   to OpenAI beside domains, to Anthropic instead of them), maxSearches, signal, onResults(urls) }
 //
 // Each provider runs the search itself and reports its sources in its own
 // shape. Both are returned as text with [n] markers, where n is the position
@@ -329,10 +330,14 @@ export async function* stream(providerKey, params) {
 // not supported here.
 export const WEB_SEARCH_PROVIDERS = ['openai', 'anthropic'];
 // OpenAI refuses the approved-site list on gpt-4.1-mini, so its whole GPT-4
-// generation is left out. Searching without the list is never an alternative.
+// generation is left out of searches limited to an agency's website. A search of
+// the wider web sends no list, so those models can still do that.
 export const NO_SITE_LIST_MODEL_PREFIX = 'gpt-4';
 export const supportsSiteSearch = (providerKey, model) => WEB_SEARCH_PROVIDERS.includes(providerKey)
   && !(providerKey === 'openai' && String(model || '').startsWith(NO_SITE_LIST_MODEL_PREFIX));
+
+export const supportsWiderSearch = (providerKey, model) => WEB_SEARCH_PROVIDERS.includes(providerKey)
+  && !(providerKey === 'openai' && String(model || '').startsWith('gpt-4.1-nano'));
 
 // Collects citations and marks their place in the text. Placeholders keep a
 // literal "[1]" written by the model from passing as one of ours.
@@ -404,7 +409,7 @@ export async function searchWeb(providerKey, params) {
   const report = urls => { if (urls.length) params.onResults?.(urls); };
   try {
     if (providerKey === 'anthropic') {
-      const request = { ...anthropicRequest(params), tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: params.maxSearches, allowed_domains: params.domains, user_location: { type: 'approximate', timezone: 'Asia/Manila' } }] };
+      const request = { ...anthropicRequest(params), tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: params.maxSearches, ...(params.domains ? { allowed_domains: params.domains } : params.blockedDomains?.length ? { blocked_domains: params.blockedDomains } : {}), user_location: { type: 'approximate', timezone: 'Asia/Manila' } }] };
       const content = [];
       let message;
       // A long search can pause; the paused turn is sent back to continue it.
@@ -426,7 +431,7 @@ export async function searchWeb(providerKey, params) {
     }
     const events = await client.responses.create({
       ...openAiRequest(params), stream: true,
-      tools: [{ type: 'web_search', filters: { allowed_domains: params.domains, ...(params.blockedDomains?.length ? { blocked_domains: params.blockedDomains } : {}) }, user_location: { type: 'approximate', country: 'PH', timezone: 'Asia/Manila' } }],
+      tools: [{ type: 'web_search', ...(params.domains ? { filters: { allowed_domains: params.domains, ...(params.blockedDomains?.length ? { blocked_domains: params.blockedDomains } : {}) } } : {}), user_location: { type: 'approximate', country: 'PH', timezone: 'Asia/Manila' } }],
       tool_choice: 'required', max_tool_calls: params.maxSearches, include: ['web_search_call.action.sources'],
     }, options);
     let response = null;

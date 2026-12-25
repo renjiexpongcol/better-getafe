@@ -102,6 +102,7 @@ export const routeTitles = {
   '/officials/:id': 'Official Profile',
   '/info/sitemap': 'Sitemap',
   '/contact': 'Contact Us',
+  '/help': 'Frequently Asked Questions',
   '/legal/privacy': 'Privacy Policy',
   '/legal/terms': 'Terms of Use',
   '/legal': 'Legal and Policies',

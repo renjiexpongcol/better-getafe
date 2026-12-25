@@ -35,6 +35,7 @@ export const ROUTE_METADATA = Object.freeze({
   '/contact': { title: 'Contact the Municipality', description: 'Contact information for the Municipality of Getafe, Bohol - municipal offices, hours, and how to reach local government staff.' },
   '/resolutions': { title: 'Sangguniang Bayan Resolutions', description: 'Resolutions and ordinances published by the Sangguniang Bayan of Getafe, Bohol.' },
   '/data': { title: 'Open Data & Statistics', description: 'Open municipal data, statistics, and published datasets for Getafe, Bohol.' },
+  '/help': { title: 'Frequently Asked Questions', description: 'Answers to common questions about the Getafe AI Assistant, accounts, online services, and using the Better Getafe municipal portal.' },
   '/accessibility': { title: 'Accessibility', description: 'Accessibility features and assistive options available on the Better Getafe municipal portal.' },
   '/info/sitemap': { title: 'Sitemap', description: 'Complete index of public pages on the Better Getafe municipal portal.' },
   '/legal': { title: 'Legal Information', description: 'Legal notices, privacy policy, and terms of use for the Better Getafe municipal portal.' },

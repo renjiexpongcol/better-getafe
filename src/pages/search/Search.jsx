@@ -29,6 +29,7 @@ const pageKeywords = {
   '/data/municipal-data': 'Getafe municipal data geography population barangays PSGC official data sources',
   '/data/datasets': 'open statistics download',
   '/accessibility': 'assistive access inclusion',
+  '/help': 'faq faqs help support questions answers chat limit connect password verification code',
   '/legal/privacy': 'personal information data protection',
   '/legal/terms': 'terms conditions',
 }
