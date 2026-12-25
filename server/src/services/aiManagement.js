@@ -3,7 +3,8 @@ import { config } from '../config/index.js';
 import { getCmsPool } from './database.js';
 import { sanitizeRichText } from './sanitizeHtml.js';
 import { cacheService } from './cacheService.js';
-import { PROVIDERS, PROVIDER_KEYS, catalogPrice, generate, isProviderKey, listModels, maskedKey, modelAvailable, normalizeProviderError, providerApiKey, verifyCredential } from './aiProviders.js';
+import { DEFAULT_OPENAI_MODEL, NO_SITE_LIST_MODEL_PREFIX, PROVIDERS, PROVIDER_KEYS, WEB_SEARCH_PROVIDERS, catalogPrice, generate, isProviderKey, listModels, maskedKey, modelAvailable, normalizeProviderError, providerApiKey, retiringModel, verifyCredential } from './aiProviders.js';
+import { DEFAULT_DAILY_LIMIT, DEFAULT_SITE_KEYS, GOVERNMENT_SITES } from './governmentSites.js';
 import { estimateCost, markProviderHealth, parseJson, providerRows, recordUsage, runAi } from './aiExecution.js';
 
 export const AI_MODULE_KEYS = [
@@ -82,12 +83,18 @@ export async function aiOverview() {
   try { [recentRows] = await pool.execute('SELECT id, module_key, provider, status, model, duration_ms, error_code, created_at FROM ai_usage_events ORDER BY created_at DESC LIMIT 20'); }
   catch (error) { if (!missingRelation(error)) throw error; [recentRows] = await pool.execute('SELECT id, module_key, status, model, duration_ms, error_code, created_at FROM ai_usage_events ORDER BY created_at DESC LIMIT 20'); }
   const [auditRows] = await pool.execute('SELECT id, user_id, action, module_key, details, ip_address, created_at FROM ai_audit_logs ORDER BY created_at DESC LIMIT 50');
-  const settings = settingsRows[0] || { enabled: false, default_model: 'gpt-4.1-mini', default_provider: 'openai', monthly_budget_usd: 0 };
+  const settings = settingsRows[0] || { enabled: false, default_model: DEFAULT_OPENAI_MODEL, default_provider: 'openai', monthly_budget_usd: 0 };
   const defaultProvider = isProviderKey(settings.default_provider) ? settings.default_provider : 'openai';
   const modules = Object.fromEntries(AI_MODULE_KEYS.map(key => {
     const row = moduleRows.find(item => item.module_key === key);
     return [key, { enabled: Boolean(row?.enabled), provider: isProviderKey(row?.provider) ? row.provider : null, model: row?.model || null, configuration: row?.configuration || {}, updatedAt: row?.updated_at || null, embeddingsOnly: EMBEDDING_ONLY_MODULES.has(key) }];
   }));
+  // Every setting that still names a model its provider is about to shut down.
+  const retiringModels = [
+    { setting: 'default', model: settings.default_model },
+    ...rows.map(row => ({ setting: 'provider', key: row.provider_key, model: row.default_model })),
+    ...Object.entries(modules).flatMap(([key, module]) => [{ setting: 'module', key, model: module.model }, { setting: 'fallback', key, model: module.configuration?.fallbackModel }]),
+  ].flatMap(item => { const retiring = retiringModel(item.model); return retiring ? [{ ...item, ...retiring }] : []; });
   return {
     enabled: Boolean(settings.enabled),
     defaultProvider,
@@ -98,6 +105,8 @@ export async function aiOverview() {
     providers: rows.map(row => publicProvider(row, defaultProvider)),
     multiProviderReady: migrated,
     modules,
+    retiringModels,
+    webSearch: { providers: WEB_SEARCH_PROVIDERS, unsupportedOpenAiPrefix: NO_SITE_LIST_MODEL_PREFIX, sites: GOVERNMENT_SITES.map(({ key, name, domains, tested }) => ({ key, name, domains, tested })), defaultSites: DEFAULT_SITE_KEYS, defaultDailyLimit: DEFAULT_DAILY_LIMIT },
     usage: usageRows[0] || {},
     recentRequests: recentRows,
     auditLogs: auditRows,
@@ -126,7 +135,7 @@ export async function updateAiSettings({ enabled, defaultModel, defaultProvider,
   await cacheService.invalidate('ai-public-config');
 }
 
-const MODULE_LIMITS = { maxOutputTokens: [16, 32000], monthlyRequestLimit: [0, 10_000_000], monthlyBudgetUsd: [0, 1_000_000], maxConversationLength: [1, 100] };
+const MODULE_LIMITS = { maxOutputTokens: [16, 32000], monthlyRequestLimit: [0, 10_000_000], monthlyBudgetUsd: [0, 1_000_000], maxConversationLength: [1, 100], webSearchDailyLimit: [1, 1000] };
 function cleanModuleConfiguration(configuration) {
   const safe = configuration && typeof configuration === 'object' && !Array.isArray(configuration) ? { ...configuration } : {};
   for (const [field, [min, max]] of Object.entries(MODULE_LIMITS)) {
@@ -139,6 +148,9 @@ function cleanModuleConfiguration(configuration) {
   if (safe.effort !== undefined && !['', 'low', 'medium', 'high'].includes(safe.effort)) throw fail('Effort must be low, medium or high.');
   if (safe.fallbackProvider !== undefined && safe.fallbackProvider !== '' && safe.fallbackProvider !== null && !isProviderKey(safe.fallbackProvider)) throw fail('Choose a supported fallback provider.');
   if (safe.fallbackModel !== undefined) safe.fallbackModel = String(safe.fallbackModel || '').trim().slice(0, 200);
+  if (safe.webSearchEnabled !== undefined) safe.webSearchEnabled = safe.webSearchEnabled === true;
+  if (safe.webSearchDailyLimit !== undefined) safe.webSearchDailyLimit = Math.round(safe.webSearchDailyLimit);
+  if (safe.webSearchSites !== undefined) safe.webSearchSites = GOVERNMENT_SITES.map(site => site.key).filter(key => Array.isArray(safe.webSearchSites) && safe.webSearchSites.includes(key));
   if (JSON.stringify(safe).length > 12000) throw fail('Module settings are too large.');
   return safe;
 }
@@ -304,7 +316,7 @@ export async function testProvider(providerKey, { model, generation = false } = 
 
 // Kept for the existing /api/admin/ai/test-connection route.
 export async function testOpenAiConnection(model, actor) {
-  const result = await testProvider('openai', { model: String(model || '').trim() || 'gpt-4.1-mini', generation: true }, actor);
+  const result = await testProvider('openai', { model: String(model || '').trim() || DEFAULT_OPENAI_MODEL, generation: true }, actor);
   return { status: result.status, checkedAt: result.checkedAt, latencyMs: result.latencyMs, response: result.response };
 }
 

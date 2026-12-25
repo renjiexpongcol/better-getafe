@@ -36,9 +36,10 @@ mock.module('../server/src/config/index.js', { namedExports: { config: { get: ke
 mock.module('../server/src/services/aiBudget.js', { namedExports: { reserveAiRequest: async () => {} } });
 
 // Fake provider clients: each call pops the next scripted outcome.
+const requests = [];
 const outcomes = { openai: [], anthropic: [] };
 const fakeClient = key => ({
-  responses: { create: async () => { const next = outcomes[key].shift(); if (next instanceof Error) throw next; return next; } },
+  responses: { create: async request => { requests.push(request); const next = outcomes[key].shift(); if (next instanceof Error) throw next; return next; } },
   chat: { completions: { create: async () => { throw new Error('unused'); } } },
   models: { list: async () => ({ data: [] }) },
 });
@@ -194,4 +195,34 @@ test('a module assigned to a connected Claude provider resolves its own model', 
   const route = await execution.resolveModuleRoute('smart_search');
   assert.equal(route.providerKey, 'anthropic');
   assert.equal(route.model, 'claude-test');
+});
+
+test('models that think get room for it, so the answer keeps its full limit', async () => {
+  reset(); requests.length = 0;
+  const reply = { status: 'completed', output_text: 'ok', usage: {} };
+  outcomes.openai = [reply, reply, reply];
+  for (const model of ['gpt-6-luna', 'gpt-4.1-mini', 'gpt-5.4-pro']) await providers.generate('openai', { model, input: 'Hi', maxOutputTokens: 700 });
+  assert.deepEqual(requests.map(request => [request.max_output_tokens, request.reasoning?.effort]), [[2700, 'low'], [700, undefined], [2700, undefined]]);
+});
+
+test('a reply cut off before any text, or inside structured output, is an error', async () => {
+  reset();
+  outcomes.openai = [{ status: 'incomplete', output_text: '' }, { status: 'incomplete', output_text: '{"a":' }, { status: 'incomplete', output_text: 'Most of it', usage: {} }];
+  await assert.rejects(providers.generate('openai', { model: 'gpt-6-luna', input: 'Hi', maxOutputTokens: 100 }), error => error.kind === 'truncated');
+  await assert.rejects(providers.generate('openai', { model: 'gpt-6-luna', input: 'Hi', maxOutputTokens: 100, schema: { name: 'a', schema: {} } }), error => error.kind === 'truncated');
+  assert.equal((await providers.generate('openai', { model: 'gpt-6-luna', input: 'Hi', maxOutputTokens: 100 })).text, 'Most of it');
+});
+
+test('a cut-off or failed stream is reported, with its usage', async () => {
+  reset();
+  const read = async () => { const parts = []; for await (const part of providers.stream('openai', { model: 'gpt-6-luna', input: 'Hi', maxOutputTokens: 100 })) parts.push(part); return parts; };
+  outcomes.openai = [(async function* () { yield { type: 'response.output_text.delta', delta: 'Part' }; yield { type: 'response.incomplete', response: { status: 'incomplete', usage: { input_tokens: 5, output_tokens: 9 } } }; })(), (async function* () { yield { type: 'response.failed', response: {} }; })()];
+  const done = (await read()).at(-1);
+  assert.deepEqual([done.stopReason, done.usage.outputTokens], ['incomplete', 9]);
+  await assert.rejects(read(), error => error.kind === 'unavailable');
+});
+
+test('only models OpenAI is shutting down are flagged', () => {
+  for (const model of ['gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14', 'openai/gpt-4.1']) assert.equal(providers.retiringModel(model)?.date, '2027-01-14', model);
+  for (const model of ['gpt-6-luna', 'claude-haiku-5-5', '', null]) assert.equal(providers.retiringModel(model), null);
 });

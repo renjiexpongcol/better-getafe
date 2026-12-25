@@ -13,9 +13,10 @@
 // provider silently: each attempt is recorded in usage with its provider.
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
-import { PROVIDERS, PROVIDER_KEYS, catalogPrice, generate, isProviderKey, normalizeProviderError, providerApiKey, stream } from './aiProviders.js';
+import { DEFAULT_OPENAI_MODEL, PROVIDERS, PROVIDER_KEYS, catalogPrice, generate, isProviderKey, normalizeProviderError, providerApiKey, searchWeb, stream } from './aiProviders.js';
 
-const LEGACY_MODEL = 'gpt-4.1-mini';
+// List price of one web search at both OpenAI and Anthropic, on top of tokens.
+const WEB_SEARCH_USD = 0.01;
 const missingRelation = error => ['42P01', '42703'].includes(error?.code) || /does not exist/i.test(String(error?.message || ''));
 const fail = (message, status, code) => Object.assign(new Error(message), { status, code });
 
@@ -71,7 +72,7 @@ function routeFor(rows, providerKey, { model, defaultProvider, settings, explici
   if (!row?.enabled) throw fail(`${label} is disabled in AI Management.`, 503, 'provider_disabled');
   if (!providerApiKey(providerKey)) throw fail(`${label} is not configured.`, 503, 'provider_not_configured');
   const selected = asArray(row.selected_models);
-  const chosen = String(model || '').trim() || (explicit ? '' : row.default_model || (providerKey === defaultProvider ? settings.default_model : '') || (providerKey === 'openai' ? LEGACY_MODEL : ''));
+  const chosen = String(model || '').trim() || (explicit ? '' : row.default_model || (providerKey === defaultProvider ? settings.default_model : '') || (providerKey === 'openai' ? DEFAULT_OPENAI_MODEL : ''));
   if (!chosen) throw fail(`Choose a model for ${label} in AI Management.`, 503, 'model_missing');
   const modelMeta = selected.find(item => item?.id === chosen) || null;
   return { providerKey, model: chosen, modelMeta, pricing: asObject(row.model_pricing)[chosen] || null };
@@ -114,7 +115,10 @@ export async function estimateCost(providerKey, model, usage, override) {
 
 export async function recordUsage({ moduleKey, providerKey, model, status, usage = {}, durationMs = 0, requestId = crypto.randomUUID(), errorCode = null, pricing = null }) {
   const pool = await getCmsPool();
-  const { cost, source } = status === 'success' || usage.outputTokens ? await estimateCost(providerKey, model, usage, pricing) : { cost: 0, source: 'none' };
+  const estimate = status === 'success' || usage.outputTokens ? await estimateCost(providerKey, model, usage, pricing) : { cost: 0, source: 'none' };
+  const searchCost = Number(usage.webSearches || 0) * WEB_SEARCH_USD;
+  const cost = Math.round((estimate.cost + searchCost) * 1e6) / 1e6;
+  const source = searchCost && estimate.source === 'none' ? 'estimated_list_price' : estimate.source;
   const values = [crypto.randomUUID(), moduleKey, String(model || '').slice(0, 200), status, Number(usage.inputTokens || 0), Number(usage.outputTokens || 0), Number(usage.cachedTokens || 0), cost, Math.max(0, Math.round(durationMs)), requestId, errorCode ? String(errorCode).slice(0, 80) : null];
   try {
     await pool.execute('INSERT INTO ai_usage_events (id, module_key, model, status, input_tokens, output_tokens, cached_tokens, estimated_cost_usd, duration_ms, request_id, error_code, provider, cost_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', [...values, providerKey || null, source]);
@@ -197,6 +201,20 @@ export async function* streamAi(route, params) {
     const normalized = normalizeProviderError(error);
     await markProviderHealth(route.providerKey, { ok: false, error: normalized });
     throw normalized;
+  }
+}
+
+// One answer from a web search limited to params.domains, with provider health.
+// The caller records usage, including the searches a failed attempt made.
+export async function searchWebAi(route, params) {
+  const started = Date.now();
+  try {
+    const result = await searchWeb(route.providerKey, paramsFor(route, params));
+    await markProviderHealth(route.providerKey, { ok: true, latencyMs: Date.now() - started });
+    return result;
+  } catch (error) {
+    await markProviderHealth(route.providerKey, { ok: false, error });
+    throw error;
   }
 }
 

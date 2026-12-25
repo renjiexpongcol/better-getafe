@@ -106,7 +106,7 @@ export const definitions = {
   'ai.openaiApiKey': secret('OpenAI API key', 'OPENAI_API_KEY'),
   'ai.anthropicApiKey': secret('Anthropic API key', 'ANTHROPIC_API_KEY'),
   'ai.vercelAiGatewayApiKey': secret('Vercel AI Gateway API key', 'AI_GATEWAY_API_KEY'),
-  'ai.defaultModel': text('Default OpenAI model', '', 'gpt-4.1-mini'),
+  'ai.defaultModel': text('Default OpenAI model', '', 'gpt-6-luna'),
   'ai.monthlyBudgetUsd': number('Monthly AI budget (USD)', '', 0, 0, 1000000),
   'features.uploads': bool('File uploads', '', true),
   'features.reports': bool('Reports', '', true),

@@ -9,7 +9,10 @@ export async function reserveAiRequest(body, now = new Date()) {
   try { parsed = JSON.parse(payload); } catch { parsed = {}; }
   // Reserve conservatively using input bytes plus protocol overhead, rather
   // than presenting a token estimate as provider-reported billable usage.
-  const reservation = Buffer.byteLength(payload) + 1024 + Math.max(0, Number(parsed.max_output_tokens || parsed.max_tokens || 0));
+  // A web search adds the pages it finds, about 8,000 tokens each time.
+  const searchTool = Array.isArray(parsed.tools) ? parsed.tools.find(tool => String(tool?.type || '').startsWith('web_search')) : null;
+  const searchTokens = searchTool ? 8000 * Math.max(1, Number(searchTool.max_uses || parsed.max_tool_calls || 1)) : 0;
+  const reservation = Buffer.byteLength(payload) + 1024 + searchTokens + Math.max(0, Number(parsed.max_output_tokens || parsed.max_tokens || 0));
   const day = now.toISOString().slice(0, 10);
   const accepted = await redis.eval(`
     local requests=tonumber(redis.call('GET',KEYS[1]) or '0')

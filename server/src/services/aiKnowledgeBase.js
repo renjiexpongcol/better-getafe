@@ -49,7 +49,9 @@ function flatten(value, depth = 0) {
 function publicRecord(sourceKey, sourceRecordId, title, content, sourceUrl, sourceModule) {
   const safeTitle = strip(title).slice(0, 500);
   const safeContent = strip(content).slice(0, 24000);
-  const safeUrl = String(sourceUrl || '/').startsWith('/') && !String(sourceUrl).startsWith('//') ? String(sourceUrl).slice(0, 1000) : '/';
+  // A portal path, or the publisher's own https page for an imported record.
+  const requestedUrl = String(sourceUrl || '').trim();
+  const safeUrl = requestedUrl.length <= 1000 && (/^\/(?![/\\])/.test(requestedUrl) || /^https:\/\/[^\s]+$/i.test(requestedUrl)) ? requestedUrl : '/';
   if (!safeTitle || !safeContent) return null;
   return { sourceKey, sourceRecordId: String(sourceRecordId), title: safeTitle, content: safeContent, sourceUrl: safeUrl, sourceModule, visibility: 'public', publicationStatus: 'published', approved: true };
 }
@@ -484,14 +486,14 @@ export async function retrieveKnowledge(query, history = []) {
   let semanticUsed = false;
   if (tokens.length) {
     try {
-      const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",ts_rank_cd(d.search_vector,to_tsquery('simple',?)) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' AND d.search_vector @@ to_tsquery('simple',?) ORDER BY score DESC,d.updated_at DESC LIMIT 10`, [tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | '), tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | ')]);
-      rows.forEach((row, index) => found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, lexicalRank: index + 1, semanticRank: null }));
+      const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",s.source_key AS "sourceKey",ts_rank_cd(d.search_vector,to_tsquery('simple',?)) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' AND d.search_vector @@ to_tsquery('simple',?) ORDER BY score DESC,d.updated_at DESC LIMIT 10`, [tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | '), tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | ')]);
+      rows.forEach((row, index) => found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, sourceKey: row.sourceKey, lexicalRank: index + 1, semanticRank: null }));
     } catch (error) { console.warn(JSON.stringify({ event: 'ai_knowledge_lexical_search_failed', code: error?.code || 'search_error' })); }
     try {
       const liveServices = await searchLivePublicServices(tokens);
       liveServices.forEach((record, index) => {
         const prior = [...found.entries()].find(([, item]) => item.url === record.sourceUrl);
-        const item = { title: record.title, text: record.content, url: record.sourceUrl, type: SOURCE_LABELS.municipal_services, lexicalRank: prior?.[1].lexicalRank || null, semanticRank: prior?.[1].semanticRank || null, liveRank: index + 1 };
+        const item = { title: record.title, text: record.content, url: record.sourceUrl, type: SOURCE_LABELS.municipal_services, sourceKey: 'municipal_services', lexicalRank: prior?.[1].lexicalRank || null, semanticRank: prior?.[1].semanticRank || null, liveRank: index + 1 };
         if (prior) found.set(prior[0], item);
         else found.set(`live:${record.sourceRecordId}`, item);
       });
@@ -503,11 +505,11 @@ export async function retrieveKnowledge(query, history = []) {
       if (vectorReady) {
         const embedding = await makeEmbeddings([contextualQuery]);
         if (embedding?.[0]) {
-          const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",1-(d.embedding <=> ?::vector) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE d.embedding IS NOT NULL AND s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' ORDER BY d.embedding <=> ?::vector LIMIT 8`, [`[${embedding[0].join(',')}]`, `[${embedding[0].join(',')}]`]);
+          const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",s.source_key AS "sourceKey",1-(d.embedding <=> ?::vector) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE d.embedding IS NOT NULL AND s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' ORDER BY d.embedding <=> ?::vector LIMIT 8`, [`[${embedding[0].join(',')}]`, `[${embedding[0].join(',')}]`]);
           for (const [index, row] of rows.entries()) {
             if ((Number(row.score) || 0) < 0.36) continue;
             const prior = found.get(row.id);
-            found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, lexicalRank: prior?.lexicalRank || null, semanticRank: index + 1 });
+            found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, sourceKey: row.sourceKey, lexicalRank: prior?.lexicalRank || null, semanticRank: index + 1 });
           }
           semanticUsed = rows.some(row => (Number(row.score) || 0) >= 0.36);
         }
@@ -521,6 +523,6 @@ export async function retrieveKnowledge(query, history = []) {
     if (seenUrls.has(item.url)) return false;
     seenUrls.add(item.url);
     return true;
-  }).slice(0,5).map(({ title,text,url,type }) => ({ title, text: text.slice(0,2400), url, type }));
+  }).slice(0,5).map(({ title,text,url,type,sourceKey }) => ({ title, text: text.slice(0,2400), url, type, sourceKey }));
   return Object.assign(results, { semanticUsed });
 }

@@ -38,10 +38,11 @@
 .resident-ai-user-timestamp { position:absolute; right:2px; bottom:0; }
 .resident-ai-message-avatar { width:27px; height:27px; margin-top:3px; }
 .resident-ai-message-avatar img { width:100%; height:100%; padding:3px; border-radius:50%; object-fit:contain; }
-.resident-ai-bubble { max-width:92%; padding:12px 13px; border:1px solid #e1e7ee; border-radius:14px 14px 14px 5px; background:#f8fafc; }
+.resident-ai-bubble { min-width:0; max-width:92%; padding:12px 13px; border:1px solid #e1e7ee; border-radius:14px 14px 14px 5px; background:#f8fafc; color:#273649; font-size:14px; line-height:1.55; }
 .resident-ai-message.user .resident-ai-bubble { border-color:#d3e7f8; border-radius:13px 13px 4px 13px; background:#eaf5ff; }
-.resident-ai-bubble > p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; color:#273649; font-size:13px; line-height:1.58; }
-.resident-ai-thinking { display:flex; align-items:center; gap:7px; color:var(--rai-muted)!important; }
+.resident-ai-bubble > p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; color:inherit; font:inherit; }
+.resident-ai-message.is-pending .resident-ai-bubble { max-width:100%; padding:4px 2px; border:0; border-radius:0; background:transparent; }
+.resident-ai-thinking { display:flex; align-items:center; gap:9px; }
 .resident-ai-typing { display:inline-flex; align-items:center; gap:3px; height:14px; }
 .resident-ai-typing i { width:5px; height:5px; border-radius:50%; background:#4386b8; animation:rai-typing 1s infinite ease-in-out; }
 .resident-ai-typing i:nth-child(2) { animation-delay:.15s; }
@@ -88,24 +89,27 @@
 }
 @media(prefers-reduced-motion:reduce) { .resident-ai-launcher,.resident-ai-panel { animation:none; transition:none; } .resident-ai-suggestion-list,.resident-ai-typing i,.resident-ai-spinner,.resident-ai-voice-button.is-listening { animation:none; } }
 
-/* Status indicator: the municipal seal beside the current phase, so the wait
-   names what the assistant is doing instead of showing an unexplained dot. */
-.resident-ai-thinking-seal { flex:none; width:22px; height:22px; border-radius:50%; object-fit:contain; }
-.resident-ai-shimmer { background:linear-gradient(90deg,#8d9bad 0%,#8d9bad 35%,#1d5c94 50%,#8d9bad 65%,#8d9bad 100%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; font-size:12px; font-weight:600; animation:rai-shimmer 1.9s linear infinite; }
+/* Status indicator: the marks of the sites being read beside the current
+   phase, with no bubble, so the wait reads as progress and not as an answer. */
+.resident-ai-status-marks { display:flex; flex:none; align-items:center; }
+.resident-ai-status-mark { flex:none; box-sizing:border-box; width:24px; height:24px; border:1px solid #e1e5ea; border-radius:50%; background:#fff; object-fit:contain; }
+.resident-ai-status-mark + .resident-ai-status-mark { margin-left:-4px; }
+.resident-ai-status-mark.is-initials { display:grid; place-items:center; background:#123f7a; color:#fff; font-size:7.5px; font-weight:700; line-height:1; }
+.resident-ai-shimmer { background:linear-gradient(90deg,#7d8590 0%,#7d8590 38%,#111827 50%,#7d8590 62%,#7d8590 100%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; font-size:15px; font-weight:400; line-height:1.5; animation:rai-shimmer 1.9s linear infinite; }
 @keyframes rai-shimmer { 0% { background-position:120% 0; } 100% { background-position:-120% 0; } }
 
 /* Conversational formatting: short lists and bold lead-ins keep procedures
    readable without a Markdown dependency. */
 .resident-ai-bubble .resident-ai-list { margin:7px 0 0; padding-left:19px; display:grid; gap:5px; }
-.resident-ai-bubble .resident-ai-list li { line-height:1.5; }
-.resident-ai-bubble p + p { margin-top:8px; }
-.resident-ai-bubble strong { font-weight:650; color:#143b5e; }
+.resident-ai-bubble .resident-ai-list li { color:inherit; font:inherit; overflow-wrap:anywhere; }
+.resident-ai-bubble > p + p,.resident-ai-bubble > .resident-ai-list + p { margin-top:8px; }
+.resident-ai-bubble strong { font-size:inherit; font-weight:650; color:#143b5e; }
 
 /* A citation marker jumps to the source it cites. */
 /* The global button rule sets a 44px min-height for touch targets. An inline
    citation sits inside a sentence, so it overrides that and keeps the pointer
    target on the surrounding text instead. */
-.resident-ai-citation { display:inline-block; min-width:15px; min-height:0; height:15px; margin:0 1px; padding:0 3px; border:none; border-radius:4px; background:#e3edf8; color:#1d5c94; font:inherit; font-size:9.5px; font-weight:700; line-height:15px; vertical-align:baseline; cursor:pointer; }
+.resident-ai-citation { display:inline-block; min-width:15px; min-height:0; height:15px; margin:0 1px; padding:0 3px; border:none; border-radius:4px; box-shadow:none; background:#e3edf8; color:#1d5c94; font:inherit; font-size:9.5px; font-weight:700; line-height:15px; vertical-align:baseline; cursor:pointer; }
 .resident-ai-citation:hover { background:#1d5c94; color:#fff; }
 .resident-ai-citation:focus-visible { outline:3px solid #70b8f4; outline-offset:2px; }
 .resident-ai-citation-plain { color:#1d5c94; font-size:10px; font-weight:700; }

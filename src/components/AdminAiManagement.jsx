@@ -21,12 +21,40 @@ const MODULE_LABELS = {
 const draftFrom = body => ({ enabled: body.enabled, defaultProvider: body.defaultProvider || 'openai', defaultModel: body.defaultModel, monthlyBudgetUsd: body.monthlyBudgetUsd })
 const KNOWLEDGE_WORKER_LABELS = { starting: 'Starting', waiting: 'Waiting for dependencies', running: 'Processing', ready: 'Ready', scheduled: 'Scheduled worker', disabled: 'Disabled', degraded: 'Degraded', stopped: 'Stopped' }
 
+// Names each setting that uses a model OpenAI is about to shut down.
+function RetiringModelNotice({ items, providerLabel }) {
+  if (!items?.length) return null
+  const place = ({ setting, key }) => setting === 'default' ? 'Default model' : setting === 'provider' ? `${providerLabel(key)} default model` : `${MODULE_LABELS[key] || key}${setting === 'fallback' ? ' fallback model' : ''}`
+  const date = new Date(`${items[0].date}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+  return <div className="ai-notice error" role="status"><strong>OpenAI shuts down {[...new Set(items.map(item => item.model))].join(' and ')} on {date}.</strong> AI features using it will stop working. Change it to {items[0].replacement} in: {items.map(place).join(', ')}.</div>
+}
+
+// Live search of approved government websites, used only when the portal has no
+// answer to a question about a national agency.
+function GovernmentSearchSettings({ options, configuration, provider, model, disabled, onSave }) {
+  const oldModel = provider === 'openai' && String(model || '').startsWith(options.unsupportedOpenAiPrefix)
+  const supported = options.providers.includes(provider) && !oldModel
+  const enabled = configuration.webSearchEnabled === true
+  const selected = Array.isArray(configuration.webSearchSites) ? configuration.webSearchSites : options.defaultSites
+  const toggle = (key, checked) => onSave({ webSearchSites: checked ? [...selected, key] : selected.filter(item => item !== key) })
+  return <fieldset className="ai-government-search">
+    <legend>Government website search</legend>
+    <label className="ai-config-check"><input type="checkbox" checked={enabled} disabled={disabled || (!supported && !enabled)} onChange={event => onSave({ webSearchEnabled: event.target.checked })}/> Search approved government websites when the portal has no answer</label>
+    <small>{oldModel ? `${model} cannot limit a search to approved websites, so search does not run with it. Choose a newer model, such as gpt-6-luna.` : supported ? 'Used only for questions about the agencies selected below. The provider charges about $10 per 1,000 searches plus tokens, with up to 2 searches per question. Search terms based on the question are sent to the provider.' : 'Search works with OpenAI or Claude. Choose one of them as this module\'s provider to use it.'}</small>
+    {enabled && <>
+      <label>Daily question limit<input type="number" min="1" max="1000" defaultValue={configuration.webSearchDailyLimit ?? options.defaultDailyLimit} disabled={disabled} onBlur={event => onSave({ webSearchDailyLimit: event.target.value === '' ? null : Number(event.target.value) })}/></label>
+      <div className="ai-government-sites" role="group" aria-label="Approved government websites">{options.sites.map(site => <label className="ai-config-check" key={site.key} title={site.domains.join(', ')}><input type="checkbox" checked={selected.includes(site.key)} disabled={disabled} onChange={event => toggle(site.key, event.target.checked)}/> {site.name}{!site.tested && ' *'}</label>)}</div>
+      <small>* This site blocks automated access, so results may be poor. Try it before relying on it.</small>
+    </>}
+  </fieldset>
+}
+
 export default function AdminAiManagement({ canManage = false, canManageKnowledge = canManage, canConfigureSecret = false }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
-  const [draft, setDraft] = useState({ enabled: false, defaultProvider: 'openai', defaultModel: 'gpt-4.1-mini', monthlyBudgetUsd: 0 })
+  const [draft, setDraft] = useState({ enabled: false, defaultProvider: 'openai', defaultModel: 'gpt-6-luna', monthlyBudgetUsd: 0 })
   const [section, setSection] = useState('Overview')
   const [expandedModule, setExpandedModule] = useState(null)
   const [knowledge, setKnowledge] = useState(null)
@@ -136,6 +164,7 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
 
       <nav className="ai-section-nav" aria-label="AI Management sections">{sections.map(item => <button type="button" key={item} className={section === item ? 'active' : ''} aria-current={section === item ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}</nav>
 
+      <RetiringModelNotice items={data?.retiringModels} providerLabel={providerLabel}/>
       {message && <div className={message.error ? 'ai-notice error' : 'ai-notice'} role={message.error ? 'alert' : 'status'}>{message.text}</div>}
 
       {section === 'Overview' && <>
@@ -204,6 +233,7 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
                     <label>Maximum response tokens<input type="number" min="100" max="1200" defaultValue={module.configuration?.maxOutputTokens || 700} disabled={!canManage || busy} onBlur={event => saveModuleConfiguration(key, { maxOutputTokens: Number(event.target.value) })}/></label>
                     <label>Escalation instructions<textarea defaultValue={module.configuration?.escalationSettings || ''} placeholder="When and how to direct residents to municipal staff." disabled={!canManage || busy} onBlur={event => saveModuleConfiguration(key, { escalationSettings: event.target.value })}/></label>
                     <label className="ai-config-check"><input type="checkbox" defaultChecked={module.configuration?.publicVisibility ?? false} disabled={!canManage || busy} onChange={event => saveModuleConfiguration(key, { publicVisibility: event.target.checked })}/> Public visibility</label>
+                    {data.webSearch && <GovernmentSearchSettings options={data.webSearch} configuration={module.configuration || {}} provider={effectiveProvider(module)} model={module.model || defaultModelOf(effectiveProvider(module))} disabled={!canManage || busy} onSave={patch => saveModuleConfiguration(key, patch)}/>}
                   </>}
                   {key !== 'resident_assistant' && <label>Module limits (JSON)<textarea defaultValue={JSON.stringify(module.configuration || {}, null, 2)} disabled={!canManage || busy} onBlur={event => { try { const value = JSON.parse(event.target.value || '{}'); if (value && typeof value === 'object' && !Array.isArray(value)) saveModuleConfiguration(key, value); else setMessage({ error: true, text: 'Module settings must be a JSON object.' }) } catch { setMessage({ error: true, text: 'Enter valid JSON module settings.' }) } }}/></label>}
                   <small>Module controls are stored immediately and applied by the server without a restart.</small>

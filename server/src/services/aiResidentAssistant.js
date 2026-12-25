@@ -4,6 +4,9 @@ import { isAiOperationEnabled } from './aiManagement.js';
 import { enforceLimits, recordUsage, resolveModuleRoute, streamAi } from './aiExecution.js';
 import { retrieveKnowledge } from './aiKnowledgeBase.js';
 import { citationsForAnswer } from './assistantCitations.js';
+import { answerFromGovernmentSites, searchableSites } from './assistantWebSearch.js';
+import { sitesForQuestion } from './governmentSites.js';
+import { searchedSites, sitesForSources } from './assistantSourceSites.js';
 import { actionThrottle } from './authSecurity.js';
 import { resolveClient } from './trafficProtection.js';
 
@@ -143,16 +146,32 @@ export async function streamResidentAnswer(req, res) {
   // phase keeps the wait legible instead of showing an unexplained animation.
   streamEvent(res, 'status', { phase: emergencyQuestion ? 'directory' : 'searching' });
   const emergencyDocs = emergencyQuestion ? await verifiedEmergencySources(question) : [];
-  const docs = emergencyQuestion ? emergencyDocs : await retrieveKnowledge(question, history);
-  if (docs.length) streamEvent(res, 'status', { phase: 'reviewing', count: docs.length });
+  // Name the sites while the search runs, but never hold the search up for it
+  // or let a late reply replace the phase that follows.
+  let retrieving = !emergencyQuestion;
+  if (retrieving) searchedSites().then(sites => { if (retrieving && !res.destroyed) streamEvent(res, 'status', { phase: 'searching', sites }); });
+  let docs;
+  try { docs = emergencyQuestion ? emergencyDocs : await retrieveKnowledge(question, history); }
+  finally { retrieving = false; }
+  if (docs.length) streamEvent(res, 'status', { phase: 'reviewing', count: docs.length, sites: sitesForSources(docs.map(item => item.sourceKey)) });
   // The full excerpt list, in the order the model is given it. Which of these
   // the resident sees is decided from the finished answer, not from retrieval.
-  const retrieved = docs.map(({ title, url, type }) => ({ title, url, type }));
+  let retrieved = docs.map(({ title, url, type }) => ({ title, url, type }));
   let sources = [];
   // A directory referral is written here, not generated, so its single source
   // is known to support it and needs no marker from a model.
   const citationsRequired = !emergencyQuestion;
+  const languageName = { en: 'English', fil: 'Filipino / Tagalog', ceb: 'Cebuano / Bisaya' }[language];
   let responseText = '';
+  // Replaces the portal's "can't verify this" with an answer from an approved
+  // government website, when search is on and the question names an agency.
+  const searchGovernmentSites = async (searchRoute, sites) => {
+    const answer = await answerFromGovernmentSites({ route: searchRoute, sites, question, history, languageName, visitor: clientIdentity, startedAt: start, requestId, onStatus: data => { if (!res.destroyed) streamEvent(res, 'status', data); } });
+    if (!answer) return false;
+    responseText = answer.text;
+    retrieved = answer.sources;
+    return true;
+  };
   let model = 'none'; let providerKey = null; let route = null; let usage = {}; let status = 'success'; let errorCode = null;
   if (emergencyQuestion) {
     // Never put an urgent safety referral behind model latency or generation.
@@ -164,6 +183,10 @@ export async function streamResidentAnswer(req, res) {
   } else if (!docs.length) {
     status = 'no_source';
     responseText = safeFallback;
+    if (sitesForQuestion(question, history).length) {
+      const searchRoute = await resolveModuleRoute('resident_assistant').catch(() => null);
+      if (searchRoute) await searchGovernmentSites(searchRoute, searchableSites(searchRoute, question, history));
+    }
     streamEvent(res, 'delta', { text: responseText });
   } else {
     try { route = await resolveModuleRoute('resident_assistant'); await enforceLimits(route); }
@@ -177,8 +200,12 @@ export async function streamResidentAnswer(req, res) {
     model = route.model; providerKey = route.providerKey;
     // The answer is about to stream; the reviewing phase is over.
     streamEvent(res, 'status', { phase: 'composing' });
-    const languageName = { en: 'English', fil: 'Filipino / Tagalog', ceb: 'Cebuano / Bisaya' }[language];
     const sourceContext = docs.map((item, index) => `[${index + 1}] ${item.title} (${item.type}; ${item.url})\n${item.text}`).join('\n\n');
+    // While a search could still follow, a reply that is turning into one of
+    // the two "no answer" messages is held back instead of shown and replaced.
+    const governmentSites = searchableSites(route, question, history);
+    let held = governmentSites.length > 0;
+    const declining = () => [safeFallback, scopeFallback].some(message => message.startsWith(responseText.trim()));
     try {
       if (!(await isAiOperationEnabled('resident_assistant')) || !(await isAiOperationEnabled('knowledge_base'))) throw Object.assign(new Error('AI is disabled.'), { code: 'ai_disabled' });
       const parts = streamAi(route, {
@@ -200,13 +227,18 @@ Conversational style, which never overrides the accuracy rules below:
         const text = step.value?.delta;
         if (typeof text === 'string' && text) {
           responseText += text;
-          if (!res.destroyed) streamEvent(res, 'delta', { text });
+          if (held && !declining()) { held = false; if (!res.destroyed) streamEvent(res, 'delta', { text: responseText }); }
+          else if (!held && !res.destroyed) streamEvent(res, 'delta', { text });
         }
         step = await parts.next();
       }
       model = step.value?.model || model;
       usage = step.value?.usage || usage;
-      if (!responseText) { responseText = safeFallback; streamEvent(res, 'delta', { text: responseText }); }
+      if (!responseText) { responseText = safeFallback; if (!held) streamEvent(res, 'delta', { text: responseText }); }
+      if (held) {
+        if ([safeFallback, scopeFallback].includes(responseText.trim())) await searchGovernmentSites(route, governmentSites);
+        if (!res.destroyed) streamEvent(res, 'delta', { text: responseText });
+      }
     } catch (error) {
       status = 'failed'; errorCode = error?.code || 'provider_error';
       console.error(JSON.stringify({ event: 'ai_assistant_provider_failure', provider: providerKey, code: errorCode }));
