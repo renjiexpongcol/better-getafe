@@ -19,6 +19,7 @@ const SITE_MARKS = {
   dfa: { initials: 'DFA' },
   lto: { initials: 'LTO' },
   pagibig: { initials: 'PIF' },
+  web: { initials: 'WEB' },
   bettergov: { initials: 'BG', icon: 'https://statistics.bettergov.ph/icon.svg' },
 }
 const PORTAL_ONLY = [{ key: 'portal', name: 'Better Getafe' }]

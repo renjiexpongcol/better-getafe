@@ -149,6 +149,7 @@ function cleanModuleConfiguration(configuration) {
   if (safe.fallbackProvider !== undefined && safe.fallbackProvider !== '' && safe.fallbackProvider !== null && !isProviderKey(safe.fallbackProvider)) throw fail('Choose a supported fallback provider.');
   if (safe.fallbackModel !== undefined) safe.fallbackModel = String(safe.fallbackModel || '').trim().slice(0, 200);
   if (safe.webSearchEnabled !== undefined) safe.webSearchEnabled = safe.webSearchEnabled === true;
+  if (safe.webSearchWider !== undefined) safe.webSearchWider = safe.webSearchWider !== false;
   if (safe.webSearchDailyLimit !== undefined) safe.webSearchDailyLimit = Math.round(safe.webSearchDailyLimit);
   if (safe.webSearchSites !== undefined) safe.webSearchSites = GOVERNMENT_SITES.map(site => site.key).filter(key => Array.isArray(safe.webSearchSites) && safe.webSearchSites.includes(key));
   if (JSON.stringify(safe).length > 12000) throw fail('Module settings are too large.');
