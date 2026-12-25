@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, ExternalLink, FileText, X } from 'lucide-react'
+import { ChevronDown, FileText, X } from 'lucide-react'
 
 // A compact pill that stands in for the full list: a few source marks, the
 // word Sources, and a count. The list itself opens only when asked for, so an
@@ -27,7 +27,7 @@ function SourceMark({ source, portalLogo, className }) {
 }
 
 // Sources under the website they come from, in the order each was first cited.
-// The number stays the one the answer's citation markers use.
+// The index stays the one the answer's citation markers use.
 function sourcesBySite(sources) {
   const groups = new Map()
   sources.forEach((source, index) => {
@@ -59,17 +59,13 @@ function SourcesDialog({ id, sources, portalLogo, label, countLabel, closeLabel,
     <div className="resident-ai-sources-window">
       <header><h2 id={titleId}>{label}</h2><button type="button" className="resident-ai-sources-close" aria-label={closeLabel} title={closeLabel} onClick={onClose}><X size={18} aria-hidden="true" /></button></header>
       <div className="resident-ai-sources-list">
-        {groups.map(({ domain, external, items }) => <details key={domain} open={groups.length === 1}>
+        {groups.map(({ domain, external, items }) => <details key={domain}>
           <summary>
             <SourceMark source={items[0].source} portalLogo={portalLogo} className="resident-ai-sources-favicon" />
             <span className="resident-ai-sources-site"><strong>{domain}</strong><small>{countLabel(items.length)}{external && outsideLabel ? ` · ${outsideLabel}` : ''}</small></span>
             <ChevronDown size={18} aria-hidden="true" />
           </summary>
-          {items.map(({ source, index }) => <a key={`${source.url}-${index}`} id={`${anchorPrefix}-source-${index + 1}`} href={source.url} target={source.url.startsWith('/') ? undefined : '_blank'} rel={source.url.startsWith('/') ? undefined : 'noreferrer noopener'}>
-            <span className="resident-ai-sources-index">{index + 1}</span>
-            <span className="resident-ai-sources-title">{source.title}</span>
-            <ExternalLink size={14} aria-hidden="true" />
-          </a>)}
+          <ul>{items.map(({ source, index }) => <li key={`${source.url}-${index}`}><a id={`${anchorPrefix}-source-${index + 1}`} href={source.url} target={source.url.startsWith('/') ? undefined : '_blank'} rel={source.url.startsWith('/') ? undefined : 'noreferrer noopener'}>{source.title}</a></li>)}</ul>
         </details>)}
       </div>
     </div>
