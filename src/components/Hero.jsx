@@ -1,73 +1,16 @@
 import { useDataRevision } from '../hooks/usePublicResource'
 import { ArrowRight, Info, Search } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { publicApi } from '../services/apiClient'
 import { makeSearchSubmission, searchResultsPath } from '../services/siteSearch'
 import { navigationDestinationId, trackPublicAction } from '../services/websiteAnalytics'
 
-const HERO_SUBTITLES = [
-  'Find municipal services, permits, and offices.',
-  'Explore local services, programs, and community updates.',
-  'Stay informed about Getafe news, events, and notices.',
-]
-const HERO_ACCESSIBLE_SUBTITLE = HERO_SUBTITLES.join(' ')
-const prefersReducedMotion = () => typeof window !== 'undefined'
-  && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
-
 export default function Hero() {
   const dataRevision = useDataRevision()
   const navigate = useNavigate()
   const [searchSuggestions, setSearchSuggestions] = useState({ pinned: [], popular: [], terms: [] })
-  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion)
-  const [typedSubtitle, setTypedSubtitle] = useState(() => prefersReducedMotion() ? HERO_SUBTITLES[0] : '')
-  const timer = useRef(null)
-
-  useEffect(() => {
-    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const updatePreference = event => setReducedMotion(event.matches)
-    motionPreference.addEventListener?.('change', updatePreference)
-    return () => motionPreference.removeEventListener?.('change', updatePreference)
-  }, [])
-
-  useEffect(() => {
-    if (timer.current) window.clearTimeout(timer.current)
-    if (reducedMotion) {
-      setTypedSubtitle(HERO_SUBTITLES[0])
-      return undefined
-    }
-
-    let phraseIndex = 0
-    let characterIndex = 0
-    let erasing = false
-    setTypedSubtitle('')
-    const animate = () => {
-      const phrase = HERO_SUBTITLES[phraseIndex]
-      if (erasing) {
-        characterIndex = Math.max(0, characterIndex - 1)
-      } else {
-        characterIndex = Math.min(phrase.length, characterIndex + 1)
-      }
-      setTypedSubtitle(phrase.slice(0, characterIndex))
-
-      if (!erasing && characterIndex === phrase.length) {
-        timer.current = window.setTimeout(() => { erasing = true; animate() }, 2000)
-      } else if (erasing && characterIndex === 0) {
-        timer.current = window.setTimeout(() => {
-          phraseIndex = (phraseIndex + 1) % HERO_SUBTITLES.length
-          erasing = false
-          animate()
-        }, 500)
-      } else {
-        timer.current = window.setTimeout(animate, erasing ? 24 : 36)
-      }
-    }
-    timer.current = window.setTimeout(animate, 36)
-
-    return () => {
-      if (timer.current) window.clearTimeout(timer.current)
-    }
-  }, [reducedMotion])
+  const [suggestionsLoaded, setSuggestionsLoaded] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -79,13 +22,15 @@ export default function Hero() {
         if (active) setSearchSuggestions({ pinned, popular, terms: Array.isArray(value?.terms) ? value.terms : [] })
       })
       .catch(() => {})
+      .finally(() => { if (active) setSuggestionsLoaded(true) })
     return () => { active = false }
   }, [dataRevision])
 
   const searchWebsite = (event) => {
     event.preventDefault()
-    const query = new FormData(event.currentTarget).get('query')?.toString().trim() || ''
-    if (!query) return
+    const input = event.currentTarget.elements.query
+    const query = input.value.trim()
+    if (!query) { input.focus(); return }
     const search = makeSearchSubmission(query, searchSuggestions, 'typed')
     navigate(searchResultsPath(search.query), { state: { searchSubmission: search.submission } })
   }
@@ -103,13 +48,7 @@ export default function Hero() {
         <div className="container hero-grid">
           <div className="hero-copy">
             <h1 id="home-hero-title">Welcome to Getafe</h1>
-            <p className="hero-text hero-subtitle">
-              <span className="hero-typewriter-visual" aria-hidden="true">
-                {typedSubtitle}
-                {!reducedMotion && <span className="hero-typewriter-cursor" />}
-              </span>
-              <span className="sr-only">{HERO_ACCESSIBLE_SUBTITLE}</span>
-            </p>
+            <p className="hero-text hero-subtitle">Find municipal services, permits, and offices.</p>
             <div className="hero-service-finder">
               <form className="service-finder-search" aria-label="Search the Getafe website" onSubmit={searchWebsite}>
                 <Search size={20} aria-hidden="true" />
@@ -117,12 +56,13 @@ export default function Hero() {
                 <input id="hero-service-search" name="query" type="search" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="Search pages, services, news, and offices" />
                 <button type="submit">Search <ArrowRight size={16} aria-hidden="true" /></button>
               </form>
+              {/* Holds the row's place so the buttons below do not jump. */}
+              {!suggestionsLoaded && <div className="service-finder-popular service-finder-quick-links is-loading" aria-hidden="true" />}
               {quickLinks.length > 0 && (
                 <nav className="service-finder-popular service-finder-quick-links" aria-label="Quick links">
                   <span>Quick links:</span>
                   {quickLinks.map((topic, index) => (
                     <div className="service-finder-quick-link" key={topic.id}>
-                      {index > 0 && <span aria-hidden="true">·</span>}
                       <Link
                         to={searchResultsPath(topic.canonicalQuery)}
                         data-analytics-placement="home.quick-links"
@@ -136,6 +76,7 @@ export default function Hero() {
                       >
                         {topic.label}
                       </Link>
+                      {index < quickLinks.length - 1 && <span aria-hidden="true">·</span>}
                     </div>
                   ))}
                 </nav>

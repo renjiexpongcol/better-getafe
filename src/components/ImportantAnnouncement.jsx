@@ -6,6 +6,7 @@ import ModalDialog from './ModalDialog'
 import './ImportantAnnouncement.css'
 import { clearExpiredAnnouncementDismissals, dismissAnnouncement, isAnnouncementDismissed } from '../services/announcementDismissals'
 import { publicApi } from '../services/apiClient'
+import { municipalDayKey } from '../services/homepagePresentation'
 import { trackAnnouncementInteraction } from '../services/websiteAnalytics.js'
 
 const dateFormatter = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' })
@@ -35,6 +36,13 @@ function announcementDetails(notice, type) {
   return [{ label: type === 'meeting' ? 'Meeting schedule' : 'Event schedule', value: `${dateValue} • ${timeValue} PHT`, icon: CalendarDays }]
 }
 
+// An event stops being announced the day after it ends.
+function hasEnded(notice) {
+  if (!['event', 'meeting'].includes(String(notice.content_type).toLowerCase())) return false
+  const end = validDate(notice.event_end_at) || validDate(notice.event_start_at)
+  return Boolean(end) && municipalDayKey(end) < municipalDayKey()
+}
+
 export default function ImportantAnnouncement() {
   const dataRevision = useDataRevision()
   const [notice, setNotice] = useState(null)
@@ -47,7 +55,8 @@ export default function ImportantAnnouncement() {
       try {
         const data = await publicApi('/news?important=true&limit=1')
         if (!active) return
-        const next = data.items?.[0] || null
+        const item = data.items?.[0]
+        const next = item && !hasEnded(item) ? item : null
         setNotice(next)
         const nextVersion = next?.version || next?.updated_at || 1
         setDismissed(next && isAnnouncementDismissed(next.id, nextVersion) ? new Set([next.id]) : new Set())

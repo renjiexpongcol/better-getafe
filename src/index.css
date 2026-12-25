@@ -11734,30 +11734,21 @@ body { background: var(--surface-muted); color: var(--text-primary); }
   padding-right: 64px !important;
 }
 
-/* Keep the homepage welcome copy steady while the subtitle types and erases. */
 .hero-copy .hero-subtitle {
-  box-sizing: border-box;
-  min-height: 44px;
   margin: 10px 0 22px;
   color: #e5efed;
-  text-align: left;
 }
-.hero-typewriter-visual { display: block; }
-.hero-typewriter-cursor {
-  display: inline-block;
-  width: 1px;
-  height: 1em;
-  margin-left: 2px;
-  vertical-align: -.12em;
-  background: currentColor;
-  animation: hero-typewriter-blink .8s steps(1, end) infinite;
+/* The button fills the end of the search box, so only its outer corners curve. */
+.page-shell .hero-service-finder .service-finder-search button {
+  border-radius: 0 calc(var(--radius-control) - 1px) calc(var(--radius-control) - 1px) 0;
 }
-@keyframes hero-typewriter-blink { 50% { opacity: 0; } }
+.hero-service-finder .service-finder-quick-links.is-loading { min-height: 1.5em; }
 @media (max-width: 720px) {
-  .hero-copy .hero-subtitle { min-height: 3.3em; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-typewriter-cursor { animation: none; }
+  .hero-service-finder .service-finder-quick-links { row-gap: 0; }
+  .hero-service-finder .service-finder-quick-links > span,
+  .hero-service-finder .service-finder-quick-link a { padding-block: 6px; }
+  /* The links take two lines on a phone. */
+  .hero-service-finder .service-finder-quick-links.is-loading { min-height: calc(3em + 24px); }
 }
 /* Weather page refinements: keep the seven-day outlook in one strip and
    make location search and chart actions match the portal control system. */
