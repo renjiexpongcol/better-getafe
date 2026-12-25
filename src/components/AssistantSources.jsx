@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-// useState is used by SourceMark for its icon fallback.
-import { ExternalLink, FileText } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, ExternalLink, FileText, X } from 'lucide-react'
 
 // A compact pill that stands in for the full list: a few source marks, the
 // word Sources, and a count. The list itself opens only when asked for, so an
@@ -27,47 +26,73 @@ function SourceMark({ source, portalLogo, className }) {
   return <img className={className} src={icon} alt="" aria-hidden="true" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
 }
 
+// Sources under the website they come from, in the order each was first cited.
+// The number stays the one the answer's citation markers use.
+function sourcesBySite(sources) {
+  const groups = new Map()
+  sources.forEach((source, index) => {
+    const domain = sourceDomain(source.url)
+    if (!groups.has(domain)) groups.set(domain, { domain, external: !source.url.startsWith('/'), items: [] })
+    groups.get(domain).items.push({ source, index })
+  })
+  return [...groups.values()]
+}
+
+// A native modal dialog: the browser keeps focus inside it, hides the page
+// behind it from assistive technology, and returns focus when it closes.
+function SourcesDialog({ id, sources, portalLogo, label, countLabel, closeLabel, outsideLabel, anchorPrefix, onClose }) {
+  const dialogRef = useRef(null)
+  const titleId = useId()
+  const groups = sourcesBySite(sources)
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog.open) dialog.showModal()
+    return () => dialog.close()
+  }, [])
+
+  // Escape closes this window only, not the assistant behind it.
+  return <dialog ref={dialogRef} id={id} className="resident-ai-sources-dialog" aria-labelledby={titleId}
+    onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation() }}
+    onClose={event => { if (!event.currentTarget.open) onClose() }}
+    onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="resident-ai-sources-window">
+      <header><h2 id={titleId}>{label}</h2><button type="button" className="resident-ai-sources-close" aria-label={closeLabel} title={closeLabel} onClick={onClose}><X size={18} aria-hidden="true" /></button></header>
+      <div className="resident-ai-sources-list">
+        {groups.map(({ domain, external, items }) => <details key={domain} open={groups.length === 1}>
+          <summary>
+            <SourceMark source={items[0].source} portalLogo={portalLogo} className="resident-ai-sources-favicon" />
+            <span className="resident-ai-sources-site"><strong>{domain}</strong><small>{countLabel(items.length)}{external && outsideLabel ? ` · ${outsideLabel}` : ''}</small></span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+          {items.map(({ source, index }) => <a key={`${source.url}-${index}`} id={`${anchorPrefix}-source-${index + 1}`} href={source.url} target={source.url.startsWith('/') ? undefined : '_blank'} rel={source.url.startsWith('/') ? undefined : 'noreferrer noopener'}>
+            <span className="resident-ai-sources-index">{index + 1}</span>
+            <span className="resident-ai-sources-title">{source.title}</span>
+            <ExternalLink size={14} aria-hidden="true" />
+          </a>)}
+        </details>)}
+      </div>
+    </div>
+  </dialog>
+}
+
 // `open`/`onOpenChange` are controlled by the conversation so that a citation
 // marker in the answer can reveal the very source it names.
-export default function AssistantSources({ sources, portalLogo, label, fullLabel, outsideLabel, anchorPrefix, open, onOpenChange }) {
-  const setOpen = next => onOpenChange(typeof next === 'function' ? next(open) : next)
-  const containerRef = useRef(null)
-  const panelId = useId()
-
-  // The panel is transient: a click elsewhere or Escape closes it, so it never
-  // sits over the conversation.
-  useEffect(() => {
-    if (!open) return undefined
-    const away = event => { if (!containerRef.current?.contains(event.target)) setOpen(false) }
-    const escape = event => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) } }
-    document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', escape, true)
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', escape, true) }
-  }, [open])
+export default function AssistantSources({ sources, portalLogo, label, fullLabel, countLabel, closeLabel, outsideLabel, anchorPrefix, open, onOpenChange }) {
+  const dialogId = useId()
 
   if (!sources?.length) return null
 
   return (
-    <div className="resident-ai-sources" ref={containerRef}>
-      <button type="button" className="resident-ai-sources-pill" aria-expanded={open} aria-controls={panelId} aria-label={`${fullLabel || label} (${sources.length})`} title={fullLabel || label} onClick={() => setOpen(value => !value)}>
+    <div className="resident-ai-sources">
+      <button type="button" className="resident-ai-sources-pill" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? dialogId : undefined} aria-label={`${fullLabel || label} (${sources.length})`} title={fullLabel || label} onClick={() => onOpenChange(true)}>
         <span className="resident-ai-sources-marks">
           {sources.slice(0, 3).map((source, index) => <SourceMark key={`${source.url}-${index}`} source={source} portalLogo={portalLogo} className="resident-ai-sources-mark" />)}
         </span>
         <span className="resident-ai-sources-label">{label}</span>
         {sources.length > 3 && <span className="resident-ai-sources-count">{sources.length}</span>}
       </button>
-      {open && <div className="resident-ai-sources-panel" id={panelId} role="group" aria-label={fullLabel || label}>
-        <p className="resident-ai-sources-heading">{fullLabel || label}</p>
-        {sources.map((source, index) => <a key={`${source.url}-${index}`} id={`${anchorPrefix}-source-${index + 1}`} href={source.url} target={source.url.startsWith('/') ? undefined : '_blank'} rel={source.url.startsWith('/') ? undefined : 'noreferrer noopener'}>
-          <span className="resident-ai-sources-index">{index + 1}</span>
-          <SourceMark source={source} portalLogo={portalLogo} className="resident-ai-sources-favicon" />
-          <span className="resident-ai-sources-text">
-            <strong>{source.title}</strong>
-            <small>{sourceDomain(source.url)}{!source.url.startsWith('/') && outsideLabel ? ` · ${outsideLabel}` : ''}</small>
-          </span>
-          <ExternalLink size={12} aria-hidden="true" />
-        </a>)}
-      </div>}
+      {open && <SourcesDialog id={dialogId} sources={sources} portalLogo={portalLogo} label={label} countLabel={countLabel} closeLabel={closeLabel} outsideLabel={outsideLabel} anchorPrefix={anchorPrefix} onClose={() => onOpenChange(false)} />}
     </div>
   )
 }

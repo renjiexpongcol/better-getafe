@@ -129,6 +129,7 @@ export default function Login() {
     if (['external_email', 'email_registration'].includes(searchParams.get('google'))) setInfo('Use the email registration form to create an account.')
     if (searchParams.get('google') === 'verification_limited') setInfo('Too many verification emails were requested. Wait a few minutes or sign in with your password.')
     if (searchParams.get('google') === 'unavailable') setInfo('The portal could not finish signing you in. Try again or use your portal password.')
+    if (searchParams.get('google') === 'account') setInfo('This account can’t use Google sign-in. Use your portal password, or contact the portal administrator for help.')
     if (searchParams.get('google') === 'cancelled') setInfo('Google sign-in was cancelled. You can try again or sign in with your password.')
     const fragment = new URLSearchParams(window.location.hash.slice(1))
     const emailChallengeId = fragment.get('email-verification')

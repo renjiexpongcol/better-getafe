@@ -13,6 +13,7 @@ import { toPublicBarangays } from './publicApiDtos.js';
 import { dependencyReason } from './startupDiagnostics.js';
 import {recoveryJobsAllowed} from '../database/workerRecovery.js';
 import { expandKnowledgeRebuild } from './knowledgeRebuild.js';
+import { placeRecordRelevant } from './assistantSourceSites.js';
 
 const serviceEngine = new EserviceEngine();
 const contentRepository = managedContentRepository();
@@ -469,7 +470,8 @@ export async function deleteManualKnowledgeDocument(id, actor) {
   await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.document.delete','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey: rows[0].source_key, title: rows[0].title }), actor.ip || '']);
 }
 
-export async function retrieveKnowledge(query, history = []) {
+// `relevantPlacesOnly` leaves out place records the question is not about.
+export async function retrieveKnowledge(query, history = [], { relevantPlacesOnly = false } = {}) {
   const pool = await getCmsPool();
   const currentQuery = String(query || '').trim().slice(0, 1200);
   const stopWords = new Set(['the','and','for','how','what','where','when','who','can','could','would','with','from','about','please','this','that','are','you','getafe','municipality','unsa','ang','mga','paano','saan','gusto','ko','ba']);
@@ -520,6 +522,7 @@ export async function retrieveKnowledge(query, history = []) {
   const ranked = [...found.values()].sort((a,b) => reciprocalRank(b) - reciprocalRank(a) || a.title.localeCompare(b.title));
   const seenUrls = new Set();
   const results = ranked.filter(item => {
+    if (relevantPlacesOnly && item.sourceKey === 'geo_municipal_data' && !placeRecordRelevant(contextualQuery, item.title)) return false;
     if (seenUrls.has(item.url)) return false;
     seenUrls.add(item.url);
     return true;

@@ -27,6 +27,11 @@ const validUrl = url => {
 // the model sometimes groups several: [1][2] or [1, 2].
 const MARKER = /\[(\d+(?:\s*[,、]\s*\d+)*)\]/g;
 
+// The words a marker links come first: [business permit][2]. A model sometimes
+// writes the number as a link address, [business permit](2), which means the same.
+const LINKED_MARKER = /(?:\[((?=[^\]]*\p{L})[^[\]\n]+)\]\s?)?\[(\d+(?:\s*[,、]\s*\d+)*)\]/gu;
+const NUMBERED_LINK = /\[((?=[^\]]*\p{L})[^[\]\n]+)\]\(\s*(\d+)\s*\)/gu;
+
 export function citedNumbers(answer) {
   const numbers = new Set();
   for (const match of String(answer || '').matchAll(MARKER)) {
@@ -44,7 +49,7 @@ export function citedNumbers(answer) {
 // `retrieved` is in the order the excerpts were given to the model, so index
 // i + 1 is the number the model was told to use for it.
 export function citationsForAnswer(answer, retrieved, { required = true } = {}) {
-  const text = String(answer || '');
+  const text = String(answer || '').replace(NUMBERED_LINK, '[$1][$2]');
   const pool = Array.isArray(retrieved) ? retrieved : [];
   const cited = citedNumbers(text);
 
@@ -76,11 +81,13 @@ export function citationsForAnswer(answer, retrieved, { required = true } = {}) 
   // Renumber the markers so [3] still names the source it meant after the
   // uncited ones are gone, and drop any marker pointing at nothing.
   const retext = required
-    ? text.replace(MARKER, (whole, group) => {
+    ? text.replace(LINKED_MARKER, (whole, phrase, group) => {
       const mapped = group.split(/[,、]/)
         .map(part => numbering.get(Number(part.trim())))
         .filter(value => Number.isInteger(value) && value > 0);
-      return mapped.length ? `[${[...new Set(mapped)].join('][')}]` : '';
+      // Words whose source is gone stay in the sentence, without a link.
+      if (!mapped.length) return phrase || '';
+      return `${phrase ? `[${phrase}]` : ''}[${[...new Set(mapped)].join('][')}]`;
     }).replace(/[ \t]{2,}/g, ' ').replace(/ ([.,;:!?])/g, '$1')
     : text;
 
