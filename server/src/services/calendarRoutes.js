@@ -134,12 +134,15 @@ const result = work => async (req,res) => {
   }
 }
 async function invalidateCalendar() { await cacheService.invalidate('municipal-calendar-public'); await purgePublicCache('municipal-calendar-public') }
-async function require(actor, permission) { if (!await hasAccess(actor,permission)) throw Object.assign(new Error(`Permission required: ${permission}`),{status:403}) }
+async function require(actor, permission) { if (!await hasAccess(actor,permission)) throw Object.assign(new Error('You do not have permission for this calendar action.'),{status:403,permission}) }
 async function audit(pool, req, action, recordId, before, after) {
   await pool.execute('INSERT INTO calendar_audit_logs(id,actor_id,action,record_id,previous_data,new_data,created_at) VALUES(?,?,?,?,?::jsonb,?::jsonb,CURRENT_TIMESTAMP)', [crypto.randomUUID(),req.admin?.id || null,action,recordId,before ? JSON.stringify(before) : null,after ? JSON.stringify(after) : null])
 }
 
-export function registerCalendarRoutes(app) {
+export function registerCalendarRoutes(app, { admin } = {}) {
+  // Admin calendar routes need the CMS session middleware: it sets req.admin,
+  // which every permission check below reads.
+  if (typeof admin !== 'function') throw new TypeError('registerCalendarRoutes requires the admin session middleware.')
   app.get('/api/public/calendar', result(async (req,res) => { const {item,cacheKey}=await publicCalendar(req.query); publicCacheHeaders(res,'municipal-calendar-public',30); res.setHeader('Vercel-Cache-Tag',`municipal-calendar-public,${cacheKey}`); res.json(item) }))
   app.get('/api/public/calendar/upcoming', result(async (req,res) => {
     const start = req.query.start || new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
@@ -149,7 +152,7 @@ export function registerCalendarRoutes(app) {
   app.get('/api/public/calendar/holidays', result(async (req,res) => { const {item}=await publicCalendar({...req.query,category:req.query.category || 'national-holiday'}); publicCacheHeaders(res,'municipal-calendar-public',30); res.json({items:item.items,start:item.start,end:item.end}) }))
   app.get('/api/public/calendar/fiestas', result(async (req,res) => { const {item}=await publicCalendar({...req.query,category:'barangay-fiesta'}); publicCacheHeaders(res,'municipal-calendar-public',30); res.json({items:item.items,start:item.start,end:item.end}) }))
 
-  app.get('/api/admin/calendar', result(async (req,res) => {
+  app.get('/api/admin/calendar', admin, result(async (req,res) => {
     await require(req.admin,'calendar.view')
     const pool=await getCmsPool()
     const [records,sources,runs,cats,settings,cmsEvents]=await Promise.all([
@@ -162,7 +165,7 @@ export function registerCalendarRoutes(app) {
     ])
     res.json({records,sources,runs,categories:cats,settings:settings[0] || null,cmsEvents,barangays:barangays.map(({id,name})=>({id,name}))})
   }))
-  app.post('/api/admin/calendar/records', result(async (req,res) => {
+  app.post('/api/admin/calendar/records', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage')
     const data=validateRecord(req.body)
     if (data.publication_status === 'published' && (data.verification_status !== 'verified' || !data.source_url)) throw fail('Only verified records with a source URL can be published.')
@@ -177,7 +180,7 @@ export function registerCalendarRoutes(app) {
     const item=(await rows(pool,`INSERT INTO municipal_calendar_records(id,${keys.join(',')},created_by,updated_by,created_at,updated_at) VALUES(?,${keys.map(()=>'?').join(',')},?, ?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *`,[id,...keys.map(valueFor),actorId,actorId]))[0]
     await audit(pool,req,'record.created',id,null,item); await invalidateCalendar(); res.status(201).json({item})
   }))
-  app.patch('/api/admin/calendar/records/:id', result(async (req,res) => {
+  app.patch('/api/admin/calendar/records/:id', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage')
     const data=validateRecord(req.body,true), pool=await getCmsPool(), before=(await rows(pool,'SELECT * FROM municipal_calendar_records WHERE id=?',[req.params.id]))[0]
     if (!before) throw fail('Calendar record not found.',404)
@@ -194,31 +197,31 @@ export function registerCalendarRoutes(app) {
     const item=(await rows(pool,`UPDATE municipal_calendar_records SET ${keys.map(key=>`${key}=?${key==='recurrence'?'::jsonb':''}`).join(',')},admin_override=admin_override || ?::jsonb,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *`,[...keys.map(key=>key==='recurrence'?JSON.stringify(data[key]):data[key]),override,req.admin?.id || null,req.params.id]))[0]
     await audit(pool,req,'record.updated',req.params.id,before,item); await invalidateCalendar(); res.json({item})
   }))
-  app.delete('/api/admin/calendar/records/:id', result(async (req,res) => {
+  app.delete('/api/admin/calendar/records/:id', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage'); const pool=await getCmsPool(),before=(await rows(pool,'SELECT * FROM municipal_calendar_records WHERE id=?',[req.params.id]))[0]
     if (!before) throw fail('Calendar record not found.',404)
     const item=(await rows(pool,"UPDATE municipal_calendar_records SET publication_status='archived',updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *",[req.admin?.id || null,req.params.id]))[0]
     await audit(pool,req,'record.archived',req.params.id,before,item); await invalidateCalendar(); res.json({item})
   }))
-  app.post('/api/admin/calendar/sources', result(async (req,res) => {
+  app.post('/api/admin/calendar/sources', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage'); const {name,source_type,source_url,geographic_scope='national',enabled=true,notes=''}=req.body || {}
     if(typeof name!=='string'||!name.trim()||!['government','official_social','maintained_api','manual'].includes(source_type)||!safeUrl(source_url)||typeof enabled!=='boolean')throw fail('Enter a source name, supported type, valid URL, and enabled state.')
     const pool=await getCmsPool(), id=crypto.randomUUID(), item=(await rows(pool,'INSERT INTO calendar_sources(id,name,source_type,source_url,geographic_scope,enabled,notes) VALUES(?,?,?,?,?,?,?) RETURNING *',[id,name.trim(),source_type,source_url,geographic_scope,enabled,String(notes).slice(0,1200)]))[0]
     await invalidateCalendar(); res.status(201).json({item})
   }))
-  app.patch('/api/admin/calendar/sources/:id', result(async (req,res) => {
+  app.patch('/api/admin/calendar/sources/:id', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage'); const allowed=['name','source_type','source_url','geographic_scope','enabled','notes'], data=Object.fromEntries(allowed.filter(key=>req.body?.[key]!==undefined).map(key=>[key,req.body[key]]))
     if(!Object.keys(data).length||data.source_url&&!safeUrl(data.source_url)||data.source_type&&!['government','official_social','maintained_api','manual'].includes(data.source_type))throw fail('Enter valid source details.')
     const pool=await getCmsPool(), keys=Object.keys(data), item=(await rows(pool,`UPDATE calendar_sources SET ${keys.map(key=>`${key}=?`).join(',')},updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *`,[...keys.map(key=>data[key]),req.params.id]))[0]
     if(!item)throw fail('Calendar source not found.',404); res.json({item})
   }))
-  app.patch('/api/admin/calendar/settings', result(async (req,res) => {
+  app.patch('/api/admin/calendar/settings', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage'); const {automatic_sync_enabled,sync_interval_hours}=req.body || {}
     if(automatic_sync_enabled!==undefined&&typeof automatic_sync_enabled!=='boolean'||sync_interval_hours!==undefined&&(!Number.isInteger(sync_interval_hours)||sync_interval_hours<1||sync_interval_hours>720))throw fail('Enter valid calendar synchronization settings.')
     const pool=await getCmsPool(), item=(await rows(pool,'UPDATE calendar_settings SET automatic_sync_enabled=COALESCE(?,automatic_sync_enabled),sync_interval_hours=COALESCE(?,sync_interval_hours),updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE singleton=TRUE RETURNING *',[automatic_sync_enabled ?? null,sync_interval_hours ?? null,req.admin?.id || null]))[0]
     res.json({item})
   }))
-  app.post('/api/admin/calendar/sync', result(async (req,res) => {
+  app.post('/api/admin/calendar/sync', admin, result(async (req,res) => {
     await require(req.admin,'calendar.sync'); const { syncMunicipalCalendar }=await import('./calendarSyncService.js'); const item=await syncMunicipalCalendar({triggerType:'manual'}); await invalidateCalendar(); res.json(item)
   }))
 }

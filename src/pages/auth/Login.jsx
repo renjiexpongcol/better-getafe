@@ -410,7 +410,10 @@ export default function Login() {
         }
         if (!token) { setError('Please complete the reCAPTCHA verification.'); return }
       }
-      handleResult(await register(form.name, email, form.password, token))
+      const result = await register(form.name, email, form.password, token)
+      // reCAPTCHA tokens are single-use: a failed attempt must get a fresh challenge.
+      if (!result.ok && !result.verificationRequired) resetCaptcha()
+      handleResult(result)
     } catch {
       setError(mode === 'signin' ? 'Sign-in is temporarily unavailable. Please try again.' : 'Registration is temporarily unavailable. Please try again.')
     } finally {
@@ -419,6 +422,12 @@ export default function Login() {
     }
   }
 
+  const resetCaptcha = () => {
+    setCaptchaToken('')
+    if (settings['security.recaptchaVersion'] === 'v3') return
+    const api = settings['security.recaptchaProvider'] === 'google-enterprise' ? window.grecaptcha?.enterprise : window.grecaptcha
+    try { if (document.getElementById('recaptcha-widget')?.dataset.rendered) api?.reset?.() } catch { /* The widget re-renders on the next registration view. */ }
+  }
   const switchMode = next => {
     setMode(next)
     setShowPassword(false)
@@ -491,6 +500,7 @@ export default function Login() {
           <p>Authenticator setup is complete. Save these codes somewhere secure; each code can be used once if you lose access to your authenticator.</p>
           <ul className="mfa-recovery-codes">{mfaRecoveryCodes.map(code => <li key={code}><code>{code}</code></li>)}</ul>
           {error && <p className="login-error" role="alert">{error}</p>}
+          {statusMessage && <p className="login-info" role="status">{statusMessage}</p>}
           <button className="ui-button ui-button--outline" type="button" onClick={async () => {
             try { await navigator.clipboard.writeText(mfaRecoveryCodes.join('\n')); setStatusMessage('Recovery codes copied.') }
             catch { setError('Clipboard access is unavailable. Select and copy the codes manually.') }

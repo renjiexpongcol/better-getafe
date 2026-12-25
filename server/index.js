@@ -1127,7 +1127,7 @@ const loginUser = async (req, res) => {
   try {
     const proofKey = normalizeProofPublicKey(req.body?.proofKey);
     if (!proofKey) return res.status(422).json({ error: 'This browser could not establish a secure sign-in. Enable site storage and try again.' });
-    if (!verifyBrowserProof(req, proofKey)) return res.status(401).json({ error: 'This browser proof could not be verified. Refresh the page and try again.' });
+    if (!verifyBrowserProof(req, proofKey)) return res.status(401).json({ error: 'This browser proof could not be verified. Refresh the page and try again.', code: 'browser_proof_invalid' });
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const validation = validatePasswordLogin(email, password);
@@ -3123,7 +3123,7 @@ registerEmergencyRoutes(app, { admin, permission });
 registerSearchRoutes(app, { admin, permission, permissionAny });
 registerWebsiteAnalyticsRoutes(app, { admin, permission });
 registerCivicTechRoutes(app);
-registerCalendarRoutes(app);
+registerCalendarRoutes(app, { admin });
 registerIntegrationHubRoutes(app, { admin, permission });
 installExternalApiRoutes(app, { admin, permission, permissionAny });
 

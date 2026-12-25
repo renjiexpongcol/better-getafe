@@ -115,3 +115,16 @@ test('password replacement checks the prior credential in the same database writ
     configuration.restore()
   }
 })
+
+test('browser-proof and closed-registration failures are not reported as wrong passwords', async () => {
+  const proofKey = async () => ({ kty: 'EC', crv: 'P-256', x: 'fixture', y: 'fixture' })
+  let reply = { status: 401, body: { error: 'This browser proof could not be verified. Refresh the page and try again.', code: 'browser_proof_invalid' } }
+  const client = createAuthClient({ request: async () => Response.json(reply.body, { status: reply.status }), getProofKey: proofKey })
+  const proof = await client.login('resident@example.com', 'password')
+  assert.equal(proof.error, 'This browser could not be verified. Refresh the page and try again.')
+  assert.equal(proof.code, 'browser_proof_invalid')
+  reply = { status: 403, body: { error: 'Public registration is disabled.' } }
+  assert.equal((await client.register('Juan Dela Cruz', 'resident@example.com', 'Str0ng!Passphrase', '')).error, 'Public registration is currently closed.')
+  reply = { status: 403, body: { error: 'Cross-site request blocked.' } }
+  assert.equal((await client.login('resident@example.com', 'password')).error, 'Unable to complete sign-in. Refresh the page and try again.')
+})

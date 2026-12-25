@@ -99,6 +99,35 @@ async function persistentInputId(db) {
   return (await rows(db, "SELECT cloudflare_live_input_id FROM streaming_configurations WHERE id='municipal' AND is_active=TRUE AND credential_mode IN ('persistent','both')"))[0]?.cloudflare_live_input_id || null
 }
 
+const customerCodeOf = input => String(input?.webRTC?.url || input?.webRTCPlayback?.url || '').match(/customer-([a-z\d]{4,64})\.cloudflarestream\.com/i)?.[1] || null
+// Live state straight from the Cloudflare API, so status checks work even
+// before a customer code is known. Returns { live, videoUID }.
+async function liveState(inputId, customerCode) {
+  if (customerCode) {
+    try {
+      const response = await fetch(`https://customer-${customerCode}.cloudflarestream.com/${inputId}/lifecycle`, { signal: AbortSignal.timeout(6000), cache: 'no-store' })
+      if (response.ok) { const lifecycle = await response.json(); return { live: lifecycle.live === true, videoUID: lifecycle.videoUID || null } }
+    } catch { /* Fall back to the API below. */ }
+  }
+  const input = await cfInput(inputId)
+  return { live: input?.status?.current?.state === 'connected', videoUID: null }
+}
+// Cloudflare credentials entered in the portal are saved through the settings
+// service: secrets are encrypted at rest and audited, blank secret fields keep
+// the current value, and environment variables still win.
+async function saveCloudflareCredentials(db, req, body) {
+  const patch = {}
+  if (body.accountId !== undefined) { const accountId = String(body.accountId || '').trim(); if (accountId && !/^[a-f\d]{32}$/i.test(accountId)) throw fail('Enter the 32-character Cloudflare account ID.'); if (accountId !== setting(credentialKeys.accountId).trim()) patch[credentialKeys.accountId] = accountId }
+  for (const name of ['apiToken','webhookSecret','notificationSecret']) { if (body[name] === undefined || body[name] === '') continue; const value = String(body[name]).trim(); if (value.length < 16 || value.length > 512 || /\s/.test(value)) throw fail('Cloudflare tokens and secrets must be 16 to 512 characters with no spaces.'); patch[credentialKeys[name]] = value }
+  if (!Object.keys(patch).length) return []
+  if (!encryptionReady()) throw fail('Set SETTINGS_ENCRYPTION_KEY in the server environment before saving Cloudflare secrets.', 503)
+  try { await settings.update(patch, { ...req.admin, ip: req.ip }) } catch (error) { throw fail(error.message || 'Cloudflare settings could not be saved.', 409) }
+  const fields = Object.keys(patch).map(key => Object.entries(credentialKeys).find(([, v]) => v === key)[0])
+  await logActivity(db, req.admin.id, 'configuration.credentials_updated', 'configuration', 'municipal', { fields }, req.ip)
+  await audit(db, req.admin.id, 'streaming.configuration.credentials_updated', 'streaming_configuration', 'municipal', null, { fields: Object.keys(patch) }, req.requestId)
+  return fields
+}
+
 async function assertTeamMember(db, userId, teamId) {
   const membership = await rows(db, `SELECT 1 FROM streaming_team_members m JOIN streaming_teams t ON t.id=m.team_id WHERE m.user_id=$1 AND m.team_id=$2 AND t.is_active=TRUE`, [userId, teamId])
   if (!membership.length) throw fail('This broadcast is not assigned to one of your active streaming teams.', 403)
@@ -151,14 +180,17 @@ async function getList(db, resource, req) {
   if (resource === 'dashboard' || resource === 'overview') {
     await allowed(req, 'streaming.dashboard.view')
     const [config,broadcasts,teams,activity] = await Promise.all([
-      rows(db, "SELECT configuration_name,cloudflare_live_input_id,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_at FROM streaming_configurations WHERE id='municipal'"),
+      rows(db, "SELECT configuration_name,cloudflare_live_input_id,customer_code,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_at FROM streaming_configurations WHERE id='municipal'"),
       ['admin','super_admin'].includes(req.admin.role)
         ? rows(db, 'SELECT b.*,c.name AS category_name,t.name AS team_name FROM streaming_broadcasts b LEFT JOIN streaming_categories c ON c.id=b.category_id LEFT JOIN streaming_teams t ON t.id=b.team_id ORDER BY b.scheduled_at DESC NULLS LAST,b.created_at DESC LIMIT 12')
         : rows(db, `SELECT b.*,c.name AS category_name,t.name AS team_name FROM streaming_broadcasts b LEFT JOIN streaming_categories c ON c.id=b.category_id LEFT JOIN streaming_teams t ON t.id=b.team_id JOIN streaming_team_members m ON m.team_id=b.team_id WHERE m.user_id=$1 ORDER BY b.scheduled_at DESC NULLS LAST,b.created_at DESC LIMIT 12`, [req.admin.id]),
       rows(db, `SELECT t.id,t.name,t.description,t.is_active,tm.job_title FROM streaming_teams t JOIN streaming_team_members tm ON tm.team_id=t.id WHERE tm.user_id=$1 AND t.is_active=TRUE ORDER BY t.name`, [req.admin.id]),
       rows(db, `SELECT action,resource_type,resource_id,created_at FROM streaming_activity_logs WHERE user_id=$1 ORDER BY created_at DESC LIMIT 8`, [req.admin.id]),
     ])
-    return { configuration:safeConfig(config[0]), broadcasts, teams, activity }
+    const liveInput = config[0]?.is_active ? config[0].cloudflare_live_input_id : null
+    const current = liveInput ? (await rows(db, "SELECT b.*,t.name AS team_name FROM streaming_broadcasts b LEFT JOIN streaming_teams t ON t.id=b.team_id WHERE b.live_input_id=$1 AND b.status IN ('preparing','live','interrupted') ORDER BY b.updated_at DESC LIMIT 1", [liveInput]))[0] || null : null
+    const activeBroadcast = current && (isAdministrator(req) || current.created_by === req.admin.id || teams.some(team => team.id === current.team_id)) ? current : current ? { id: current.id, title: current.title, status: current.status, team_name: current.team_name, restricted: true } : null
+    return { configuration:safeConfig(config[0]), broadcasts, teams, activity, activeBroadcast }
   }
   if (resource === 'broadcasts' || resource === 'schedule' || resource === 'archives') {
     await allowed(req, resource === 'schedule' ? 'streaming.schedule.view' : 'streaming.broadcasts.view')
@@ -239,6 +271,34 @@ async function createItem(db, resource, req) {
     const item=(await rows(db,`INSERT INTO streaming_configurations(id,configuration_name,cloudflare_live_input_id,customer_code,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_by)
       VALUES('municipal',$1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO UPDATE SET configuration_name=EXCLUDED.configuration_name,cloudflare_live_input_id=EXCLUDED.cloudflare_live_input_id,customer_code=EXCLUDED.customer_code,credential_mode=EXCLUDED.credential_mode,recording_enabled=EXCLUDED.recording_enabled,allow_event_credentials=EXCLUDED.allow_event_credentials,default_visibility=EXCLUDED.default_visibility,is_active=EXCLUDED.is_active,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,[values.configuration_name,values.cloudflare_live_input_id,values.customer_code,values.credential_mode,values.recording_enabled,values.allow_event_credentials,values.default_visibility,values.is_active,actor]))[0]
     await audit(db,actor,'streaming.configuration.updated','streaming_configuration','municipal',before,values,req.requestId);await logActivity(db,actor,'configuration.updated','configuration','municipal',{},req.ip);return {item:safeConfig(item)}
+  }
+  if(resource==='go-live'){
+    // "Stream now": create a broadcast that starts immediately on the municipal
+    // persistent input and hand back the streaming-software credentials.
+    await allowed(req,'streaming.broadcasts.create');await allowed(req,'streaming.broadcasts.operate')
+    const inputId=await persistentInputId(db);if(!inputId)throw fail('Live streaming is not set up yet. A streaming administrator needs to finish Streaming Setup.',409)
+    const active=(await rows(db,"SELECT * FROM streaming_broadcasts WHERE live_input_id=$1 AND status IN ('preparing','live','interrupted') ORDER BY updated_at DESC LIMIT 1",[inputId]))[0]
+    if(active){
+      if(active.created_by!==actor&&!isAdministrator(req))throw fail(`“${active.title}” is already streaming. Wait until it ends.`,409)
+      return {item:active,credential:await getCredentialForUser(db,req,'persistent'),resumed:true}
+    }
+    const title=safeText(body.title||'',240)||`Live from Getafe · ${new Date().toLocaleDateString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium'})}`
+    const description=safeText(body.description||'',5000)
+    if(description===null)throw fail('Descriptions can be up to 5,000 characters.')
+    let teamId=String(body.teamId||'')
+    if(!teamId){const teams=await rows(db,'SELECT t.id FROM streaming_teams t JOIN streaming_team_members m ON m.team_id=t.id WHERE m.user_id=$1 AND t.is_active=TRUE',[actor]);if(teams.length===1)teamId=teams[0].id;else throw fail(teams.length?'Choose which streaming team is going live.':'You need to be on an active streaming team to go live.')}
+    if(!isAdministrator(req))await assertTeamMember(db,actor,teamId)
+    else if(!(await rows(db,'SELECT 1 FROM streaming_teams WHERE id=$1 AND is_active=TRUE',[teamId])).length)throw fail('Choose an active streaming team.')
+    const visibility=['public','unlisted','private'].includes(body.visibility)?body.visibility:'public'
+    const publish=visibility!=='private'&&await hasAccess(req.admin,'streaming.broadcasts.publish')
+    const categoryId=body.categoryId?String(body.categoryId):''
+    const config=(await rows(db,"SELECT recording_enabled FROM streaming_configurations WHERE id='municipal'"))[0]
+    const idempotency=String(req.get('Idempotency-Key')||body.idempotencyKey||crypto.randomUUID()).slice(0,120)
+    const item=(await rows(db,`INSERT INTO streaming_broadcasts(id,title,slug,description,category_id,team_id,status,visibility,scheduled_at,recording_enabled,created_by,idempotency_key,live_input_id,playback_id,publication_status,published_by)
+      VALUES($1,$2,$3,$4,NULLIF($5,''),$6,'preparing',$7,NOW(),$8,$9,$10,$11,$11,$12,$13) ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING *`,[id(),title,`${slugify(title)||'live'}-${id().slice(0,8)}`,description,categoryId,teamId,visibility,config?.recording_enabled!==false,actor,idempotency,inputId,publish?'published':'draft',publish?actor:null]))[0]
+    await logActivity(db,actor,'broadcast.go_live_started','broadcast',item.id,{liveInputId:inputId,published:publish},req.ip)
+    await audit(db,actor,'streaming.broadcast.go_live_started','streaming_broadcast',item.id,null,{title:item.title,teamId,visibility,published:publish},req.requestId)
+    return {item,credential:await getCredentialForUser(db,req,'persistent'),published:publish}
   }
   throw fail('This streaming resource cannot be created.',404)
 }
@@ -347,12 +407,22 @@ async function action(db, resource, itemId, actionName, req) {
   }
   if(resource==='broadcasts'&&actionName==='refresh-status'){
     await allowed(req,'streaming.broadcasts.operate');const item=(await rows(db,'SELECT * FROM streaming_broadcasts WHERE id=$1',[itemId]))[0];if(!item)throw fail('Broadcast not found.',404);if(!isAdministrator(req))await assertTeamMember(db,req.admin.id,item.team_id);if(!item.live_input_id)throw fail('Generate event credentials or assign the persistent input before verifying live status.',409)
-    const config=(await rows(db,"SELECT customer_code FROM streaming_configurations WHERE id='municipal'"))[0];if(!config?.customer_code)throw fail('Set the Cloudflare customer code before checking live status.',503)
-    let lifecycle;try{const response=await fetch(`https://customer-${config.customer_code}.cloudflarestream.com/${item.live_input_id}/lifecycle`,{signal:AbortSignal.timeout(6000),cache:'no-store'});if(!response.ok)throw new Error();lifecycle=await response.json()}catch{throw fail('Cloudflare live status could not be verified right now.',503)}
+    const config=(await rows(db,"SELECT customer_code FROM streaming_configurations WHERE id='municipal'"))[0]
+    let lifecycle;try{lifecycle=await liveState(item.live_input_id,config?.customer_code)}catch(error){throw error.status===503&&/not configured/.test(error.message)?error:fail('Cloudflare live status could not be verified right now.',503)}
     const canGoLive=['scheduled','preparing','interrupted','live'].includes(item.status)
     const status=lifecycle.live===true&&canGoLive?'live':item.status==='live'&&lifecycle.live!==true?(lifecycle.videoUID?'processing':'interrupted'):item.status;const updated=(await rows(db,'UPDATE streaming_broadcasts SET status=$2,started_at=CASE WHEN $2=\'live\' THEN COALESCE(started_at,NOW()) ELSE started_at END,ended_at=CASE WHEN $2 IN (\'processing\',\'interrupted\') THEN COALESCE(ended_at,NOW()) ELSE ended_at END,playback_id=COALESCE($3,playback_id),updated_at=NOW() WHERE id=$1 RETURNING *',[itemId,status,lifecycle.videoUID||null]))[0]
     if(lifecycle.videoUID)await db.execute("INSERT INTO streaming_recordings(id,broadcast_id,cloudflare_video_id,playback_id,status,recorded_at) VALUES($1,$2,$3,$3,'processing',NOW()) ON CONFLICT(cloudflare_video_id) DO NOTHING",[id(),itemId,lifecycle.videoUID])
     return {item:updated,verifiedLive:lifecycle.live===true}
+  }
+  if(resource==='broadcasts'&&actionName==='end'){
+    // "End live video": close the broadcast in the portal. Cloudflare keeps the
+    // recording, which the recording webhook attaches once it is processed.
+    await allowed(req,'streaming.broadcasts.operate');const item=(await rows(db,'SELECT * FROM streaming_broadcasts WHERE id=$1',[itemId]))[0];if(!item)throw fail('Broadcast not found.',404);if(!isAdministrator(req))await assertTeamMember(db,req.admin.id,item.team_id)
+    if(!['preparing','live','interrupted'].includes(item.status))throw fail('This broadcast is not live.',409)
+    const next=item.status==='preparing'&&!item.started_at?'cancelled':'processing'
+    const updated=(await rows(db,"UPDATE streaming_broadcasts SET status=$2,ended_at=CASE WHEN $2='processing' THEN COALESCE(ended_at,NOW()) ELSE ended_at END,updated_at=NOW() WHERE id=$1 RETURNING *",[itemId,next]))[0]
+    await logActivity(db,actor,'broadcast.ended','broadcast',itemId,{status:next},req.ip);await audit(db,actor,'streaming.broadcast.ended','streaming_broadcast',itemId,item,updated,req.requestId)
+    return {item:updated}
   }
   if(resource==='broadcasts'&&actionName==='transition'){
     const next=String(req.body?.status||'');const item=(await rows(db,'SELECT * FROM streaming_broadcasts WHERE id=$1',[itemId]))[0];if(!item)throw fail('Broadcast not found.',404);if(!transitions[item.status]?.includes(next))throw fail('This broadcast status transition is not allowed.',409)
@@ -373,15 +443,34 @@ async function action(db, resource, itemId, actionName, req) {
     // the settings service: secrets are encrypted at rest and audited, blank
     // secret fields keep the current value, and environment variables still win.
     await allowed(req,'streaming.config.manage')
-    const body=req.body||{},patch={}
-    if(body.accountId!==undefined){const accountId=String(body.accountId||'').trim();if(accountId&&!/^[a-f\d]{32}$/i.test(accountId))throw fail('Enter the 32-character Cloudflare account ID.');patch[credentialKeys.accountId]=accountId}
-    for(const name of ['apiToken','webhookSecret','notificationSecret']){if(body[name]===undefined||body[name]==='')continue;const value=String(body[name]).trim();if(value.length<16||value.length>512||/\s/.test(value))throw fail('Cloudflare tokens and secrets must be 16 to 512 characters with no spaces.');patch[credentialKeys[name]]=value}
-    if(!Object.keys(patch).length)throw fail('Enter at least one Cloudflare value to save.')
-    if(!encryptionReady())throw fail('Set SETTINGS_ENCRYPTION_KEY in the server environment before saving Cloudflare secrets.',503)
-    try{await settings.update(patch,{...req.admin,ip:req.ip})}catch(error){throw fail(error.message||'Cloudflare settings could not be saved.',409)}
-    await logActivity(db,actor,'configuration.credentials_updated','configuration','municipal',{fields:Object.keys(patch).map(key=>Object.entries(credentialKeys).find(([,v])=>v===key)[0])},req.ip)
-    await audit(db,actor,'streaming.configuration.credentials_updated','streaming_configuration','municipal',null,{fields:Object.keys(patch)},req.requestId)
+    if(!(await saveCloudflareCredentials(db,req,req.body||{})).length)throw fail('Enter at least one Cloudflare value to save.')
     return {credentials:credentialSettings()}
+  }
+  if(resource==='config'&&itemId==='municipal'&&actionName==='setup'){
+    // One-step setup: save any credentials entered, connect to Cloudflare, then
+    // use the given Live Input or create one for the municipality, learn the
+    // customer code from it, and activate streaming with the chosen defaults.
+    await allowed(req,'streaming.config.manage')
+    const body=req.body||{}
+    await saveCloudflareCredentials(db,req,body)
+    cloudflareEnvironment()
+    const before=(await rows(db,"SELECT * FROM streaming_configurations WHERE id='municipal'"))[0]
+    const requested=body.liveInputId===undefined||body.liveInputId===null?'':String(body.liveInputId).trim()
+    if(requested&&!/^[a-f\d]{32}$/i.test(requested))throw fail('Enter a valid Cloudflare Live Input ID, or leave it blank to create one automatically.')
+    const recording=typeof body.recordingEnabled==='boolean'?body.recordingEnabled:before?.recording_enabled!==false
+    let input,created=false
+    const existingId=requested||before?.cloudflare_live_input_id||''
+    if(existingId){input=await cfInput(existingId)}
+    else{input=await cloudflare('/live_inputs',{method:'POST',retryRead:false,body:{meta:{name:'Municipality of Getafe live'},recording:{mode:recording?'automatic':'off'}}});created=true}
+    if(!input?.uid)throw fail('Cloudflare did not return a Live Input.',502)
+    const customer=customerCodeOf(input)||before?.customer_code||null
+    const values={configuration_name:before?.configuration_name||'Municipal Cloudflare Stream',live:input.uid,customer,recording,allowEvent:typeof body.allowEventCredentials==='boolean'?body.allowEventCredentials:before?.allow_event_credentials===true,visibility:['public','unlisted','private'].includes(body.defaultVisibility)?body.defaultVisibility:before?.default_visibility||'public'}
+    const item=(await rows(db,`INSERT INTO streaming_configurations(id,configuration_name,cloudflare_live_input_id,customer_code,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_by)
+      VALUES('municipal',$1,$2,$3,$4,$5,$6,$7,TRUE,$8) ON CONFLICT(id) DO UPDATE SET cloudflare_live_input_id=EXCLUDED.cloudflare_live_input_id,customer_code=EXCLUDED.customer_code,credential_mode=EXCLUDED.credential_mode,recording_enabled=EXCLUDED.recording_enabled,allow_event_credentials=EXCLUDED.allow_event_credentials,default_visibility=EXCLUDED.default_visibility,is_active=TRUE,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,[values.configuration_name,values.live,values.customer,values.allowEvent?'both':'persistent',values.recording,values.allowEvent,values.visibility,actor]))[0]
+    if(input.rtmps?.streamKey)await saveCredential(db,{input,type:'persistent',actorId:actor,keyRotatedAt:input.keysRotatedAt||null})
+    await logActivity(db,actor,'configuration.setup_completed','configuration','municipal',{liveInputId:input.uid,created},req.ip)
+    await audit(db,actor,'streaming.configuration.setup_completed','streaming_configuration','municipal',before||null,{liveInputId:input.uid,created,customerCode:Boolean(values.customer)},req.requestId)
+    return {item:safeConfig(item),credentials:credentialSettings(),message:created?'Streaming is ready. A municipal Live Input was created in Cloudflare.':'Streaming is ready and connected to Cloudflare.'}
   }
   if(resource==='config'&&itemId==='municipal'&&actionName==='test'){
     await allowed(req,'streaming.config.manage');const config=(await rows(db,"SELECT cloudflare_live_input_id FROM streaming_configurations WHERE id='municipal'"))[0]

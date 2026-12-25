@@ -1,6 +1,6 @@
 ﻿import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calendarOccurrences, validateRange } from '../server/src/services/calendarRoutes.js'
+import { calendarOccurrences, registerCalendarRoutes, validateRange } from '../server/src/services/calendarRoutes.js'
 
 test('calendar range defaults to the Manila month and caps requests at 93 days', () => {
   const range = validateRange({ start: '2027-02-01', end: '2027-02-28' })
@@ -25,4 +25,16 @@ test('last Saturday recurrence follows the calendar instead of repeating a fixed
 test('records outside a requested window are omitted', () => {
   const items = calendarOccurrences({ id:'fixed', start_date:'2027-01-01', end_date:'2027-01-01', recurrence:{frequency:'yearly',month:1,day:1} }, '2027-03-01', '2027-03-31')
   assert.deepEqual(items, [])
+})
+
+test('every admin calendar route runs behind the CMS session middleware', () => {
+  const routes = []
+  const app = Object.fromEntries(['get', 'post', 'patch', 'delete'].map(method => [method, (path, ...handlers) => routes.push({ method, path, handlers })]))
+  const admin = () => {}
+  registerCalendarRoutes(app, { admin })
+  const adminRoutes = routes.filter(route => route.path.startsWith('/api/admin/'))
+  assert.equal(adminRoutes.length, 8)
+  for (const route of adminRoutes) assert.equal(route.handlers[0], admin, `${route.method.toUpperCase()} ${route.path} must run the admin middleware first`)
+  for (const route of routes.filter(route => route.path.startsWith('/api/public/'))) assert.notEqual(route.handlers[0], admin)
+  assert.throws(() => registerCalendarRoutes(app), /admin session middleware/)
 })
