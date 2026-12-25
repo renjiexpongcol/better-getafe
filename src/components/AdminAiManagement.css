@@ -148,3 +148,7 @@
 .ai-control-fields { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); align-items:end; }
 .ai-control-fields select { width:100%; height:40px; border:1px solid #ccd4df; border-radius:8px; padding:0 8px; background:#fff; font:inherit; color:#172033; }
 .ai-control-card > small { display:block; color:#697386; margin-bottom:10px; }
+
+.ai-government-search { display:grid; gap:10px; margin:0; padding:12px 14px; border:1px solid #d9e1ea; border-radius:8px; }
+.ai-government-search legend { padding:0 6px; font-size:13px; font-weight:600; }
+.ai-government-sites { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px; }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { sitesForSources } from '../server/src/services/assistantSourceSites.js'
 
 const read = name => readFile(new URL(name, import.meta.url), 'utf8')
 
@@ -45,8 +46,7 @@ test('assistant formatting is built as elements, never as HTML', async () => {
 })
 
 test('the status indicator is announced and respects reduced motion', async () => {
-  const component = await read('../src/components/ResidentAiAssistant.jsx')
-  assert.match(component, /className="resident-ai-thinking" role="status"/, 'screen readers need the phase announced')
+  assert.match(await read('../src/components/AssistantStatus.jsx'), /className="resident-ai-thinking" role="status"/, 'screen readers need the phase announced')
   const styles = await read('../src/components/ResidentAiAssistant.css')
   assert.match(styles, /prefers-reduced-motion:reduce\) \{ \.resident-ai-shimmer \{ animation:none/, 'the shimmer must stop for reduced motion')
 })
@@ -68,4 +68,16 @@ test('the sources control disappears when nothing was cited', async () => {
 test('external source links cannot reach back into the portal tab', async () => {
   const sources = await read('../src/components/AssistantSources.jsx')
   assert.match(sources, /rel=\{source\.url\.startsWith\('\/'\) \? undefined : 'noreferrer noopener'\}/)
+})
+
+test('the status line names only the sites whose records are being read', () => {
+  assert.deepEqual(sitesForSources(['municipal_services', 'municipal_departments']).map(site => site.key), ['portal'], 'portal records are one site')
+  assert.deepEqual(sitesForSources(['geo_municipal_data', 'municipal_services', 'public_open_data']).map(site => site.key), ['psa', 'portal', 'bettergov'])
+  assert.deepEqual(sitesForSources([]), [])
+})
+
+test('answer paragraphs and lists share one text style', async () => {
+  const styles = await read('../src/components/ResidentAiAssistant.css')
+  assert.match(styles, /\.resident-ai-bubble > p \{[^}]*font:inherit/)
+  assert.match(styles, /\.resident-ai-bubble \.resident-ai-list li \{[^}]*font:inherit/)
 })

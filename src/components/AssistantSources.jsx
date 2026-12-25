@@ -24,12 +24,12 @@ function SourceMark({ source, portalLogo, className }) {
   const [failed, setFailed] = useState(false)
   const icon = failed ? null : sourceIcon(source.url, portalLogo)
   if (!icon) return <span className={`${className} is-generic`} aria-hidden="true"><FileText size={11} /></span>
-  return <img className={className} src={icon} alt="" aria-hidden="true" loading="lazy" onError={() => setFailed(true)} />
+  return <img className={className} src={icon} alt="" aria-hidden="true" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
 }
 
 // `open`/`onOpenChange` are controlled by the conversation so that a citation
 // marker in the answer can reveal the very source it names.
-export default function AssistantSources({ sources, portalLogo, label, fullLabel, anchorPrefix, open, onOpenChange }) {
+export default function AssistantSources({ sources, portalLogo, label, fullLabel, outsideLabel, anchorPrefix, open, onOpenChange }) {
   const setOpen = next => onOpenChange(typeof next === 'function' ? next(open) : next)
   const containerRef = useRef(null)
   const panelId = useId()
@@ -63,7 +63,7 @@ export default function AssistantSources({ sources, portalLogo, label, fullLabel
           <SourceMark source={source} portalLogo={portalLogo} className="resident-ai-sources-favicon" />
           <span className="resident-ai-sources-text">
             <strong>{source.title}</strong>
-            <small>{sourceDomain(source.url)}</small>
+            <small>{sourceDomain(source.url)}{!source.url.startsWith('/') && outsideLabel ? ` · ${outsideLabel}` : ''}</small>
           </span>
           <ExternalLink size={12} aria-hidden="true" />
         </a>)}

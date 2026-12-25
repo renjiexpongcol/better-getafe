@@ -29,6 +29,13 @@ export const PROVIDERS = {
   },
 };
 export const PROVIDER_KEYS = Object.keys(PROVIDERS);
+export const DEFAULT_OPENAI_MODEL = 'gpt-6-luna';
+
+// OpenAI models with an announced shutdown. Requests to them fail after the
+// date, so AI Management names every place that still uses one.
+// https://developers.openai.com/api/docs/deprecations
+const RETIRING_OPENAI = { pattern: /^(?:openai\/)?gpt-4\.1(?:-mini)?(?:-\d{4}-\d{2}-\d{2})?$/, date: '2027-01-14' };
+export const retiringModel = model => RETIRING_OPENAI.pattern.test(String(model || '')) ? { model, date: RETIRING_OPENAI.date, replacement: DEFAULT_OPENAI_MODEL } : null;
 export const isProviderKey = value => Object.hasOwn(PROVIDERS, value);
 
 export function providerApiKey(providerKey) {
@@ -215,10 +222,21 @@ const checkAnthropicStop = (message, structured) => {
   if (structured && message?.stop_reason === 'max_tokens') throw normalizeProviderError({ code: 'truncated' });
 };
 
+// OpenAI's GPT-5 and later models think before they answer, and that counts
+// against the same output limit. Without extra room a short limit can be used
+// up before the answer is finished, or even started.
+const THINKING_TOKENS = 2000;
+export function openAiReasoning(model) {
+  const name = String(model || '').replace(/^openai\//, '');
+  const thinks = /^(?:o\d|gpt-(?:[5-9]|\d{2}))/.test(name) && !/chat/.test(name);
+  // Low effort suits these short tasks. The "pro" models do not accept it.
+  return { extraTokens: thinks ? THINKING_TOKENS : 0, effort: thinks && !/-pro\b/.test(name) ? 'low' : null };
+}
+
 function gatewayRequest(params, stream = false) {
   return {
     model: params.model,
-    max_tokens: params.maxOutputTokens,
+    max_tokens: params.maxOutputTokens + openAiReasoning(params.model).extraTokens,
     messages: [...(params.instructions ? [{ role: 'system', content: params.instructions }] : []), ...cleanHistory(params.history), { role: 'user', content: String(params.input ?? '') }],
     ...(params.schema ? { response_format: { type: 'json_schema', json_schema: { name: params.schema.name, strict: true, schema: params.schema.schema } } } : {}),
     ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
@@ -228,9 +246,11 @@ const gatewayUsage = usage => ({ inputTokens: Number(usage?.prompt_tokens || 0),
 
 function openAiRequest(params) {
   const history = cleanHistory(params.history);
+  const { extraTokens, effort } = openAiReasoning(params.model);
   return {
     model: params.model,
-    max_output_tokens: params.maxOutputTokens,
+    max_output_tokens: params.maxOutputTokens + extraTokens,
+    ...(effort ? { reasoning: { effort } } : {}),
     ...(params.instructions ? { instructions: params.instructions } : {}),
     input: history.length ? [...history, { role: 'user', content: String(params.input ?? '') }] : String(params.input ?? ''),
     ...(params.schema ? { text: { format: { type: 'json_schema', name: params.schema.name, strict: true, schema: params.schema.schema } } } : {}),
@@ -240,7 +260,7 @@ const openAiUsage = usage => ({ inputTokens: Number(usage?.input_tokens || 0), o
 
 export async function generate(providerKey, params) {
   if (!isProviderKey(providerKey)) throw fail('Unknown AI provider.', { status: 422 });
-  const client = await clientFor(providerKey, { timeout: params.timeout || 30000, maxRetries: params.maxRetries ?? 1 });
+  const client = await clientFor(providerKey, { timeout: params.timeout || 30000, maxRetries: params.maxRetries ?? 1, reserve: params.reserve !== false });
   try {
     if (providerKey === 'anthropic') {
       const message = await client.messages.create(anthropicRequest(params));
@@ -254,6 +274,7 @@ export async function generate(providerKey, params) {
       return { text: String(choice?.message?.content || ''), model: completion.model || params.model, usage: gatewayUsage(completion.usage), stopReason: choice?.finish_reason || null };
     }
     const response = await client.responses.create(openAiRequest(params));
+    if (response.status === 'incomplete' && (params.schema || !response.output_text)) throw normalizeProviderError({ code: 'truncated' });
     return { text: String(response.output_text || ''), model: response.model || params.model, usage: openAiUsage(response.usage), stopReason: response.status || null };
   } catch (error) { throw normalizeProviderError(error); }
 }
@@ -286,11 +307,143 @@ export async function* stream(providerKey, params) {
       return;
     }
     const events = await client.responses.create({ ...openAiRequest(params), stream: true });
-    let model = params.model, usage = null;
+    let model = params.model, usage = null, stopReason = 'completed';
     for await (const event of events) {
       if (event.type === 'response.output_text.delta' && typeof event.delta === 'string') yield { delta: event.delta };
-      if (event.type === 'response.completed') { model = event.response?.model || model; usage = event.response?.usage; }
+      if (event.type === 'response.failed' || event.type === 'error') throw normalizeProviderError({ status: 502 });
+      if (event.type === 'response.completed' || event.type === 'response.incomplete') { model = event.response?.model || model; usage = event.response?.usage; stopReason = event.response?.status || stopReason; }
     }
-    yield { done: true, model, usage: openAiUsage(usage), stopReason: 'completed' };
+    yield { done: true, model, usage: openAiUsage(usage), stopReason };
   } catch (error) { throw normalizeProviderError(error); }
+}
+
+// ---------------------------------------------------------------------------
+// Web search
+//
+// searchWeb(key, params) -> { text, citations: [{ url, title }], model, usage }
+//   extra params: { domains, blockedDomains (OpenAI only), maxSearches, signal, onResults(urls) }
+//
+// Each provider runs the search itself and reports its sources in its own
+// shape. Both are returned as text with [n] markers, where n is the position
+// in `citations`. The Vercel gateway's search tools work differently and are
+// not supported here.
+export const WEB_SEARCH_PROVIDERS = ['openai', 'anthropic'];
+// OpenAI refuses the approved-site list on gpt-4.1-mini, so its whole GPT-4
+// generation is left out. Searching without the list is never an alternative.
+export const NO_SITE_LIST_MODEL_PREFIX = 'gpt-4';
+export const supportsSiteSearch = (providerKey, model) => WEB_SEARCH_PROVIDERS.includes(providerKey)
+  && !(providerKey === 'openai' && String(model || '').startsWith(NO_SITE_LIST_MODEL_PREFIX));
+
+// Collects citations and marks their place in the text. Placeholders keep a
+// literal "[1]" written by the model from passing as one of ours.
+function citationCollector() {
+  const citations = [], numbers = new Map();
+  return {
+    mark({ url, title }) {
+      if (!numbers.has(url)) { citations.push({ url, title: title || '' }); numbers.set(url, citations.length); }
+      return `\u0001${numbers.get(url)}\u0002`;
+    },
+    finish: text => ({
+      text: text.replace(/\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\u0001(\d+)\u0002(?:\s*\u0001\1\u0002)+/g, '\u0001$1\u0002').replace(/\u0001(\d+)\u0002/g, '[$1]').trim(),
+      citations,
+    }),
+  };
+}
+
+const INLINE_LINK = /(\()?\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)(\))?/g;
+// "([site](url))" is only a citation. A link inside a sentence keeps its words,
+// which the sentence needs: "Apply through the [SSS website](url)". A bare site
+// name is a citation only after a finished phrase or another citation.
+const replaceLinks = (text, mark) => text.replace(INLINE_LINK, (_, open, label, url, close, offset) => {
+  const citation = open || (/^[^\s]+\.[^\s]+$/.test(label) && /[.!?,;)\u0002][\s*_]*$/.test(text.slice(0, offset)));
+  const marker = mark(url, label);
+  return citation ? marker : `${label}${marker && ` ${marker}`}${close || ''}`;
+});
+
+export function openAiSearchAnswer(output) {
+  const items = Array.isArray(output) ? output : [];
+  const lastSearch = items.findLastIndex(item => item?.type === 'web_search_call');
+  const collector = citationCollector();
+  let text = '';
+  for (const part of items.slice(lastSearch + 1).filter(item => item?.type === 'message').flatMap(item => item.content || [])) {
+    if (part?.type === 'refusal') throw normalizeProviderError({ code: 'refused' });
+    if (part?.type !== 'output_text') continue;
+    let value = String(part.text || '');
+    const annotations = (part.annotations || []).filter(item => item?.type === 'url_citation' && item.url).sort((a, b) => a.start_index - b.start_index);
+    const titles = new Map(annotations.map(item => [item.url, item.title]));
+    // A citation is normally a link written into the text, replaced below. One
+    // that only covers a passage gets its marker after that passage.
+    const spans = annotations.filter(item => !/\]\(https?:/.test(value.slice(item.start_index, item.end_index + 1)))
+      .map(item => ({ at: item.end_index, marker: collector.mark(item) }));
+    for (const { at, marker } of spans.reverse()) value = `${value.slice(0, at)}${marker}${value.slice(at)}`;
+    text += replaceLinks(value, (url, label) => collector.mark({ url, title: titles.get(url) || label }));
+  }
+  return collector.finish(text);
+}
+
+export function anthropicSearchAnswer(content) {
+  const blocks = Array.isArray(content) ? content : [];
+  // Text before the last search is the model saying that it will search.
+  const lastSearch = blocks.findLastIndex(block => block?.type === 'web_search_tool_result');
+  const collector = citationCollector();
+  const text = blocks.slice(lastSearch + 1).filter(block => block?.type === 'text').map(block => {
+    const markers = [...new Set((block.citations || []).filter(item => item?.type === 'web_search_result_location' && item.url).map(collector.mark))];
+    const body = replaceLinks(String(block.text || ''), () => '');
+    return markers.length ? `${body.trimEnd()} ${markers.join('')}${body.match(/\s*$/)[0]}` : body;
+  }).join('');
+  return collector.finish(text);
+}
+
+export async function searchWeb(providerKey, params) {
+  if (!WEB_SEARCH_PROVIDERS.includes(providerKey)) throw fail('This AI provider does not support web search here.', { normalized: true, kind: 'request', status: 422, code: 'web_search_unsupported', retryable: false });
+  // Searches are billed one by one, so a failed request is not repeated.
+  const client = await clientFor(providerKey, { timeout: params.timeout || 35000, maxRetries: 0, reserve: params.reserve !== false });
+  const options = { signal: params.signal };
+  const usage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, webSearches: 0 };
+  const add = next => { for (const field of ['inputTokens', 'outputTokens', 'cachedTokens']) usage[field] += next[field]; };
+  const report = urls => { if (urls.length) params.onResults?.(urls); };
+  try {
+    if (providerKey === 'anthropic') {
+      const request = { ...anthropicRequest(params), tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: params.maxSearches, allowed_domains: params.domains, user_location: { type: 'approximate', timezone: 'Asia/Manila' } }] };
+      const content = [];
+      let message;
+      // A long search can pause; the paused turn is sent back to continue it.
+      for (let turn = 0; turn < 3; turn++) {
+        const messageStream = client.messages.stream(content.length ? { ...request, messages: [...request.messages, { role: 'assistant', content: [...content] }] } : request, options);
+        for await (const event of messageStream) {
+          const block = event.type === 'content_block_start' ? event.content_block : null;
+          if (block?.type === 'web_search_tool_result' && Array.isArray(block.content)) report(block.content.map(item => item.url).filter(Boolean));
+        }
+        message = await messageStream.finalMessage();
+        add(anthropicUsage(message.usage));
+        usage.webSearches += Number(message.usage?.server_tool_use?.web_search_requests || 0);
+        content.push(...message.content);
+        if (message.stop_reason !== 'pause_turn') break;
+      }
+      checkAnthropicStop(message, true);
+      if (message.stop_reason === 'pause_turn') throw normalizeProviderError({ code: 'truncated' });
+      return { ...anthropicSearchAnswer(content), model: message.model || params.model, usage };
+    }
+    const events = await client.responses.create({
+      ...openAiRequest(params), stream: true,
+      tools: [{ type: 'web_search', filters: { allowed_domains: params.domains, ...(params.blockedDomains?.length ? { blocked_domains: params.blockedDomains } : {}) }, user_location: { type: 'approximate', country: 'PH', timezone: 'Asia/Manila' } }],
+      tool_choice: 'required', max_tool_calls: params.maxSearches, include: ['web_search_call.action.sources'],
+    }, options);
+    let response = null;
+    for await (const event of events) {
+      if (event.type === 'response.output_item.done' && event.item?.type === 'web_search_call') {
+        // Only a search is charged; opening a page it found is not.
+        if (event.item.action?.type === 'search') usage.webSearches += 1;
+        report((event.item.action?.sources || []).map(item => item.url).filter(Boolean));
+      }
+      if (['response.completed', 'response.incomplete', 'response.failed'].includes(event.type)) response = event.response;
+    }
+    if (response) add(openAiUsage(response.usage));
+    if (response?.status === 'incomplete') throw normalizeProviderError({ code: 'truncated' });
+    if (response?.status !== 'completed') throw normalizeProviderError({ status: 502 });
+    return { ...openAiSearchAnswer(response.output), model: response.model || params.model, usage };
+  } catch (error) {
+    // Searches already made are charged even when the answer fails.
+    throw Object.assign(normalizeProviderError(params.signal?.aborted ? { name: 'TimeoutError' } : error), { usage });
+  }
 }
