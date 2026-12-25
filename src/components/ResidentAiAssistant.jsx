@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Copy, ExternalLink, Mic, Plus, RefreshCw, Send, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react'
 import { apiFetch } from '../services/apiTransport.js'
 import { usePublicConfig } from '../context/PublicConfig.jsx'
+import AssistantMessage from './assistantMessageFormat.jsx'
 import './ResidentAiAssistant.css'
 
 const copy = {
-  en: { placeholder: 'Ask me about municipal services…', send: 'Send message', reset: 'New conversation', close: 'Close assistant', welcome: 'Ask me about Getafe municipal services and published information.', suggestions: ['How do I apply for a business permit?', 'Where can I find municipal services?', 'How do I pay municipal fees?', 'Where can I report a public concern?'], sources: 'Official portal sources', contact: 'Contact the Municipality', helpful: 'Helpful', notHelpful: 'Not helpful', working: 'Searching published information…', unavailable: 'I can’t connect right now. Please try again or contact the Municipality.', privacy: 'AI responses can be incomplete. Do not enter personal or sensitive information.', listen: 'Read response aloud', stop: 'Stop reading', voice: 'Use voice input', retry: 'Try this question again', timestamp: 'Sent' },
-  fil: { placeholder: 'Magtanong tungkol sa serbisyo ng munisipyo…', send: 'Ipadala', reset: 'Bagong usapan', close: 'Isara ang assistant', welcome: 'Magtanong tungkol sa mga serbisyo at impormasyong inilathala ng Getafe.', suggestions: ['Paano mag-apply para sa business permit?', 'Saan makikita ang mga serbisyo ng munisipyo?', 'Paano magbayad ng bayarin sa munisipyo?', 'Saan mag-uulat ng problema sa komunidad?'], sources: 'Mga opisyal na sanggunian', contact: 'Makipag-ugnayan sa Munisipyo', helpful: 'Nakatulong', notHelpful: 'Hindi nakatulong', working: 'Naghahanap sa mga inilathalang impormasyon…', unavailable: 'Hindi ako makakonekta ngayon. Subukan ulit o makipag-ugnayan sa Munisipyo.', privacy: 'Maaaring hindi kumpleto ang sagot ng AI. Huwag maglagay ng personal o sensitibong impormasyon.', listen: 'Basahin nang malakas', stop: 'Itigil ang pagbasa', voice: 'Gumamit ng boses', retry: 'Ulitin ang tanong', timestamp: 'Ipinadala' },
-  ceb: { placeholder: 'Pangutana bahin sa serbisyo sa munisipyo…', send: 'Ipadala', reset: 'Bag-ong panag-istorya', close: 'Sirad-i ang assistant', welcome: 'Pangutana bahin sa mga serbisyo ug gipatik nga impormasyon sa Getafe.', suggestions: ['Unsaon pag-apply og business permit?', 'Asa makita ang mga serbisyo sa munisipyo?', 'Unsaon pagbayad sa bayronon sa munisipyo?', 'Asa ireport ang problema sa komunidad?'], sources: 'Opisyal nga mga tinubdan', contact: 'Kontaka ang Munisipyo', helpful: 'Makatabang', notHelpful: 'Dili makatabang', working: 'Nangita sa gipatik nga impormasyon…', unavailable: 'Dili ko makakonekta karon. Sulayi pag-usab o kontaka ang Munisipyo.', privacy: 'Mahimong dili kompleto ang tubag sa AI. Ayaw pagbutang og personal o sensitibong impormasyon.', listen: 'Basaha og kusog', stop: 'Hunonga ang pagbasa', voice: 'Gamita ang tingog', retry: 'Sulayi pag-usab ang pangutana', timestamp: 'Gipadala' },
+  en: { placeholder: 'Ask me about municipal services…', send: 'Send message', reset: 'New conversation', close: 'Close assistant', welcome: 'Ask me about Getafe municipal services and published information.', suggestions: ['How do I apply for a business permit?', 'Where can I find municipal services?', 'How do I pay municipal fees?', 'Where can I report a public concern?'], sources: 'Official portal sources', contact: 'Contact the Municipality', helpful: 'Helpful', notHelpful: 'Not helpful', working: 'Searching published information…', phaseSearching: 'Searching the portal…', phaseReviewing: 'Reviewing sources…', phaseDirectory: 'Checking the emergency directory…', phaseComposing: 'Writing your answer…', unavailable: 'I can’t connect right now. Please try again or contact the Municipality.', privacy: 'AI responses can be incomplete. Do not enter personal or sensitive information.', listen: 'Read response aloud', stop: 'Stop reading', voice: 'Use voice input', retry: 'Try this question again', timestamp: 'Sent' },
+  fil: { placeholder: 'Magtanong tungkol sa serbisyo ng munisipyo…', send: 'Ipadala', reset: 'Bagong usapan', close: 'Isara ang assistant', welcome: 'Magtanong tungkol sa mga serbisyo at impormasyong inilathala ng Getafe.', suggestions: ['Paano mag-apply para sa business permit?', 'Saan makikita ang mga serbisyo ng munisipyo?', 'Paano magbayad ng bayarin sa munisipyo?', 'Saan mag-uulat ng problema sa komunidad?'], sources: 'Mga opisyal na sanggunian', contact: 'Makipag-ugnayan sa Munisipyo', helpful: 'Nakatulong', notHelpful: 'Hindi nakatulong', working: 'Naghahanap sa mga inilathalang impormasyon…', phaseSearching: 'Naghahanap sa portal…', phaseReviewing: 'Sinusuri ang mga sanggunian…', phaseDirectory: 'Tinitingnan ang emergency directory…', phaseComposing: 'Isinusulat ang sagot…', unavailable: 'Hindi ako makakonekta ngayon. Subukan ulit o makipag-ugnayan sa Munisipyo.', privacy: 'Maaaring hindi kumpleto ang sagot ng AI. Huwag maglagay ng personal o sensitibong impormasyon.', listen: 'Basahin nang malakas', stop: 'Itigil ang pagbasa', voice: 'Gumamit ng boses', retry: 'Ulitin ang tanong', timestamp: 'Ipinadala' },
+  ceb: { placeholder: 'Pangutana bahin sa serbisyo sa munisipyo…', send: 'Ipadala', reset: 'Bag-ong panag-istorya', close: 'Sirad-i ang assistant', welcome: 'Pangutana bahin sa mga serbisyo ug gipatik nga impormasyon sa Getafe.', suggestions: ['Unsaon pag-apply og business permit?', 'Asa makita ang mga serbisyo sa munisipyo?', 'Unsaon pagbayad sa bayronon sa munisipyo?', 'Asa ireport ang problema sa komunidad?'], sources: 'Opisyal nga mga tinubdan', contact: 'Kontaka ang Munisipyo', helpful: 'Makatabang', notHelpful: 'Dili makatabang', working: 'Nangita sa gipatik nga impormasyon…', phaseSearching: 'Nangita sa portal…', phaseReviewing: 'Gisusi ang mga tinubdan…', phaseDirectory: 'Gisusi ang emergency directory…', phaseComposing: 'Gisulat ang tubag…', unavailable: 'Dili ko makakonekta karon. Sulayi pag-usab o kontaka ang Munisipyo.', privacy: 'Mahimong dili kompleto ang tubag sa AI. Ayaw pagbutang og personal o sensitibong impormasyon.', listen: 'Basaha og kusog', stop: 'Hunonga ang pagbasa', voice: 'Gamita ang tingog', retry: 'Sulayi pag-usab ang pangutana', timestamp: 'Gipadala' },
 }
 
 const extraSuggestions = {
@@ -59,6 +60,7 @@ export default function ResidentAiAssistant() {
   const [message, setMessage] = useState('')
   const [messages, setMessages] = useState([])
   const [streaming, setStreaming] = useState(false)
+  const [status, setStatus] = useState(null)
   const [error, setError] = useState('')
   const [failedAttempts, setFailedAttempts] = useState(0)
   const [suggestionRound, setSuggestionRound] = useState(0)
@@ -141,6 +143,9 @@ export default function ResidentAiAssistant() {
         if (event === 'delta' && typeof data.text === 'string') { receivedText += data.text; updateMessage(assistantMessage.id, item => ({ ...item, text: item.text + data.text })) }
         if (event === 'replace' && typeof data.text === 'string') { receivedText = data.text; updateMessage(assistantMessage.id, item => ({ ...item, text: data.text })) }
         if (event === 'meta' && data.requestId) updateMessage(assistantMessage.id, item => ({ ...item, requestId: data.requestId }))
+        // The phase disappears as soon as the answer starts arriving.
+        if (event === 'status' && typeof data.phase === 'string') setStatus({ phase: data.phase, count: Number(data.count) || 0 })
+        if (event === 'delta') setStatus(current => (current ? null : current))
         if (event === 'sources' && Array.isArray(data)) updateMessage(assistantMessage.id, item => ({ ...item, sources: data }))
         if (event === 'recommendations' && Array.isArray(data)) updateMessage(assistantMessage.id, item => ({ ...item, recommendations: data.filter(value => typeof value === 'string').slice(0, 2) }))
         if (event === 'error') { attemptFailed = true; setError(data.error || labels.unavailable) }
@@ -160,10 +165,10 @@ export default function ResidentAiAssistant() {
         setError(requestError.message || labels.unavailable)
         updateMessage(assistantMessage.id, item => ({ ...item, text: labels.unavailable }))
       }
-    } finally { if (attemptFailed) setFailedAttempts(count => count + 1); setStreaming(false); abortRef.current = null; inputRef.current?.focus() }
+    } finally { if (attemptFailed) setFailedAttempts(count => count + 1); setStreaming(false); setStatus(null); abortRef.current = null; inputRef.current?.focus() }
   }
 
-  const reset = () => { abortRef.current?.abort(); speechRef.current?.abort(); window.speechSynthesis?.cancel(); setSpeakingId(null); setListening(false); setMessages([]); setError(''); setFailedAttempts(0); setSuggestionRound(round => round + 1); setStreaming(false); setMessage(''); inputRef.current?.focus() }
+  const reset = () => { abortRef.current?.abort(); speechRef.current?.abort(); window.speechSynthesis?.cancel(); setSpeakingId(null); setListening(false); setMessages([]); setError(''); setFailedAttempts(0); setSuggestionRound(round => round + 1); setStreaming(false); setStatus(null); setMessage(''); inputRef.current?.focus() }
   const rate = async (item, rating) => {
     if (!item.requestId || item.rating) return
     updateMessage(item.id, current => ({ ...current, rating }))
@@ -200,6 +205,22 @@ export default function ResidentAiAssistant() {
     speechRef.current = recognition; setListening(true); recognition.start()
   }
   const latestAnswer = [...messages].reverse().find(item => item.role === 'assistant' && item.text)
+  const phaseLabel = {
+    searching: labels.phaseSearching,
+    reviewing: labels.phaseReviewing,
+    directory: labels.phaseDirectory,
+    composing: labels.phaseComposing,
+  }[status?.phase] || labels.working
+  // A citation marker scrolls to the source it refers to and highlights it,
+  // so a resident can check the claim against the published page.
+  const focusSource = (item, number) => {
+    const source = item.sources?.[number - 1]
+    if (!source) return
+    const element = document.getElementById(`${item.id}-source-${number}`)
+    if (!element) return
+    element.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    element.focus({ preventScroll: true })
+  }
 
   return <>
     {open && <section id="resident-ai-panel" className="resident-ai-panel" role="dialog" aria-modal="false" aria-labelledby="resident-ai-title">
@@ -214,8 +235,8 @@ export default function ResidentAiAssistant() {
         </div>}
         {messages.map(item => <article className={`resident-ai-message ${item.role}`} key={item.id}>
           {item.role === 'assistant' && <span className="resident-ai-message-avatar"><img src={portalLogo} alt="" onError={handleLogoError}/></span>}
-          <div className="resident-ai-bubble">{item.text ? <p>{item.text}</p> : streaming && item === messages.at(-1) ? <p className="resident-ai-thinking"><span className="sr-only">{labels.working}</span><span className="resident-ai-typing" aria-hidden="true"><i/><i/><i/></span></p> : null}
-            {!!item.sources?.length && <div className="resident-ai-sources"><strong>{labels.sources}</strong>{item.sources.map((source, index) => <a href={source.url} key={`${source.url}-${index}`}><span>[{index + 1}] {source.title}</span><ExternalLink size={13}/></a>)}</div>}
+          <div className="resident-ai-bubble">{item.text ? (item.role === 'assistant' ? <AssistantMessage text={item.text} onCitation={number => focusSource(item, number)} /> : <p>{item.text}</p>) : streaming && item === messages.at(-1) ? <p className="resident-ai-thinking" role="status"><img className="resident-ai-thinking-seal" src={portalLogo} alt="" onError={handleLogoError} /><span className="resident-ai-shimmer">{phaseLabel}</span></p> : null}
+            {!!item.sources?.length && <div className="resident-ai-sources"><strong>{labels.sources}</strong>{item.sources.map((source, index) => <a href={source.url} id={`${item.id}-source-${index + 1}`} key={`${source.url}-${index}`}><span>[{index + 1}] {source.title}</span><ExternalLink size={13}/></a>)}</div>}
             {item.role === 'assistant' && !!item.text && <><time className="resident-ai-timestamp" dateTime={item.createdAt}>{labels.timestamp} · {timestamp(item.createdAt)}</time><div className="resident-ai-actions"><button type="button" aria-label="Copy response" title="Copy response" onClick={() => navigator.clipboard?.writeText(item.text)}><Copy size={14}/><span>Copy</span></button><button type="button" aria-label={speakingId === item.id ? labels.stop : labels.listen} title={speakingId === item.id ? labels.stop : labels.listen} aria-pressed={speakingId === item.id} onClick={() => toggleSpeech(item)}>{speakingId === item.id ? <Square size={13} fill="currentColor"/> : <Volume2 size={14}/>}</button><button type="button" aria-label={labels.retry} title={labels.retry} disabled={streaming} onClick={() => retry(item)}><RefreshCw size={14}/></button>{item.requestId && <><button type="button" aria-label={labels.helpful} title={labels.helpful} aria-pressed={item.rating === 'helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'helpful')}><ThumbsUp size={14}/></button><button type="button" aria-label={labels.notHelpful} title={labels.notHelpful} aria-pressed={item.rating === 'not_helpful'} disabled={Boolean(item.rating) || streaming} onClick={() => rate(item, 'not_helpful')}><ThumbsDown size={14}/></button></>}</div></>}
           </div>
           {item.role === 'user' && <time className="resident-ai-timestamp resident-ai-user-timestamp" dateTime={item.createdAt}>{timestamp(item.createdAt)}</time>}

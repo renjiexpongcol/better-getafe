@@ -1,7 +1,7 @@
 {
-  "files": 715,
+  "files": 717,
   "workspaces": 17,
-  "productionModules": 208,
+  "productionModules": 204,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -852,6 +852,19 @@
       "requested": [
         "Volume2",
         "VolumeX"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/assistantMessageFormat.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "Fragment"
       ],
       "star": false
     },

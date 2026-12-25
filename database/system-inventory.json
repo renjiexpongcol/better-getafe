@@ -6,7 +6,7 @@
     "No endpoint is marked operational merely because it was discovered."
   ],
   "summary": {
-    "scannedFiles": 731,
+    "scannedFiles": 733,
     "handlers": 861,
     "sqlQueries": 1820,
     "applicationSQL": 1702,
@@ -59405,7 +59405,7 @@
     {
       "file": "server/src/services/aiResidentAssistant.js",
       "scope": "application",
-      "line": 213,
+      "line": 227,
       "function": "recordAssistantFeedback",
       "tables": [
         "ai_audit_logs"
@@ -79270,17 +79270,17 @@
     },
     {
       "file": "src/components/ResidentAiAssistant.jsx",
-      "line": 82,
+      "line": 84,
       "endpoint": "/api/ai/assistant/config"
     },
     {
       "file": "src/components/ResidentAiAssistant.jsx",
-      "line": 130,
+      "line": 132,
       "endpoint": "/api/ai/assistant/chat"
     },
     {
       "file": "src/components/ResidentAiAssistant.jsx",
-      "line": 170,
+      "line": 175,
       "endpoint": "/api/ai/assistant/feedback"
     },
     {
@@ -90552,6 +90552,18 @@
       "configuration": []
     },
     {
+      "file": "src/components/assistantMessageFormat.jsx",
+      "imports": [
+        {
+          "local": "Fragment",
+          "imported": "Fragment",
+          "target": null,
+          "package": "react"
+        }
+      ],
+      "configuration": []
+    },
+    {
       "file": "src/components/AuthBranding.jsx",
       "imports": [
         {
@@ -94123,6 +94135,11 @@
           "local": "usePublicConfig",
           "imported": "usePublicConfig",
           "target": "src/context/PublicConfig.jsx"
+        },
+        {
+          "local": "AssistantMessage",
+          "imported": "default",
+          "target": "src/components/assistantMessageFormat.jsx"
         }
       ],
       "configuration": []
@@ -104779,6 +104796,30 @@
           "local": "isExactAppointmentMinute",
           "imported": "isExactAppointmentMinute",
           "target": "server/src/services/appointmentScheduling.js"
+        }
+      ],
+      "configuration": []
+    },
+    {
+      "file": "scripts/test-assistant-presentation.mjs",
+      "imports": [
+        {
+          "local": "test",
+          "imported": "default",
+          "target": null,
+          "package": "node:test"
+        },
+        {
+          "local": "assert",
+          "imported": "default",
+          "target": null,
+          "package": "node:assert/strict"
+        },
+        {
+          "local": "readFile",
+          "imported": "readFile",
+          "target": null,
+          "package": "node:fs/promises"
         }
       ],
       "configuration": []

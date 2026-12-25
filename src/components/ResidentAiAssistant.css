@@ -91,3 +91,26 @@
   .resident-ai-disclaimer { padding:8px 12px max(8px,env(safe-area-inset-bottom)); }
 }
 @media(prefers-reduced-motion:reduce) { .resident-ai-launcher,.resident-ai-panel { animation:none; transition:none; } .resident-ai-suggestion-list,.resident-ai-typing i,.resident-ai-spinner,.resident-ai-voice-button.is-listening { animation:none; } }
+
+/* Status indicator: the municipal seal beside the current phase, so the wait
+   names what the assistant is doing instead of showing an unexplained dot. */
+.resident-ai-thinking-seal { flex:none; width:22px; height:22px; border-radius:50%; object-fit:contain; }
+.resident-ai-shimmer { background:linear-gradient(90deg,#8d9bad 0%,#8d9bad 35%,#1d5c94 50%,#8d9bad 65%,#8d9bad 100%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; font-size:12px; font-weight:600; animation:rai-shimmer 1.9s linear infinite; }
+@keyframes rai-shimmer { 0% { background-position:120% 0; } 100% { background-position:-120% 0; } }
+
+/* Conversational formatting: short lists and bold lead-ins keep procedures
+   readable without a Markdown dependency. */
+.resident-ai-bubble .resident-ai-list { margin:7px 0 0; padding-left:19px; display:grid; gap:5px; }
+.resident-ai-bubble .resident-ai-list li { line-height:1.5; }
+.resident-ai-bubble p + p { margin-top:8px; }
+.resident-ai-bubble strong { font-weight:650; color:#143b5e; }
+
+/* A citation marker jumps to the source it cites. */
+.resident-ai-citation { min-width:16px; height:16px; margin:0 1px; padding:0 4px; border:none; border-radius:5px; background:#e3edf8; color:#1d5c94; font:inherit; font-size:10px; font-weight:700; line-height:16px; vertical-align:1px; cursor:pointer; }
+.resident-ai-citation:hover { background:#1d5c94; color:#fff; }
+.resident-ai-citation:focus-visible { outline:3px solid #70b8f4; outline-offset:2px; }
+.resident-ai-citation-plain { color:#1d5c94; font-size:10px; font-weight:700; }
+.resident-ai-sources a:focus-visible { outline:3px solid #70b8f4; outline-offset:2px; }
+.resident-ai-sources a:target, .resident-ai-sources a:focus { background:#eaf3fc; }
+
+@media(prefers-reduced-motion:reduce) { .resident-ai-shimmer { animation:none; background:none; -webkit-background-clip:border-box; background-clip:border-box; color:#5c6b80; } }
