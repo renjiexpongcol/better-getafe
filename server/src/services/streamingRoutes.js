@@ -64,7 +64,12 @@ async function cloudflare(path, { method = 'GET', body, retryRead = true } = {})
       const result = await response.json().catch(() => null)
       if (!response.ok || result?.success === false) {
         if (response.status >= 500 && attempt === 0 && method === 'GET') continue
-        throw fail('Cloudflare Stream could not complete the request. Check the token permissions and live input configuration.', response.status === 404 ? 404 : 502)
+        // 401/403 mean the saved token or account ID is wrong: a settings problem
+        // the administrator can fix, so say exactly what to change.
+        if ([401, 403].includes(response.status)) throw fail(await cloudflareAccessProblem(accountId, token), 422)
+        const reason = String(result?.errors?.[0]?.message || '').replace(/[^\w .,:'()-]/g, '').slice(0, 120)
+        if (response.status === 404) throw fail(`Cloudflare could not find that Stream resource${reason ? ` (${reason})` : ''}. Check the Live Input ID in Streaming Setup.`, 404)
+        throw fail(`Cloudflare Stream rejected the request${reason ? `: ${reason}` : ''}.`, response.status === 429 ? 429 : 502)
       }
       return result?.result
     } catch (error) {
@@ -77,6 +82,20 @@ async function cloudflare(path, { method = 'GET', body, retryRead = true } = {})
   throw lastError || fail('Cloudflare Stream is unavailable.', 503)
 }
 
+// Explain why Cloudflare refused the token, without exposing it.
+async function cloudflareAccessProblem(accountId, token) {
+  const fix = 'In Cloudflare go to My Profile → API Tokens → Create Token → Custom token, add the permission Account → Stream → Edit, include this account under Account Resources, then paste the new token in Streaming Setup.'
+  try {
+    const headers = { Authorization: `Bearer ${token}` }
+    const verify = await fetch(`${apiRoot}/user/tokens/verify`, { headers, signal: AbortSignal.timeout(6000), cache: 'no-store' })
+    if (!verify.ok) return `Cloudflare says the API token is invalid or expired. ${fix}`
+    const accounts = await fetch(`${apiRoot}/accounts?per_page=50`, { headers, signal: AbortSignal.timeout(6000), cache: 'no-store' }).then(r => r.json()).catch(() => null)
+    const list = Array.isArray(accounts?.result) ? accounts.result : null
+    if (list && !list.length) return `The API token is valid but has no account permissions, so it cannot use Cloudflare Stream. ${fix}`
+    if (list && !list.some(account => account.id === accountId)) return `The API token cannot access the Cloudflare account ID saved in Streaming Setup. Check the account ID (Cloudflare dashboard → Stream → Account ID), or create a token that includes that account. ${fix}`
+    return `The API token can access this account but is missing the Stream permission. ${fix}`
+  } catch { return `Cloudflare refused the API token. ${fix}` }
+}
 const cfInput = inputId => cloudflare(`/live_inputs/${encodeURIComponent(inputId)}`)
 const credentialStatus = () => { const cf = cloudflareSettings(); return { accountConfigured: /^[a-f\d]{32}$/i.test(cf.accountId), tokenConfigured: Boolean(cf.token), webhookSecretConfigured: Boolean(cf.webhookSecret), notificationSecretConfigured: Boolean(cf.notificationSecret), encryptionConfigured: encryptionReady() } }
 const safeConfig = item => ({ ...(item || {}), ...credentialStatus() })

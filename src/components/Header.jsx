@@ -1,13 +1,13 @@
 import { usePublicConfig } from '../context/PublicConfig'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { Accessibility, ArrowRight, BookOpen, Building2, CalendarDays, ChevronDown, ClipboardCheck, CloudSun, Compass, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map as MapIcon, Menu, Newspaper, PhoneCall, Rocket, Siren, Users, WalletCards, ChartNoAxesCombined, X } from 'lucide-react'
+import { Accessibility, ArrowRight, BookOpen, Building2, CalendarDays, ChevronDown, ClipboardCheck, CloudSun, Compass, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map as MapIcon, Menu, Newspaper, PhoneCall, Radio, Rocket, Siren, Users, WalletCards, ChartNoAxesCombined, X } from 'lucide-react'
 import HeaderInfoWidget from './HeaderInfoWidget'
 import { buildPublicHeaderMenus, groupPublicHeaderMenuItems } from './headerNavigation'
 import { navigationDestinationId } from '../services/websiteAnalytics.js'
 import { PUBLIC_SERVICE_DIRECTORY_HREF } from '../data/publicServiceRegistry.js'
 
-const menuIcons = { Accessibility, BookOpen, Building2, CalendarDays, ClipboardCheck, CloudSun, Compass, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map: MapIcon, Newspaper, PhoneCall, Siren, Users, WalletCards, ChartNoAxesCombined }
+const menuIcons = { Accessibility, BookOpen, Building2, CalendarDays, ClipboardCheck, CloudSun, Compass, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map: MapIcon, Newspaper, PhoneCall, Radio, Siren, Users, WalletCards, ChartNoAxesCombined }
 const DEFAULT_HEADER_HIDE_THRESHOLD = 90
 const LANDING_HEADER_HIDE_THRESHOLD = 220
 const DESKTOP_NAV_QUERY = '(min-width: 1121px)'
@@ -234,7 +234,6 @@ export default function Header({ featuresEnabled = true }) {
             </div>
           ))}
           <NavLink to="/news" className={({isActive}) => isActive ? "active" : ""}>News</NavLink>
-          <NavLink to="/live" className={() => location.pathname.startsWith('/live') ? "active" : ""}>Live broadcasts</NavLink>
           <NavLink
             to="/app"
             className={({isActive}) => isActive ? 'mobile-nav-eservices active' : 'mobile-nav-eservices'}
