@@ -2,7 +2,7 @@
 import { normalizePublicError } from './publicError.js'
 import { apiFetch, ApiRequestError } from './apiTransport.js'
 import { isPublicApiRequest } from './securitySurfaces.js'
-import { clearRouteRequests } from './routeRequests.js'
+import { clearRouteRequests, invalidateAllRouteRequests } from './routeRequests.js'
 import { onDataChanged } from './dataChanges.js'
 export { ApiRequestError } from './apiTransport.js'
 
@@ -10,8 +10,14 @@ const entries = new Map()
 const pending = new Map()
 const retryCooldowns = new Map()
 const storagePrefix = 'getafe-public-cache:v2:'
+// A successful write can change any list the portal shows, including public
+// pages (an admin edit to news, a resident request count). Drop every cached
+// read, persisted public snapshots included, and detach in-flight route reads
+// so a response that started before the write cannot repopulate the cache.
 onDataChanged(() => {
-  clearPrivateCache()
+  for (const key of new Set([...entries.keys(), ...pending.keys()])) invalidateCached(key, { persist: true })
+  try { for (const key of Object.keys(sessionStorage)) if (key.startsWith(storagePrefix)) sessionStorage.removeItem(key) } catch { /* Optional browser storage. */ }
+  invalidateAllRouteRequests()
 })
 // The previous cache namespace allowed authenticated GET responses. Remove it
 // without hydrating its values into the public application.

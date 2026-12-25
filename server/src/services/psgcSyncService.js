@@ -162,13 +162,16 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
               await connection.execute(`INSERT INTO geo_data_revisions(entity_id,action,before_data,after_data,source_key,source_version)
                 VALUES(?,'psgc_update',?::jsonb,?::jsonb,'psa_psgc',?)`, [existing.id, JSON.stringify({ code: existing.official_code, name: existing.name }), JSON.stringify({ code: record.psgcCode, name: record.areaName }), version])
             }
-            const [entityRows] = await connection.execute(`INSERT INTO geo_entities(entity_type,official_code,correspondence_code,parent_id,name,slug,status,properties)
-              VALUES('barangay',?,?,?, ?,?,'active',?::jsonb)
-              ON CONFLICT DO UPDATE SET official_code=EXCLUDED.official_code,correspondence_code=EXCLUDED.correspondence_code,
-                parent_id=EXCLUDED.parent_id,name=EXCLUDED.name,slug=EXCLUDED.slug,status='active',properties=geo_entities.properties || EXCLUDED.properties,updated_at=CURRENT_TIMESTAMP
-              WHERE geo_entities.entity_type='barangay' AND (geo_entities.correspondence_code IS NULL OR EXCLUDED.correspondence_code IS NULL OR geo_entities.correspondence_code=EXCLUDED.correspondence_code)
-              RETURNING id`, [record.psgcCode, record.correspondenceCode, municipalityId, record.areaName,
-              record.areaName.toLocaleLowerCase('en').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), JSON.stringify({ urbanRural: record.urbanRural, oldName: record.oldName })])
+            const slug = record.areaName.toLocaleLowerCase('en').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), properties = JSON.stringify({ urbanRural: record.urbanRural, oldName: record.oldName })
+            // geo_entities has two partial unique indexes (active official_code, barangay correspondence_code), so no single
+            // ON CONFLICT target covers both: update the row found above by id, or insert when there is none.
+            const [entityRows] = existing
+              ? await connection.execute(`UPDATE geo_entities SET official_code=?,correspondence_code=?,parent_id=?,name=?,slug=?,status='active',
+                  properties=properties || ?::jsonb,updated_at=CURRENT_TIMESTAMP
+                WHERE id=? AND entity_type='barangay' AND (correspondence_code IS NULL OR ?::text IS NULL OR correspondence_code=?::text)
+                RETURNING id`, [record.psgcCode, record.correspondenceCode, municipalityId, record.areaName, slug, properties, existing.id, record.correspondenceCode, record.correspondenceCode])
+              : await connection.execute(`INSERT INTO geo_entities(entity_type,official_code,correspondence_code,parent_id,name,slug,status,properties)
+                VALUES('barangay',?,?,?,?,?,'active',?::jsonb) RETURNING id`, [record.psgcCode, record.correspondenceCode, municipalityId, record.areaName, slug, properties])
             const entityId = entityRows[0]?.id || existing?.id
             if (!entityId) throw new Error(`Could not reconcile official PSGC record ${record.psgcCode}.`)
             if (record.oldName && normalizeName(record.oldName) !== normalizeName(record.areaName)) await connection.execute(`INSERT INTO geo_entity_aliases(entity_id,alias,alias_type,source_key,verified)

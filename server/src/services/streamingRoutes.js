@@ -1,10 +1,28 @@
 import crypto from 'node:crypto'
 import { CredentialVault } from '../integrationHub/security.js'
 import { config as settings } from '../config/index.js'
-import { getCmsPool } from './database.js'
+import { getCmsPool as getRawCmsPool } from './database.js'
 import { hasAccess } from './authorizationService.js'
 import { id } from './identifiers.js'
 
+// The shared database layer numbers `?` placeholders itself and rejects native `$n`
+// placeholders with a parameter-count error. This module writes PostgreSQL-style `$n`
+// SQL (with reuse such as `$1` twice), so translate it to positional `?` parameters.
+function indexedSql(sql, params = []) {
+  if (!/\$\d+/.test(sql)) return [sql, params]
+  const values = []
+  const text = sql.replace(/\$(\d+)/g, (_match, position) => {
+    const index = Number(position) - 1
+    if (index < 0 || index >= params.length) throw new Error('Streaming query has an invalid parameter index.')
+    values.push(params[index])
+    return '?'
+  })
+  return [text, values]
+}
+const getCmsPool = async () => {
+  const pool = await getRawCmsPool()
+  return { execute: (sql, params = []) => pool.execute(...indexedSql(sql, params)) }
+}
 const rows = async (db, sql, params = []) => (await db.execute(sql, params))[0] || []
 const fail = (message, status = 422) => Object.assign(new Error(message), { status })
 const safeText = (value, max) => typeof value === 'string' && value.trim().length <= max ? value.trim() : null
@@ -152,8 +170,8 @@ async function getList(db, resource, req) {
     return { items, configuration: safeConfig(config) }
   }
   if (resource === 'config') { await allowed(req,'streaming.config.manage'); const item=(await rows(db,"SELECT * FROM streaming_configurations WHERE id='municipal'"))[0]; return { item:safeConfig(item), credentials:credentialSettings() } }
-  if (resource === 'group-types') { await allowedAny(req,['streaming.groups.manage','streaming.teams.manage']); return { items:await rows(db,`SELECT gt.*,COUNT(DISTINCT tp.permission_id)::int AS permission_count FROM streaming_group_types gt LEFT JOIN streaming_group_type_permissions tp ON tp.group_type_id=gt.id GROUP BY gt.id ORDER BY gt.name`) } }
-  if (resource === 'groups') { await allowed(req,'streaming.groups.manage'); return { items:await rows(db,`SELECT g.id,g.name,g.description,g.enabled,g.archived_at,gp.group_type_id,gt.name AS group_type_name,COUNT(DISTINCT ug.user_id)::int AS member_count,COALESCE(json_agg(DISTINCT jsonb_build_object('id',u.id,'name',u.name,'email',u.email)) FILTER(WHERE u.id IS NOT NULL),'[]'::json) AS members,COALESCE((SELECT json_agg(p.id ORDER BY p.id) FROM streaming_group_type_permissions tp JOIN auth_permissions p ON p.id=tp.permission_id WHERE tp.group_type_id=gp.group_type_id),'[]'::json) AS inherited_permissions FROM auth_groups g JOIN streaming_group_profiles gp ON gp.group_id=g.id JOIN streaming_group_types gt ON gt.id=gp.group_type_id LEFT JOIN auth_user_groups ug ON ug.group_id=g.id LEFT JOIN users u ON u.id=ug.user_id WHERE g.archived_at IS NULL GROUP BY g.id,gp.group_type_id,gt.name ORDER BY g.name`) } }
+  if (resource === 'group-types') { await allowedAny(req,['streaming.groups.manage','streaming.teams.manage']); return { items:await rows(db,`SELECT gt.*,COUNT(DISTINCT tp.permission_id)::int AS permission_count,COALESCE(json_agg(DISTINCT tp.permission_id) FILTER(WHERE tp.permission_id IS NOT NULL),'[]'::json) AS permissions FROM streaming_group_types gt LEFT JOIN streaming_group_type_permissions tp ON tp.group_type_id=gt.id GROUP BY gt.id ORDER BY gt.name`) } }
+  if (resource === 'groups') { await allowed(req,'streaming.groups.manage'); return { items:await rows(db,`SELECT g.id,g.name,g.description,g.enabled,g.archived_at,gp.group_type_id,gt.name AS group_type_name,COUNT(DISTINCT ug.user_id)::int AS member_count,COALESCE(json_agg(DISTINCT jsonb_build_object('id',u.id,'name',u.name,'email',u.email)) FILTER(WHERE u.id IS NOT NULL),'[]'::json) AS members,COALESCE((SELECT json_agg(p.id ORDER BY p.id) FROM streaming_group_type_permissions tp JOIN auth_permissions p ON p.id=tp.permission_id WHERE tp.group_type_id=gp.group_type_id),'[]'::json) AS inherited_permissions,COALESCE((SELECT json_agg(dp.permission_id ORDER BY dp.permission_id) FROM auth_group_permissions dp WHERE dp.group_id=g.id AND dp.permission_id LIKE 'streaming.%'),'[]'::json) AS direct_permissions FROM auth_groups g JOIN streaming_group_profiles gp ON gp.group_id=g.id JOIN streaming_group_types gt ON gt.id=gp.group_type_id LEFT JOIN auth_user_groups ug ON ug.group_id=g.id LEFT JOIN users u ON u.id=ug.user_id WHERE g.archived_at IS NULL GROUP BY g.id,gp.group_type_id,gt.name ORDER BY g.name`) } }
   if (resource === 'permissions') { const manage=await hasAccess(req.admin,'streaming.permissions.manage');if(!manage)await allowed(req,'streaming.groups.manage');return { items:await rows(db,"SELECT id,category,label,description,sensitive FROM auth_permissions WHERE id LIKE 'streaming.%' ORDER BY id") } }
   if (resource === 'teams') { const manage=await hasAccess(req.admin,'streaming.teams.manage');if(!manage)await allowed(req,'streaming.dashboard.view');const scope=manage?'':'WHERE t.is_active=TRUE AND EXISTS(SELECT 1 FROM streaming_team_members own WHERE own.team_id=t.id AND own.user_id=$1)';return { items:await rows(db,`SELECT t.*,u.name AS leader_name,gt.name AS group_type_name,(SELECT COUNT(*)::int FROM streaming_team_members tm WHERE tm.team_id=t.id) AS member_count,COALESCE((SELECT json_agg(json_build_object('id',m.user_id,'name',emp.name,'email',emp.email,'job_title',m.job_title) ORDER BY emp.name) FROM streaming_team_members m JOIN users emp ON emp.id=m.user_id WHERE m.team_id=t.id),'[]'::json) AS members FROM streaming_teams t LEFT JOIN users u ON u.id=t.leader_user_id LEFT JOIN streaming_group_profiles gp ON gp.group_id=t.group_id LEFT JOIN streaming_group_types gt ON gt.id=gp.group_type_id ${scope} ORDER BY t.name`,manage?[]:[req.admin.id]) } }
   if (resource === 'members') { await allowedAny(req,['streaming.groups.manage','streaming.teams.manage']); return { items:await rows(db,"SELECT id,name,email,role FROM users WHERE role IN ('admin','super_admin','staff','it_support','content_manager') ORDER BY name") } }
@@ -161,7 +179,7 @@ async function getList(db, resource, req) {
   if (resource === 'activity') { await allowed(req,'streaming.activity.view'); return { items:await rows(db,'SELECT l.*,u.name AS user_name FROM streaming_activity_logs l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 200') } }
   if (resource === 'analytics') {
     await allowed(req,'streaming.analytics.view')
-    const [counts, recent] = await Promise.all([rows(db,`SELECT COUNT(*)::int AS broadcasts,COUNT(*) FILTER(WHERE status='live')::int AS live,COUNT(*) FILTER(WHERE publication_status='published')::int AS published,COUNT(*) FILTER(WHERE status='archived')::int AS archived FROM streaming_broadcasts`),rows(db,`SELECT category_name,COUNT(*)::int AS count FROM streaming_broadcasts b LEFT JOIN streaming_categories c ON c.id=b.category_id GROUP BY category_name ORDER BY count DESC`)]); return { counts:counts[0], byCategory:recent }
+    const [counts, recent] = await Promise.all([rows(db,`SELECT COUNT(*)::int AS broadcasts,COUNT(*) FILTER(WHERE status='live')::int AS live,COUNT(*) FILTER(WHERE publication_status='published')::int AS published,COUNT(*) FILTER(WHERE status='archived')::int AS archived FROM streaming_broadcasts`),rows(db,`SELECT COALESCE(c.name,'Uncategorized') AS category_name,COUNT(*)::int AS count FROM streaming_broadcasts b LEFT JOIN streaming_categories c ON c.id=b.category_id GROUP BY COALESCE(c.name,'Uncategorized') ORDER BY count DESC`)]); return { counts:counts[0], byCategory:recent }
   }
   throw fail('Streaming module not found.',404)
 }
@@ -240,6 +258,7 @@ async function patchItem(db, resource, itemId, req) {
     await allowed(req,'streaming.teams.manage');const before=(await rows(db,'SELECT * FROM streaming_teams WHERE id=$1',[itemId]))[0];if(!before)throw fail('Streaming team not found.',404)
     const name=body.name===undefined?before.name:safeText(body.name,160),description=body.description===undefined?before.description:safeText(body.description,1000),active=body.is_active===undefined?before.is_active:body.is_active,leader=body.leader_user_id===undefined?before.leader_user_id:body.leader_user_id
     if(!name||description===null||typeof active!=='boolean')throw fail('Enter valid team information.')
+    if(leader&&leader!==before.leader_user_id&&!(await rows(db,'SELECT 1 FROM streaming_team_members WHERE team_id=$1 AND user_id=$2',[itemId,String(leader)])).length)throw fail('Choose a team leader from the team members.')
     const item=(await rows(db,'UPDATE streaming_teams SET name=$2,description=$3,is_active=$4,leader_user_id=$5,updated_at=NOW() WHERE id=$1 RETURNING *',[itemId,name,description,active,leader||null]))[0]
     await audit(db,actor,'streaming.team.updated','streaming_team',itemId,before,item,req.requestId);return {item}
   }
@@ -278,7 +297,7 @@ async function action(db, resource, itemId, actionName, req) {
     await audit(db,actor,req.body.remove?'streaming.group.member_removed':'streaming.group.member_added','streaming_group',itemId,null,{userId},req.requestId);return {ok:true}
   }
   if(resource==='groups'&&actionName==='permissions'){
-    await allowed(req,'streaming.groups.manage');const group=(await rows(db,'SELECT id FROM streaming_group_profiles WHERE group_id=$1',[itemId]))[0];if(!group)throw fail('Streaming group not found.',404)
+    await allowed(req,'streaming.groups.manage');const group=(await rows(db,'SELECT group_id FROM streaming_group_profiles WHERE group_id=$1',[itemId]))[0];if(!group)throw fail('Streaming group not found.',404)
     const permissionIds=[...new Set((req.body?.permissionIds||[]).map(String))];if(permissionIds.length>80)throw fail('Choose no more than 80 permissions.')
     const existing=permissionIds.length?await rows(db,"SELECT id FROM auth_permissions WHERE id=ANY($1::text[]) AND id LIKE 'streaming.%'",[permissionIds]):[];if(existing.length!==permissionIds.length)throw fail('Choose existing streaming permissions.')
     await db.execute("DELETE FROM auth_group_permissions WHERE group_id=$1 AND permission_id LIKE 'streaming.%'",[itemId]);for(const item of existing)await db.execute('INSERT INTO auth_group_permissions(group_id,permission_id,created_at,created_by) VALUES($1,$2,NOW(),$3)',[itemId,item.id,actor]);await audit(db,actor,'streaming.group.permissions_updated','streaming_group',itemId,null,{permissionIds},req.requestId);return {ok:true}

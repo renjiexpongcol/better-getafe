@@ -38,7 +38,7 @@ async function decision(method, path, { modules = user.qa_modules, account = { .
 }
 
 test('QA modules are an explicit allowlist and do not inherit group or administrator permissions', async () => {
-  assert.deepEqual(qaTesterModules, ['dashboard', 'content', 'services', 'analytics', 'directory', 'public_data'])
+  assert.deepEqual(qaTesterModules, ['dashboard', 'content', 'services', 'analytics', 'directory', 'public_data', 'calendar'])
   assert.deepEqual(qaPermissionsFor(user), ['admin.dashboard.view', 'content.news.manage'])
   assert.equal(await hasAccess(user, 'content.news.manage'), true)
   assert.equal(await hasAccess(user, 'users.manage'), false)
@@ -57,6 +57,8 @@ test('only reviewed read routes carry a QA module policy', () => {
   assert.equal(resolveApiRoutePolicy('GET', '/api/news')?.qaModule, 'content')
   assert.equal(resolveApiRoutePolicy('GET', '/api/barangays')?.qaModule, 'directory')
   assert.equal(resolveApiRoutePolicy('GET', '/api/admin/dashboard')?.qaModule, 'dashboard')
+  assert.equal(resolveApiRoutePolicy('GET', '/api/admin/calendar')?.qaModule, 'calendar')
+  assert.equal(resolveApiRoutePolicy('POST', '/api/admin/calendar/records')?.qaModule, undefined)
   assert.equal(resolveApiRoutePolicy('POST', '/api/public-data/datasets/fixture/query')?.qaReadOnly, true)
   assert.equal(resolveApiRoutePolicy('GET', '/api/admin/services')?.qaModule, undefined)
   assert.equal(resolveApiRoutePolicy('GET', '/api/admin/settings')?.qaModule, undefined)

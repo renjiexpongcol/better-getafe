@@ -305,7 +305,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const members = await db.prepare('SELECT COUNT(*) AS count FROM auth_user_groups WHERE group_id=?').get(group.id).count
       if (members) return res.status(409).json({ error: 'Remove all group members before archiving this group.' })
       const archivedAt = now()
-      await db.prepare('UPDATE auth_groups SET enabled=0,archived_at=?,updated_at=? WHERE id=?').run(archivedAt, archivedAt, group.id)
+      await db.prepare('UPDATE auth_groups SET enabled=FALSE,archived_at=?,updated_at=? WHERE id=?').run(archivedAt, archivedAt, group.id)
       await audit(db, req.admin.id, 'GROUP_ARCHIVED', 'group', group.id, group, { ...group, enabled: false, archived_at: archivedAt })
       res.json({ archived: true })
     } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be archived.') }) }

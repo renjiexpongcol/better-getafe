@@ -1,7 +1,7 @@
 {
-  "files": 697,
+  "files": 706,
   "workspaces": 17,
-  "productionModules": 204,
+  "productionModules": 205,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -381,6 +381,45 @@
         "Plug",
         "RefreshCw",
         "Search"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AdminLiveStreaming.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useEffect",
+        "useMemo",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AdminLiveStreaming.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Activity",
+        "BarChart3",
+        "CircleAlert",
+        "Cloud",
+        "Copy",
+        "KeyRound",
+        "Radio",
+        "RefreshCw",
+        "Shield",
+        "Users",
+        "Video"
       ],
       "star": false
     },
@@ -3321,6 +3360,38 @@
       "star": false
     },
     {
+      "file": "src/components/StreamingWorkspace.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/StreamingWorkspace.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Copy",
+        "KeyRound",
+        "Radio",
+        "RefreshCw",
+        "Video"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/ui/Primitives.css",
       "owner": "package.json",
       "package": "@getafe/ui",
@@ -3675,7 +3746,7 @@
       "declaration": "dependencies",
       "specifier": "lucide-react",
       "dynamic": false,
-      "line": 30,
+      "line": 31,
       "requested": [
         "LayoutDashboard",
         "Newspaper",
@@ -3717,7 +3788,8 @@
         "RefreshCw",
         "Sparkles",
         "FolderOpen",
-        "CalendarDays"
+        "CalendarDays",
+        "Radio"
       ],
       "star": false
     },
@@ -3728,7 +3800,7 @@
       "declaration": "dependencies",
       "specifier": "@getafe/auth-client",
       "dynamic": false,
-      "line": 41,
+      "line": 42,
       "requested": [
         "hasPermission",
         "privilegedRoles"
@@ -3742,7 +3814,7 @@
       "declaration": "dependencies",
       "specifier": "@turf/area",
       "dynamic": false,
-      "line": 42,
+      "line": 43,
       "requested": [
         "area"
       ],
@@ -3755,7 +3827,7 @@
       "declaration": "dependencies",
       "specifier": "@turf/boolean-contains",
       "dynamic": false,
-      "line": 43,
+      "line": 44,
       "requested": [
         "booleanContains"
       ],
@@ -3768,7 +3840,7 @@
       "declaration": "dependencies",
       "specifier": "@turf/boolean-overlap",
       "dynamic": false,
-      "line": 44,
+      "line": 45,
       "requested": [
         "booleanOverlap"
       ],
@@ -3781,7 +3853,7 @@
       "declaration": "dependencies",
       "specifier": "@turf/boolean-valid",
       "dynamic": false,
-      "line": 45,
+      "line": 46,
       "requested": [
         "booleanValid"
       ],
@@ -3794,7 +3866,7 @@
       "declaration": "dependencies",
       "specifier": "@turf/boolean-within",
       "dynamic": false,
-      "line": 46,
+      "line": 47,
       "requested": [
         "booleanWithin"
       ],
@@ -3807,7 +3879,7 @@
       "declaration": "dependencies",
       "specifier": "@turf/kinks",
       "dynamic": false,
-      "line": 47,
+      "line": 48,
       "requested": [
         "kinks"
       ],
@@ -3820,7 +3892,7 @@
       "declaration": "dependencies",
       "specifier": "@tmcw/togeojson",
       "dynamic": true,
-      "line": 119,
+      "line": 120,
       "requested": [],
       "star": false
     },
@@ -3831,7 +3903,7 @@
       "declaration": "dependencies",
       "specifier": "shpjs",
       "dynamic": true,
-      "line": 124,
+      "line": 125,
       "requested": [],
       "star": false
     },
@@ -4412,7 +4484,8 @@
         "LayoutDashboard",
         "LogOut",
         "Menu",
-        "ShieldCheck"
+        "ShieldCheck",
+        "Radio"
       ],
       "star": false
     },
@@ -4438,7 +4511,7 @@
       "declaration": "dependencies",
       "specifier": "@getafe/auth-client",
       "dynamic": false,
-      "line": 20,
+      "line": 21,
       "requested": [
         "hasPermission"
       ],
@@ -5417,6 +5490,173 @@
       "star": false
     },
     {
+      "file": "src/pages/live/Archives.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Archives.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Archives.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "ChevronLeft",
+        "Video"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Broadcast.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Broadcast.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link",
+        "useParams"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Broadcast.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "CalendarDays",
+        "ChevronLeft",
+        "Radio"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Live.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Live.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Live.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "CalendarDays",
+        "Radio",
+        "Video"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Schedule.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Schedule.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/live/Schedule.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "CalendarDays",
+        "ChevronLeft"
+      ],
+      "star": false
+    },
+    {
       "file": "src/pages/news/Article.jsx",
       "owner": "package.json",
       "package": "react",
@@ -6154,7 +6394,7 @@
       "declaration": "devDependencies",
       "specifier": "vite",
       "dynamic": true,
-      "line": 3773,
+      "line": 3775,
       "requested": [],
       "star": false
     },
