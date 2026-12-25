@@ -141,10 +141,6 @@
       "passed": true
     },
     {
-      "name": "syntax server/src/email/templates/newsletterWelcome.js",
-      "passed": true
-    },
-    {
       "name": "syntax server/src/email/templates/notification.js",
       "passed": true
     },
@@ -317,11 +313,11 @@
       "passed": true
     },
     {
-      "name": "syntax server/src/services/applicationSettings.js",
+      "name": "syntax server/src/services/appointmentScheduling.js",
       "passed": true
     },
     {
-      "name": "syntax server/src/services/appointmentScheduling.js",
+      "name": "syntax server/src/services/assistantCitations.js",
       "passed": true
     },
     {
@@ -534,10 +530,6 @@
     },
     {
       "name": "syntax server/src/services/managedContentRoutes.js",
-      "passed": true
-    },
-    {
-      "name": "syntax server/src/services/mediaMaintenance.js",
       "passed": true
     },
     {
@@ -814,14 +806,6 @@
     },
     {
       "name": "syntax server/src/services/trustedMfaBrowser.js",
-      "passed": true
-    },
-    {
-      "name": "syntax server/src/services/weatherAggregator.js",
-      "passed": true
-    },
-    {
-      "name": "syntax server/src/services/weatherNormalizer.js",
       "passed": true
     },
     {
