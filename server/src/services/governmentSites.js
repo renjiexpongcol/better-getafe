@@ -37,7 +37,15 @@ const LOCAL_MATTER = /\b(?:business|mayor'?s|building|occupancy|zoning|sanitary|
 
 // Local procedures and charges, where a wrong answer from another website could
 // cost a resident money or a trip. Only the portal answers these.
-const LOCAL_SERVICE = /\b(?:business|mayor'?s|building|occupancy|zoning|sanitary|tricycle) permit\b|\bcedula\b|community tax|real property tax|\bamilyar\b|\bbusiness tax\b|\b(?:barangay|mayor'?s) (?:clearance|certificate|certification)\b|\bmunicipal (?:fees?|tax(?:es)?|charges?)\b/i;
+const LOCAL_SERVICE = new RegExp([
+  "\\b(?:business|mayor'?s|building|occupancy|zoning|sanitary|tricycle|fencing|electrical|demolition) permits?\\b",
+  '\\b(?:permit|permiso|lisensya) (?:sa|para sa|ng|og|ug) (?:negosyo|pagnenegosyo|pagtatayo|pagtukod|gusali|tricycle|traysikel)\\b',
+  '\\bcedula\\b|\\bsedula\\b|community tax|real property tax|\\bamilyar\\b|\\bbusiness tax',
+  "\\b(?:barangay|mayor'?s) (?:clearances?|certificates?|certifications?|permits?|id)\\b",
+  '\\b(?:clearance|sertipiko|certificate) (?:sa|ng|from the) barangay\\b',
+].join('|'), 'i');
+const LOCAL_CHARGE = /\b(?:fees?|charges?|tax(?:es)?|rental|bayad|bayarin|bayranan|singil|buwis|buhis)\b/i;
+const LOCAL_PLACE = /\b(?:getafe|jetafe|municipal(?:ity)?|munisipyo|munisipalidad|barangay|local civil registrar)\b/i;
 
 // Subjects a municipal assistant is expected to know about. Without this, any
 // trivia question would use up the daily searches.
@@ -72,8 +80,8 @@ export function sitesForQuestion(question, history = [], sites = SITES) {
 export function widerWebScope(question, history = []) {
   const current = String(question || '').trim();
   const previous = current.split(/\s+/).length <= 8 ? [...history].reverse().find(item => item?.role === 'user')?.content : '';
-  const text = `${previous || ''} ${current}`;
-  if (LOCAL_SERVICE.test(text)) return 'no';
+  const text = `${previous || ''} ${current}`.replace(/[‘’]/g, "'");
+  if (LOCAL_SERVICE.test(text) || (LOCAL_CHARGE.test(text) && LOCAL_PLACE.test(text))) return 'no';
   return PUBLIC_MATTER.test(text) || SITES.some(site => site.topics.test(text)) ? 'yes' : 'maybe';
 }
 

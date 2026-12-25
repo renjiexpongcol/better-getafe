@@ -191,7 +191,7 @@ export function ErrorPage({
   const safeAction = { label: navigation.label, to: navigation.destination }
   const retryable = (['408', '500', '502', '503', '504', 'offline', 'application'].includes(codeKey) || (codeKey === '429' && retryDeadline !== null))
   const accepted = action => action && !action.back && (action.onClick || isSafeErrorDestination(action.to, auth)) ? action : null
-  const effectivePrimaryAction = accepted(primaryAction) || (codeKey === '401' && !auth.user ? {label:'Sign In',to:ROUTES.auth.login} : retryable ? retryAction : null)
+  const effectivePrimaryAction = accepted(primaryAction) || (codeKey === '401' && !auth.user ? {label:'Sign In',to:ROUTES.auth.login} : retryable ? retryAction : safeAction)
   const candidateSecondaryAction = (navigation.showBack && effectivePrimaryAction?.to === safeAction.to ? {label:'Go Back',to:navigation.backDestination} : accepted(secondaryAction)) || (effectivePrimaryAction && effectivePrimaryAction.to !== safeAction.to ? safeAction : navigation.showBack ? {label:'Go Back',to:navigation.backDestination} : null)
   const effectiveSecondaryAction = candidateSecondaryAction?.to && (candidateSecondaryAction.to === effectivePrimaryAction.to || candidateSecondaryAction.to === location.pathname) ? null : candidateSecondaryAction
   const contactVisible = showContact ?? true

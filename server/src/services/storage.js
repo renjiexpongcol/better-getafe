@@ -346,7 +346,8 @@ async function statLocalObject(objectKey) {
 }
 export async function objectExists(objectKey) { return Boolean(await getObjectMetadata(objectKey)); }
 export function isStorageNotFoundError(error) {
-  if (error?.statusCode === 404 && error?.code === 'BlobNotFound') return true;
+  // A HEAD request has no body, so Azure gives its code in the details only.
+  if (error?.statusCode === 404 && [error.code, error.details?.errorCode].includes('BlobNotFound')) return true;
   const code = errorCode(error);
   return ['ENOENT', 'NoSuchKey', 'NotFound', 'ObjectNotFound', 'NoSuchObject'].includes(code) || (code === '404' && error?.$metadata?.httpStatusCode === 404);
 }

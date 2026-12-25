@@ -6,9 +6,11 @@ import { getMediaById, getMediaByStoragePath, deleteMediaRecord, listExpiredPend
 import { getNewsArticles } from '../repositories/newsRepository.js';
 import { getBarangays } from '../repositories/barangaysRepository.js';
 import { getOfficials } from '../repositories/officialsRepository.js';
+import { MEDIA_EXTENSIONS } from './supportedMedia.js';
 import { deleteObject, isStorageNotFoundError, getObjectMetadata, validateObjectKey, storageIsLocal, localObjectExists } from './storage.js';
 
 const MEDIA_ID_PATTERN = /^[a-f0-9-]{36}$/i;
+const UPLOAD_KEY_PATTERN = new RegExp(`^[a-zA-Z0-9_/-]+/[0-9a-f-]{36}\\.(?:${Object.values(MEDIA_EXTENSIONS).join('|')})$`, 'i');
 const BUCKET_PATTERN = /^[a-z0-9][a-z0-9.-]{0,254}$/i;
 
 export class MediaDeletionError extends Error {
@@ -273,7 +275,7 @@ export async function cleanupExpiredPendingUploads({ limit = 100 } = {}) {
   let failed = 0;
   for (const upload of pending) {
     const key = upload.storage_path;
-    if (!key || !validateObjectKey(key) || !/^[a-zA-Z0-9_\/-]+\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(key)) {
+    if (!key || !validateObjectKey(key) || !UPLOAD_KEY_PATTERN.test(key)) {
       console.error(JSON.stringify({ event: 'storage_orphan_cleanup', operation: 'skip_invalid_key', key: key || null, result: 'failed' }));
       continue;
     }
@@ -290,7 +292,7 @@ export async function cleanupExpiredPendingUploads({ limit = 100 } = {}) {
       console.info(JSON.stringify({ event: 'storage_orphan_cleanup', operation: 'delete_expired_upload', key, result: 'ok' }));
     } catch (error) {
       failed++;
-      console.error(JSON.stringify({ event: 'storage_orphan_cleanup', operation: 'delete_expired_upload', key, result: 'failed', errorCode: error.name || error.code || 'UnknownError' }));
+      console.error(JSON.stringify({ event: 'storage_orphan_cleanup', operation: 'delete_expired_upload', key, result: 'failed', errorCode: error.code || error.details?.errorCode || error.name || 'UnknownError', status: error.statusCode || null }));
     }
   }
   return { scanned: pending.length, removed, failed };

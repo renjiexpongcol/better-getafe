@@ -146,7 +146,9 @@ export function registerCalendarRoutes(app, { admin } = {}) {
   app.get('/api/public/calendar', result(async (req,res) => { const {item,cacheKey}=await publicCalendar(req.query); publicCacheHeaders(res,'municipal-calendar-public',30); res.setHeader('Vercel-Cache-Tag',`municipal-calendar-public,${cacheKey}`); res.json(item) }))
   app.get('/api/public/calendar/upcoming', result(async (req,res) => {
     const start = req.query.start || new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-    const end = req.query.end || `${Number(start.slice(0,4))+1}-${start.slice(5,7)}-${start.slice(8,10)}`
+    if (!validDate(start)) throw fail('Choose a valid calendar start date.')
+    // The longest range validateRange accepts.
+    const end = req.query.end || new Date(Date.parse(`${start}T00:00:00Z`) + 92 * 86400000).toISOString().slice(0,10)
     const {item}=await publicCalendar({...req.query,start,end}); publicCacheHeaders(res,'municipal-calendar-public',30); res.json(item)
   }))
   app.get('/api/public/calendar/holidays', result(async (req,res) => { const {item}=await publicCalendar({...req.query,category:req.query.category || 'national-holiday'}); publicCacheHeaders(res,'municipal-calendar-public',30); res.json({items:item.items,start:item.start,end:item.end}) }))

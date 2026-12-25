@@ -3698,7 +3698,7 @@ app.use('/uploads', (req, res, next) => {
 });
 app.use('/uploads', publicMediaAccess({ getMediaByStoragePath, validateObjectKey }));
 app.use('/uploads', express.static(path.resolve(config.values['storage.localPath'] || 'data/uploads')));
-const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/departments', '/info/sitemap', '/contact', '/help', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/services/hotlines', '/emergency-hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/weather', '/news', '/resolutions', '/data', '/discover', '/events'];
+const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/departments', '/info/sitemap', '/contact', '/help', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/emergency-hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/services/tertiary-education-subsidy', '/weather', '/news', '/resolutions', '/data', '/data/barangays', '/data/datasets', '/data/municipal-data', '/live', '/live/schedule', '/live/archives', '/community/civictech', '/discover', '/events'];
 app.get('/sitemap.xml', async (req, res) => {
   // The canonical origin prevents a preview deployment from publishing a
   // sitemap of URLs on a hostname that must not be indexed.
@@ -3820,7 +3820,9 @@ app.use((req, res, next) => {
   // An unknown path is a real 404: returning 200 would let search engines
   // index unlimited soft-404 duplicates of the portal. The SPA still receives
   // the document and renders its "page not found" view.
-  const known = isKnownRoute(req.path) || /^\/(auth|app|admin)(\/|$)/.test(req.path);
+  // Search and newsletter pages are real but stay out of the index.
+  const known = isKnownRoute(req.path) || /^\/(auth|app|admin)(\/|$)/.test(req.path)
+    || /^\/(?:search|newsletter\/(?:un)?subscribe\/[^/]+)$/.test(req.path);
   return renderDocument(req, res, next, req.path, known ? 200 : 404);
 });
 
