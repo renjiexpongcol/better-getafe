@@ -47,14 +47,10 @@
 .resident-ai-typing i:nth-child(2) { animation-delay:.15s; }
 .resident-ai-typing i:nth-child(3) { animation-delay:.3s; }
 @keyframes rai-typing { 0%,60%,100% { opacity:.35; transform:translateY(0); } 30% { opacity:1; transform:translateY(-3px); } }
-.resident-ai-sources { display:grid; gap:2px; margin-top:12px; padding-top:10px; border-top:1px solid #dce4ed; }
-.resident-ai-sources strong { margin-bottom:3px; color:#58677c; font-size:10px; font-weight:750; text-transform:uppercase; letter-spacing:.055em; }
-.resident-ai-sources a { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:4px 0; border-radius:5px; color:#175b94; font-size:11px; line-height:1.4; text-decoration:none; }
-.resident-ai-sources a:hover { color:#103e68; text-decoration:underline; text-underline-offset:2px; }
-.resident-ai-sources a span { min-width:0; overflow-wrap:anywhere; }
-.resident-ai-sources a svg { flex:none; margin-top:1px; }
-.resident-ai-actions { display:flex; align-items:center; gap:5px; margin-top:10px; padding-top:8px; border-top:1px solid #e8edf2; }
-.resident-ai-actions button { min-width:30px; min-height:30px; display:flex; align-items:center; justify-content:center; gap:5px; padding:5px 8px; border:1px solid transparent; border-radius:8px; background:transparent; color:#5c6b80; font:inherit; font-size:10px; cursor:pointer; }
+.resident-ai-actions { display:flex; align-items:center; gap:1px; margin-top:9px; }
+.resident-ai-actions > .resident-ai-sources { margin-right:5px; }
+/* Icon-only actions; the Sources pill is wider and styled on its own. */
+.resident-ai-actions > button { width:29px; height:29px; min-height:0; display:flex; align-items:center; justify-content:center; flex:none; padding:0; border:1px solid transparent; border-radius:50%; background:transparent; box-shadow:none; color:#6b7889; font:inherit; font-size:10px; cursor:pointer; transition:background .14s ease,color .14s ease; }
 .resident-ai-actions button:hover:not(:disabled),.resident-ai-actions button[aria-pressed="true"] { background:#e8f1fb; color:#1d5c94; }
 .resident-ai-actions button:disabled { opacity:.55; cursor:default; }
 .resident-ai-actions button:focus-visible,.resident-ai-compose button:focus-visible { outline:3px solid #70b8f4; outline-offset:2px; }
@@ -106,11 +102,44 @@
 .resident-ai-bubble strong { font-weight:650; color:#143b5e; }
 
 /* A citation marker jumps to the source it cites. */
-.resident-ai-citation { min-width:16px; height:16px; margin:0 1px; padding:0 4px; border:none; border-radius:5px; background:#e3edf8; color:#1d5c94; font:inherit; font-size:10px; font-weight:700; line-height:16px; vertical-align:1px; cursor:pointer; }
+/* The global button rule sets a 44px min-height for touch targets. An inline
+   citation sits inside a sentence, so it overrides that and keeps the pointer
+   target on the surrounding text instead. */
+.resident-ai-citation { display:inline-block; min-width:15px; min-height:0; height:15px; margin:0 1px; padding:0 3px; border:none; border-radius:4px; background:#e3edf8; color:#1d5c94; font:inherit; font-size:9.5px; font-weight:700; line-height:15px; vertical-align:baseline; cursor:pointer; }
 .resident-ai-citation:hover { background:#1d5c94; color:#fff; }
 .resident-ai-citation:focus-visible { outline:3px solid #70b8f4; outline-offset:2px; }
 .resident-ai-citation-plain { color:#1d5c94; font-size:10px; font-weight:700; }
-.resident-ai-sources a:focus-visible { outline:3px solid #70b8f4; outline-offset:2px; }
-.resident-ai-sources a:target, .resident-ai-sources a:focus { background:#eaf3fc; }
+
+/* Sources: a compact pill in the action bar that opens the list on request,
+   so an answer is never buried under links the resident did not ask to see.
+   It is rendered only when the answer actually cited something. */
+.resident-ai-sources { position:relative; }
+.resident-ai-sources-pill { display:flex; align-items:center; flex:none; gap:6px; height:30px; min-height:0; padding:0 10px 0 4px; box-shadow:none; border:1px solid #e3e8ee; border-radius:999px; background:#f4f6f9; color:#44515f; font:inherit; font-size:11px; font-weight:600; cursor:pointer; transition:background .14s ease,border-color .14s ease; }
+.resident-ai-sources-pill:hover,.resident-ai-sources-pill[aria-expanded="true"] { border-color:#c9d8e8; background:#e9f1fa; color:#1d5c94; }
+.resident-ai-sources-pill:focus-visible { outline:3px solid #70b8f4; outline-offset:2px; }
+.resident-ai-sources-marks { display:flex; flex:none; align-items:center; }
+.resident-ai-sources-mark { width:19px; height:19px; margin-right:-6px; border:1.5px solid #fff; border-radius:50%; background:#fff; object-fit:contain; }
+.resident-ai-sources-mark:last-child { margin-right:0; }
+.resident-ai-sources-mark.is-generic,.resident-ai-sources-favicon.is-generic { display:grid; place-items:center; color:#7b8899; }
+.resident-ai-sources-label { white-space:nowrap; }
+.resident-ai-sources-count { min-width:16px; padding:0 4px; border-radius:999px; background:#dce6f2; color:#2b5f8f; font-size:10px; line-height:16px; text-align:center; }
+.resident-ai-sources-panel { position:absolute; z-index:5; bottom:calc(100% + 6px); left:0; display:grid; gap:1px; width:min(310px,calc(100vw - 72px)); max-height:252px; overflow-y:auto; padding:5px; border:1px solid #e1e7ee; border-radius:12px; background:#fff; box-shadow:0 10px 30px #12284a24; animation:rai-sources-in .14s ease-out; }
+@keyframes rai-sources-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+.resident-ai-sources-heading { margin:3px 5px 4px; color:#58677c; font-size:9.5px; font-weight:750; text-transform:uppercase; letter-spacing:.055em; }
+.resident-ai-sources-panel a { display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:8px; color:#273649; text-decoration:none; }
+.resident-ai-sources-panel a:hover { background:#f2f7fd; }
+.resident-ai-sources-panel a:focus-visible { outline:3px solid #70b8f4; outline-offset:-1px; }
+.resident-ai-sources-panel a:focus { background:#eaf3fc; }
+.resident-ai-sources-index { flex:none; width:16px; color:#8795a6; font-size:10px; font-weight:700; text-align:center; }
+.resident-ai-sources-favicon { width:17px; height:17px; flex:none; border-radius:4px; object-fit:contain; }
+.resident-ai-sources-text { display:grid; min-width:0; gap:1px; }
+.resident-ai-sources-text strong { overflow:hidden; color:#1b2b3d; font-size:11.5px; font-weight:600; line-height:1.35; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.resident-ai-sources-text small { color:#7b8899; font-size:10px; }
+.resident-ai-sources-panel a svg { flex:none; margin-left:auto; color:#9aa6b4; }
+
+@media (max-width:480px) {
+  .resident-ai-sources-panel { width:min(282px,calc(100vw - 58px)); }
+  .resident-ai-bubble { max-width:96%; }
+}
 
 @media(prefers-reduced-motion:reduce) { .resident-ai-shimmer { animation:none; background:none; -webkit-background-clip:border-box; background-clip:border-box; color:#5c6b80; } }

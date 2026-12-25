@@ -53,6 +53,19 @@ test('the status indicator is announced and respects reduced motion', async () =
 
 test('citations can be traced back to the source they cite', async () => {
   const component = await read('../src/components/ResidentAiAssistant.jsx')
-  assert.match(component, /id=\{`\$\{item\.id\}-source-\$\{index \+ 1\}`\}/, 'each source needs an anchor a citation can target')
+  const sources = await read('../src/components/AssistantSources.jsx')
+  assert.match(sources, /id=\{`\$\{anchorPrefix\}-source-\$\{index \+ 1\}`\}/, 'each source needs an anchor a citation can target')
   assert.match(component, /onCitation=\{number => focusSource\(item, number\)\}/, 'a citation must resolve to its source')
+  assert.match(component, /setOpenSources\(item\.id\)/, 'a citation must open the list that holds its source')
+})
+
+test('the sources control disappears when nothing was cited', async () => {
+  const sources = await read('../src/components/AssistantSources.jsx')
+  // No empty container, no disabled button: the whole control is absent.
+  assert.match(sources, /if \(!sources\?\.length\) return null/, 'an uncited answer shows no sources control')
+})
+
+test('external source links cannot reach back into the portal tab', async () => {
+  const sources = await read('../src/components/AssistantSources.jsx')
+  assert.match(sources, /rel=\{source\.url\.startsWith\('\/'\) \? undefined : 'noreferrer noopener'\}/)
 })
