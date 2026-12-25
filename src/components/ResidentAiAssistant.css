@@ -147,22 +147,22 @@
 .resident-ai-sources-dialog .resident-ai-sources-close:hover { background:#e2e7ef !important; box-shadow:none; transform:none; }
 .resident-ai-sources-list { min-height:0; scrollbar-width:thin; scrollbar-color:#cdd5df transparent; padding:0 32px 28px; overflow-y:auto; overscroll-behavior:contain; -webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent); mask-image:linear-gradient(#000 calc(100% - 28px),transparent); }
 .resident-ai-sources-list details + details { border-top:1px solid #e4e7ec; }
-.resident-ai-sources-list summary { display:flex; align-items:center; gap:16px; padding:18px 6px; border-radius:12px; cursor:pointer; list-style:none; }
+.resident-ai-sources-list summary { display:flex; align-items:center; gap:16px; padding:18px 6px; border-radius:8px; cursor:pointer; list-style:none; }
 .resident-ai-sources-list summary::-webkit-details-marker { display:none; }
 .resident-ai-sources-list summary > svg { flex:none; margin-left:auto; transition:transform .16s ease; }
 .resident-ai-sources-list details[open] > summary > svg { transform:rotate(180deg); }
-.resident-ai-sources-list summary:focus-visible,.resident-ai-sources-list a:focus-visible { outline:3px solid #70b8f4; outline-offset:-2px; }
+/* The chosen row is outlined inside its own edge, where the list cannot clip it,
+   in place of the shared outline around it. */
+.resident-ai-sources-list summary { --focus-ring:transparent; }
+.resident-ai-sources-list summary:focus { box-shadow:inset 0 0 0 2px #111b27; }
 .resident-ai-sources-favicon { width:40px; height:40px; flex:none; border-radius:50%; background:#fff; object-fit:contain; }
 .resident-ai-sources-favicon.is-generic { background:#f0f2f7; }
 .resident-ai-sources-site { display:grid; min-width:0; gap:2px; }
 .resident-ai-sources-site strong { overflow-wrap:anywhere; color:inherit; font-size:15px; font-weight:500; }
 .resident-ai-sources-site small { color:#5b6573; font-size:14px; }
-.resident-ai-sources-list a { display:flex; align-items:center; gap:10px; margin-left:50px; padding:10px 8px; border-radius:10px; color:#273649; font-size:14px; text-decoration:none; }
-.resident-ai-sources-list a:last-child { margin-bottom:12px; }
-.resident-ai-sources-list a:hover,.resident-ai-sources-list a:focus { background:#f0f5fb; }
-.resident-ai-sources-list a > svg { flex:none; margin-left:auto; color:#7b8899; }
-.resident-ai-sources-index { flex:none; min-width:16px; color:#68758a; font-size:12px; font-weight:600; text-align:center; }
-.resident-ai-sources-title { min-width:0; overflow-wrap:anywhere; }
+.resident-ai-sources-list ul { display:grid; gap:12px; margin:0; padding:14px 6px 22px; list-style:none; }
+.resident-ai-sources-list a { color:#0b62b8; font-size:15px; line-height:1.6; overflow-wrap:anywhere; text-decoration:underline dotted; text-decoration-thickness:1px; text-underline-offset:4px; }
+.resident-ai-sources-list a:hover { color:#084a8c; text-decoration-style:solid; }
 
 @media (max-width:480px) {
   .resident-ai-sources-list { padding-inline:18px; }
