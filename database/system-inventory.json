@@ -6,7 +6,7 @@
     "No endpoint is marked operational merely because it was discovered."
   ],
   "summary": {
-    "scannedFiles": 726,
+    "scannedFiles": 729,
     "handlers": 861,
     "sqlQueries": 1820,
     "applicationSQL": 1702,
@@ -1312,6 +1312,7 @@
         "src/context/ResidentPreferencesContext.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -1361,7 +1362,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -1573,6 +1573,7 @@
         "src/components/SearchManagement.jsx",
         "src/components/WebsiteAnalytics.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -1592,7 +1593,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -1761,6 +1761,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -1810,7 +1811,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -2054,6 +2054,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -2104,7 +2105,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -5415,6 +5415,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -5464,7 +5465,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -5590,6 +5590,9 @@
         "src/context/PublicConfig.jsx",
         "src/App.jsx",
         "src/main.jsx",
+        "src/components/ArticleSeo.jsx",
+        "src/pages/news/Article.jsx",
+        "src/pages/events/EventArticle.jsx",
         "src/components/AuthBranding.jsx",
         "src/pages/auth/Login.jsx",
         "src/components/BarangayModal.jsx",
@@ -6204,6 +6207,8 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/discover/DiscoverSpotlight.jsx",
+        "src/pages/discover/Discover.jsx",
         "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
@@ -6301,6 +6306,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -6349,8 +6355,6 @@
         "src/components/MobileVerification.jsx",
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -6713,6 +6717,8 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/discover/DiscoverSpotlight.jsx",
+        "src/pages/discover/Discover.jsx",
         "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
@@ -6810,6 +6816,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -6858,8 +6865,6 @@
         "src/components/MobileVerification.jsx",
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -7162,6 +7167,8 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/discover/DiscoverSpotlight.jsx",
+        "src/pages/discover/Discover.jsx",
         "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
@@ -7259,6 +7266,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -7307,8 +7315,6 @@
         "src/components/MobileVerification.jsx",
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -7575,6 +7581,8 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/discover/DiscoverSpotlight.jsx",
+        "src/pages/discover/Discover.jsx",
         "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
@@ -7672,6 +7680,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -7720,8 +7729,6 @@
         "src/components/MobileVerification.jsx",
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -7866,6 +7873,8 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/discover/DiscoverSpotlight.jsx",
+        "src/pages/discover/Discover.jsx",
         "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
@@ -7963,6 +7972,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -8011,8 +8021,6 @@
         "src/components/MobileVerification.jsx",
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -8118,6 +8126,8 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/pages/admin/Admin.jsx",
+        "src/pages/discover/DiscoverSpotlight.jsx",
+        "src/pages/discover/Discover.jsx",
         "src/pages/info/ResolutionArticle.jsx",
         "src/services/securitySurfaces.js",
         "src/App.jsx",
@@ -8215,6 +8225,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -8263,8 +8274,6 @@
         "src/components/MobileVerification.jsx",
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -11630,21 +11639,36 @@
       "path": "/sitemap.xml",
       "file": "server/index.js",
       "line": 3690,
-      "guards": ", async (req, res) => {\n  const origin = `${req.protocol}://${req.get('host')}`;\n  let routes = [...crawlableRoutes];\n  try {\n    const records = await getBarangays();\n    routes = routes.concat(records.map((item) => `/barangays/${item.id}`",
+      "guards": ", async (req, res) => {\n  // The canonical origin prevents a preview deployment from publishing a\n  // sitemap of URLs on a hostname that must not be indexed.\n  const origin = siteUrl(req);\n  const entries = crawlableRoutes.map((route) => (",
       "dependencies": {
         "tables": [
+          "categories",
+          "news",
           "site_pages"
         ],
         "services": [
           "server/index.js#anonymous:3690",
-          "server/index.js#anonymous:3695",
+          "server/index.js#anonymous:3694",
           "server/index.js#anonymous:3697",
+          "server/index.js#anonymous:3703",
+          "server/index.js#anonymous:3710",
+          "server/index.js#siteUrl",
+          "server/index.js#xmlEscape",
           "server/src/repositories/barangaysRepository.js#completeDirectory",
           "server/src/repositories/barangaysRepository.js#getBarangays",
-          "server/src/repositories/barangaysRepository.js#normalizeRecords"
+          "server/src/repositories/barangaysRepository.js#normalizeRecords",
+          "server/src/repositories/categoryRepository.js#getCategories",
+          "server/src/repositories/newsRepository.js#getNewsArticles",
+          "server/src/repositories/postgresCompatibility.js#getLocalDb",
+          "server/src/repositories/postgresCompatibility.js#isGcp",
+          "server/src/repositories/postgresRuntime.js#getPostgresRuntime",
+          "server/src/services/database.js#getCmsPool",
+          "server/src/services/database.js#getPortalPool"
         ],
         "sql": [
-          221
+          221,
+          226,
+          313
         ],
         "configuration": [
           "AUTH_SESSION_SECRET",
@@ -11672,12 +11696,13 @@
       "method": "GET",
       "path": "/robots.txt",
       "file": "server/index.js",
-      "line": 3700,
-      "guards": ", (req, res) => {\n  const origin = `${req.protocol}://${req.get('host')}`;\n  res.type('text/plain').send(`User-agent: *\\nAllow: /\\nDisallow: /auth\\nDisallow: /app\\nDisallow: /admin\\nDisallow: /api/\\nDisallow: /uploads/\\nSitemap: ${origin}/s",
+      "line": 3716,
+      "guards": ", (req, res) => {\n  // The canonical origin keeps the advertised sitemap on the indexed hostname\n  // even when a preview or apex host serves the request.\n  const origin = siteUrl(req);\n  res.type('text/plain').set('Cache-Control', 'public,",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:3700"
+          "server/index.js#anonymous:3716",
+          "server/index.js#siteUrl"
         ],
         "sql": [],
         "configuration": [
@@ -11706,16 +11731,20 @@
       "method": "GET",
       "path": "/",
       "file": "server/index.js",
-      "line": 3744,
-      "guards": ", async (req, res, next) => {\n  try {\n    const html = await (await import('node:fs/promises')).readFile(path.join(distDirectory, 'index.html'), 'utf8');\n    res.set('Cache-Control', 'no-store').type('html').send(homepageMetadata(html, site",
+      "line": 3783,
+      "guards": ", (req, res, next) => renderDocument(req, res, next, '/'))",
       "dependencies": {
         "tables": [],
         "services": [
-          "server/index.js#anonymous:3744",
-          "server/index.js#anonymous:3747",
+          "server/index.js#anonymous:3783",
+          "server/index.js#renderDocument",
           "server/index.js#siteUrl",
           "server/src/services/homepageMetadata.js#escape",
-          "server/src/services/homepageMetadata.js#homepageMetadata"
+          "server/src/services/homepageMetadata.js#homepageMetadata",
+          "server/src/services/homepageMetadata.js#json",
+          "server/src/services/homepageMetadata.js#metadataForPath",
+          "server/src/services/homepageMetadata.js#resolveOrigin",
+          "server/src/services/homepageMetadata.js#siteGraph"
         ],
         "sql": [],
         "configuration": [
@@ -11842,6 +11871,9 @@
         "src/context/CitizenContext.jsx",
         "src/pages/app/Settings.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
+        "src/pages/news/Article.jsx",
+        "src/pages/events/EventArticle.jsx",
         "src/components/AuthBranding.jsx",
         "src/pages/auth/Login.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -11867,12 +11899,10 @@
         "src/pages/departments/Department.jsx",
         "src/pages/departments/Departments.jsx",
         "src/pages/discover/Discover.jsx",
+        "src/pages/discover/DiscoverSpotlight.jsx",
         "src/pages/info/ResolutionArticle.jsx",
-        "src/pages/news/Article.jsx",
-        "src/pages/events/EventArticle.jsx",
         "src/pages/search/Search.jsx",
         "src/pages/services/EmergencyHotlines.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/pages/weather/Weather.jsx",
         "src/services/mediaUpload.js",
         "src/components/news/RichContentEditor.jsx",
@@ -14014,6 +14044,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -14064,7 +14095,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -18373,6 +18403,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -18423,7 +18454,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -18619,6 +18649,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -18669,7 +18700,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -18857,6 +18887,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -18907,7 +18938,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -19274,8 +19304,7 @@
         "src/pages/tourism/Handumon.jsx",
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx"
+        "src/pages/discover/Discover.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -19404,8 +19433,7 @@
         "src/pages/tourism/Handumon.jsx",
         "src/pages/tourism/Pandanon.jsx",
         "src/pages/tourism/Verador.jsx",
-        "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx"
+        "src/pages/discover/Discover.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -24858,6 +24886,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -24907,7 +24936,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -27026,6 +27054,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -27075,7 +27104,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -30308,6 +30336,7 @@
         "src/pages/app/Setup.jsx",
         "src/pages/auth/Login.jsx",
         "src/context/PublicConfig.jsx",
+        "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
         "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
@@ -30358,7 +30387,6 @@
         "src/services/destinations.js",
         "src/components/DiscoverGetafe.jsx",
         "src/pages/discover/Discover.jsx",
-        "src/pages/tourism/Tourism.jsx",
         "src/services/departments.js",
         "src/pages/departments/Departments.jsx",
         "src/services/mediaUpload.js",
@@ -72266,7 +72294,7 @@
     {
       "file": "src/pages/news/Article.jsx",
       "scope": "application",
-      "line": 157,
+      "line": 158,
       "function": "capture",
       "tables": [],
       "dynamic": false,
@@ -79784,8 +79812,13 @@
     },
     {
       "file": "src/pages/discover/Discover.jsx",
-      "line": 120,
+      "line": 121,
       "endpoint": "/api/discover?offset=${dynamic}"
+    },
+    {
+      "file": "src/pages/discover/DiscoverSpotlight.jsx",
+      "line": 8,
+      "endpoint": "/api/news/150th-fiesta-se-or-sinulog-sa-getafe-2026-a-celebration-of-faith-unity-and-thanksgiving-3?attachment=addce514-cfa7-4a2f-a1e7-af12962cbc91"
     },
     {
       "file": "src/pages/info/ResolutionArticle.jsx",
@@ -79794,22 +79827,22 @@
     },
     {
       "file": "src/pages/news/Article.jsx",
-      "line": 162,
+      "line": 163,
       "endpoint": "/api/feedback/article"
     },
     {
       "file": "src/pages/search/Search.jsx",
-      "line": 87,
+      "line": 86,
       "endpoint": "/api/ai/search/assist"
     },
     {
       "file": "src/pages/search/Search.jsx",
-      "line": 165,
+      "line": 164,
       "endpoint": "/api/public/geography/search?q=${dynamic}&limit=12"
     },
     {
       "file": "src/pages/search/Search.jsx",
-      "line": 233,
+      "line": 232,
       "endpoint": "/api/search/complete"
     },
     {
@@ -79836,11 +79869,6 @@
       "file": "src/pages/services/EmergencyHotlines.jsx",
       "line": 13,
       "endpoint": "/api/public/emergency-banner"
-    },
-    {
-      "file": "src/pages/tourism/Tourism.jsx",
-      "line": 10,
-      "endpoint": "/api/discover?offset=${dynamic}"
     },
     {
       "file": "src/pages/weather/Weather.jsx",
@@ -90449,6 +90477,33 @@
       "configuration": []
     },
     {
+      "file": "src/components/ArticleSeo.jsx",
+      "imports": [
+        {
+          "local": "useEffect",
+          "imported": "useEffect",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "usePublicConfig",
+          "imported": "usePublicConfig",
+          "target": "src/context/PublicConfig.jsx"
+        },
+        {
+          "local": "ORGANIZATION_NAME",
+          "imported": "ORGANIZATION_NAME",
+          "target": "src/seo/siteMetadata.js"
+        },
+        {
+          "local": "SITE_NAME",
+          "imported": "SITE_NAME",
+          "target": "src/seo/siteMetadata.js"
+        }
+      ],
+      "configuration": []
+    },
+    {
       "file": "src/components/ArticleVideo.jsx",
       "imports": [
         {
@@ -93651,6 +93706,21 @@
           "local": "usePublicConfig",
           "imported": "usePublicConfig",
           "target": "src/context/PublicConfig.jsx"
+        },
+        {
+          "local": "ROUTE_SEO",
+          "imported": "ROUTE_SEO",
+          "target": "src/seo/siteMetadata.js"
+        },
+        {
+          "local": "SITE_NAME",
+          "imported": "SITE_NAME",
+          "target": "src/seo/siteMetadata.js"
+        },
+        {
+          "local": "siteGraph",
+          "imported": "siteGraph",
+          "target": "src/seo/siteMetadata.js"
         }
       ],
       "configuration": []
@@ -100092,6 +100162,34 @@
           "local": "useDestinations",
           "imported": "useDestinations",
           "target": "src/services/destinations.js"
+        },
+        {
+          "local": "DiscoverSpotlight",
+          "imported": "default",
+          "target": "src/pages/discover/DiscoverSpotlight.jsx"
+        }
+      ],
+      "configuration": []
+    },
+    {
+      "file": "src/pages/discover/DiscoverSpotlight.jsx",
+      "imports": [
+        {
+          "local": "ArrowRight",
+          "imported": "ArrowRight",
+          "target": null,
+          "package": "lucide-react"
+        },
+        {
+          "local": "Link",
+          "imported": "Link",
+          "target": null,
+          "package": "react-router-dom"
+        },
+        {
+          "local": "ArticleVideo",
+          "imported": "default",
+          "target": "src/components/ArticleVideo.jsx"
         }
       ],
       "configuration": []
@@ -101384,6 +101482,11 @@
           "local": "ReportModal",
           "imported": "default",
           "target": "src/components/ReportModal.jsx"
+        },
+        {
+          "local": "ArticleSeo",
+          "imported": "default",
+          "target": "src/components/ArticleSeo.jsx"
         }
       ],
       "configuration": []
@@ -102473,59 +102576,6 @@
       "configuration": []
     },
     {
-      "file": "src/pages/tourism/Tourism.jsx",
-      "imports": [
-        {
-          "local": "useMemo",
-          "imported": "useMemo",
-          "target": null,
-          "package": "react"
-        },
-        {
-          "local": "useState",
-          "imported": "useState",
-          "target": null,
-          "package": "react"
-        },
-        {
-          "local": "ArrowUpRight",
-          "imported": "ArrowUpRight",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "Compass",
-          "imported": "Compass",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "Search",
-          "imported": "Search",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "Waves",
-          "imported": "Waves",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "Link",
-          "imported": "Link",
-          "target": null,
-          "package": "react-router-dom"
-        },
-        {
-          "local": "useDestinations",
-          "imported": "useDestinations",
-          "target": "src/services/destinations.js"
-        }
-      ],
-      "configuration": []
-    },
-    {
       "file": "src/pages/tourism/Verador.jsx",
       "imports": [
         {
@@ -102794,6 +102844,11 @@
           "target": "src/authNavigation.js"
         }
       ],
+      "configuration": []
+    },
+    {
+      "file": "src/seo/siteMetadata.js",
+      "imports": [],
       "configuration": []
     },
     {
@@ -107307,6 +107362,65 @@
           "local": "schoolScenario",
           "imported": "schoolScenario",
           "target": "scripts/school-test-harness.mjs"
+        }
+      ],
+      "configuration": []
+    },
+    {
+      "file": "scripts/test-seo-metadata.mjs",
+      "imports": [
+        {
+          "local": "test",
+          "imported": "default",
+          "target": null,
+          "package": "node:test"
+        },
+        {
+          "local": "assert",
+          "imported": "default",
+          "target": null,
+          "package": "node:assert/strict"
+        },
+        {
+          "local": "readFile",
+          "imported": "readFile",
+          "target": null,
+          "package": "node:fs/promises"
+        },
+        {
+          "local": "ROUTE_METADATA",
+          "imported": "ROUTE_METADATA",
+          "target": "server/src/services/homepageMetadata.js"
+        },
+        {
+          "local": "SITE_NAME",
+          "imported": "SITE_NAME",
+          "target": "server/src/services/homepageMetadata.js"
+        },
+        {
+          "local": "homepageMetadata",
+          "imported": "homepageMetadata",
+          "target": "server/src/services/homepageMetadata.js"
+        },
+        {
+          "local": "metadataForPath",
+          "imported": "metadataForPath",
+          "target": "server/src/services/homepageMetadata.js"
+        },
+        {
+          "local": "siteGraph",
+          "imported": "siteGraph",
+          "target": "server/src/services/homepageMetadata.js"
+        },
+        {
+          "local": "ROUTE_SEO",
+          "imported": "ROUTE_SEO",
+          "target": "src/seo/siteMetadata.js"
+        },
+        {
+          "local": "clientGraph",
+          "imported": "siteGraph",
+          "target": "src/seo/siteMetadata.js"
         }
       ],
       "configuration": []

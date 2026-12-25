@@ -28,7 +28,10 @@ test('legacy npm cache environment is translated without hiding other settings',
 
 test('deployment routing preserves API/health/upload paths before the SPA fallback', async () => {
   const config = JSON.parse(await fs.readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  const fallback = config.rewrites.findIndex(rule => rule.destination === '/index.html');
+  // The SPA catch-all is identified by its negative-lookahead source: HTML
+  // documents are rendered by the API function so crawlers receive per-route
+  // metadata, so the destination alone no longer distinguishes it.
+  const fallback = config.rewrites.findIndex(rule => /\(\?!api/.test(rule.source));
   assert.ok(fallback > 0);
   // Vercel forwards named rewrite captures as query parameters. The API
   // capture must be unnamed so strict handlers see only the caller's query.

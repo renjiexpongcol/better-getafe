@@ -1,7 +1,7 @@
 {
-  "files": 706,
+  "files": 713,
   "workspaces": 17,
-  "productionModules": 205,
+  "productionModules": 207,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -202,6 +202,19 @@
         "RefreshCw",
         "Save",
         "ShieldCheck"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AdminCalendarManagement.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "Link"
       ],
       "star": false
     },
@@ -411,12 +424,14 @@
       "requested": [
         "Activity",
         "BarChart3",
+        "CheckCircle2",
         "CircleAlert",
-        "Cloud",
+        "Circle",
         "Copy",
         "KeyRound",
         "Radio",
         "RefreshCw",
+        "Settings",
         "Shield",
         "Users",
         "Video"
@@ -709,6 +724,38 @@
       "star": false
     },
     {
+      "file": "src/components/AiProviderPanel.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AiProviderPanel.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "CheckCircle2",
+        "CircleOff",
+        "KeyRound",
+        "RefreshCw",
+        "Star",
+        "Unplug"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/AppointmentFields.jsx",
       "owner": "package.json",
       "package": "react",
@@ -764,6 +811,19 @@
       "requested": [
         "ChevronLeft",
         "ChevronRight"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/ArticleSeo.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect"
       ],
       "star": false
     },
@@ -1107,20 +1167,6 @@
       "line": 4,
       "requested": [
         "Link"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/CommentsModeration.jsx",
-      "owner": "package.json",
-      "package": "react",
-      "declaration": "dependencies",
-      "specifier": "react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "useEffect",
-        "useState"
       ],
       "star": false
     },
@@ -1640,6 +1686,44 @@
       "star": false
     },
     {
+      "file": "src/components/GoLiveStudio.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useCallback",
+        "useEffect",
+        "useRef",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/GoLiveStudio.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Copy",
+        "Eye",
+        "EyeOff",
+        "KeyRound",
+        "Link2",
+        "Radio",
+        "RefreshCw",
+        "Settings",
+        "Square",
+        "Users"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/Header.jsx",
       "owner": "package.json",
       "package": "react",
@@ -1697,6 +1781,7 @@
         "Menu",
         "Newspaper",
         "PhoneCall",
+        "Radio",
         "Rocket",
         "Siren",
         "Users",
@@ -5096,6 +5181,32 @@
       "star": false
     },
     {
+      "file": "src/pages/discover/DiscoverSpotlight.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "ArrowRight"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/pages/discover/DiscoverSpotlight.jsx",
+      "owner": "package.json",
+      "package": "react-router-dom",
+      "declaration": "dependencies",
+      "specifier": "react-router-dom",
+      "dynamic": false,
+      "line": 2,
+      "requested": [
+        "Link"
+      ],
+      "star": false
+    },
+    {
       "file": "src/pages/events/Events.jsx",
       "owner": "package.json",
       "package": "react",
@@ -6198,49 +6309,6 @@
       "star": false
     },
     {
-      "file": "src/pages/tourism/Tourism.jsx",
-      "owner": "package.json",
-      "package": "react",
-      "declaration": "dependencies",
-      "specifier": "react",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "useMemo",
-        "useState"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/pages/tourism/Tourism.jsx",
-      "owner": "package.json",
-      "package": "lucide-react",
-      "declaration": "dependencies",
-      "specifier": "lucide-react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "ArrowUpRight",
-        "Compass",
-        "Search",
-        "Waves"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/pages/tourism/Tourism.jsx",
-      "owner": "package.json",
-      "package": "react-router-dom",
-      "declaration": "dependencies",
-      "specifier": "react-router-dom",
-      "dynamic": false,
-      "line": 3,
-      "requested": [
-        "Link"
-      ],
-      "star": false
-    },
-    {
       "file": "src/pages/weather/Weather.jsx",
       "owner": "package.json",
       "package": "react",
@@ -6394,7 +6462,7 @@
       "declaration": "devDependencies",
       "specifier": "vite",
       "dynamic": true,
-      "line": 3775,
+      "line": 3835,
       "requested": [],
       "star": false
     },
@@ -6527,6 +6595,17 @@
       "requested": [
         "default"
       ],
+      "star": false
+    },
+    {
+      "file": "server/src/services/aiProviders.js",
+      "owner": "package.json",
+      "package": "@anthropic-ai/sdk",
+      "declaration": "dependencies",
+      "specifier": "@anthropic-ai/sdk",
+      "dynamic": true,
+      "line": 105,
+      "requested": [],
       "star": false
     },
     {
@@ -6665,7 +6744,7 @@
       "declaration": "dependencies",
       "specifier": "openai",
       "dynamic": true,
-      "line": 8,
+      "line": 13,
       "requested": [],
       "star": false
     },
