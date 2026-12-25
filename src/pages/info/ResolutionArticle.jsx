@@ -56,7 +56,7 @@ export default function ResolutionArticle() {
 
   const pdfUrl = useMemo(() => securePdfUrl(article?.content, slug), [article?.content, slug])
 
-  if (notFound || errorCode === '404') return <ResourceNotFound type="SB Resolution" />
+  if (notFound || errorCode === '404') return <ResourceNotFound title="Resolution not found" message="The resolution you're looking for may have been removed or is no longer available." browseLabel="Browse Resolutions" browseTo="/resolutions" />
   if (errorCode) return <ErrorPage code={errorCode} secondaryAction={{ label: 'Back to SB Resolutions', to: '/resolutions' }} />
   if (loading || !article) return <main className="resolution-document-loading" aria-busy="true"><p role="status">Loading resolution…</p></main>
 
