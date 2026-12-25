@@ -58,6 +58,14 @@ const nonPageFiles = new Set([
   './pages/app/AppPage.jsx',
   './pages/app/FulfillmentNoteModal.jsx',
   './pages/app/StaffRequestModal.jsx',
+  // Sections shown inside another page.
+  './pages/departments/AssessmentServices.jsx',
+  './pages/departments/CivilRegistryServices.jsx',
+  './pages/departments/EngineeringServices.jsx',
+  './pages/departments/HealthServices.jsx',
+  './pages/departments/SocialWelfareServices.jsx',
+  './pages/departments/TreasuryServices.jsx',
+  './pages/discover/DiscoverSpotlight.jsx',
 ])
 
 const toKebab = (str) => str.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()

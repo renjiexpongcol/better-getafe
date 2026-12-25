@@ -26,6 +26,15 @@ export const ROUTE_SEO = Object.freeze({
   '/contact': { title: 'Contact the Municipality', description: 'Contact information for the Municipality of Getafe, Bohol - municipal offices, hours, and how to reach local government staff.' },
   '/resolutions': { title: 'Sangguniang Bayan Resolutions', description: 'Resolutions and ordinances published by the Sangguniang Bayan of Getafe, Bohol.' },
   '/data': { title: 'Open Data & Statistics', description: 'Open municipal data, statistics, and published datasets for Getafe, Bohol.' },
+  '/data/barangays': { title: 'Barangay Statistics', description: 'Population and other published statistics for each barangay of Getafe, Bohol.' },
+  '/data/datasets': { title: 'Public Datasets', description: 'Search and open public datasets about Getafe, Bohol and the Philippines.' },
+  '/data/municipal-data': { title: 'Municipal Data Hub', description: 'Municipal data for Getafe, Bohol, and how residents can contribute information for review.' },
+  '/community/civictech': { title: 'CivicTech Community', description: 'Join the volunteers who help build and improve the Better Getafe municipal portal.' },
+  '/live': { title: 'Live Streaming', description: 'Watch live broadcasts of municipal sessions, events, and public announcements from Getafe, Bohol.' },
+  '/live/schedule': { title: 'Broadcast Schedule', description: 'Upcoming public broadcasts from the Municipality of Getafe, Bohol.' },
+  '/live/archives': { title: 'Video Archives', description: 'Published recordings of municipal broadcasts from Getafe, Bohol.' },
+  '/services/barangay-clearance': { title: 'Barangay Clearance Guide', description: 'How to get a barangay clearance in Getafe, Bohol.' },
+  '/services/tertiary-education-subsidy': { title: 'Tertiary Education Subsidy (TES)', description: 'Guide to the Tertiary Education Subsidy for students in Getafe, Bohol.' },
   '/help': { title: 'Frequently Asked Questions', description: 'Answers to common questions about the Getafe AI Assistant, accounts, online services, and using the Better Getafe municipal portal.' },
   '/accessibility': { title: 'Accessibility', description: 'Accessibility features and assistive options available on the Better Getafe municipal portal.' },
   '/info/sitemap': { title: 'Sitemap', description: 'Complete index of public pages on the Better Getafe municipal portal.' },
@@ -43,6 +52,7 @@ const DYNAMIC_ROUTES = [
   /^\/discover\/[^/]+$/, /^\/departments\/[^/]+$/, /^\/officials\/[^/]+$/,
   /^\/tourism\/[^/]+$/, /^\/barangays\/[^/]+(?:\/officials?(?:\/[^/]+)?)?$/,
   /^\/services\/(?:offices|e-services|barangay)\/[^/]+$/,
+  /^\/data\/(?:datasets|barangays)\/[^/]+$/, /^\/live\/[^/]+$/,
 ]
 
 export function isKnownRoute(pathname) {
