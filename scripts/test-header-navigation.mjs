@@ -10,7 +10,7 @@ test('combines related public menus and removes repeated destinations', () => {
     { key: 'services', label: 'Services', items: [item('Engineering', '/departments/engineering')] },
     { key: 'business', label: 'Business', items: [item('New business', '/services/e-services/new-business')] },
     { key: 'residents', label: 'Residents', items: [item('Citizen services', '/services'), item('Accessibility', '/accessibility'), item('Hotlines', '/services/hotlines')] },
-    { key: 'information', label: 'Information', items: [item('About', '/info/about'), item('Tourism', '/tourism'), item('Events', '/events'), item('News', '/news'), item('History', '/info/history'), item('Hotlines', '/services/hotlines')] },
+    { key: 'information', label: 'Information', items: [item('About', '/info/about'), item('Discover', '/discover'), item('Events', '/events'), item('News', '/news'), item('History', '/info/history'), item('Hotlines', '/services/hotlines')] },
   ])
 
   assert.deepEqual(menus.map(menu => menu.key), ['services', 'discover', 'municipality'])
@@ -18,11 +18,11 @@ test('combines related public menus and removes repeated destinations', () => {
   const urls = key => menus.find(menu => menu.key === key).items.map(entry => entry.url)
   assert.ok(urls('services').includes('/services/e-services/new-business'))
   assert.equal(urls('services').filter(url => url === '/services/hotlines').length, 1)
-  assert.ok(urls('discover').includes('/tourism'))
+  assert.ok(urls('discover').includes('/discover'))
   assert.ok(urls('discover').includes('/events'))
   assert.ok(urls('municipality').includes('/accessibility'))
   assert.ok(urls('municipality').includes('/info/history'))
-  assert.ok(!urls('municipality').includes('/tourism'))
+  assert.ok(!urls('municipality').includes('/discover'))
   assert.ok(!urls('municipality').includes('/news'))
 })
 

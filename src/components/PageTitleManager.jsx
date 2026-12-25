@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { routeTitles } from '../routes';
 import { usePublicConfig } from '../context/PublicConfig';
+import { ROUTE_SEO, SITE_NAME, siteGraph } from '../seo/siteMetadata';
 
 export default function PageTitleManager() {
   const { pathname } = useLocation();
@@ -14,43 +15,85 @@ export default function PageTitleManager() {
       let element = document.head.querySelector(`meta[${attribute}="${key}"]`);
       if (!element) { element = document.createElement('meta'); element.setAttribute(attribute, key); document.head.appendChild(element); }
       element.content = value;
-      element.dataset.homepageMetadata = 'true';
+      element.dataset.seo = 'true';
     };
-    setMeta('name', 'robots', privatePage ? 'noindex, nofollow' : 'index, follow');
-    if (pathname !== '/') return undefined;
-    document.head.querySelectorAll('[data-homepage-metadata]').forEach(element => element.remove());
+    setMeta('name', 'robots', privatePage ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+
     let origin = window.location.origin;
     try { const configured = new URL(settings['general.url']); if (['https:', 'http:'].includes(configured.protocol) && !configured.username && !configured.password) origin = configured.origin; } catch { /* Use the current public origin. */ }
-    const title = `${settings['general.company'] || settings['general.name'] || 'Municipality of Getafe'}, Bohol | Home`;
-    const description = 'Find Getafe municipal services, requirements, office contacts, public advisories, news, and upcoming events.';
-    document.title = title;
-    setMeta('name', 'description', description);
-    setMeta('name', 'twitter:title', title);
-    setMeta('name', 'twitter:description', description);
-    setMeta('name', 'twitter:image', origin + '/assets/Getafe_Bohol_1.jpg');
-    setMeta('name', 'twitter:image:alt', 'Getafe, Bohol - Municipality of Getafe');
-    setMeta('property', 'og:title', title);
-    setMeta('property', 'og:description', description);
-    setMeta('property', 'og:site_name', settings['general.company'] || settings['general.name'] || 'Municipality of Getafe');
-    setMeta('property', 'og:type', 'website');
-    setMeta('property', 'og:url', origin + '/');
-    setMeta('property', 'og:image', origin + '/assets/Getafe_Bohol_1.jpg');
-    setMeta('property', 'og:image:alt', 'Getafe, Bohol - Municipality of Getafe');
-    setMeta('name', 'twitter:card', 'summary_large_image');
-    const canonical = document.createElement('link'); canonical.rel = 'canonical'; canonical.href = origin + '/'; document.head.appendChild(canonical);
-    const structured = document.createElement('script'); structured.type = 'application/ld+json';
-    structured.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'GovernmentOrganization', name: settings['general.company'] || settings['general.name'], url: origin + '/', telephone: settings['contact.phone'] || undefined, email: settings['contact.email'] || settings['general.supportEmail'] || undefined, address: { '@type': 'PostalAddress', streetAddress: settings['contact.address'] || undefined,  } });
-    document.head.appendChild(structured);
-    return () => { canonical.remove(); structured.remove(); document.head.querySelectorAll('[data-homepage-metadata]').forEach(element => element.remove()); };
+
+    // The server already rendered this route's metadata. Replacing it on a
+    // client-side navigation keeps the canonical and sharing tags in step.
+    const seo = ROUTE_SEO[pathname];
+    const brand = settings['general.name'] || 'Getafe';
+    const title = pathname === '/'
+      ? `${SITE_NAME} | Municipality of Getafe, Bohol, Philippines`
+      : seo ? `${seo.title} | ${brand}, Bohol` : null;
+    const description = seo ? seo.description : null;
+    const canonicalHref = `${origin}${pathname === '/' ? '/' : pathname}`;
+    const image = origin + '/assets/Getafe_Bohol_1.jpg';
+    const imageAlt = 'Getafe, Bohol - Municipality of Getafe';
+
+    let canonical = document.head.querySelector('link[rel="canonical"]');
+    if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+    canonical.href = canonicalHref;
+
+    if (title && description && !privatePage) {
+      document.title = title;
+      setMeta('name', 'description', description);
+      setMeta('name', 'twitter:card', 'summary_large_image');
+      setMeta('name', 'twitter:title', title);
+      setMeta('name', 'twitter:description', description);
+      setMeta('name', 'twitter:image', image);
+      setMeta('name', 'twitter:image:alt', imageAlt);
+      setMeta('property', 'og:title', title);
+      setMeta('property', 'og:description', description);
+      setMeta('property', 'og:site_name', SITE_NAME);
+      setMeta('property', 'og:type', 'website');
+      setMeta('property', 'og:url', canonicalHref);
+      setMeta('property', 'og:image', image);
+      setMeta('property', 'og:image:alt', imageAlt);
+    }
+
+    // One graph on a stable @id, replaced in place, so no page ever carries a
+    // second conflicting Organization or WebSite declaration.
+    const previous = document.head.querySelector('script[type="application/ld+json"][data-seo]');
+    if (previous) previous.remove();
+    if (!privatePage) {
+      const graph = siteGraph(origin, settings);
+      if (title && description) {
+        graph.push({
+          '@type': 'WebPage',
+          '@id': `${canonicalHref}#webpage`,
+          url: canonicalHref,
+          name: title,
+          description,
+          isPartOf: { '@id': `${origin}/#website` },
+          about: { '@id': `${origin}/#organization` },
+          inLanguage: settings['general.locale'] || 'en-PH',
+        });
+      }
+      const structured = document.createElement('script');
+      structured.type = 'application/ld+json';
+      structured.dataset.seo = 'true';
+      structured.textContent = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph });
+      document.head.appendChild(structured);
+    }
+    return undefined;
   }, [pathname, settings]);
 
   useEffect(() => {
     // Error views own their title because resource errors can occur on valid
     // routes that otherwise have a different page title.
     if (document.querySelector('.route-status-page h1')) return;
+    // A route with curated SEO metadata already set its own document title.
+    if (pathname === '/' || ROUTE_SEO[pathname]) {
+      setAnnouncement(ROUTE_SEO[pathname]?.title || 'Home');
+      return;
+    }
     const dynamicTitle = Object.entries(routeTitles).find(([pattern]) => pattern.includes(':') && matchPath({ path: pattern, end: true }, pathname))?.[1];
     const title = routeTitles[pathname] || dynamicTitle || 'Page not found';
-    document.title = pathname === '/' ? `${settings['general.company'] || settings['general.name'] || 'Municipality of Getafe'}, Bohol | Home` : `${settings['general.name'] || 'Getafe'} | ${title}`;
+    document.title = `${settings['general.name'] || 'Getafe'} | ${title}`;
     setAnnouncement(title);
   }, [pathname, settings['general.name']]);
 

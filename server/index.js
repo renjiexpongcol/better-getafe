@@ -3686,20 +3686,50 @@ app.use('/uploads', (req, res, next) => {
 });
 app.use('/uploads', publicMediaAccess({ getMediaByStoragePath, validateObjectKey }));
 app.use('/uploads', express.static(path.resolve(config.values['storage.localPath'] || 'data/uploads')));
-const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/info/sitemap', '/contact', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/services/hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/weather', '/news', '/discover', '/tourism', '/events'];
+const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/departments', '/info/sitemap', '/contact', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/services/hotlines', '/emergency-hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/weather', '/news', '/resolutions', '/data', '/discover', '/events'];
 app.get('/sitemap.xml', async (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
-  let routes = [...crawlableRoutes];
+  // The canonical origin prevents a preview deployment from publishing a
+  // sitemap of URLs on a hostname that must not be indexed.
+  const origin = siteUrl(req);
+  const entries = crawlableRoutes.map((route) => ({ loc: route, priority: route === '/' ? '1.0' : '0.8', changefreq: route === '/' ? 'daily' : 'weekly' }));
   try {
     const records = await getBarangays();
-    routes = routes.concat(records.map((item) => `/barangays/${item.id}`));
+    entries.push(...records.map((item) => ({ loc: `/barangays/${item.id}`, priority: '0.6', changefreq: 'monthly' })));
   } catch { /* Keep the core sitemap available if CMS data is unavailable. */ }
-  const urls = routes.map((route) => `<url><loc>${origin}${route}</loc></url>`).join('');
-  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
+  try {
+    // Only published, non-future articles belong in the sitemap; this mirrors
+    // the RSS filter so drafts and scheduled posts are never advertised.
+    const published = (await getNewsArticles())
+      .filter((article) => article.status === 'published' && article.published_at && new Date(article.published_at) <= new Date() && article.slug);
+    for (const article of published) {
+      const section = article.content_type === 'resolution' ? 'resolutions' : 'news';
+      entries.push({ loc: `/${section}/${encodeURIComponent(article.slug)}`, lastmod: article.updated_at || article.published_at, priority: '0.7', changefreq: 'monthly' });
+    }
+  } catch { /* Core routes stay available when the CMS cannot be read. */ }
+  const seen = new Set();
+  const urls = entries.filter((entry) => !seen.has(entry.loc) && seen.add(entry.loc)).map((entry) => {
+    const lastmod = entry.lastmod && !Number.isNaN(new Date(entry.lastmod).getTime()) ? `<lastmod>${new Date(entry.lastmod).toISOString().slice(0, 10)}</lastmod>` : '';
+    return `<url><loc>${xmlEscape(origin + entry.loc)}</loc>${lastmod}<changefreq>${entry.changefreq}</changefreq><priority>${entry.priority}</priority></url>`;
+  }).join('');
+  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
 });
 app.get('/robots.txt', (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
-  res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /auth\nDisallow: /app\nDisallow: /admin\nDisallow: /api/\nDisallow: /uploads/\nSitemap: ${origin}/sitemap.xml\n`);
+  // The canonical origin keeps the advertised sitemap on the indexed hostname
+  // even when a preview or apex host serves the request.
+  const origin = siteUrl(req);
+  res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send([
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /auth',
+    'Disallow: /app',
+    'Disallow: /admin',
+    'Disallow: /api/',
+    'Disallow: /uploads/',
+    'Disallow: /search?',
+    '',
+    `Sitemap: ${origin}/sitemap.xml`,
+    '',
+  ].join('\n'));
 });
 // server/index.js lives one directory below the Vite output directory in
 // both the repository and the production image.
@@ -3741,12 +3771,16 @@ app.use('/assets', express.static(path.join(distDirectory, 'assets'), {
     if (readCookies(res.req.headers.cookie).getafe_cache === 'off') res.set('Cache-Control', 'no-store, max-age=0');
   },
 }));
-app.get('/', async (req, res, next) => {
+// Crawlers index the HTML they are served without executing the SPA, so every
+// document response carries the metadata and structured data for its own route.
+const renderDocument = async (req, res, next, pathname) => {
   try {
     const html = await (await import('node:fs/promises')).readFile(path.join(distDirectory, 'index.html'), 'utf8');
-    res.set('Cache-Control', 'no-store').type('html').send(homepageMetadata(html, siteUrl(req), Object.fromEntries(publicConfigKeys.map(key => [key, config.get(key)]))));
+    const settings = Object.fromEntries(publicConfigKeys.map(key => [key, config.get(key)]));
+    res.set('Cache-Control', 'no-store').type('html').send(homepageMetadata(html, siteUrl(req), settings, pathname));
   } catch (error) { next(error); }
-});
+};
+app.get('/', (req, res, next) => renderDocument(req, res, next, '/'));
 app.use(express.static(distDirectory, {
   maxAge: process.env.NODE_ENV === 'production' ? '1y' : 0,
   immutable: process.env.NODE_ENV === 'production',
@@ -3755,15 +3789,14 @@ app.use(express.static(distDirectory, {
     else if (readCookies(res.req.headers.cookie).getafe_cache === 'off') res.set('Cache-Control', 'no-store, max-age=0');
   },
 }));
-app.use((req, res) => {
+app.use((req, res, next) => {
   // A request with a file extension is an asset/API typo, not an SPA route.
   // Return a real 404 instead of serving index.html with text/html.
   if (path.extname(req.path)) return res.status(404).type('text/plain').send('Not found');
   if (!['GET', 'HEAD'].includes(req.method) || !req.accepts('html')) {
     return res.status(404).type('text/plain').send('Not found');
   }
-  res.set('Cache-Control', 'no-store');
-  res.sendFile(path.join(distDirectory, 'index.html'));
+  return renderDocument(req, res, next, req.path);
 });
 
 // Keep parser and route failures in the JSON API contract. This must follow

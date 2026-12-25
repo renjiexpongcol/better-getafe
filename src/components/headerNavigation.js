@@ -19,7 +19,7 @@ export const DEFAULT_PUBLIC_MENUS = [
     label: 'Discover',
     items: [
       { name: 'Destinations', url: '/discover', description: 'Explore places around Getafe', icon: 'Compass' },
-      { name: 'Tourism', url: '/tourism', description: 'Plan a visit to Getafe', icon: 'Map' },
+      
       { name: 'Events & meetings', url: '/events', description: 'See upcoming municipal events', icon: 'CalendarDays' },
     ],
   },
@@ -44,7 +44,6 @@ export const DEFAULT_PUBLIC_MENUS = [
 const ROUTE_GROUP = new Map([
   ['/accessibility', 'municipality'],
   ['/discover', 'discover'],
-  ['/tourism', 'discover'],
   ['/events', 'discover'],
   ['/resolutions', 'municipality'],
   ['/live', 'municipality'],

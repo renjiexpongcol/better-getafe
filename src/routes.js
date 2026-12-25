@@ -131,7 +131,6 @@ export const routeTitles = {
   '/resolutions/:slug': 'SB Resolution',
   '/news/:slug': 'News Article',
   '/events/:slug': 'Event',
-  '/tourism': 'Tourism in Getafe',
   '/discover': 'Discover Getafe',
   '/discover/:slug': 'Destination',
   '/events': 'Gallery of Events',
@@ -219,7 +218,7 @@ export const pageRoutes = routeManifest.map(({ file, path }) => {
 export const publicRoutes = pageRoutes.filter((r) => !r.path.includes(':') && !HIDDEN_ROUTES.includes(r.path) && !r.path.startsWith('/app/') && !r.path.startsWith('/auth/') && !r.path.startsWith('/admin'))
 
 // Display labels + order for the sitemap groups.
-const groupOrder = ['home', 'info', 'services', 'data', 'weather', 'dashboard', 'app', 'tourism', 'discover', 'events', 'news', 'legal']
+const groupOrder = ['home', 'info', 'services', 'data', 'weather', 'dashboard', 'app', 'discover', 'tourism', 'events', 'news', 'legal']
 const groupLabels = {
   home: 'Home',
   info: 'Information',
@@ -229,7 +228,7 @@ const groupLabels = {
   dashboard: 'Citizen Dashboard',
   app: 'Citizen Portal',
   news: 'News & Updates',
-  tourism: 'Tourism guides',
+  tourism: 'Island destinations',
   discover: 'Discover Getafe',
   events: 'Gallery of Events',
   legal: 'Legal',

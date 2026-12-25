@@ -27,8 +27,9 @@
     { "source": "/ready", "destination": "/api" },
     { "source": "/rss.xml", "destination": "/api" },
     { "source": "/sitemap.xml", "destination": "/api" },
+    { "source": "/robots.txt", "destination": "/api" },
     { "source": "/uploads/:path*", "destination": "/api" },
-    { "source": "/((?!api(?:/|$)|assets(?:/|$)|uploads(?:/|$)).*)", "destination": "/index.html" }
+    { "source": "/((?!api(?:/|$)|assets(?:/|$)|uploads(?:/|$)).*)", "destination": "/api" }
   ],
   "headers": [
     { "source": "/(.*)", "headers": [

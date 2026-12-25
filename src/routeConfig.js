@@ -128,5 +128,6 @@ export const LEGACY_REDIRECTS = [
   ['/info/officials', '/officials'],
   ['/services/barangays', '/barangays'],
   ['/services/barangay-services', '/barangays'],
+  ['/tourism', '/discover'],
 ]
 

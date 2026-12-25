@@ -1,17 +1,153 @@
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]))
+const json = value => JSON.stringify(value).replaceAll('<', '\\u003c')
 
-// Sharing crawlers often do not execute the SPA. Supply public metadata in the
-// initial HTML using the same centrally configured origin as the sitemap.
-export function homepageMetadata(html, siteUrl, settings = {}) {
+// Google derives a site name from the WebSite node, so "Better Getafe" has to
+// be the name on a stable @id that every page's structured data points back to.
+export const SITE_NAME = 'Better Getafe'
+export const ORGANIZATION_NAME = 'Municipality of Getafe, Bohol'
+const DEFAULT_IMAGE = '/assets/Getafe_Bohol_1.jpg'
+const IMAGE_ALT = 'Getafe, Bohol - Municipality of Getafe'
+
+// Titles and descriptions are unique per route: duplicates across pages make
+// Google pick its own snippet and suppress the branded site name.
+const HOME_TITLE = `${SITE_NAME} | Municipality of Getafe, Bohol, Philippines`
+const HOME_DESCRIPTION = 'Explore the Municipality of Getafe, Bohol through Better Getafe, your digital municipal information portal for public services, government announcements, local news, events, municipal offices, and community information.'
+
+export const ROUTE_METADATA = Object.freeze({
+  '/': { title: HOME_TITLE, description: HOME_DESCRIPTION },
+  '/info/about': { title: 'About Getafe, Bohol', description: 'Learn about the Municipality of Getafe, Bohol - its people, geography, barangays, and the local government serving the community.' },
+  '/info/history': { title: 'History of Getafe', description: 'The history of Getafe, Bohol, from its founding to the present-day municipality and its cultural heritage.' },
+  '/officials': { title: 'Municipal Officials', description: 'Directory of elected officials of the Municipality of Getafe, Bohol, including the Mayor, Vice Mayor, and Sangguniang Bayan members.' },
+  '/departments': { title: 'Departments & Offices', description: 'Municipal departments and offices of Getafe, Bohol, with the services each office provides to residents.' },
+  '/barangays': { title: 'Barangays of Getafe', description: 'Directory of the barangays of Getafe, Bohol, with barangay officials, profiles, and community information.' },
+  '/services': { title: 'Public Services', description: 'Municipal services of Getafe, Bohol - requirements, procedures, and the offices that handle each request.' },
+  '/services/directory': { title: 'Service Directory', description: 'Browse the complete directory of public services offered by the Municipality of Getafe, Bohol.' },
+  '/services/certificates': { title: 'Certificates & IDs', description: 'Civil registry documents and identification services in Getafe, Bohol, with requirements and procedures.' },
+  '/services/hotlines': { title: 'Emergency Hotlines', description: 'Emergency contact numbers for Getafe, Bohol - police, fire, medical, rescue, and disaster response.' },
+  '/emergency-hotlines': { title: 'Emergency Hotline Directory', description: 'Published emergency hotline numbers for police, fire, ambulance, rescue, and disaster response in Getafe, Bohol.' },
+  '/services/business-trade': { title: 'Business & Trade Services', description: 'Business registration, permits, and trade services for enterprises operating in Getafe, Bohol.' },
+  '/services/education': { title: 'Education & Scholarships', description: 'Education programs, scholarships, and student assistance offered in Getafe, Bohol.' },
+  '/services/health': { title: 'Health Services', description: 'Healthcare services, medical assistance, and public health programs in Getafe, Bohol.' },
+  '/news': { title: 'News & Announcements', description: 'Official news, public advisories, and government announcements from the Municipality of Getafe, Bohol.' },
+  '/events': { title: 'Events & Meetings', description: 'Upcoming municipal events, public meetings, and community activities in Getafe, Bohol.' },
+  '/discover': { title: 'Discover Getafe', description: 'Discover the islands, mangrove forests, beaches, and destinations of Getafe, Bohol, Philippines.' },
+  '/weather': { title: 'Weather Updates', description: 'Current weather conditions, forecasts, and storm advisories for Getafe, Bohol, Philippines.' },
+  '/contact': { title: 'Contact the Municipality', description: 'Contact information for the Municipality of Getafe, Bohol - municipal offices, hours, and how to reach local government staff.' },
+  '/resolutions': { title: 'Sangguniang Bayan Resolutions', description: 'Resolutions and ordinances published by the Sangguniang Bayan of Getafe, Bohol.' },
+  '/data': { title: 'Open Data & Statistics', description: 'Open municipal data, statistics, and published datasets for Getafe, Bohol.' },
+  '/accessibility': { title: 'Accessibility', description: 'Accessibility features and assistive options available on the Better Getafe municipal portal.' },
+  '/info/sitemap': { title: 'Sitemap', description: 'Complete index of public pages on the Better Getafe municipal portal.' },
+  '/legal': { title: 'Legal Information', description: 'Legal notices, privacy policy, and terms of use for the Better Getafe municipal portal.' },
+  '/legal/privacy': { title: 'Privacy Policy', description: 'How the Municipality of Getafe handles personal information collected through the Better Getafe portal.' },
+  '/legal/terms': { title: 'Terms of Use', description: 'Terms and conditions governing the use of the Better Getafe municipal portal.' },
+  '/legal/cookies': { title: 'Cookie Policy', description: 'How the Better Getafe municipal portal uses cookies and local storage.' },
+})
+
+function resolveOrigin(siteUrl) {
   const url = new URL(siteUrl)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Invalid public site URL')
-  const origin = url.origin
-  const name = settings['general.company'] || settings['general.name'] || 'Municipality of Getafe'
-  const title = `${name}, Bohol | Home`
-  const description = 'Find Getafe municipal services, requirements, office contacts, public advisories, news, and upcoming events.'
-  const organization = { '@context': 'https://schema.org', '@type': 'GovernmentOrganization', name, url: origin + '/', address: { '@type': 'PostalAddress', streetAddress: settings['contact.address'] || undefined } }
-  const image = `${origin}/assets/Getafe_Bohol_1.jpg`
-  const imageAlt = 'Getafe, Bohol - Municipality of Getafe'
-  const tags = `\n<link rel="canonical" href="${escape(origin)}/" data-homepage-metadata>\n<meta property="og:site_name" content="${escape(name)}" data-homepage-metadata>\n<meta property="og:title" content="${escape(title)}" data-homepage-metadata>\n<meta property="og:description" content="${escape(description)}" data-homepage-metadata>\n<meta property="og:type" content="website" data-homepage-metadata>\n<meta property="og:url" content="${escape(origin)}/" data-homepage-metadata>\n<meta property="og:image" content="${escape(image)}" data-homepage-metadata>\n<meta property="og:image:alt" content="${escape(imageAlt)}" data-homepage-metadata>\n<meta name="twitter:card" content="summary_large_image" data-homepage-metadata>\n<meta name="twitter:title" content="${escape(title)}" data-homepage-metadata>\n<meta name="twitter:description" content="${escape(description)}" data-homepage-metadata>\n<meta name="twitter:image" content="${escape(image)}" data-homepage-metadata>\n<meta name="twitter:image:alt" content="${escape(imageAlt)}" data-homepage-metadata>\n<script type="application/ld+json" data-homepage-metadata>${JSON.stringify(organization).replaceAll('<', '\\u003c')}</script>\n`
-  return html.replace('</head>', tags + '</head>')
+  return url.origin
+}
+
+// A single Organization + WebSite graph with stable @id values. Every page's
+// WebPage node references these instead of repeating a competing declaration.
+export function siteGraph(origin, settings = {}) {
+  const organizationId = `${origin}/#organization`
+  const socials = [settings['general.facebookUrl']].filter(value => typeof value === 'string' && /^https:\/\//.test(value))
+  const organization = {
+    '@type': 'GovernmentOrganization',
+    '@id': organizationId,
+    name: settings['general.company'] || settings['general.name'] || ORGANIZATION_NAME,
+    alternateName: SITE_NAME,
+    url: `${origin}/`,
+    logo: { '@type': 'ImageObject', url: `${origin}/assets/getafe-seal.png` },
+    image: `${origin}${DEFAULT_IMAGE}`,
+    areaServed: { '@type': 'AdministrativeArea', name: 'Getafe, Bohol, Philippines' },
+    address: { '@type': 'PostalAddress', addressLocality: 'Getafe', addressRegion: 'Bohol', addressCountry: 'PH' },
+  }
+  // Only publish contact details the municipality has actually configured.
+  if (settings['contact.address']) organization.address.streetAddress = settings['contact.address']
+  if (settings['contact.phone']) organization.telephone = settings['contact.phone']
+  const email = settings['contact.email'] || settings['general.supportEmail']
+  if (email) organization.email = email
+  if (socials.length) organization.sameAs = socials
+  const website = {
+    '@type': 'WebSite',
+    '@id': `${origin}/#website`,
+    name: SITE_NAME,
+    alternateName: [ORGANIZATION_NAME, 'Municipality of Getafe'],
+    url: `${origin}/`,
+    publisher: { '@id': organizationId },
+    inLanguage: settings['general.locale'] || 'en-PH',
+    potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${origin}/search?q={search_term_string}` }, 'query-input': 'required name=search_term_string' },
+  }
+  return [organization, website]
+}
+
+export function metadataForPath(pathname, settings = {}) {
+  const entry = ROUTE_METADATA[pathname]
+  const brand = settings['general.name'] || 'Getafe'
+  if (!entry) return null
+  if (pathname === '/') return { title: entry.title, description: entry.description }
+  // Suffixing the brand keeps every title unique while naming the site.
+  return { title: `${entry.title} | ${brand}, Bohol`, description: entry.description }
+}
+
+// Sharing crawlers and Googlebot's initial fetch do not execute the SPA, so the
+// metadata for each public route is rendered into the delivered HTML.
+export function homepageMetadata(html, siteUrl, settings = {}, pathname = '/') {
+  const origin = resolveOrigin(siteUrl)
+  const route = metadataForPath(pathname, settings)
+  const isPrivate = /^\/(auth|app|admin)(\/|$)/.test(pathname)
+  const title = route ? route.title : `${SITE_NAME} | ${settings['general.name'] || 'Municipality of Getafe'}, Bohol`
+  const description = route ? route.description : ROUTE_METADATA['/'].description
+  const canonical = `${origin}${pathname === '/' ? '/' : pathname}`
+  const image = `${origin}${DEFAULT_IMAGE}`
+  const siteName = SITE_NAME
+
+  const graph = [...siteGraph(origin, settings)]
+  if (route && !isPrivate) {
+    graph.push({
+      '@type': 'WebPage',
+      '@id': `${canonical}#webpage`,
+      url: canonical,
+      name: title,
+      description,
+      isPartOf: { '@id': `${origin}/#website` },
+      about: { '@id': `${origin}/#organization` },
+      inLanguage: settings['general.locale'] || 'en-PH',
+      primaryImageOfPage: { '@type': 'ImageObject', url: image },
+    })
+  }
+  const structuredData = { '@context': 'https://schema.org', '@graph': graph }
+
+  const tags = [
+    `<title data-seo>${escape(title)}</title>`,
+    `<meta name="description" content="${escape(description)}" data-seo>`,
+    `<link rel="canonical" href="${escape(canonical)}" data-seo>`,
+    `<meta name="robots" content="${isPrivate ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'}" data-seo>`,
+    `<meta property="og:site_name" content="${escape(siteName)}" data-seo>`,
+    `<meta property="og:title" content="${escape(title)}" data-seo>`,
+    `<meta property="og:description" content="${escape(description)}" data-seo>`,
+    `<meta property="og:type" content="website" data-seo>`,
+    `<meta property="og:url" content="${escape(canonical)}" data-seo>`,
+    `<meta property="og:locale" content="${escape((settings['general.locale'] || 'en-PH').replace('-', '_'))}" data-seo>`,
+    `<meta property="og:image" content="${escape(image)}" data-seo>`,
+    `<meta property="og:image:alt" content="${escape(IMAGE_ALT)}" data-seo>`,
+    `<meta name="twitter:card" content="summary_large_image" data-seo>`,
+    `<meta name="twitter:title" content="${escape(title)}" data-seo>`,
+    `<meta name="twitter:description" content="${escape(description)}" data-seo>`,
+    `<meta name="twitter:image" content="${escape(image)}" data-seo>`,
+    `<meta name="twitter:image:alt" content="${escape(IMAGE_ALT)}" data-seo>`,
+    `<script type="application/ld+json" data-seo>${json(structuredData)}</script>`,
+  ].join('\n')
+
+  // Replace the build-time placeholders so no stale canonical or duplicate
+  // title survives alongside the rendered values.
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/i, '')
+    .replace(/<meta\s+name="description"[\s\S]*?>/i, '')
+    .replace(/<link\s+rel="canonical"[^>]*>/i, '')
+    .replace(/<meta\s+(?:property|name)="(?:og|twitter):[^"]*"[^>]*>/gi, '')
+    .replace('</head>', `${tags}\n</head>`)
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useDestinations } from '../../services/destinations'
+import DiscoverSpotlight from './DiscoverSpotlight'
 import './Discover.css'
 
 const fallbackImages = [
@@ -148,16 +149,18 @@ export default function Discover() {
           <div className="discover-featured" id="discover-destinations">
             <div className="discover-featured-heading">
               <div><h2>Find your Getafe</h2></div>
-              <Link to="/tourism" className="discover-all-guides">Tourism guides <ArrowRight size={16} aria-hidden="true" /></Link>
+              <a href="#discover-spotlight" className="discover-all-guides">Island highlights <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
             {loading ? <DestinationCarouselSkeleton /> : error ? (
               <div className="discover-load-error" role="alert"><p>Destinations could not be loaded.</p><button type="button" onClick={retry}>Try again</button></div>
             ) : destinations.length ? <DestinationCarousel destinations={destinations} onActiveChange={handleActiveDestinationChange} /> : (
-              <div className="discover-load-error"><p>Destination guides are being prepared.</p><Link to="/tourism">Explore tourism in Getafe <ArrowRight size={15} aria-hidden="true" /></Link></div>
+              <div className="discover-load-error"><p>Destination guides are being prepared.</p><Link to="/events">See upcoming events in Getafe <ArrowRight size={15} aria-hidden="true" /></Link></div>
             )}
           </div>
         </div>
       </section>
+
+      <DiscoverSpotlight />
 
       {!loading && !error && destinations.length > 0 && (offset > 0 || offset + destinations.length < (data?.total || 0)) && <nav className="discover-pagination" aria-label="Destination pages">
         {offset > 0 && <button className="btn btn-primary" onClick={() => { setOffset(offset - 100); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Previous destinations</button>}
