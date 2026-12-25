@@ -60,6 +60,7 @@ import { installQaTesterRoutes } from './src/services/qaTesterRoutes.js';
 import { recordQaTesterAudit } from './src/services/qaTesterAudit.js';
 import { installStaffRoutes } from './src/services/staffRoutes.js';
 import { installAccessManagementRoutes } from './src/services/accessManagementRoutes.js';
+import { installStreamingRoutes } from './src/services/streamingRoutes.js';
 import { installDeveloperFeedbackRoutes } from './src/services/developerFeedbackRoutes.js';
 import { installSchoolRoutes } from './src/services/schoolRoutes.js';
 import { effectiveAccessFor, hasAccess, requireAccess, audit } from './src/services/authorizationService.js';
@@ -350,7 +351,7 @@ app.use(async (req, res, next) => {
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   if (process.env.NODE_ENV === 'production') {
     if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; media-src 'self' https://*.blob.core.windows.net; style-src 'self' 'unsafe-inline' https:; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; media-src 'self' https://*.blob.core.windows.net; style-src 'self' 'unsafe-inline' https:; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'");
   }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && /^\/api\//i.test(req.path)) {
     const cookies = readCookies(req.headers.cookie);
@@ -403,7 +404,7 @@ app.use('/api/eservices/payment-webhooks', express.json({ limit: '64kb', verify:
 app.use('/api/integrations/webhooks', express.json({ limit: '64kb', verify: (req, _res, bytes) => { req.rawBody = Buffer.from(bytes); } }));
 // Large open-data selections are split into provider-sized batches after parsing.
 app.use('/api/public-data/datasets', express.json({ limit: '64mb' }));
-app.use(express.json({ limit: '8mb' }));
+app.use(express.json({ limit: '8mb', verify: (req, _res, bytes) => { if (req.originalUrl?.split('?')[0] === '/api/streaming/webhooks/cloudflare') req.rawBody = Buffer.from(bytes); } }));
 app.use((req, res, next) => { if (req.body === undefined || req.body === null) req.body = {}; next(); });
 app.use((error, req, res, next) => {
   if (error?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Malformed JSON request.', request_id: req.requestId });
@@ -2176,6 +2177,7 @@ installAdminUsersRoutes(app, admin);
 installQaTesterRoutes(app, admin);
 installStaffRoutes(app, admin);
 installAccessManagementRoutes(app, admin, { presenceForAccounts });
+installStreamingRoutes(app, { admin });
 installDeveloperFeedbackRoutes(app, admin);
 installSchoolRoutes(app, getCmsPool);
 installErrorCenterRoutes(app, admin);

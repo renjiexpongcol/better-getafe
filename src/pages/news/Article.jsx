@@ -12,6 +12,35 @@ import { trackContentView } from '../../services/websiteAnalytics.js'
 import { publicApi } from '../../services/apiClient'
 import ReportModal from '../../components/ReportModal'
 const reasons = ['Not relevant to me', 'Outdated article', 'Duplicate article', 'Misleading title', 'Poor image quality or visual defects', 'Offensive', 'Suspected AI or Bot created', 'Intellectual property violation']
+function createVideoSoundIcon(muted) {
+  const namespace = 'http://www.w3.org/2000/svg'
+  const icon = document.createElementNS(namespace, 'svg')
+  icon.setAttribute('viewBox', '0 0 24 24')
+  icon.setAttribute('width', '20')
+  icon.setAttribute('height', '20')
+  icon.setAttribute('fill', 'none')
+  icon.setAttribute('stroke', 'currentColor')
+  icon.setAttribute('stroke-width', '2')
+  icon.setAttribute('stroke-linecap', 'round')
+  icon.setAttribute('stroke-linejoin', 'round')
+  icon.setAttribute('aria-hidden', 'true')
+  const speaker = document.createElementNS(namespace, 'path')
+  speaker.setAttribute('d', 'M11 5 6 9H2v6h4l5 4V5z')
+  icon.append(speaker)
+  if (muted) {
+    const mute = document.createElementNS(namespace, 'path')
+    mute.setAttribute('d', 'm22 9-6 6m0-6 6 6')
+    icon.append(mute)
+  } else {
+    const nearWave = document.createElementNS(namespace, 'path')
+    nearWave.setAttribute('d', 'M15.54 8.46a5 5 0 0 1 0 7.07')
+    const farWave = document.createElementNS(namespace, 'path')
+    farWave.setAttribute('d', 'M19.07 4.93a10 10 0 0 1 0 14.14')
+    icon.append(nearWave, farWave)
+  }
+  return icon
+}
+
 export default function Article({ resourceType = 'article' }) {
   const { slug } = useParams(); const location = useLocation(); const [article, setArticle] = useState(null); const [related, setRelated] = useState([]); const [error, setError] = useState(''); const [requestFailure, setRequestFailure] = useState(null); const [notFound, setNotFound] = useState(false); const [reaction, setReaction] = useState(null); const [notice, setNotice] = useState(''); const [moreOpen, setMoreOpen] = useState(false); const [reportOpen, setReportOpen] = useState(false); const [selectedReasons, setSelectedReasons] = useState([]); const [feedback, setFeedback] = useState(''); const [includeScreenshot, setIncludeScreenshot] = useState(false); const [screenshotError, setScreenshotError] = useState(''); const [screenshotPreview, setScreenshotPreview] = useState(''); const [sending, setSending] = useState(false); const [reportState, setReportState] = useState('idle'); const [reportError, setReportError] = useState(''); const reportTriggerRef = useRef(null)
   const body = String(article?.content || '').replace(/^\s*<h[1-3][^>]*>\s*.*?<\/h[1-3]>\s*/i, '')
@@ -66,39 +95,62 @@ export default function Article({ resourceType = 'article' }) {
     if (!root) return undefined
     const added = []
     root.querySelectorAll('video').forEach(video => {
+      const parent = video.parentNode
+      if (!parent) return
+      const frame = document.createElement('span')
+      frame.className = 'article-video-frame article-inline-video-frame'
+      parent.insertBefore(frame, video)
+      frame.append(video)
       video.muted = true
       video.autoplay = true
       video.loop = true
       video.playsInline = true
       video.controls = false
+      video.disablePictureInPicture = true
+      video.disableRemotePlayback = true
+      video.setAttribute('controlslist', 'nodownload noplaybackrate noremoteplayback')
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = 'article-video-sound-toggle article-inline-sound-toggle'
-      button.textContent = 'Turn sound on'
+      button.className = 'article-video-sound-toggle'
       button.setAttribute('aria-pressed', 'false')
+      button.setAttribute('aria-label', 'Turn video sound on')
+      button.title = 'Turn video sound on'
+      button.append(createVideoSoundIcon(true))
       const toggleSound = async () => {
         if (video.muted) {
           video.muted = false
           try {
             await video.play()
-            button.textContent = 'Mute video'
             button.setAttribute('aria-pressed', 'true')
+            button.setAttribute('aria-label', 'Mute video')
+            button.title = 'Mute video'
+            button.replaceChildren(createVideoSoundIcon(false))
           } catch {
             video.muted = true
+            button.setAttribute('aria-pressed', 'false')
+            button.setAttribute('aria-label', 'Turn video sound on')
+            button.title = 'Turn video sound on'
+            button.replaceChildren(createVideoSoundIcon(true))
           }
         } else {
           video.muted = true
-          button.textContent = 'Turn sound on'
           button.setAttribute('aria-pressed', 'false')
+          button.setAttribute('aria-label', 'Turn video sound on')
+          button.title = 'Turn video sound on'
+          button.replaceChildren(createVideoSoundIcon(true))
         }
       }
+      const suppressVideoMenu = event => { if (event.target === video) event.preventDefault() }
       button.addEventListener('click', toggleSound)
-      video.insertAdjacentElement('afterend', button)
-      added.push({ button, toggleSound })
+      frame.addEventListener('contextmenu', suppressVideoMenu)
+      frame.append(button)
+      added.push({ button, toggleSound, frame, video, parent, suppressVideoMenu })
     })
-    return () => added.forEach(({ button, toggleSound }) => {
+    return () => added.forEach(({ button, toggleSound, frame, video, parent, suppressVideoMenu }) => {
       button.removeEventListener('click', toggleSound)
-      button.remove()
+      frame.removeEventListener('contextmenu', suppressVideoMenu)
+      parent.insertBefore(video, frame)
+      frame.remove()
     })
   }, [article?.id, body])
   useEffect(() => { if (!notice) return undefined; const timer = setTimeout(() => setNotice(''), 3500); return () => clearTimeout(timer) }, [notice])

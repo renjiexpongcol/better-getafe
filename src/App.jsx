@@ -247,6 +247,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
               return <>
                 <Route path="/app" element={<ProtectedRoute><AppEntry><CanonicalRoute scope="app">{Dashboard && <Dashboard />}</CanonicalRoute></AppEntry></ProtectedRoute>} />
                 <Route path="/app/staff" element={<ProtectedRoute staff><CanonicalRoute scope="staff">{Staff && <Staff />}</CanonicalRoute></ProtectedRoute>} />
+                <Route path="/app/staff/streaming" element={<ProtectedRoute staff>{Staff && <Staff />}</ProtectedRoute>} />
                 <Route path="/app/staff/requests" element={<ProtectedRoute staff>{Staff && <Staff />}</ProtectedRoute>} />
                 <Route path="/app/staff/profile" element={<ProtectedRoute staff>{Staff && <Staff />}</ProtectedRoute>} />
                 <Route path="/app/staff/security" element={<ProtectedRoute staff>{Staff && <Staff />}</ProtectedRoute>} />

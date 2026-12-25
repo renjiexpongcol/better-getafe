@@ -27,7 +27,7 @@ export default function ArticleVideo({ src, title, className = '' }) {
     }
   }
 
-  return <div className="article-video-frame">
+  return <div className="article-video-frame" onContextMenu={event => { if (event.target instanceof HTMLVideoElement) event.preventDefault() }}>
     <video
       ref={videoRef}
       className={className}
@@ -43,9 +43,15 @@ export default function ArticleVideo({ src, title, className = '' }) {
       onContextMenu={event => event.preventDefault()}
       aria-label={`Video for ${title}`}
     />
-    <button className="article-video-sound-toggle" type="button" onClick={toggleSound} aria-pressed={soundEnabled}>
-      {soundEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-      {soundEnabled ? 'Mute video' : 'Turn sound on'}
+    <button
+      className="article-video-sound-toggle"
+      type="button"
+      onClick={toggleSound}
+      aria-label={soundEnabled ? 'Mute video' : 'Turn video sound on'}
+      title={soundEnabled ? 'Mute video' : 'Turn video sound on'}
+      aria-pressed={soundEnabled}
+    >
+      {soundEnabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
     </button>
   </div>
 }

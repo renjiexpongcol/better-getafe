@@ -23,11 +23,12 @@ const AiContentStudio = lazy(() => import('../../components/AiContentStudio'));
 const WebsiteAnalytics = lazy(() => import('../../components/WebsiteAnalytics'));
 const AdminNewsletter = lazy(() => import('../../components/AdminNewsletter'));
 const AdminAccessManagement = lazy(() => import('../../components/AdminAccessManagement'));
+const AdminLiveStreaming = lazy(() => import('../../components/AdminLiveStreaming'));
 const AdminDeveloperFeedback = lazy(() => import('../../components/AdminDeveloperFeedback'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import "../../citizen.css";
 import "./AdminDashboard.css";
-import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen, CalendarDays } from "lucide-react";
+import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen, CalendarDays, Radio } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
 import { getProtectedRouteState } from '../../routeConfig';
 import { roleLabels } from '../../components/roleLabels';
@@ -236,7 +237,7 @@ const toLocalDateTimeInput = value => {
   const pad = number => String(number).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
-const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, 'developer-feedback': ClipboardList, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, calendar: CalendarDays, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
+const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, 'developer-feedback': ClipboardList, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, calendar: CalendarDays, streaming: Radio, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
 const blank = {
   title: "",
   slug: "",
@@ -1068,6 +1069,7 @@ export default function Admin() {
   const navigationGroups = [
     ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["public-content", "Public content"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
     ["Community", [["calendar", "Calendar Management"]]],
+    ["Broadcasting", [["streaming", "Live Streaming Management"]]],
     ["E-Services", [["service-catalog", "Service Catalog"]]],
     ["Analytics", [["website-analytics", "Website Analytics"]]],
     ["Engineering", [["developer-feedback", "Developer QA & feedback"]]],
@@ -1139,6 +1141,7 @@ export default function Admin() {
         {tab === 'developer-feedback' && <AdminDeveloperFeedback user={user} canManage={can('developer.feedback.manage')} />}
         {tab === 'emergency' && <AdminEmergencyManagement user={user} />}
         {tab === 'calendar' && <AdminCalendarManagement canManage={can('calendar.manage')} canVerify={can('calendar.verify')} canSync={can('calendar.sync')} />}
+        {tab === 'streaming' && <AdminLiveStreaming user={user} />}
         {notice && (
           <div
             className={`cms-toast toast-${settings?.values?.["notifications.toastPosition"] || "top-right"}`}

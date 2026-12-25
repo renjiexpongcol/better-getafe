@@ -20,6 +20,27 @@ export const permissionCatalog = [
     ['emergency.settings.manage','Manage emergency settings','Configure public directory and verification settings.'],
     ['emergency.audit.read','View emergency audit logs','Review changes to emergency information.'],
   ].map(([id,label,description])=>[id,'Emergency Management',label,description,true]),
+  ...[
+    ['streaming.dashboard.view','View streaming dashboard','Open the municipal streaming workspace.'],
+    ['streaming.broadcasts.view','View broadcasts','View authorized broadcast records and status.'],
+    ['streaming.broadcasts.create','Create broadcasts','Create municipal broadcast schedules and records.'],
+    ['streaming.broadcasts.update','Edit broadcasts','Edit authorized broadcast details and schedules.'],
+    ['streaming.broadcasts.operate','Operate broadcasts','Manage operational broadcast state and event inputs.'],
+    ['streaming.broadcasts.publish','Publish broadcasts','Make an approved broadcast available to the public.'],
+    ['streaming.schedule.view','View streaming schedule','View the authorized municipal broadcast schedule.'],
+    ['streaming.schedule.manage','Manage streaming schedule','Create and coordinate municipal broadcast schedules.'],
+    ['streaming.teams.manage','Manage streaming teams','Create teams and assign municipal employees.'],
+    ['streaming.groups.manage','Manage streaming groups','Manage streaming groups and group types.'],
+    ['streaming.permissions.manage','Manage streaming permissions','Create and assign streaming-specific permissions.',true],
+    ['streaming.config.manage','Manage Cloudflare configuration','Manage approved Cloudflare Stream settings.',true],
+    ['streaming.credentials.view','View OBS credentials','Retrieve authorized RTMPS stream credentials.',true],
+    ['streaming.credentials.create_event','Create event credentials','Create event-scoped Cloudflare Live Inputs.',true],
+    ['streaming.credentials.rotate','Rotate OBS credentials','Revoke and rotate Cloudflare stream keys.',true],
+    ['streaming.archives.manage','Manage video archives','Review and publish authorized recordings.'],
+    ['streaming.analytics.view','View streaming analytics','Review broadcast and viewer analytics.'],
+    ['streaming.activity.view','View streaming activity','Review streaming administration audit events.',true],
+    ['streaming.emergency.manage','Manage emergency broadcasts','Manage authorized emergency broadcast procedures.',true],
+  ].map(([permission,label,description,sensitive=false])=>[permission,'Live Streaming',label,description,sensitive]),
   ...['view','configure','connect','disconnect','test','logs.view','credentials.rotate','jobs.retry'].map(action => [`integrations.${action}`, 'Integrations', `Integrations ${action.replaceAll('.', ' ')}`, 'Municipality-wide connector administration; CMS only.', true]),
   ['integrations.api_keys.view', 'Integrations', 'View external API keys', 'Review API clients without seeing their secrets.', true],
   ['integrations.api_keys.manage', 'Integrations', 'Manage external API keys', 'Create, rotate, disable, and revoke external API credentials.', true],
@@ -270,11 +291,24 @@ async function loadEffectiveAccess(user, resource) {
   const db = await ensureBootstrapMembership(user)
   const groups = await db.prepare('SELECT g.* FROM auth_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? AND g.enabled=TRUE AND g.archived_at IS NULL ORDER BY g.name').all(user.id)
   const entries = new Map()
-  if (!groups.length) return { groups, permissions: [] }
   const ids = groups.map(group => group.id)
   const placeholders = ids.map(() => '?').join(',')
-  const allPermissions = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id IN (${placeholders})`).all(...ids)
-  const allPolicies = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id IN (${placeholders}) AND p.enabled=TRUE`).all(...ids)
+  let allPermissions = [], allPolicies = []
+  if (ids.length) {
+    allPermissions = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id IN (${placeholders})`).all(...ids)
+    allPolicies = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id IN (${placeholders}) AND p.enabled=TRUE`).all(...ids)
+    // Streaming group-type permissions are inherited through the same effective
+    // access result used by the rest of the portal. Keep old installations
+    // available while migration 075 is pending.
+    try {
+      const inherited = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_permissions p
+        JOIN streaming_group_type_permissions tp ON tp.permission_id=p.id
+        JOIN streaming_group_profiles gp ON gp.group_type_id=tp.group_type_id
+        JOIN streaming_group_types gt ON gt.id=gp.group_type_id AND gt.is_active=TRUE
+        WHERE gp.group_id IN (${placeholders})`).all(...ids)
+      allPermissions.push(...inherited)
+    } catch (error) { if (error.code !== '42P01') throw error }
+  }
   for (const group of groups) {
     const permissions = allPermissions.filter(row => row.access_group_id === group.id)
     const policies = allPolicies.filter(row => row.access_group_id === group.id)
@@ -295,6 +329,15 @@ async function loadEffectiveAccess(user, resource) {
       entries.set(permission.id, current)
     }
   }
+  try {
+    const direct = await db.prepare(`SELECT p.* FROM auth_permissions p JOIN streaming_user_permissions up ON up.permission_id=p.id WHERE up.user_id=?`).all(user.id)
+    for (const permission of direct) {
+      const current = entries.get(permission.id) || { id: permission.id, category: permission.category, label: permission.label, description: permission.description, allowed: false, denied: false, sources: [] }
+      current.allowed = true
+      current.sources.push({ userId: user.id, group: null, allowed: true, policies: [] })
+      entries.set(permission.id, current)
+    }
+  } catch (error) { if (error.code !== '42P01') throw error }
   const permissions = [...entries.values()].map(permission => ({ ...permission, allowed: permission.allowed && !permission.denied })).sort((a, b) => a.id.localeCompare(b.id))
   return { groups, permissions }
 }

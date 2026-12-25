@@ -28,9 +28,11 @@ export const MODULE_REGISTRY = {
     reports: { path: ROUTES.staff.root, permission: 'reports.view', title: 'Reports' },
     notifications: { path: ROUTES.staff.notifications, permission: 'notifications.view', title: 'Notifications' },
     help: { path: ROUTES.staff.help, permission: 'help.view', title: 'Help and support' },
+    streaming: { path: ROUTES.staff.streaming, permission: 'streaming.dashboard.view', title: 'My Streaming Dashboard' },
   },
   admin: {
     'public-content': { permission: 'content.news.manage', title: 'Public content' },
+    streaming: { permission: 'streaming.dashboard.view', title: 'Live Streaming Management' },
     integrations: { permission: 'integrations.view', anyPermissions: ['integrations.api_keys.view', 'integrations.api_keys.manage'], title: 'Integrations' },
     'service-catalog': { permission: 'services.catalog.view', title: 'Service catalog' },
     search: { permission: 'search.manage', title: 'Search management' },

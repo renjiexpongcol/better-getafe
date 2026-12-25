@@ -39,6 +39,7 @@ export const ROUTES = freeze({
     request: id => `/app/staff/requests/${encodeURIComponent(id)}`,
     notifications: '/app/staff/notifications',
     help: '/app/staff/help',
+    streaming: '/app/staff/streaming',
   }),
   admin: freeze({
     root: '/admin',
@@ -64,6 +65,7 @@ export const ROUTES = freeze({
     settings: '/admin/settings',
     ai: '/admin/ai',
     developerFeedback: '/admin/developer-feedback',
+    streaming: '/admin/streaming',
     setting: category => `/admin/settings/${settingsCategorySlug(category)}`,
   }),
 })
@@ -99,6 +101,7 @@ export const ADMIN_MODULE_PATHS = freeze({
   'system-settings': '/admin/settings/general',
   ai: '/admin/ai',
   'developer-feedback': ROUTES.admin.developerFeedback,
+  streaming: ROUTES.admin.streaming,
 })
 
 export const STAFF_MODULE_PATHS = freeze({
@@ -110,6 +113,7 @@ export const STAFF_MODULE_PATHS = freeze({
   'request-management': ROUTES.staff.requests,
   notifications: ROUTES.staff.notifications,
   help: ROUTES.staff.help,
+  streaming: ROUTES.staff.streaming,
 })
 
 export const APP_MODULE_PATHS = freeze({

@@ -1,7 +1,7 @@
 import { StaffOperationsDashboard, StaffApplicationsQueue } from '../../components/StaffOperations'
 const StaffAccount = lazy(() => import('../../components/StaffAccount'))
 import { lazy, useEffect, useRef, useState } from 'react'
-import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu, ShieldCheck } from 'lucide-react'
+import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu, ShieldCheck, Radio } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { requestJson } from '../../services/apiTransport'
 import { invalidateRouteRequestCache, routeRequest } from '../../services/routeRequests'
@@ -16,6 +16,7 @@ import FulfillmentNoteModal from './FulfillmentNoteModal'
 const StaffRequestModal = lazy(() => import('./StaffRequestModal'))
 const StaffEservices = lazy(() => import('../../components/StaffEservices'))
 const StaffUtilityPages = lazy(() => import('../../components/StaffUtilityPages'))
+const StreamingWorkspace = lazy(() => import('../../components/StreamingWorkspace'))
 import { ROUTES, staffLocation } from '../../routeRegistry'
 import { hasPermission } from '@getafe/auth-client'
 import { roleLabels } from '../../components/roleLabels'
@@ -163,6 +164,7 @@ export default function StaffSysparm() {
           {can('staff.dashboard.view') && <Link className={objectId === 'dashboard' ? 'active' : ''} to={ROUTES.staff.root}><LayoutDashboard size={18} />Dashboard</Link>}
           {can('requests.view') && <Link className={objectId === 'request-management' ? 'active' : ''} to={ROUTES.staff.requests}><ClipboardList size={18} />Service requests</Link>}
           {can('requests.department.view') && <Link className={objectId === 'e-service-requests' ? 'active' : ''} to="/app/staff/e-requests"><ClipboardList size={18}/>E-service requests</Link>}
+          {can('streaming.dashboard.view') && <Link className={objectId === 'streaming' ? 'active' : ''} to={ROUTES.staff.streaming}><Radio size={18}/>My Streaming Dashboard</Link>}
           {can('requests.department.view') && <><span className="staff-nav-label">Department queues</span><Link to="/app/staff/e-requests?status=&assigned=me">My assigned requests</Link><Link to="/app/staff/e-requests?status=&assigned=unassigned">Unassigned requests</Link>{can('requests.department.approve') && <Link to="/app/staff/e-requests?status=FOR_APPROVAL">Pending approvals</Link>}<Link to="/app/staff/e-requests?status=COMPLETED">Completed requests</Link></>}
           {!can('requests.department.view')&&can('requests.view')&&<><span className="staff-nav-label">Service queues</span><Link to="/app/staff/requests?assigned=me">My assigned requests</Link><Link to="/app/staff/requests?assigned=unassigned">Unassigned requests</Link><Link to="/app/staff/requests?status=completed">Completed requests</Link></>}
           {can('requests.department.view')?<Link to="/app/staff/e-requests?status=NEEDS_INFORMATION">Correspondence</Link>:can('requests.view')&&<Link to="/app/staff/requests?status=needs_information">Correspondence</Link>}
@@ -182,7 +184,7 @@ export default function StaffSysparm() {
         </header>
         <div className="staff-content">
           {error && <div className="staff-error" role="alert">{error}</div>}
-          {objectId === 'e-service-requests' ? <StaffEservices /> : ['profile','security'].includes(objectId) ? <StaffAccount module={objectId}/> : ['notifications','help'].includes(objectId) ? <StaffUtilityPages module={objectId}/> : objectId === 'dashboard' ? <StaffOperationsDashboard/> : <StaffApplicationsQueue/>}
+          {objectId === 'e-service-requests' ? <StaffEservices /> : objectId === 'streaming' ? <StreamingWorkspace user={user}/> : ['profile','security'].includes(objectId) ? <StaffAccount module={objectId}/> : ['notifications','help'].includes(objectId) ? <StaffUtilityPages module={objectId}/> : objectId === 'dashboard' ? <StaffOperationsDashboard/> : <StaffApplicationsQueue/>}
           {selectedRequest && <StaffRequestModal selectedRequest={selectedRequest} requestLoading={requestLoading} requestStatus={requestStatus} setRequestStatus={setRequestStatus} requestNote={requestNote} setRequestNote={setRequestNote} requestError={requestError} requestNotice={requestNotice} savingRequest={savingRequest||assigningRequest} onAssignmentBusy={busy=>{operationRef.current=busy;setAssigningRequest(busy)}} closeRequest={closeRequest} saveRequest={saveRequest} requestFile={requestFile} setRequestFile={setRequestFile} uploadingFile={uploadingFile} uploadRequestFile={uploadRequestFile} canUpdate={can('requests.update')} requestVisibility={requestVisibility} setRequestVisibility={setRequestVisibility} canAssign={can('requests.assign')} canApprove={can('documents.approve')} canComplete={can('requests.complete')&&can('requests.close')} onAssigned={updated=>{if(currentRecordRef.current===updated.id)setSelectedRequest(updated)}} canUpload={can('documents.process')}/>}
           {fulfillmentOpen && selectedRequest && <FulfillmentNoteModal previousStatus={selectedRequest.status || 'submitted'} nextStatus={requestStatus} onClose={() => setFulfillmentOpen(false)} onConfirm={confirmFulfillment} saving={savingRequest} error={fulfillmentError}/>} 
         </div>

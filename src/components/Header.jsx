@@ -234,6 +234,7 @@ export default function Header({ featuresEnabled = true }) {
             </div>
           ))}
           <NavLink to="/news" className={({isActive}) => isActive ? "active" : ""}>News</NavLink>
+          <NavLink to="/live" className={() => location.pathname.startsWith('/live') ? "active" : ""}>Live broadcasts</NavLink>
           <NavLink
             to="/app"
             className={({isActive}) => isActive ? 'mobile-nav-eservices active' : 'mobile-nav-eservices'}

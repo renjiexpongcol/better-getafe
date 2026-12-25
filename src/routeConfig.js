@@ -49,6 +49,8 @@ export const routeOverrides = {
   './pages/data/Barangays.jsx': '/data/barangays',
   './pages/data/BarangayStatistics.jsx': '/data/barangays/:slug',
   './pages/app/StaffSysparm.jsx': '/app/staff',
+  './pages/live/Broadcast.jsx': '/live/:slug',
+  './pages/live/Live.jsx': '/live',
 }
 
 const nonPageFiles = new Set([
