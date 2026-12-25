@@ -13,7 +13,7 @@ const EXPLORE_LINKS = [
   ['Barangays of Getafe', '/barangays'], ['Municipal Services', '/services'], ['Services & Departments', '/services/directory'],
   ['Emergency Hotlines', '/emergency-hotlines'], ['News & Updates', '/news'], ['Live broadcasts', '/live'], ['Weather Updates', '/weather'],
   ['Discover Getafe', '/discover'], ['Gallery of Events', '/events'],
-  ['Accessibility', '/accessibility'], ['Sitemap', '/info/sitemap'], ['Open Data & Statistics', '/data'],
+  ['Frequently Asked Questions', '/help'], ['Accessibility', '/accessibility'], ['Sitemap', '/info/sitemap'], ['Open Data & Statistics', '/data'],
 ].map(([name, url]) => ({ name, url }))
 const GOV_LINKS = [
   ['GOV.PH', 'https://www.gov.ph/'], ['Open Data Philippines', 'https://data.gov.ph/'],
