@@ -111,7 +111,6 @@
     "@getafe/auth-client": "0.0.0",
     "@getafe/design-system": "0.0.0",
     "@getafe/ui": "0.0.0",
-    "@supabase/supabase-js": "^2.119.2",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",
     "@tiptap/extension-link": "^3.35.1",

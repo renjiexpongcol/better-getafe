@@ -6,10 +6,10 @@
     "No endpoint is marked operational merely because it was discovered."
   ],
   "summary": {
-    "scannedFiles": 733,
+    "scannedFiles": 704,
     "handlers": 861,
-    "sqlQueries": 1820,
-    "applicationSQL": 1702,
+    "sqlQueries": 1808,
+    "applicationSQL": 1690,
     "declaredTables": 226,
     "migrations": 81
   },
@@ -1200,7 +1200,6 @@
       "frontend": [
         "src/services/securityFetch.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminErrorLogs.jsx",
         "src/components/AdminPrivacyRequests.jsx",
         "src/components/AdminQaTesters.jsx",
@@ -1245,7 +1244,6 @@
         "src/pages/app/Setup.jsx",
         "src/pages/app/StaffSysparm.jsx",
         "src/pages/dashboard/Profile.jsx",
-        "src/hooks/useOpenStats.js",
         "src/pages/app/Settings.jsx",
         "src/pages/news/Article.jsx",
         "src/pages/events/EventArticle.jsx",
@@ -1269,7 +1267,6 @@
         "src/components/EserviceUI.jsx",
         "src/components/BusinessBillingPanel.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/components/ServiceCatalog.jsx",
         "src/components/ServiceDetails.jsx",
@@ -1314,7 +1311,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -1378,8 +1374,7 @@
         "src/services/weatherClient.js",
         "src/components/HeaderWeather.jsx",
         "src/pages/weather/Weather.jsx",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -1442,7 +1437,6 @@
       "frontend": [
         "src/services/publicError.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminErrorLogs.jsx",
         "src/components/AdminPrivacyRequests.jsx",
         "src/components/AdminQaTesters.jsx",
@@ -1464,7 +1458,6 @@
         "src/pages/app/Services.jsx",
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
-        "src/components/HomeSectionBoundary.jsx",
         "src/components/RouteStatusPages.jsx",
         "src/App.jsx",
         "src/main.jsx",
@@ -1506,7 +1499,6 @@
         "src/components/EserviceUI.jsx",
         "src/components/BusinessBillingPanel.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/components/ServiceCatalog.jsx",
         "src/pages/services/BarangayServices.jsx",
@@ -1575,7 +1567,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/Footer.jsx",
         "src/components/Header.jsx",
@@ -1621,8 +1612,7 @@
         "src/components/PolicyWorkspace.jsx",
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
-        "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js"
+        "src/components/StableAvatar.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -1687,7 +1677,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -1706,7 +1695,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -1763,7 +1751,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -1841,9 +1828,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -1988,7 +1973,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -2007,7 +1991,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -2056,7 +2039,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -2135,9 +2117,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -2245,7 +2225,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           325,
           505
@@ -2453,7 +2433,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           233,
           326,
@@ -2566,7 +2546,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           233,
           326,
@@ -4618,7 +4598,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           325,
           505
@@ -5341,7 +5321,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -5360,7 +5339,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -5417,7 +5395,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -5496,9 +5473,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -5595,7 +5570,6 @@
         "src/pages/events/EventArticle.jsx",
         "src/components/AuthBranding.jsx",
         "src/pages/auth/Login.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -6234,7 +6208,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -6253,7 +6226,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -6308,7 +6280,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -6383,9 +6354,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -6744,7 +6713,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -6763,7 +6731,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -6818,7 +6785,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -6893,9 +6859,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -7194,7 +7158,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -7213,7 +7176,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -7268,7 +7230,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -7343,9 +7304,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -7608,7 +7567,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -7627,7 +7585,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -7682,7 +7639,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -7757,9 +7713,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -7900,7 +7854,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -7919,7 +7872,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -7974,7 +7926,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -8049,9 +8000,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -8153,7 +8102,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -8172,7 +8120,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -8227,7 +8174,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -8302,9 +8248,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -8476,9 +8420,7 @@
         "external": [],
         "computedSQL": false
       },
-      "frontend": [
-        "src/components/PopularServiceLinks.jsx"
-      ],
+      "frontend": [],
       "verification": "not_executed",
       "missingDeclaredTables": []
     },
@@ -9423,8 +9365,8 @@
           "server/src/services/storage.js#validObjectKey"
         ],
         "sql": [
-          1189,
-          1190,
+          1177,
+          1178,
           221
         ],
         "configuration": [
@@ -11097,17 +11039,17 @@
           308,
           313,
           322,
-          986,
-          987,
-          988,
-          989,
-          990,
-          991,
-          992,
-          993,
-          994,
-          995,
-          996
+          974,
+          975,
+          976,
+          977,
+          978,
+          979,
+          980,
+          981,
+          982,
+          983,
+          984
         ],
         "configuration": [
           "AUTH_LOCAL_FALLBACK",
@@ -11214,17 +11156,17 @@
           308,
           313,
           322,
-          986,
-          987,
-          988,
-          989,
-          990,
-          991,
-          992,
-          993,
-          994,
-          995,
-          996
+          974,
+          975,
+          976,
+          977,
+          978,
+          979,
+          980,
+          981,
+          982,
+          983,
+          984
         ],
         "configuration": [
           "AUTH_LOCAL_FALLBACK",
@@ -11770,7 +11712,6 @@
         "src/App.jsx",
         "src/main.jsx",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -11826,7 +11767,6 @@
         "src/components/EmployeeSelect.jsx",
         "src/components/EserviceUI.jsx",
         "src/components/BusinessBillingPanel.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -11854,7 +11794,6 @@
         "src/pages/newsletter/Subscribe.jsx",
         "src/pages/newsletter/Unsubscribe.jsx",
         "src/components/OpenStreetMap.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/PasswordChangeModal.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/components/ResidentAiAssistant.jsx",
@@ -11894,7 +11833,6 @@
         "src/pages/info/Resolutions.jsx",
         "src/pages/news/News.jsx",
         "src/context/ResidentPreferencesContext.jsx",
-        "src/hooks/useOpenStats.js",
         "src/pages/community/CivicTechCommunity.jsx",
         "src/pages/data/MunicipalData.jsx",
         "src/pages/departments/Department.jsx",
@@ -11914,7 +11852,6 @@
         "src/pages/data/statisticalReport.js",
         "src/components/StatisticalReportTable.jsx",
         "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx",
         "src/components/RouteStatusPages.jsx",
         "src/pages/info/OfficialProfile.jsx",
         "src/pages/services/BarangayOfficial.jsx",
@@ -12364,7 +12301,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12430,7 +12366,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12520,7 +12455,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12597,7 +12531,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12670,7 +12603,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12729,7 +12661,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12806,7 +12737,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12877,7 +12807,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -12949,7 +12878,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -13031,7 +12959,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -13126,7 +13053,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -13236,7 +13162,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -13309,7 +13234,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -13374,7 +13298,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -13456,7 +13379,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx",
         "src/pages/admin/Admin.jsx"
       ],
@@ -13499,7 +13421,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/EmployeeProfile.jsx",
         "src/components/EmployeeSelect.jsx"
       ],
@@ -13537,7 +13458,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/EmployeeProfile.jsx",
         "src/components/EmployeeSelect.jsx"
       ],
@@ -13576,7 +13496,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/EmployeeProfile.jsx",
         "src/components/EmployeeSelect.jsx"
       ],
@@ -13614,7 +13533,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/EmployeeProfile.jsx",
         "src/components/EmployeeSelect.jsx"
       ],
@@ -13662,7 +13580,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/EmployeeProfile.jsx",
         "src/components/EmployeeSelect.jsx"
       ],
@@ -13777,7 +13694,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/EmployeeProfile.jsx",
         "src/components/EmployeeSelect.jsx"
       ],
@@ -13892,7 +13808,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/EmployeeProfile.jsx",
         "src/components/EmployeeSelect.jsx"
       ],
@@ -13972,7 +13887,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -13991,7 +13905,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -14047,7 +13960,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -14127,9 +14039,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -14206,6 +14116,10 @@
           "server/src/services/aiResidentAssistant.js#verifiedEmergencySources",
           "server/src/services/aiRoutes.js#anonymous:21",
           "server/src/services/aiRoutes.js#anonymous:22",
+          "server/src/services/assistantCitations.js#citationsForAnswer",
+          "server/src/services/assistantCitations.js#citedNumbers",
+          "server/src/services/assistantCitations.js#take",
+          "server/src/services/assistantCitations.js#validUrl",
           "server/src/services/authSecurity.js#actionThrottle",
           "server/src/services/authState.js#stateKey",
           "server/src/services/authState.js#stateTransaction",
@@ -16390,12 +16304,12 @@
           "src/data/residentContact.js#validMobile"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
           326,
           505,
           566,
@@ -16669,12 +16583,12 @@
           "server/src/services/postgresPool.js#acquirePostgresPool"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
           326,
           505
         ],
@@ -16742,16 +16656,16 @@
           "server/src/services/sms.js#smsConfigured"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
-          1150,
-          1151,
-          1152,
-          1153,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1138,
+          1139,
+          1140,
+          1141,
           326,
           505,
           580,
@@ -16801,7 +16715,7 @@
           "server/src/services/residentPreferences.js#supportedValues"
         ],
         "sql": [
-          1234
+          1222
         ],
         "configuration": [],
         "external": [],
@@ -16859,8 +16773,8 @@
           "server/src/services/residentPreferences.js#validatePreferencePatch"
         ],
         "sql": [
-          1234,
-          1235
+          1222,
+          1223
         ],
         "configuration": [],
         "external": [],
@@ -16989,12 +16903,12 @@
           "server/src/services/postgresPool.js#acquirePostgresPool"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
           326,
           505,
           583
@@ -17496,18 +17410,18 @@
           "server/src/services/storage.js#writeCitizenFile"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           326,
           505,
           591,
@@ -17613,18 +17527,18 @@
           "server/src/services/submissionPersistence.js#submissionId"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           326,
           505,
           595,
@@ -17769,18 +17683,18 @@
           "server/src/services/redisInfrastructure.js#enqueueEmail"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           326,
           505,
           598,
@@ -17994,21 +17908,21 @@
           "server/src/services/submissionPersistence.js#submissionId"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
-          1539,
-          1540,
-          1541,
+          1527,
+          1528,
+          1529,
           326,
           505,
           565
@@ -18138,18 +18052,18 @@
           "server/src/services/redisInfrastructure.js#enqueueEmail"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           221,
           326,
           479,
@@ -18331,7 +18245,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -18350,7 +18263,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -18407,7 +18319,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -18487,9 +18398,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": [
@@ -18578,7 +18487,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -18597,7 +18505,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -18653,7 +18560,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -18733,9 +18639,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -18816,7 +18720,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -18835,7 +18738,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -18891,7 +18793,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -18971,9 +18872,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -21180,7 +21079,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -21342,7 +21240,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -21404,7 +21301,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -21504,7 +21400,6 @@
         "src/components/AdminEservices.jsx",
         "src/components/BusinessBillingPanel.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -21588,7 +21483,6 @@
         "src/components/AdminEservices.jsx",
         "src/components/BusinessBillingPanel.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -21904,7 +21798,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -21965,7 +21858,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22026,7 +21918,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22088,7 +21979,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22150,7 +22040,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22212,7 +22101,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22274,7 +22162,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22336,7 +22223,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22398,7 +22284,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22460,7 +22345,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22599,7 +22483,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22819,7 +22702,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22881,7 +22763,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -22943,7 +22824,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -23019,7 +22899,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -23087,7 +22966,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -23536,7 +23414,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -24040,17 +23917,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24092,17 +23969,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24144,17 +24021,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24196,17 +24073,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24248,17 +24125,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24302,17 +24179,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24354,17 +24231,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24399,12 +24276,12 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1013,
-          1014,
-          1015,
-          1016,
-          1017,
-          997
+          1001,
+          1002,
+          1003,
+          1004,
+          1005,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -24446,17 +24323,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -24493,11 +24370,11 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1018,
-          1163,
-          1191,
-          1192,
-          997
+          1006,
+          1151,
+          1179,
+          1180,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -24539,15 +24416,15 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1003,
-          1004,
-          1005,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          991,
+          992,
+          993
         ],
         "configuration": [
           "VERCEL"
@@ -24591,13 +24468,13 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1019,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997
+          1007,
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -24632,11 +24509,11 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1020,
-          1021,
-          1022,
-          1023,
-          997
+          1008,
+          1009,
+          1010,
+          1011,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -24673,11 +24550,11 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1020,
-          1021,
-          1022,
-          1023,
-          997
+          1008,
+          1009,
+          1010,
+          1011,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -24714,8 +24591,8 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1024,
-          997
+          1012,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -24768,9 +24645,9 @@
           "server/src/services/trafficProtection.js#resolveServicePrincipal"
         ],
         "sql": [
-          1025,
-          1026,
-          997
+          1013,
+          1014,
+          985
         ],
         "configuration": [
           "AUTH_LOCAL_FILE",
@@ -24814,7 +24691,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -24833,7 +24709,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -24890,7 +24765,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -24969,9 +24843,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -25001,13 +24873,13 @@
           "server/src/services/psgcSyncService.js#getPsgcSyncState"
         ],
         "sql": [
-          1027,
-          1028,
-          1029,
-          1030,
-          1191,
-          1192,
-          997
+          1015,
+          1016,
+          1017,
+          1018,
+          1179,
+          1180,
+          985
         ],
         "configuration": [],
         "external": [],
@@ -25035,7 +24907,7 @@
           "server/src/services/municipalDataRoutes.js#anonymous:369"
         ],
         "sql": [
-          1031
+          1019
         ],
         "configuration": [],
         "external": [],
@@ -25075,8 +24947,8 @@
           "server/src/services/storage.js#uploadObject"
         ],
         "sql": [
-          1032,
-          1033
+          1020,
+          1021
         ],
         "configuration": [
           "AZURE_STORAGE_INSTALLATION_ID",
@@ -25133,7 +25005,7 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1034,
+          1022,
           490,
           491,
           492,
@@ -25172,7 +25044,7 @@
           "server/src/services/psgcSyncService.js#syncGetafePsgc"
         ],
         "sql": [
-          1035
+          1023
         ],
         "configuration": [],
         "external": [],
@@ -25200,8 +25072,8 @@
           "server/src/services/municipalDataRoutes.js#anonymous:463"
         ],
         "sql": [
-          1036,
-          1037
+          1024,
+          1025
         ],
         "configuration": [],
         "external": [],
@@ -25230,7 +25102,7 @@
           "server/src/services/municipalDataRoutes.js#positiveInt"
         ],
         "sql": [
-          1038
+          1026
         ],
         "configuration": [],
         "external": [],
@@ -25292,19 +25164,13 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1006,
-          1007,
-          1008,
-          1009,
-          1010,
-          1011,
-          1012,
-          1039,
-          1040,
-          1041,
-          1042,
-          1043,
-          1044,
+          1000,
+          1027,
+          1028,
+          1029,
+          1030,
+          1031,
+          1032,
           490,
           491,
           492,
@@ -25315,7 +25181,13 @@
           497,
           498,
           499,
-          500
+          500,
+          994,
+          995,
+          996,
+          997,
+          998,
+          999
         ],
         "configuration": [],
         "external": [],
@@ -25344,7 +25216,7 @@
           "server/src/services/municipalDataRoutes.js#anonymous:536"
         ],
         "sql": [
-          1045
+          1033
         ],
         "configuration": [],
         "external": [],
@@ -25406,15 +25278,15 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1046,
-          1047,
-          1048,
-          1049,
-          1050,
-          1051,
-          1052,
-          1053,
-          1054,
+          1034,
+          1035,
+          1036,
+          1037,
+          1038,
+          1039,
+          1040,
+          1041,
+          1042,
           490,
           491,
           492,
@@ -25454,10 +25326,10 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1055,
-          1056,
-          1057,
-          1058
+          1043,
+          1044,
+          1045,
+          1046
         ],
         "configuration": [],
         "external": [],
@@ -25485,8 +25357,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1059,
-          1060
+          1047,
+          1048
         ],
         "configuration": [],
         "external": [],
@@ -25516,10 +25388,10 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1061,
-          1062,
-          1063,
-          1064
+          1049,
+          1050,
+          1051,
+          1052
         ],
         "configuration": [],
         "external": [],
@@ -25548,7 +25420,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1065
+          1053
         ],
         "configuration": [],
         "external": [],
@@ -25577,7 +25449,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1066
+          1054
         ],
         "configuration": [],
         "external": [],
@@ -25605,7 +25477,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1067
+          1055
         ],
         "configuration": [],
         "external": [],
@@ -25635,9 +25507,9 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1068,
-          1069,
-          1070
+          1056,
+          1057,
+          1058
         ],
         "configuration": [],
         "external": [],
@@ -25665,7 +25537,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1071
+          1059
         ],
         "configuration": [],
         "external": [],
@@ -25715,7 +25587,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1072
+          1060
         ],
         "configuration": [],
         "external": [],
@@ -25744,8 +25616,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1073,
-          1074
+          1061,
+          1062
         ],
         "configuration": [],
         "external": [],
@@ -25772,7 +25644,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1075
+          1063
         ],
         "configuration": [],
         "external": [],
@@ -25803,8 +25675,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1076,
-          1077
+          1064,
+          1065
         ],
         "configuration": [],
         "external": [],
@@ -25833,7 +25705,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1078
+          1066
         ],
         "configuration": [],
         "external": [],
@@ -25885,8 +25757,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1079,
-          1080
+          1067,
+          1068
         ],
         "configuration": [],
         "external": [],
@@ -25940,10 +25812,10 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1166,
-          1167,
-          1168,
-          1169,
+          1154,
+          1155,
+          1156,
+          1157,
           490,
           491,
           492,
@@ -25962,7 +25834,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx"
       ],
       "verification": "not_executed",
@@ -26017,7 +25888,7 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1170,
+          1158,
           231,
           233,
           490,
@@ -26041,7 +25912,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx"
       ],
       "verification": "not_executed",
@@ -26092,11 +25962,11 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1171,
-          1172,
-          1173,
-          1174,
-          1175,
+          1159,
+          1160,
+          1161,
+          1162,
+          1163,
           483,
           490,
           491,
@@ -26116,7 +25986,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx"
       ],
       "verification": "not_executed",
@@ -26168,9 +26037,9 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
+          1153,
+          1164,
           1165,
-          1176,
-          1177,
           483,
           490,
           491,
@@ -26190,7 +26059,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx"
       ],
       "verification": "not_executed",
@@ -26241,10 +26109,10 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1178,
-          1179,
-          1180,
-          1181,
+          1166,
+          1167,
+          1168,
+          1169,
           483,
           490,
           491,
@@ -26264,7 +26132,6 @@
       },
       "frontend": [
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/PolicyWorkspace.jsx"
       ],
       "verification": "not_executed",
@@ -26290,7 +26157,6 @@
         "computedSQL": false
       },
       "frontend": [
-        "src/hooks/useOpenStats.js",
         "src/services/publicDataApi.js",
         "src/pages/data/Data.jsx",
         "src/pages/data/DatasetDetail.jsx",
@@ -26463,7 +26329,7 @@
           "server/src/services/statisticsService.js#validateQuery"
         ],
         "sql": [
-          1408
+          1396
         ],
         "configuration": [
           "STATISTICS_API_URL"
@@ -26539,7 +26405,6 @@
         "src/components/GeoCoordinatePicker.jsx",
         "src/components/MunicipalDataMap.jsx",
         "src/components/OpenStreetMap.jsx",
-        "src/components/BarangayModal.jsx",
         "src/pages/discover/Destination.jsx",
         "src/pages/tourism/Banacon.jsx",
         "src/pages/tourism/CorteParadise.jsx",
@@ -26567,7 +26432,7 @@
           "server/src/services/qaTesterRoutes.js#anonymous:45"
         ],
         "sql": [
-          1225
+          1213
         ],
         "configuration": [],
         "external": [],
@@ -26575,8 +26440,7 @@
       },
       "frontend": [
         "src/components/AdminQaTesters.jsx",
-        "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx"
+        "src/components/AdminAccessManagement.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -26618,9 +26482,9 @@
           "server/src/services/qaTesterRoutes.js#safeModules"
         ],
         "sql": [
-          1223,
-          1226,
-          1227,
+          1211,
+          1214,
+          1215,
           325
         ],
         "configuration": [
@@ -26637,8 +26501,7 @@
       },
       "frontend": [
         "src/components/AdminQaTesters.jsx",
-        "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx"
+        "src/components/AdminAccessManagement.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -26672,10 +26535,10 @@
           "server/src/services/qaTesterRoutes.js#safeModules"
         ],
         "sql": [
-          1223,
-          1224,
-          1228,
-          1229,
+          1211,
+          1212,
+          1216,
+          1217,
           325
         ],
         "configuration": [
@@ -26687,8 +26550,7 @@
       },
       "frontend": [
         "src/components/AdminQaTesters.jsx",
-        "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx"
+        "src/components/AdminAccessManagement.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -26723,9 +26585,9 @@
           "server/src/services/qaTesterRoutes.js#loadTester"
         ],
         "sql": [
-          1223,
-          1224,
-          1230
+          1211,
+          1212,
+          1218
         ],
         "configuration": [
           "AUTH_LOCAL_FILE",
@@ -26740,8 +26602,7 @@
       },
       "frontend": [
         "src/components/AdminQaTesters.jsx",
-        "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx"
+        "src/components/AdminAccessManagement.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -26762,8 +26623,8 @@
           "server/src/services/qaTesterRoutes.js#anonymous:132"
         ],
         "sql": [
-          1231,
-          1232
+          1219,
+          1220
         ],
         "configuration": [],
         "external": [],
@@ -26771,8 +26632,7 @@
       },
       "frontend": [
         "src/components/AdminQaTesters.jsx",
-        "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx"
+        "src/components/AdminAccessManagement.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -26796,9 +26656,9 @@
           "server/src/services/qaTesterRoutes.js#loadTester"
         ],
         "sql": [
-          1223,
-          1224,
-          1233
+          1211,
+          1212,
+          1221
         ],
         "configuration": [],
         "external": [],
@@ -26806,8 +26666,7 @@
       },
       "frontend": [
         "src/components/AdminQaTesters.jsx",
-        "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx"
+        "src/components/AdminAccessManagement.jsx"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -26891,10 +26750,10 @@
           "server/src/services/websiteAnalyticsRoutes.js#recordServerOperation"
         ],
         "sql": [
-          1354,
-          1355,
-          1356,
-          1542
+          1342,
+          1343,
+          1344,
+          1530
         ],
         "configuration": [
           "NODE_ENV",
@@ -26937,13 +26796,13 @@
           "server/src/services/websiteAnalyticsRoutes.js#rejectDisabledAnalytics"
         ],
         "sql": [
-          1357,
-          1358,
-          1359,
-          1360,
-          1361,
-          1362,
-          1542
+          1345,
+          1346,
+          1347,
+          1348,
+          1349,
+          1350,
+          1530
         ],
         "configuration": [
           "NODE_ENV",
@@ -26982,7 +26841,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -27001,7 +26859,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -27058,7 +26915,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -27137,9 +26993,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
-        "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx"
+        "src/services/publicError.js"
       ],
       "verification": "not_executed",
       "missingDeclaredTables": []
@@ -27163,7 +27017,7 @@
           "server/src/services/searchRoutes.js#reportDatabaseError"
         ],
         "sql": [
-          1363
+          1351
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -27199,11 +27053,11 @@
           "server/src/services/searchRoutes.js#validateSearchTopicPayload"
         ],
         "sql": [
-          1364,
-          1365,
-          1366,
-          1367,
-          1368
+          1352,
+          1353,
+          1354,
+          1355,
+          1356
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -27239,11 +27093,11 @@
           "server/src/services/searchRoutes.js#validateSearchTopicPayload"
         ],
         "sql": [
-          1364,
-          1365,
-          1366,
-          1367,
-          1368
+          1352,
+          1353,
+          1354,
+          1355,
+          1356
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -27279,8 +27133,8 @@
           "server/src/services/searchRoutes.js#reportDatabaseError"
         ],
         "sql": [
-          1369,
-          1370
+          1357,
+          1358
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -27793,7 +27647,7 @@
           "server/src/services/staffRoutes.js#ensureStaffPermission"
         ],
         "sql": [
-          1392,
+          1380,
           490,
           491,
           492,
@@ -27832,7 +27686,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -27898,7 +27751,7 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1393,
+          1381,
           490,
           491,
           492,
@@ -27937,7 +27790,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28009,7 +27861,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28088,7 +27939,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28166,11 +28016,11 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1379,
-          1385,
-          1386,
-          1387,
-          1389,
+          1367,
+          1373,
+          1374,
+          1375,
+          1377,
           490,
           491,
           492,
@@ -28209,7 +28059,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28295,13 +28144,13 @@
           "server/src/services/staffRoutes.js#withReadRetry"
         ],
         "sql": [
-          1379,
-          1380,
-          1381,
-          1382,
-          1383,
-          1384,
-          1389,
+          1367,
+          1368,
+          1369,
+          1370,
+          1371,
+          1372,
+          1377,
           490,
           491,
           492,
@@ -28340,7 +28189,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28423,10 +28271,10 @@
           "server/src/services/staffRoutes.js#withReadRetry"
         ],
         "sql": [
-          1388,
-          1390,
-          1391,
-          1394,
+          1376,
+          1378,
+          1379,
+          1382,
           326,
           490,
           491,
@@ -28469,7 +28317,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28549,9 +28396,9 @@
           "server/src/services/storage.js#validObjectKey"
         ],
         "sql": [
-          1388,
-          1395,
-          1396,
+          1376,
+          1383,
+          1384,
           490,
           491,
           492,
@@ -28595,7 +28442,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28671,9 +28517,9 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1388,
-          1397,
-          1398,
+          1376,
+          1385,
+          1386,
           231,
           233,
           490,
@@ -28717,7 +28563,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28797,12 +28642,12 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1371,
+          1359,
+          1376,
+          1387,
           1388,
-          1399,
-          1400,
-          1401,
-          1402,
+          1389,
+          1390,
           231,
           233,
           490,
@@ -28846,7 +28691,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -28968,23 +28812,23 @@
           "server/src/services/submissionPersistence.js#submissionId"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
-          1388,
-          1403,
-          1539,
-          1540,
-          1541,
+          1376,
+          1391,
+          1527,
+          1528,
+          1529,
           326,
           490,
           491,
@@ -29047,7 +28891,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -29165,26 +29008,26 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
-          1371,
-          1388,
-          1390,
-          1391,
-          1404,
-          1405,
-          1406,
-          1407,
+          1359,
+          1376,
+          1378,
+          1379,
+          1392,
+          1393,
+          1394,
+          1395,
           326,
           490,
           491,
@@ -29247,7 +29090,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -29333,13 +29175,13 @@
           "server/src/services/streamingRoutes.js#verifyWebhook"
         ],
         "sql": [
-          1410,
-          1530,
-          1531,
-          1532,
-          1533,
-          1534,
-          1535
+          1398,
+          1518,
+          1519,
+          1520,
+          1521,
+          1522,
+          1523
         ],
         "configuration": [
           "NODE_ENV",
@@ -29411,6 +29253,18 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
+          1409,
+          1410,
+          1411,
+          1412,
+          1413,
+          1414,
+          1415,
+          1416,
+          1417,
+          1418,
+          1419,
+          1420,
           1421,
           1422,
           1423,
@@ -29419,18 +29273,6 @@
           1426,
           1427,
           1428,
-          1429,
-          1430,
-          1431,
-          1432,
-          1433,
-          1434,
-          1435,
-          1436,
-          1437,
-          1438,
-          1439,
-          1440,
           490,
           491,
           492,
@@ -29520,17 +29362,17 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
-          1409,
-          1410,
-          1412,
-          1413,
-          1414,
-          1415,
-          1416,
-          1417,
-          1418,
-          1419,
-          1420,
+          1397,
+          1398,
+          1400,
+          1401,
+          1402,
+          1403,
+          1404,
+          1405,
+          1406,
+          1407,
+          1408,
           490,
           491,
           492,
@@ -29613,6 +29455,18 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
+          1409,
+          1410,
+          1411,
+          1412,
+          1413,
+          1414,
+          1415,
+          1416,
+          1417,
+          1418,
+          1419,
+          1420,
           1421,
           1422,
           1423,
@@ -29621,18 +29475,6 @@
           1426,
           1427,
           1428,
-          1429,
-          1430,
-          1431,
-          1432,
-          1433,
-          1434,
-          1435,
-          1436,
-          1437,
-          1438,
-          1439,
-          1440,
           490,
           491,
           492,
@@ -29730,18 +29572,30 @@
           "server/src/services/streamingRoutes.js#slugify"
         ],
         "sql": [
-          1409,
-          1410,
-          1411,
-          1412,
-          1413,
-          1414,
-          1415,
-          1416,
-          1417,
-          1418,
-          1419,
-          1420,
+          1397,
+          1398,
+          1399,
+          1400,
+          1401,
+          1402,
+          1403,
+          1404,
+          1405,
+          1406,
+          1407,
+          1408,
+          1429,
+          1430,
+          1431,
+          1432,
+          1433,
+          1434,
+          1435,
+          1436,
+          1437,
+          1438,
+          1439,
+          1440,
           1441,
           1442,
           1443,
@@ -29749,18 +29603,6 @@
           1445,
           1446,
           1447,
-          1448,
-          1449,
-          1450,
-          1451,
-          1452,
-          1453,
-          1454,
-          1455,
-          1456,
-          1457,
-          1458,
-          1459,
           490,
           491,
           492,
@@ -29859,18 +29701,30 @@
           "server/src/services/streamingRoutes.js#slugify"
         ],
         "sql": [
-          1409,
-          1410,
-          1411,
-          1412,
-          1413,
-          1414,
-          1415,
-          1416,
-          1417,
-          1418,
-          1419,
-          1420,
+          1397,
+          1398,
+          1399,
+          1400,
+          1401,
+          1402,
+          1403,
+          1404,
+          1405,
+          1406,
+          1407,
+          1408,
+          1429,
+          1430,
+          1431,
+          1432,
+          1433,
+          1434,
+          1435,
+          1436,
+          1437,
+          1438,
+          1439,
+          1440,
           1441,
           1442,
           1443,
@@ -29897,18 +29751,6 @@
           1464,
           1465,
           1466,
-          1467,
-          1468,
-          1469,
-          1470,
-          1471,
-          1472,
-          1473,
-          1474,
-          1475,
-          1476,
-          1477,
-          1478,
           490,
           491,
           492,
@@ -29977,10 +29819,10 @@
           "server/src/services/streamingRoutes.js#rows"
         ],
         "sql": [
-          1409,
-          1536,
-          1537,
-          1538,
+          1397,
+          1524,
+          1525,
+          1526,
           490,
           491,
           492,
@@ -30080,12 +29922,24 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
-          1409,
-          1410,
-          1411,
-          1412,
-          1414,
-          1415,
+          1397,
+          1398,
+          1399,
+          1400,
+          1402,
+          1403,
+          1467,
+          1468,
+          1469,
+          1470,
+          1471,
+          1472,
+          1473,
+          1474,
+          1475,
+          1476,
+          1477,
+          1478,
           1479,
           1480,
           1481,
@@ -30121,18 +29975,6 @@
           1511,
           1512,
           1513,
-          1514,
-          1515,
-          1516,
-          1517,
-          1518,
-          1519,
-          1520,
-          1521,
-          1522,
-          1523,
-          1524,
-          1525,
           490,
           491,
           492,
@@ -30201,6 +30043,18 @@
           "server/src/services/websiteAnalyticsRoutes.js#validateAnalyticsBatch"
         ],
         "sql": [
+          1532,
+          1533,
+          1534,
+          1535,
+          1536,
+          1537,
+          1538,
+          1539,
+          1540,
+          1541,
+          1542,
+          1543,
           1544,
           1545,
           1546,
@@ -30214,19 +30068,7 @@
           1554,
           1555,
           1556,
-          1557,
-          1558,
-          1559,
-          1560,
-          1561,
-          1562,
-          1563,
-          1564,
-          1565,
-          1566,
-          1567,
-          1568,
-          1569
+          1557
         ],
         "configuration": [
           "NODE_ENV",
@@ -30264,7 +30106,6 @@
         "src/pages/app/Eservice.jsx",
         "src/pages/dashboard/Dashboard.jsx",
         "src/components/DynamicApplication.jsx",
-        "src/components/PopularServiceLinks.jsx",
         "src/components/ResidentBusinesses.jsx",
         "src/pages/dashboard/Profile.jsx",
         "src/components/ServiceCatalog.jsx",
@@ -30283,7 +30124,6 @@
         "src/pages/dashboard/RequestDocument.jsx",
         "src/services/apiTransport.js",
         "src/components/AdminAccessManagement.jsx",
-        "src/components/AdminUsers.jsx",
         "src/components/AdminApiKeys.jsx",
         "src/components/AdminIntegrations.jsx",
         "src/components/AdminCalendarManagement.jsx",
@@ -30340,7 +30180,6 @@
         "src/context/PublicConfig.jsx",
         "src/components/ArticleSeo.jsx",
         "src/components/AuthBranding.jsx",
-        "src/components/BarangayModal.jsx",
         "src/components/FacebookPageFeed.jsx",
         "src/components/MunicipalityUpdatesSection.jsx",
         "src/pages/home/Home.jsx",
@@ -30420,9 +30259,7 @@
         "src/components/SecureAdminAvatar.jsx",
         "src/components/SettingsPermissions.jsx",
         "src/components/StableAvatar.jsx",
-        "src/hooks/useOpenStats.js",
         "src/services/publicError.js",
-        "src/components/HomeSectionBoundary.jsx",
         "src/services/websiteAnalytics.js",
         "src/components/CookieCacheBanner.jsx",
         "src/components/ServicePageLayout.jsx"
@@ -30470,25 +30307,25 @@
           "server/src/services/websiteAnalyticsRoutes.js#validateReportRange"
         ],
         "sql": [
+          1558,
+          1559,
+          1560,
+          1561,
+          1562,
+          1563,
+          1564,
+          1565,
+          1566,
+          1567,
+          1568,
+          1569,
           1570,
           1571,
           1572,
           1573,
           1574,
           1575,
-          1576,
-          1577,
-          1578,
-          1579,
-          1580,
-          1581,
-          1582,
-          1583,
-          1584,
-          1585,
-          1586,
-          1587,
-          1588
+          1576
         ],
         "configuration": [
           "NODE_ENV",
@@ -30884,7 +30721,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           325,
           505
@@ -31094,7 +30931,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           233,
           326,
@@ -31208,7 +31045,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           233,
           326,
@@ -33132,7 +32969,7 @@
         ],
         "sql": [
           0,
-          1222,
+          1210,
           231,
           325,
           505
@@ -36574,8 +36411,8 @@
           "server/src/services/storage.js#validObjectKey"
         ],
         "sql": [
-          1189,
-          1190,
+          1177,
+          1178,
           221
         ],
         "configuration": [
@@ -38201,17 +38038,17 @@
           308,
           313,
           322,
-          986,
-          987,
-          988,
-          989,
-          990,
-          991,
-          992,
-          993,
-          994,
-          995,
-          996
+          974,
+          975,
+          976,
+          977,
+          978,
+          979,
+          980,
+          981,
+          982,
+          983,
+          984
         ],
         "configuration": [
           "AUTH_LOCAL_FALLBACK",
@@ -38310,17 +38147,17 @@
           308,
           313,
           322,
-          986,
-          987,
-          988,
-          989,
-          990,
-          991,
-          992,
-          993,
-          994,
-          995,
-          996
+          974,
+          975,
+          976,
+          977,
+          978,
+          979,
+          980,
+          981,
+          982,
+          983,
+          984
         ],
         "configuration": [
           "AUTH_LOCAL_FALLBACK",
@@ -40685,6 +40522,10 @@
           "server/src/services/aiResidentAssistant.js#verifiedEmergencySources",
           "server/src/services/aiRoutes.js#anonymous:21",
           "server/src/services/aiRoutes.js#anonymous:22",
+          "server/src/services/assistantCitations.js#citationsForAnswer",
+          "server/src/services/assistantCitations.js#citedNumbers",
+          "server/src/services/assistantCitations.js#take",
+          "server/src/services/assistantCitations.js#validUrl",
           "server/src/services/authSecurity.js#actionThrottle",
           "server/src/services/authState.js#stateKey",
           "server/src/services/authState.js#stateTransaction",
@@ -42820,12 +42661,12 @@
           "src/data/residentContact.js#validMobile"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
           326,
           505,
           566,
@@ -43077,12 +42918,12 @@
           "server/src/services/postgresPool.js#acquirePostgresPool"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
           326,
           505
         ],
@@ -43151,16 +42992,16 @@
           "server/src/services/sms.js#smsConfigured"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
-          1150,
-          1151,
-          1152,
-          1153,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1138,
+          1139,
+          1140,
+          1141,
           326,
           505,
           580,
@@ -43211,7 +43052,7 @@
           "server/src/services/residentPreferences.js#supportedValues"
         ],
         "sql": [
-          1234
+          1222
         ],
         "configuration": [],
         "external": [],
@@ -43249,8 +43090,8 @@
           "server/src/services/residentPreferences.js#validatePreferencePatch"
         ],
         "sql": [
-          1234,
-          1235
+          1222,
+          1223
         ],
         "configuration": [],
         "external": [],
@@ -43360,12 +43201,12 @@
           "server/src/services/postgresPool.js#acquirePostgresPool"
         ],
         "sql": [
-          1144,
-          1145,
-          1146,
-          1147,
-          1148,
-          1149,
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
           326,
           505,
           583
@@ -43871,18 +43712,18 @@
           "server/src/services/storage.js#writeCitizenFile"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           326,
           505,
           591,
@@ -43989,18 +43830,18 @@
           "server/src/services/submissionPersistence.js#submissionId"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           326,
           505,
           595,
@@ -44145,18 +43986,18 @@
           "server/src/services/redisInfrastructure.js#enqueueEmail"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           326,
           505,
           598,
@@ -44372,21 +44213,21 @@
           "server/src/services/submissionPersistence.js#submissionId"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
-          1539,
-          1540,
-          1541,
+          1527,
+          1528,
+          1529,
           326,
           505,
           565
@@ -44499,18 +44340,18 @@
           "server/src/services/redisInfrastructure.js#enqueueEmail"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
           221,
           326,
           479,
@@ -48887,17 +48728,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -48940,17 +48781,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -48993,17 +48834,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -49046,17 +48887,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -49099,17 +48940,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -49152,17 +48993,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -49205,17 +49046,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -49251,12 +49092,12 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1013,
-          1014,
-          1015,
-          1016,
-          1017,
-          997
+          1001,
+          1002,
+          1003,
+          1004,
+          1005,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -49299,17 +49140,17 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1000,
-          1001,
-          1002,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997,
-          998,
-          999
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          986,
+          987,
+          988,
+          989,
+          990
         ],
         "configuration": [
           "VERCEL"
@@ -49344,11 +49185,11 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1018,
-          1163,
-          1191,
-          1192,
-          997
+          1006,
+          1151,
+          1179,
+          1180,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -49389,15 +49230,15 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1003,
-          1004,
-          1005,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985,
+          991,
+          992,
+          993
         ],
         "configuration": [
           "VERCEL"
@@ -49440,13 +49281,13 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1019,
-          1163,
-          1189,
-          1190,
-          1191,
-          1192,
-          997
+          1007,
+          1151,
+          1177,
+          1178,
+          1179,
+          1180,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -49482,11 +49323,11 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1020,
-          1021,
-          1022,
-          1023,
-          997
+          1008,
+          1009,
+          1010,
+          1011,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -49524,11 +49365,11 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1020,
-          1021,
-          1022,
-          1023,
-          997
+          1008,
+          1009,
+          1010,
+          1011,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -49564,8 +49405,8 @@
           "server/src/services/publicCache.js#publicCacheHeaders"
         ],
         "sql": [
-          1024,
-          997
+          1012,
+          985
         ],
         "configuration": [
           "VERCEL"
@@ -49619,9 +49460,9 @@
           "server/src/services/trafficProtection.js#resolveServicePrincipal"
         ],
         "sql": [
-          1025,
-          1026,
-          997
+          1013,
+          1014,
+          985
         ],
         "configuration": [
           "AUTH_LOCAL_FILE",
@@ -49669,13 +49510,13 @@
           "server/src/services/psgcSyncService.js#getPsgcSyncState"
         ],
         "sql": [
-          1027,
-          1028,
-          1029,
-          1030,
-          1191,
-          1192,
-          997
+          1015,
+          1016,
+          1017,
+          1018,
+          1179,
+          1180,
+          985
         ],
         "configuration": [],
         "external": [],
@@ -49702,7 +49543,7 @@
           "server/src/services/municipalDataRoutes.js#anonymous:369"
         ],
         "sql": [
-          1031
+          1019
         ],
         "configuration": [],
         "external": [],
@@ -49741,8 +49582,8 @@
           "server/src/services/storage.js#uploadObject"
         ],
         "sql": [
-          1032,
-          1033
+          1020,
+          1021
         ],
         "configuration": [
           "AZURE_STORAGE_INSTALLATION_ID",
@@ -49798,7 +49639,7 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1034,
+          1022,
           490,
           491,
           492,
@@ -49836,7 +49677,7 @@
           "server/src/services/psgcSyncService.js#syncGetafePsgc"
         ],
         "sql": [
-          1035
+          1023
         ],
         "configuration": [],
         "external": [],
@@ -49863,8 +49704,8 @@
           "server/src/services/municipalDataRoutes.js#anonymous:463"
         ],
         "sql": [
-          1036,
-          1037
+          1024,
+          1025
         ],
         "configuration": [],
         "external": [],
@@ -49892,7 +49733,7 @@
           "server/src/services/municipalDataRoutes.js#positiveInt"
         ],
         "sql": [
-          1038
+          1026
         ],
         "configuration": [],
         "external": [],
@@ -49953,19 +49794,13 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1006,
-          1007,
-          1008,
-          1009,
-          1010,
-          1011,
-          1012,
-          1039,
-          1040,
-          1041,
-          1042,
-          1043,
-          1044,
+          1000,
+          1027,
+          1028,
+          1029,
+          1030,
+          1031,
+          1032,
           490,
           491,
           492,
@@ -49976,7 +49811,13 @@
           497,
           498,
           499,
-          500
+          500,
+          994,
+          995,
+          996,
+          997,
+          998,
+          999
         ],
         "configuration": [],
         "external": [],
@@ -50004,7 +49845,7 @@
           "server/src/services/municipalDataRoutes.js#anonymous:536"
         ],
         "sql": [
-          1045
+          1033
         ],
         "configuration": [],
         "external": [],
@@ -50065,15 +49906,15 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1046,
-          1047,
-          1048,
-          1049,
-          1050,
-          1051,
-          1052,
-          1053,
-          1054,
+          1034,
+          1035,
+          1036,
+          1037,
+          1038,
+          1039,
+          1040,
+          1041,
+          1042,
           490,
           491,
           492,
@@ -50112,10 +49953,10 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1055,
-          1056,
-          1057,
-          1058
+          1043,
+          1044,
+          1045,
+          1046
         ],
         "configuration": [],
         "external": [],
@@ -50142,8 +49983,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1059,
-          1060
+          1047,
+          1048
         ],
         "configuration": [],
         "external": [],
@@ -50172,10 +50013,10 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1061,
-          1062,
-          1063,
-          1064
+          1049,
+          1050,
+          1051,
+          1052
         ],
         "configuration": [],
         "external": [],
@@ -50203,7 +50044,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1065
+          1053
         ],
         "configuration": [],
         "external": [],
@@ -50231,7 +50072,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1066
+          1054
         ],
         "configuration": [],
         "external": [],
@@ -50258,7 +50099,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1067
+          1055
         ],
         "configuration": [],
         "external": [],
@@ -50287,9 +50128,9 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1068,
-          1069,
-          1070
+          1056,
+          1057,
+          1058
         ],
         "configuration": [],
         "external": [],
@@ -50316,7 +50157,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1071
+          1059
         ],
         "configuration": [],
         "external": [],
@@ -50364,7 +50205,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1072
+          1060
         ],
         "configuration": [],
         "external": [],
@@ -50392,8 +50233,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1073,
-          1074
+          1061,
+          1062
         ],
         "configuration": [],
         "external": [],
@@ -50419,7 +50260,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1075
+          1063
         ],
         "configuration": [],
         "external": [],
@@ -50449,8 +50290,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1076,
-          1077
+          1064,
+          1065
         ],
         "configuration": [],
         "external": [],
@@ -50478,7 +50319,7 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1078
+          1066
         ],
         "configuration": [],
         "external": [],
@@ -50528,8 +50369,8 @@
           "server/src/services/newsletterAdminRoutes.js#handle"
         ],
         "sql": [
-          1079,
-          1080
+          1067,
+          1068
         ],
         "configuration": [],
         "external": [],
@@ -50582,10 +50423,10 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1166,
-          1167,
-          1168,
-          1169,
+          1154,
+          1155,
+          1156,
+          1157,
           490,
           491,
           492,
@@ -50656,7 +50497,7 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1170,
+          1158,
           231,
           233,
           490,
@@ -50728,11 +50569,11 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1171,
-          1172,
-          1173,
-          1174,
-          1175,
+          1159,
+          1160,
+          1161,
+          1162,
+          1163,
           483,
           490,
           491,
@@ -50801,9 +50642,9 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
+          1153,
+          1164,
           1165,
-          1176,
-          1177,
           483,
           490,
           491,
@@ -50871,10 +50712,10 @@
           "server/src/services/requestScope.js#requestMemo"
         ],
         "sql": [
-          1178,
-          1179,
-          1180,
-          1181,
+          1166,
+          1167,
+          1168,
+          1169,
           483,
           490,
           491,
@@ -51047,7 +50888,7 @@
           "server/src/services/statisticsService.js#validateQuery"
         ],
         "sql": [
-          1408
+          1396
         ],
         "configuration": [
           "STATISTICS_API_URL"
@@ -51125,7 +50966,7 @@
           "server/src/services/qaTesterRoutes.js#anonymous:45"
         ],
         "sql": [
-          1225
+          1213
         ],
         "configuration": [],
         "external": [],
@@ -51173,9 +51014,9 @@
           "server/src/services/qaTesterRoutes.js#safeModules"
         ],
         "sql": [
-          1223,
-          1226,
-          1227,
+          1211,
+          1214,
+          1215,
           325
         ],
         "configuration": [
@@ -51224,10 +51065,10 @@
           "server/src/services/qaTesterRoutes.js#safeModules"
         ],
         "sql": [
-          1223,
-          1224,
-          1228,
-          1229,
+          1211,
+          1212,
+          1216,
+          1217,
           325
         ],
         "configuration": [
@@ -51272,9 +51113,9 @@
           "server/src/services/qaTesterRoutes.js#loadTester"
         ],
         "sql": [
-          1223,
-          1224,
-          1230
+          1211,
+          1212,
+          1218
         ],
         "configuration": [
           "AUTH_LOCAL_FILE",
@@ -51308,8 +51149,8 @@
           "server/src/services/qaTesterRoutes.js#anonymous:132"
         ],
         "sql": [
-          1231,
-          1232
+          1219,
+          1220
         ],
         "configuration": [],
         "external": [],
@@ -51339,9 +51180,9 @@
           "server/src/services/qaTesterRoutes.js#loadTester"
         ],
         "sql": [
-          1223,
-          1224,
-          1233
+          1211,
+          1212,
+          1221
         ],
         "configuration": [],
         "external": [],
@@ -51419,10 +51260,10 @@
           "server/src/services/websiteAnalyticsRoutes.js#recordServerOperation"
         ],
         "sql": [
-          1354,
-          1355,
-          1356,
-          1542
+          1342,
+          1343,
+          1344,
+          1530
         ],
         "configuration": [
           "NODE_ENV",
@@ -51466,13 +51307,13 @@
           "server/src/services/websiteAnalyticsRoutes.js#rejectDisabledAnalytics"
         ],
         "sql": [
-          1357,
-          1358,
-          1359,
-          1360,
-          1361,
-          1362,
-          1542
+          1345,
+          1346,
+          1347,
+          1348,
+          1349,
+          1350,
+          1530
         ],
         "configuration": [
           "NODE_ENV",
@@ -51509,7 +51350,7 @@
           "server/src/services/searchRoutes.js#reportDatabaseError"
         ],
         "sql": [
-          1363
+          1351
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -51543,11 +51384,11 @@
           "server/src/services/searchRoutes.js#validateSearchTopicPayload"
         ],
         "sql": [
-          1364,
-          1365,
-          1366,
-          1367,
-          1368
+          1352,
+          1353,
+          1354,
+          1355,
+          1356
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -51581,11 +51422,11 @@
           "server/src/services/searchRoutes.js#validateSearchTopicPayload"
         ],
         "sql": [
-          1364,
-          1365,
-          1366,
-          1367,
-          1368
+          1352,
+          1353,
+          1354,
+          1355,
+          1356
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -51619,8 +51460,8 @@
           "server/src/services/searchRoutes.js#reportDatabaseError"
         ],
         "sql": [
-          1369,
-          1370
+          1357,
+          1358
         ],
         "configuration": [
           "WEBSITE_ANALYTICS_RECEIPT_DAYS"
@@ -52094,7 +51935,7 @@
           "server/src/services/staffRoutes.js#ensureStaffPermission"
         ],
         "sql": [
-          1392,
+          1380,
           490,
           491,
           492,
@@ -52160,7 +52001,7 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1393,
+          1381,
           490,
           491,
           492,
@@ -52311,11 +52152,11 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1379,
-          1385,
-          1386,
-          1387,
-          1389,
+          1367,
+          1373,
+          1374,
+          1375,
+          1377,
           490,
           491,
           492,
@@ -52400,13 +52241,13 @@
           "server/src/services/staffRoutes.js#withReadRetry"
         ],
         "sql": [
-          1379,
-          1380,
-          1381,
-          1382,
-          1383,
-          1384,
-          1389,
+          1367,
+          1368,
+          1369,
+          1370,
+          1371,
+          1372,
+          1377,
           490,
           491,
           492,
@@ -52488,10 +52329,10 @@
           "server/src/services/staffRoutes.js#withReadRetry"
         ],
         "sql": [
-          1388,
-          1390,
-          1391,
-          1394,
+          1376,
+          1378,
+          1379,
+          1382,
           326,
           490,
           491,
@@ -52574,9 +52415,9 @@
           "server/src/services/storage.js#validObjectKey"
         ],
         "sql": [
-          1388,
-          1395,
-          1396,
+          1376,
+          1383,
+          1384,
           490,
           491,
           492,
@@ -52656,9 +52497,9 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1388,
-          1397,
-          1398,
+          1376,
+          1385,
+          1386,
           231,
           233,
           490,
@@ -52742,12 +52583,12 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
-          1371,
+          1359,
+          1376,
+          1387,
           1388,
-          1399,
-          1400,
-          1401,
-          1402,
+          1389,
+          1390,
           231,
           233,
           490,
@@ -52873,23 +52714,23 @@
           "server/src/services/submissionPersistence.js#submissionId"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
-          1388,
-          1403,
-          1539,
-          1540,
-          1541,
+          1376,
+          1391,
+          1527,
+          1528,
+          1529,
           326,
           490,
           491,
@@ -53030,26 +52871,26 @@
           "server/src/services/staffRoutes.js#safeStaffError"
         ],
         "sql": [
+          1132,
+          1133,
+          1134,
+          1135,
+          1136,
+          1137,
+          1142,
+          1143,
           1144,
           1145,
           1146,
-          1147,
           1148,
-          1149,
-          1154,
-          1155,
-          1156,
-          1157,
-          1158,
-          1160,
-          1371,
-          1388,
-          1390,
-          1391,
-          1404,
-          1405,
-          1406,
-          1407,
+          1359,
+          1376,
+          1378,
+          1379,
+          1392,
+          1393,
+          1394,
+          1395,
           326,
           490,
           491,
@@ -53160,13 +53001,13 @@
           "server/src/services/streamingRoutes.js#verifyWebhook"
         ],
         "sql": [
-          1410,
-          1530,
-          1531,
-          1532,
-          1533,
-          1534,
-          1535
+          1398,
+          1518,
+          1519,
+          1520,
+          1521,
+          1522,
+          1523
         ],
         "configuration": [
           "NODE_ENV",
@@ -53239,6 +53080,18 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
+          1409,
+          1410,
+          1411,
+          1412,
+          1413,
+          1414,
+          1415,
+          1416,
+          1417,
+          1418,
+          1419,
+          1420,
           1421,
           1422,
           1423,
@@ -53247,18 +53100,6 @@
           1426,
           1427,
           1428,
-          1429,
-          1430,
-          1431,
-          1432,
-          1433,
-          1434,
-          1435,
-          1436,
-          1437,
-          1438,
-          1439,
-          1440,
           490,
           491,
           492,
@@ -53349,17 +53190,17 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
-          1409,
-          1410,
-          1412,
-          1413,
-          1414,
-          1415,
-          1416,
-          1417,
-          1418,
-          1419,
-          1420,
+          1397,
+          1398,
+          1400,
+          1401,
+          1402,
+          1403,
+          1404,
+          1405,
+          1406,
+          1407,
+          1408,
           490,
           491,
           492,
@@ -53443,6 +53284,18 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
+          1409,
+          1410,
+          1411,
+          1412,
+          1413,
+          1414,
+          1415,
+          1416,
+          1417,
+          1418,
+          1419,
+          1420,
           1421,
           1422,
           1423,
@@ -53451,18 +53304,6 @@
           1426,
           1427,
           1428,
-          1429,
-          1430,
-          1431,
-          1432,
-          1433,
-          1434,
-          1435,
-          1436,
-          1437,
-          1438,
-          1439,
-          1440,
           490,
           491,
           492,
@@ -53561,18 +53402,30 @@
           "server/src/services/streamingRoutes.js#slugify"
         ],
         "sql": [
-          1409,
-          1410,
-          1411,
-          1412,
-          1413,
-          1414,
-          1415,
-          1416,
-          1417,
-          1418,
-          1419,
-          1420,
+          1397,
+          1398,
+          1399,
+          1400,
+          1401,
+          1402,
+          1403,
+          1404,
+          1405,
+          1406,
+          1407,
+          1408,
+          1429,
+          1430,
+          1431,
+          1432,
+          1433,
+          1434,
+          1435,
+          1436,
+          1437,
+          1438,
+          1439,
+          1440,
           1441,
           1442,
           1443,
@@ -53580,18 +53433,6 @@
           1445,
           1446,
           1447,
-          1448,
-          1449,
-          1450,
-          1451,
-          1452,
-          1453,
-          1454,
-          1455,
-          1456,
-          1457,
-          1458,
-          1459,
           490,
           491,
           492,
@@ -53691,18 +53532,30 @@
           "server/src/services/streamingRoutes.js#slugify"
         ],
         "sql": [
-          1409,
-          1410,
-          1411,
-          1412,
-          1413,
-          1414,
-          1415,
-          1416,
-          1417,
-          1418,
-          1419,
-          1420,
+          1397,
+          1398,
+          1399,
+          1400,
+          1401,
+          1402,
+          1403,
+          1404,
+          1405,
+          1406,
+          1407,
+          1408,
+          1429,
+          1430,
+          1431,
+          1432,
+          1433,
+          1434,
+          1435,
+          1436,
+          1437,
+          1438,
+          1439,
+          1440,
           1441,
           1442,
           1443,
@@ -53729,18 +53582,6 @@
           1464,
           1465,
           1466,
-          1467,
-          1468,
-          1469,
-          1470,
-          1471,
-          1472,
-          1473,
-          1474,
-          1475,
-          1476,
-          1477,
-          1478,
           490,
           491,
           492,
@@ -53810,10 +53651,10 @@
           "server/src/services/streamingRoutes.js#rows"
         ],
         "sql": [
-          1409,
-          1536,
-          1537,
-          1538,
+          1397,
+          1524,
+          1525,
+          1526,
           490,
           491,
           492,
@@ -53914,12 +53755,24 @@
           "server/src/services/streamingRoutes.js#setting"
         ],
         "sql": [
-          1409,
-          1410,
-          1411,
-          1412,
-          1414,
-          1415,
+          1397,
+          1398,
+          1399,
+          1400,
+          1402,
+          1403,
+          1467,
+          1468,
+          1469,
+          1470,
+          1471,
+          1472,
+          1473,
+          1474,
+          1475,
+          1476,
+          1477,
+          1478,
           1479,
           1480,
           1481,
@@ -53955,18 +53808,6 @@
           1511,
           1512,
           1513,
-          1514,
-          1515,
-          1516,
-          1517,
-          1518,
-          1519,
-          1520,
-          1521,
-          1522,
-          1523,
-          1524,
-          1525,
           490,
           491,
           492,
@@ -54036,6 +53877,18 @@
           "server/src/services/websiteAnalyticsRoutes.js#validateAnalyticsBatch"
         ],
         "sql": [
+          1532,
+          1533,
+          1534,
+          1535,
+          1536,
+          1537,
+          1538,
+          1539,
+          1540,
+          1541,
+          1542,
+          1543,
           1544,
           1545,
           1546,
@@ -54049,19 +53902,7 @@
           1554,
           1555,
           1556,
-          1557,
-          1558,
-          1559,
-          1560,
-          1561,
-          1562,
-          1563,
-          1564,
-          1565,
-          1566,
-          1567,
-          1568,
-          1569
+          1557
         ],
         "configuration": [
           "NODE_ENV",
@@ -54119,25 +53960,25 @@
           "server/src/services/websiteAnalyticsRoutes.js#validateReportRange"
         ],
         "sql": [
+          1558,
+          1559,
+          1560,
+          1561,
+          1562,
+          1563,
+          1564,
+          1565,
+          1566,
+          1567,
+          1568,
+          1569,
           1570,
           1571,
           1572,
           1573,
           1574,
           1575,
-          1576,
-          1577,
-          1578,
-          1579,
-          1580,
-          1581,
-          1582,
-          1583,
-          1584,
-          1585,
-          1586,
-          1587,
-          1588
+          1576
         ],
         "configuration": [
           "NODE_ENV",
@@ -59357,7 +59198,7 @@
     {
       "file": "server/src/services/aiResidentAssistant.js",
       "scope": "application",
-      "line": 33,
+      "line": 34,
       "function": "verifiedEmergencySources",
       "tables": [
         "emergency_agency_contacts",
@@ -59372,7 +59213,7 @@
     {
       "file": "server/src/services/aiResidentAssistant.js",
       "scope": "application",
-      "line": 62,
+      "line": 63,
       "function": "residentAssistantPublicConfig",
       "tables": [
         "ai_settings"
@@ -59383,7 +59224,7 @@
     {
       "file": "server/src/services/aiResidentAssistant.js",
       "scope": "application",
-      "line": 63,
+      "line": 64,
       "function": "residentAssistantPublicConfig",
       "tables": [
         "ai_modules"
@@ -59394,7 +59235,7 @@
     {
       "file": "server/src/services/aiResidentAssistant.js",
       "scope": "application",
-      "line": 64,
+      "line": 65,
       "function": "residentAssistantPublicConfig",
       "tables": [
         "ai_modules"
@@ -59405,7 +59246,7 @@
     {
       "file": "server/src/services/aiResidentAssistant.js",
       "scope": "application",
-      "line": 227,
+      "line": 248,
       "function": "recordAssistantFeedback",
       "tables": [
         "ai_audit_logs"
@@ -64953,138 +64794,6 @@
       ],
       "dynamic": false,
       "text": "INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.content.published',NULL,?::jsonb,?)"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 9,
-      "function": "migrateLegacyReferences",
-      "tables": [
-        "news"
-      ],
-      "dynamic": false,
-      "text": "UPDATE news SET featured_image = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 10,
-      "function": "migrateLegacyReferences",
-      "tables": [
-        "news"
-      ],
-      "dynamic": false,
-      "text": "UPDATE news SET featured_video = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_video = ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 11,
-      "function": "migrateLegacyReferences",
-      "tables": [
-        "news"
-      ],
-      "dynamic": false,
-      "text": "SELECT id, gallery_images FROM news WHERE gallery_images::text LIKE ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 16,
-      "function": "migrateLegacyReferences",
-      "tables": [
-        "news"
-      ],
-      "dynamic": false,
-      "text": "UPDATE news SET gallery_images = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 19,
-      "function": "migrateLegacyReferences",
-      "tables": [
-        "destinations"
-      ],
-      "dynamic": false,
-      "text": "UPDATE destinations SET featured_image = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 20,
-      "function": "migrateLegacyReferences",
-      "tables": [
-        "site_pages"
-      ],
-      "dynamic": false,
-      "text": "SELECT slug, content FROM site_pages WHERE content LIKE ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 22,
-      "function": "migrateLegacyReferences",
-      "tables": [
-        "site_pages"
-      ],
-      "dynamic": false,
-      "text": "UPDATE site_pages SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 28,
-      "function": "mergeCanonicalRelationships",
-      "tables": [
-        "content_media"
-      ],
-      "dynamic": false,
-      "text": "INSERT INTO content_media (content_type, content_id, media_id, role, position, alt_text, caption, created_at, updated_at)\n     SELECT content_type, content_id, ?, role, position, alt_text, caption, created_at, updated_at\n     FROM content_media WHERE media_id = ?\n     ON CONFLICT (content_type, content_id, media_id, role) DO NOTHING"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 34,
-      "function": "mergeCanonicalRelationships",
-      "tables": [
-        "content_media"
-      ],
-      "dynamic": false,
-      "text": "DELETE FROM content_media WHERE media_id = ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 48,
-      "function": "reconcileMedia",
-      "tables": [
-        "media"
-      ],
-      "dynamic": false,
-      "text": "SELECT id, storage_path, created_at FROM media WHERE checksum_sha256 = ? AND id <> ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 56,
-      "function": "reconcileMedia",
-      "tables": [
-        "media"
-      ],
-      "dynamic": false,
-      "text": "UPDATE media SET checksum_sha256 = ? WHERE id = ?"
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "scope": "application",
-      "line": 71,
-      "function": "reconcileMedia",
-      "tables": [
-        "media"
-      ],
-      "dynamic": false,
-      "text": "DELETE FROM media WHERE id = ?"
     },
     {
       "file": "server/src/services/mediaService.js",
@@ -79264,23 +78973,18 @@
       "endpoint": "/api/admin/access"
     },
     {
-      "file": "src/components/PopularServiceLinks.jsx",
-      "line": 9,
-      "endpoint": "/api/popular-services?limit=6"
-    },
-    {
       "file": "src/components/ResidentAiAssistant.jsx",
-      "line": 84,
+      "line": 87,
       "endpoint": "/api/ai/assistant/config"
     },
     {
       "file": "src/components/ResidentAiAssistant.jsx",
-      "line": 132,
+      "line": 135,
       "endpoint": "/api/ai/assistant/chat"
     },
     {
       "file": "src/components/ResidentAiAssistant.jsx",
-      "line": 175,
+      "line": 178,
       "endpoint": "/api/ai/assistant/feedback"
     },
     {
@@ -79377,11 +79081,6 @@
       "file": "src/context/ResidentPreferencesContext.jsx",
       "line": 121,
       "endpoint": "/api/users/me/preferences"
-    },
-    {
-      "file": "src/hooks/useOpenStats.js",
-      "line": 22,
-      "endpoint": "/api/public-data/crop-production"
     },
     {
       "file": "src/hooks/usePublicResource.js",
@@ -82583,11 +82282,6 @@
       "configuration": []
     },
     {
-      "file": "server/src/email/templates/newsletterWelcome.js",
-      "imports": [],
-      "configuration": []
-    },
-    {
       "file": "server/src/email/templates/notification.js",
       "imports": [],
       "configuration": []
@@ -83952,6 +83646,11 @@
           "target": "server/src/services/aiKnowledgeBase.js"
         },
         {
+          "local": "citationsForAnswer",
+          "imported": "citationsForAnswer",
+          "target": "server/src/services/assistantCitations.js"
+        },
+        {
           "local": "actionThrottle",
           "imported": "actionThrottle",
           "target": "server/src/services/authSecurity.js"
@@ -84233,18 +83932,12 @@
       "configuration": []
     },
     {
-      "file": "server/src/services/applicationSettings.js",
-      "imports": [
-        {
-          "local": "config",
-          "imported": "config",
-          "target": "server/src/config/index.js"
-        }
-      ],
+      "file": "server/src/services/appointmentScheduling.js",
+      "imports": [],
       "configuration": []
     },
     {
-      "file": "server/src/services/appointmentScheduling.js",
+      "file": "server/src/services/assistantCitations.js",
       "imports": [],
       "configuration": []
     },
@@ -86100,38 +85793,6 @@
           "local": "publicCacheHeaders",
           "imported": "publicCacheHeaders",
           "target": "server/src/services/publicCache.js"
-        }
-      ],
-      "configuration": []
-    },
-    {
-      "file": "server/src/services/mediaMaintenance.js",
-      "imports": [
-        {
-          "local": "crypto",
-          "imported": "default",
-          "target": null,
-          "package": "node:crypto"
-        },
-        {
-          "local": "getCmsPool",
-          "imported": "getCmsPool",
-          "target": "server/src/services/database.js"
-        },
-        {
-          "local": "deleteObject",
-          "imported": "deleteObject",
-          "target": "server/src/services/storage.js"
-        },
-        {
-          "local": "readObject",
-          "imported": "readObject",
-          "target": "server/src/services/storage.js"
-        },
-        {
-          "local": "getMedia",
-          "imported": "getMedia",
-          "target": "server/src/repositories/mediaRepository.js"
         }
       ],
       "configuration": []
@@ -88148,25 +87809,6 @@
       "configuration": [
         "NODE_ENV"
       ]
-    },
-    {
-      "file": "server/src/services/weatherAggregator.js",
-      "imports": [
-        {
-          "local": "publicWeatherService",
-          "imported": "publicWeatherService",
-          "target": "server/src/services/publicWeather.js"
-        }
-      ],
-      "configuration": [
-        "OPENWEATHERMAP_API_KEY",
-        "OPENWEATHER_API_KEY"
-      ]
-    },
-    {
-      "file": "server/src/services/weatherNormalizer.js",
-      "imports": [],
-      "configuration": []
     },
     {
       "file": "server/src/services/websiteAnalyticsRoutes.js",
@@ -90246,23 +89888,6 @@
       "configuration": []
     },
     {
-      "file": "src/components/AdminUsers.jsx",
-      "imports": [
-        {
-          "local": "AdminAccessManagement",
-          "imported": "default",
-          "target": "src/components/AdminAccessManagement.jsx"
-        },
-        {
-          "local": "Link",
-          "imported": "Link",
-          "target": null,
-          "package": "react-router-dom"
-        }
-      ],
-      "configuration": []
-    },
-    {
       "file": "src/components/AiContentStudio.jsx",
       "imports": [
         {
@@ -90564,6 +90189,48 @@
       "configuration": []
     },
     {
+      "file": "src/components/AssistantSources.jsx",
+      "imports": [
+        {
+          "local": "useEffect",
+          "imported": "useEffect",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "useId",
+          "imported": "useId",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "useRef",
+          "imported": "useRef",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "useState",
+          "imported": "useState",
+          "target": null,
+          "package": "react"
+        },
+        {
+          "local": "ExternalLink",
+          "imported": "ExternalLink",
+          "target": null,
+          "package": "lucide-react"
+        },
+        {
+          "local": "FileText",
+          "imported": "FileText",
+          "target": null,
+          "package": "lucide-react"
+        }
+      ],
+      "configuration": []
+    },
+    {
       "file": "src/components/AuthBranding.jsx",
       "imports": [
         {
@@ -90682,11 +90349,6 @@
       "configuration": []
     },
     {
-      "file": "src/components/BarangayCard.jsx",
-      "imports": [],
-      "configuration": []
-    },
-    {
       "file": "src/components/BarangayDirectoryMap.jsx",
       "imports": [
         {
@@ -90730,57 +90392,6 @@
           "imported": "RotateCcw",
           "target": null,
           "package": "lucide-react"
-        }
-      ],
-      "configuration": []
-    },
-    {
-      "file": "src/components/BarangayModal.jsx",
-      "imports": [
-        {
-          "local": "usePublicConfig",
-          "imported": "usePublicConfig",
-          "target": "src/context/PublicConfig.jsx"
-        },
-        {
-          "local": "MapPin",
-          "imported": "MapPin",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "Users",
-          "imported": "Users",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "UserRound",
-          "imported": "UserRound",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "ExternalLink",
-          "imported": "ExternalLink",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "Link",
-          "imported": "Link",
-          "target": null,
-          "package": "react-router-dom"
-        },
-        {
-          "local": "OpenStreetMap",
-          "imported": "default",
-          "target": "src/components/OpenStreetMap.jsx"
-        },
-        {
-          "local": "ModalDialog",
-          "imported": "default",
-          "target": "src/components/ModalDialog.jsx"
         }
       ],
       "configuration": []
@@ -92804,29 +92415,6 @@
       "configuration": []
     },
     {
-      "file": "src/components/HomeSectionBoundary.jsx",
-      "imports": [
-        {
-          "local": "Component",
-          "imported": "Component",
-          "target": null,
-          "package": "react"
-        },
-        {
-          "local": "Link",
-          "imported": "Link",
-          "target": null,
-          "package": "react-router-dom"
-        },
-        {
-          "local": "reportClientError",
-          "imported": "reportClientError",
-          "target": "src/services/publicError.js"
-        }
-      ],
-      "configuration": []
-    },
-    {
       "file": "src/components/ImageLightbox.jsx",
       "imports": [
         {
@@ -93008,30 +92596,6 @@
           "local": "LoadingState",
           "imported": "LoadingState",
           "target": "src/components/ui/Primitives.jsx"
-        }
-      ],
-      "configuration": []
-    },
-    {
-      "file": "src/components/LguUpdatesFeed.jsx",
-      "imports": [
-        {
-          "local": "ExternalLink",
-          "imported": "ExternalLink",
-          "target": null,
-          "package": "lucide-react"
-        }
-      ],
-      "configuration": []
-    },
-    {
-      "file": "src/components/MaintenancePage.jsx",
-      "imports": [
-        {
-          "local": "Link",
-          "imported": "Link",
-          "target": null,
-          "package": "react-router-dom"
         }
       ],
       "configuration": []
@@ -93846,54 +93410,6 @@
       "configuration": []
     },
     {
-      "file": "src/components/PopularServiceLinks.jsx",
-      "imports": [
-        {
-          "local": "ArrowUpRight",
-          "imported": "ArrowUpRight",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "Link",
-          "imported": "Link",
-          "target": null,
-          "package": "react-router-dom"
-        },
-        {
-          "local": "EmptyState",
-          "imported": "EmptyState",
-          "target": "src/components/ui/Primitives.jsx"
-        },
-        {
-          "local": "ErrorState",
-          "imported": "ErrorState",
-          "target": "src/components/ui/Primitives.jsx"
-        },
-        {
-          "local": "LoadingState",
-          "imported": "LoadingState",
-          "target": "src/components/ui/Primitives.jsx"
-        },
-        {
-          "local": "useEservice",
-          "imported": "useEservice",
-          "target": "src/components/EserviceUI.jsx"
-        },
-        {
-          "local": "routeRequest",
-          "imported": "routeRequest",
-          "target": "src/services/routeRequests.js"
-        },
-        {
-          "local": "navigationDestinationId",
-          "imported": "navigationDestinationId",
-          "target": "src/services/websiteAnalytics.js"
-        }
-      ],
-      "configuration": []
-    },
-    {
       "file": "src/components/ProfileModal.jsx",
       "imports": [
         {
@@ -94140,6 +93656,11 @@
           "local": "AssistantMessage",
           "imported": "default",
           "target": "src/components/assistantMessageFormat.jsx"
+        },
+        {
+          "local": "AssistantSources",
+          "imported": "default",
+          "target": "src/components/AssistantSources.jsx"
         }
       ],
       "configuration": []
@@ -94958,29 +94479,6 @@
           "local": "trackServiceJourneyStep",
           "imported": "trackServiceJourneyStep",
           "target": "src/services/websiteAnalytics.js"
-        }
-      ],
-      "configuration": []
-    },
-    {
-      "file": "src/components/ServicesSection.jsx",
-      "imports": [
-        {
-          "local": "Link",
-          "imported": "Link",
-          "target": null,
-          "package": "react-router-dom"
-        },
-        {
-          "local": "ArrowRight",
-          "imported": "ArrowRight",
-          "target": null,
-          "package": "lucide-react"
-        },
-        {
-          "local": "PUBLIC_SERVICE_CATEGORIES",
-          "imported": "PUBLIC_SERVICE_CATEGORIES",
-          "target": "src/data/publicServiceRegistry.js"
         }
       ],
       "configuration": []
@@ -95898,17 +95396,7 @@
       "configuration": []
     },
     {
-      "file": "src/components/ui/Card.jsx",
-      "imports": [],
-      "configuration": []
-    },
-    {
       "file": "src/components/ui/Primitives.jsx",
-      "imports": [],
-      "configuration": []
-    },
-    {
-      "file": "src/components/ui/SectionContainer.jsx",
       "imports": [],
       "configuration": []
     },
@@ -96411,32 +95899,6 @@
       "configuration": []
     },
     {
-      "file": "src/core/integrations/adapters/marketplaceAdapter.js",
-      "imports": [
-        {
-          "local": "IntegrationProvider",
-          "imported": "IntegrationProvider",
-          "target": "src/core/integrations/providers/apiProvider.js"
-        }
-      ],
-      "configuration": []
-    },
-    {
-      "file": "src/core/integrations/integrationManager.js",
-      "imports": [],
-      "configuration": []
-    },
-    {
-      "file": "src/core/integrations/providers/apiProvider.js",
-      "imports": [],
-      "configuration": []
-    },
-    {
-      "file": "src/core/moduleRegistry.js",
-      "imports": [],
-      "configuration": []
-    },
-    {
       "file": "src/data/barangays.js",
       "imports": [],
       "configuration": []
@@ -96475,29 +95937,6 @@
     {
       "file": "src/data/serviceApplication.js",
       "imports": [],
-      "configuration": []
-    },
-    {
-      "file": "src/hooks/useOpenStats.js",
-      "imports": [
-        {
-          "local": "fetch",
-          "imported": "securityFetch",
-          "target": "src/services/securityFetch.js"
-        },
-        {
-          "local": "useEffect",
-          "imported": "useEffect",
-          "target": null,
-          "package": "react"
-        },
-        {
-          "local": "useState",
-          "imported": "useState",
-          "target": null,
-          "package": "react"
-        }
-      ],
       "configuration": []
     },
     {
@@ -103319,18 +102758,6 @@
       "configuration": []
     },
     {
-      "file": "src/utils/supabase.js",
-      "imports": [
-        {
-          "local": "createClient",
-          "imported": "createClient",
-          "target": null,
-          "package": "@supabase/supabase-js"
-        }
-      ],
-      "configuration": []
-    },
-    {
       "file": "apps/admin-portal/src/main.jsx",
       "imports": [],
       "configuration": []
@@ -103503,11 +102930,6 @@
       "configuration": []
     },
     {
-      "file": "packages/api-client/src/index.js",
-      "imports": [],
-      "configuration": []
-    },
-    {
       "file": "packages/auth-client/src/index.js",
       "imports": [
         {
@@ -103527,13 +102949,6 @@
       "file": "packages/auth-client/src/sessionDeadlineState.js",
       "imports": [],
       "configuration": []
-    },
-    {
-      "file": "packages/configuration/src/index.js",
-      "imports": [],
-      "configuration": [
-        "NODE_ENV"
-      ]
     },
     {
       "file": "packages/design-system/src/index.js",
@@ -103561,11 +102976,6 @@
           "package": "node:buffer"
         }
       ],
-      "configuration": []
-    },
-    {
-      "file": "packages/shared-types/src/index.js",
-      "imports": [],
       "configuration": []
     },
     {
@@ -103638,16 +103048,6 @@
           "package": "@getafe/design-system"
         }
       ],
-      "configuration": []
-    },
-    {
-      "file": "packages/utilities/src/index.js",
-      "imports": [],
-      "configuration": []
-    },
-    {
-      "file": "packages/validation/src/index.js",
-      "imports": [],
       "configuration": []
     },
     {
@@ -104796,6 +104196,40 @@
           "local": "isExactAppointmentMinute",
           "imported": "isExactAppointmentMinute",
           "target": "server/src/services/appointmentScheduling.js"
+        }
+      ],
+      "configuration": []
+    },
+    {
+      "file": "scripts/test-assistant-citations.mjs",
+      "imports": [
+        {
+          "local": "test",
+          "imported": "default",
+          "target": null,
+          "package": "node:test"
+        },
+        {
+          "local": "assert",
+          "imported": "default",
+          "target": null,
+          "package": "node:assert/strict"
+        },
+        {
+          "local": "readFile",
+          "imported": "readFile",
+          "target": null,
+          "package": "node:fs/promises"
+        },
+        {
+          "local": "citationsForAnswer",
+          "imported": "citationsForAnswer",
+          "target": "server/src/services/assistantCitations.js"
+        },
+        {
+          "local": "citedNumbers",
+          "imported": "citedNumbers",
+          "target": "server/src/services/assistantCitations.js"
         }
       ],
       "configuration": []

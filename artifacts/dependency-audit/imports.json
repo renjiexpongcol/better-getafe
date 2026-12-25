@@ -1,7 +1,7 @@
 {
-  "files": 717,
-  "workspaces": 17,
-  "productionModules": 204,
+  "files": 691,
+  "workspaces": 11,
+  "productionModules": 209,
   "imports": [
     {
       "file": "src/App.jsx",
@@ -678,19 +678,6 @@
       "star": false
     },
     {
-      "file": "src/components/AdminUsers.jsx",
-      "owner": "package.json",
-      "package": "react-router-dom",
-      "declaration": "dependencies",
-      "specifier": "react-router-dom",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "Link"
-      ],
-      "star": false
-    },
-    {
       "file": "src/components/AiContentStudio.jsx",
       "owner": "package.json",
       "package": "react",
@@ -869,6 +856,36 @@
       "star": false
     },
     {
+      "file": "src/components/AssistantSources.jsx",
+      "owner": "package.json",
+      "package": "react",
+      "declaration": "dependencies",
+      "specifier": "react",
+      "dynamic": false,
+      "line": 1,
+      "requested": [
+        "useEffect",
+        "useId",
+        "useRef",
+        "useState"
+      ],
+      "star": false
+    },
+    {
+      "file": "src/components/AssistantSources.jsx",
+      "owner": "package.json",
+      "package": "lucide-react",
+      "declaration": "dependencies",
+      "specifier": "lucide-react",
+      "dynamic": false,
+      "line": 3,
+      "requested": [
+        "ExternalLink",
+        "FileText"
+      ],
+      "star": false
+    },
+    {
       "file": "src/components/BackToTop.jsx",
       "owner": "package.json",
       "package": "react",
@@ -971,35 +988,6 @@
       "dynamic": true,
       "line": 47,
       "requested": [],
-      "star": false
-    },
-    {
-      "file": "src/components/BarangayModal.jsx",
-      "owner": "package.json",
-      "package": "lucide-react",
-      "declaration": "dependencies",
-      "specifier": "lucide-react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "MapPin",
-        "Users",
-        "UserRound",
-        "ExternalLink"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/BarangayModal.jsx",
-      "owner": "package.json",
-      "package": "react-router-dom",
-      "declaration": "dependencies",
-      "specifier": "react-router-dom",
-      "dynamic": false,
-      "line": 3,
-      "requested": [
-        "Link"
-      ],
       "star": false
     },
     {
@@ -1927,32 +1915,6 @@
       "star": false
     },
     {
-      "file": "src/components/HomeSectionBoundary.jsx",
-      "owner": "package.json",
-      "package": "react",
-      "declaration": "dependencies",
-      "specifier": "react",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "Component"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/HomeSectionBoundary.jsx",
-      "owner": "package.json",
-      "package": "react-router-dom",
-      "declaration": "dependencies",
-      "specifier": "react-router-dom",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "Link"
-      ],
-      "star": false
-    },
-    {
       "file": "src/components/ImageLightbox.jsx",
       "owner": "package.json",
       "package": "react",
@@ -2063,32 +2025,6 @@
         "Copy",
         "Printer",
         "Search"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/LguUpdatesFeed.jsx",
-      "owner": "package.json",
-      "package": "lucide-react",
-      "declaration": "dependencies",
-      "specifier": "lucide-react",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "ExternalLink"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/MaintenancePage.jsx",
-      "owner": "package.json",
-      "package": "react-router-dom",
-      "declaration": "dependencies",
-      "specifier": "react-router-dom",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "Link"
       ],
       "star": false
     },
@@ -2653,32 +2589,6 @@
       "star": false
     },
     {
-      "file": "src/components/PopularServiceLinks.jsx",
-      "owner": "package.json",
-      "package": "lucide-react",
-      "declaration": "dependencies",
-      "specifier": "lucide-react",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "ArrowUpRight"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/PopularServiceLinks.jsx",
-      "owner": "package.json",
-      "package": "react-router-dom",
-      "declaration": "dependencies",
-      "specifier": "react-router-dom",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "Link"
-      ],
-      "star": false
-    },
-    {
       "file": "src/components/ProfileModal.jsx",
       "owner": "package.json",
       "package": "react",
@@ -3100,32 +3010,6 @@
       "star": false
     },
     {
-      "file": "src/components/ServicesSection.jsx",
-      "owner": "package.json",
-      "package": "react-router-dom",
-      "declaration": "dependencies",
-      "specifier": "react-router-dom",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "Link"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/components/ServicesSection.jsx",
-      "owner": "package.json",
-      "package": "lucide-react",
-      "declaration": "dependencies",
-      "specifier": "lucide-react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
-        "ArrowRight"
-      ],
-      "star": false
-    },
-    {
       "file": "src/components/SessionTimeoutSettings.jsx",
       "owner": "package.json",
       "package": "lucide-react",
@@ -3490,14 +3374,6 @@
       "star": false
     },
     {
-      "file": "src/components/ui/Primitives.css",
-      "owner": "package.json",
-      "package": "@getafe/ui",
-      "declaration": "dependencies",
-      "specifier": "@getafe/ui/styles.css",
-      "dynamic": false
-    },
-    {
       "file": "src/components/ui/Primitives.jsx",
       "owner": "package.json",
       "package": "@getafe/ui",
@@ -3709,20 +3585,6 @@
       "requested": [
         "createContext",
         "useContext",
-        "useEffect",
-        "useState"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/hooks/useOpenStats.js",
-      "owner": "package.json",
-      "package": "react",
-      "declaration": "dependencies",
-      "specifier": "react",
-      "dynamic": false,
-      "line": 2,
-      "requested": [
         "useEffect",
         "useState"
       ],
@@ -6426,19 +6288,6 @@
       "line": 1,
       "requested": [
         "statusPresentation"
-      ],
-      "star": false
-    },
-    {
-      "file": "src/utils/supabase.js",
-      "owner": "package.json",
-      "package": "@supabase/supabase-js",
-      "declaration": "dependencies",
-      "specifier": "@supabase/supabase-js",
-      "dynamic": false,
-      "line": 1,
-      "requested": [
-        "createClient"
       ],
       "star": false
     },
