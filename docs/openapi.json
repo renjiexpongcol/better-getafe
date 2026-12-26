@@ -17485,6 +17485,95 @@
         }
       }
     },
+    "/ai/translation/article": {
+      "post": {
+        "operationId": "post_ai_translation_article",
+        "tags": [
+          "ai"
+        ],
+        "description": "Public. No account is needed. Returns or changes: Published article text only; no visitor data is sent or stored. Checks: AI Translation module flag and budgets, published article slug, language allowlist, article length limit, and 12 new translations per client every 10 minutes.",
+        "security": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success."
+          },
+          "422": {
+            "description": "The submitted values are not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the time in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/translation/config": {
+      "get": {
+        "operationId": "get_ai_translation_config",
+        "tags": [
+          "ai"
+        ],
+        "description": "Public. No account is needed. Returns or changes: Whether visitors can translate articles, and the languages offered. Checks: Returns availability and a fixed language list only.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success."
+          },
+          "429": {
+            "description": "Too many requests. Wait for the time in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/analytics/events": {
       "post": {
         "operationId": "post_analytics_events",

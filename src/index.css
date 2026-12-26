@@ -2187,6 +2187,23 @@ html.high-contrast .home-notice-action { border: 1px solid #ffff00; padding-inli
 .article-body video { width:100%;max-height:70vh;background:#0b1f35; }
 .article-body audio { display:block;width:min(100%,640px);margin:20px 0; }
 .article-body a { overflow-wrap:anywhere; }
+.article-translate { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0 0 20px; }
+.article-translate-menu { position:relative; }
+.article-translate-button { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border:1px solid #b9c8d8; border-radius:var(--radius-panel); background:var(--color-surface); color:#174873; font:inherit; font-size:.92rem; font-weight:700; cursor:pointer; }
+.article-translate-button:hover { border-color:#1677ff; background:#f2f8ff; }
+.article-translate-button[aria-disabled="true"] { cursor:progress; }
+.article-translate-menu ul { position:absolute; z-index:20; top:calc(100% + 6px); left:0; width:max-content; min-width:100%; margin:0; padding:6px; border:1px solid #dbe3ec; border-radius:var(--radius-panel); background:var(--color-surface); box-shadow:0 12px 28px rgb(15 35 60 / 16%); list-style:none; }
+.article-translate-menu li button { width:100%; min-height:44px; padding:0 14px; border:0; border-radius:6px; background:none; box-shadow:none; color:#1f3347; font:inherit; font-size:.95rem; text-align:left; cursor:pointer; }
+.article-translate-menu li button:hover { background:#f2f8ff; }
+.article-translate-menu li button[aria-current="true"] { background:#e8f2ff; color:#174873; font-weight:700; }
+.article-translate-status { flex:1 1 260px; color:#4a5b6d; font-size:.88rem; line-height:1.5; }
+.article-translate-status:empty { display:none; }
+.article-translate-status.is-error { color:#a1263a; }
+.article-translate-status button { margin-left:8px; min-height:0; padding:4px 2px; border:0; background:none; box-shadow:none; color:#1268bd; font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
+.article-translate-spinner { animation:article-translate-spin 1s linear infinite; }
+@keyframes article-translate-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .article-translate-spinner { animation:none; } }
+@media print { .article-translate-menu, .article-translate-status button { display:none; } }
 .article-ai-label,.news-ai-label { display:inline-flex;align-items:center;border-radius:999px;padding:3px 9px;background:#e9f2fb;color:#174873;font-size:.78rem;font-weight:700; }
 .news-card-meta { display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;color:var(--muted);font-size:.82rem;margin:12px 0; }
 .news-card-meta>span+span:before { content:'·';margin-right:9px;color:#90a0b4; }
@@ -12085,11 +12102,7 @@ html[data-high-contrast="true"] .page-shell .hero.has-shoreline :is(.hero-cta, .
 .hero-photos, .hero-photos span { position: absolute; inset: 0; }
 .hero-photos span { background-position: center 46%; background-size: cover; opacity: 0; transition: opacity 1.4s ease; }
 .hero-photos span.is-current { opacity: 1; }
-html[data-high-contrast="true"] .hero-photos, html[data-high-contrast="true"] .hero-photos-toggle { display: none; }
-.page-shell .hero .hero-photos-toggle { position: absolute; z-index: 3; right: 16px; bottom: 16px; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 1px solid rgb(255 255 255 / 55%); border-radius: 50%; background: rgb(7 26 51 / 72%); box-shadow: none; color: #fff; cursor: pointer; }
-.page-shell .hero .hero-photos-toggle:hover { background: #071a33; }
-/* The assistant and accessibility buttons float at the bottom right on phones. */
-@media (max-width: 760px) { .page-shell .hero.has-shoreline .hero-photos-toggle { right: auto; left: 16px; } }
+html[data-high-contrast="true"] .hero-photos { display: none; }
 .hero-greeting { margin: 0 0 8px; color: #d5e6f3; font-size: 1rem; line-height: 1.5; }
 .hero-greeting span { color: #fff; font-weight: 600; }
 .hero-next-event { display: grid; flex: 0 1 340px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px 12px; box-sizing: border-box; min-width: 0; padding: 18px; border: 1px solid rgb(255 255 255 / 32%); border-radius: var(--radius-panel, 8px); background: rgb(7 26 51 / 82%); color: #fff; text-decoration: none; }

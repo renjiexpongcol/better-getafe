@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Pause, Play } from 'lucide-react'
 import { usePublicConfig } from '../context/PublicConfig'
 import { useDestinations } from '../services/destinations'
 import { homepagePhotos } from '../services/homepageLayout'
@@ -13,7 +12,6 @@ function Slides({ photos, rotate }) {
   const motion = useMotionAllowed()
   const [index, setIndex] = useState(0)
   const [ready, setReady] = useState([])
-  const [paused, setPaused] = useState(false)
   // A photo joins the rotation once it has loaded, so a broken link is never shown.
   useEffect(() => {
     let active = true
@@ -28,15 +26,12 @@ function Slides({ photos, rotate }) {
   }, [photos, rotate, motion])
   const moving = ready.length > 1 && motion
   useEffect(() => {
-    if (!moving || paused) return undefined
+    if (!moving) return undefined
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') setIndex(value => value + 1) }, 8000)
     return () => window.clearInterval(timer)
-  }, [moving, paused])
+  }, [moving])
   const current = ready[index % (ready.length || 1)]
-  return <>
-    <div className="hero-photos" aria-hidden="true">{ready.map(src => <span key={src} className={src === current ? 'is-current' : ''} style={{ backgroundImage: `url(${JSON.stringify(src)})` }} />)}</div>
-    {moving && <button type="button" className="hero-photos-toggle" onClick={() => setPaused(value => !value)} aria-label={paused ? 'Play background photos' : 'Pause background photos'}>{paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}</button>}
-  </>
+  return <div className="hero-photos" aria-hidden="true">{ready.map(src => <span key={src} className={src === current ? 'is-current' : ''} style={{ backgroundImage: `url(${JSON.stringify(src)})` }} />)}</div>
 }
 
 function DestinationSlides() {

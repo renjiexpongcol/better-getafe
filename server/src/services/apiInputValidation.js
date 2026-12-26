@@ -3,6 +3,7 @@ const bodyFields = {
   '/api/feedback/article': ['articleTitle', 'articleUrl', 'reasons', 'feedback', 'userAgent', 'includeScreenshot', 'screenshotData', 'reporterName', 'reporterEmail', 'attachment'],
   '/api/ai/assistant/chat': ['question', 'language', 'history'],
   '/api/ai/search/assist': ['query'],
+  '/api/ai/translation/article': ['slug', 'language'],
   '/api/ai/assistant/feedback': ['requestId', 'rating'],
   '/api/admin/ai/content/generate': ['action', 'tone', 'facts', 'selectedText', 'title', 'excerpt', 'targetLanguage', 'contentType'],
   '/api/admin/ai/geography/analyze': ['filename', 'features'],

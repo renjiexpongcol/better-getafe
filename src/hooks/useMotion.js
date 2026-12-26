@@ -3,9 +3,12 @@ import { usePublicConfig } from '../context/PublicConfig'
 
 const query = '(prefers-reduced-motion: reduce)'
 
+const residentPrefersLess = () => document.documentElement.dataset.residentReduceMotion === 'true'
+
 export function useMotionAllowed() {
   const settings = usePublicConfig()
   const [reduced, setReduced] = useState(() => window.matchMedia?.(query).matches === true)
+  const [residentReduced, setResidentReduced] = useState(residentPrefersLess)
   useEffect(() => {
     const media = window.matchMedia?.(query)
     if (!media) return undefined
@@ -13,7 +16,15 @@ export function useMotionAllowed() {
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
   }, [])
-  return !reduced && settings['homepage.animations'] !== false && document.documentElement.dataset.residentReduceMotion !== 'true'
+  // The account setting is applied after sign-in, so follow it while the page is open.
+  useEffect(() => {
+    const update = () => setResidentReduced(residentPrefersLess())
+    const observer = new MutationObserver(update)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-resident-reduce-motion'] })
+    update()
+    return () => observer.disconnect()
+  }, [])
+  return !reduced && settings['homepage.animations'] !== false && !residentReduced
 }
 
 // Fades in sections as they are scrolled to. Only sections still below the screen
