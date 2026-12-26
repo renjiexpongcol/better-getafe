@@ -14,3 +14,6 @@ For worker failure, stop the external worker gracefully, check that its PostgreS
 
 Before a destructive schema rollback or data restore, obtain approval, capture current state and validate a restore into an isolated database. A Vercel application rollback does not restore database records or storage objects.
 
+## Rolling back after a migration
+
+A previous release stays fully available only when every newer migration is named `_compat.sql` and that release already contains the compatibility check (the release with migration 077, or later). Rolling back further leaves public pages available but disables sign-in, administration and submissions until the current release is restored.

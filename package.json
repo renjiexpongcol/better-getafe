@@ -92,6 +92,7 @@
     "db:rebuild-derived": "node scripts/database.mjs rebuild-derived",
     "db:adopt-history": "node scripts/database.mjs adopt-history",
     "db:discover": "node scripts/discover-system.mjs",
+    "api:openapi": "node scripts/generate-openapi.mjs",
     "api:validate": "node scripts/validate-api.mjs",
     "infrastructure:verify": "node scripts/verify-infrastructure.mjs",
     "db:backup": "node scripts/database.mjs backup",

@@ -181,7 +181,7 @@ export default function AboutUs() {
     <main id="about-us">
       <section className="about-hero">
         <div className="about-hero-bg">
-          <img src="/assets/pages/bg/about-municipality.png" alt="Aerial view of the coastal town of Getafe, Bohol" />
+          <img src="/assets/pages/bg/about-municipality.webp" alt="Aerial view of the coastal town of Getafe, Bohol" />
           <div className="about-hero-overlay" />
         </div>
         <div className="container about-hero-inner">

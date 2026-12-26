@@ -36,7 +36,7 @@ export async function runtimeDatabaseInspection({ force=false }={}) {
     const pool=await getConfigPool(),client=await pool.connect();
     try {
       const report=force ? await (await import('./maintenance.js')).inspectDatabase(client,{expected,migrations:expected.migrations}) : await inspectRuntimeDatabase(client,expected);
-      report.runtimeCompatible=supportsCoreRuntime(report);
+      report.runtimeCompatible=supportsCoreRuntime({...report,releaseMigrations:expected.migrations.map(row=>row.version)});
       if(process.env.DATABASE_INSTANCE_ID&&report.identity.instance&&process.env.DATABASE_INSTANCE_ID!==report.identity.instance)throw new Error('Database identity changed. Run the authorized recovery workflow before activating this installation.');
       if(report.identity.instance)process.env.DATABASE_INSTANCE_ID=report.identity.instance;
       const {catalog: _catalog,...summary}=report;
