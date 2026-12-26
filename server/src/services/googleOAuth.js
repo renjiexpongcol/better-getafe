@@ -3,8 +3,7 @@ import crypto from 'node:crypto';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export function publicRegistrationAllowed(config) {
-  return config.get('authentication.registrationEnabled') === true
-    && config.get('features.publicRegistration') === true;
+  return config.get('features.publicRegistration') === true;
 }
 
 export function googleAccountAction({ profile, existingAccount, registrationAllowed, captchaRequired }) {

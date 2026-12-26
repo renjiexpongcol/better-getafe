@@ -11,7 +11,7 @@ export const publicConfigKeys = Object.freeze([
   'homepage.heroTitle', 'homepage.heroSubtitle', 'homepage.showGreeting', 'homepage.showNextEvent', 'homepage.heroMotion', 'homepage.rotatePhotos', 'homepage.heroPhotos', 'homepage.sections', 'homepage.liveUpdates', 'homepage.animations',
   'features.uploads', 'features.reports', 'features.ai', 'features.publicRegistration',
   'publicData.enabled', 'publicData.disclaimer', 'publicData.featuredDatasets', 'publicData.featuredTopics',
-  'authentication.registrationEnabled', 'authentication.passwordMinLength',
+  'authentication.passwordMinLength',
   'security.registrationCaptcha', 'security.contactCaptcha', 'security.recaptchaProvider', 'security.recaptchaVersion', 'security.recaptchaProjectId', 'security.recaptchaSiteKey',
   'notifications.enabled', 'notifications.toastDuration', 'notifications.toastPosition', 'maintenance.enabled', 'maintenance.message', 'maintenance.expectedCompletion',
 ])

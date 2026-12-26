@@ -323,6 +323,7 @@ app.use(trafficProtector.middleware());
 // parsing capacity after a client has already been rejected.
 app.use(async (req, res, next) => {
   try { await config.load(); } catch { /* Keep the last known working snapshot; status reports degraded. */ }
+  await config.refreshFlags();
   if (config.get('security.frameProtection')) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   if (config.get('security.contentTypeProtection')) res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -2220,7 +2221,6 @@ app.get('/api/public/config', async (req, res) => {
       'general.url': '',
       'general.timezone': 'Asia/Manila',
       'general.locale': 'en-PH',
-      'authentication.registrationEnabled': false,
       'authentication.passwordMinLength': 12,
       'notifications.enabled': false,
       'features.uploads': false,

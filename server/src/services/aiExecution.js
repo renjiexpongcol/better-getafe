@@ -12,6 +12,7 @@
 // a retryable provider failure (rate limit, timeout, outage). Nothing switches
 // provider silently: each attempt is recorded in usage with its provider.
 import crypto from 'node:crypto';
+import { config } from '../config/index.js';
 import { getCmsPool } from './database.js';
 import { DEFAULT_OPENAI_MODEL, PROVIDERS, PROVIDER_KEYS, catalogPrice, generate, isProviderKey, normalizeProviderError, providerApiKey, searchWeb, stream } from './aiProviders.js';
 
@@ -43,9 +44,14 @@ async function moduleRow(pool, moduleKey) {
   catch (error) { if (!missingRelation(error)) throw error; const [rows] = await pool.execute('SELECT enabled, model, configuration FROM ai_modules WHERE module_key = ?', [moduleKey]); return rows[0] || null; }
 }
 
+// The AI features flag turns every module off at once, whatever AI
+// Management says.
+export const aiFeaturesOn = () => config.get('features.ai') !== false;
+
 // Returns { providerKey, model, configuration, modelMeta, fallback } for a
 // module, or throws a clear 403/503 when it cannot run.
 export async function resolveModuleRoute(moduleKey, { requireStructured = false } = {}) {
+  if (!aiFeaturesOn()) throw fail('Artificial Intelligence is disabled.', 403, 'ai_disabled');
   const pool = await getCmsPool();
   const [settingsRows] = await pool.execute('SELECT * FROM ai_settings WHERE id = 1');
   const settings = settingsRows[0] || {};

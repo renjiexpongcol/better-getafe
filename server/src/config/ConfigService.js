@@ -4,15 +4,31 @@ import { environmentValue } from './EnvironmentProvider.js';
 import { isDependencyFailure } from '../services/dependencyFailures.js';
 import { dependencyReason } from '../services/startupDiagnostics.js';
 import { selectedStorageProvider } from '../services/storageSelection.js';
+import { vercelFlags } from './VercelFlagsProvider.js';
 const protectedInfrastructure = key => key === 'general.url' || /^storage\.(?:provider|configuredProvider|azureAccount|azureContainer|azureAuthentication|azureConnectionString)$/.test(key) || /^google\./.test(key);
 export class ConfigService {
-  constructor({ provider, secrets, env = process.env, prepare = async () => ({ activate() {}, discard() {} }) }) {
-    this.provider = provider; this.secrets = secrets; this.env = env; this.prepare = prepare;
+  constructor({ provider, secrets, flags = null, env = process.env, prepare = async () => ({ activate() {}, discard() {} }) }) {
+    this.provider = provider; this.secrets = secrets; this.flags = flags; this.env = env; this.prepare = prepare;
     this.values = {}; this.sources = {}; this.stored = {}; this.loadedAt = 0; this.attemptedAt = 0; this.available = false;
     this.pending = Promise.resolve();
     for (const key of Object.keys(definitions)) { this.values[key] = environmentValue(key, env) ?? definitions[key].default; this.sources[key] = environmentValue(key, env) !== undefined ? 'environment' : 'default'; }
   }
   get(key) { if (!definitions[key]) throw new Error(`Unknown setting: ${key}`); return isSettingVisible(key, this.values) ? this.values[key] : definitions[key].default; }
+  managedByFlag(key) { return Object.hasOwn(this.flags?.values || {}, key); }
+  overlayFlags(values, sources) {
+    for (const [key, value] of Object.entries(this.flags?.values || {})) { values[key] = value; sources[key] = 'vercel-flags'; }
+  }
+  // Separate from load() so maintenance mode still works while the database
+  // is unreachable.
+  async refreshFlags() {
+    if (!this.flags) return;
+    await this.flags.refresh();
+    if (this.appliedFlags === this.flags.values) return;
+    this.appliedFlags = this.flags.values;
+    const values = { ...this.values }, sources = { ...this.sources };
+    this.overlayFlags(values, sources);
+    this.values = values; this.sources = sources;
+  }
   managedByEnvironment(key) {
     return this.sources[key] === 'environment'
       && (protectedInfrastructure(key) || (/^google\./.test(key) && Boolean(this.localGoogleConfiguration())) || (/^(database|portalDatabase)\./.test(key)
@@ -83,6 +99,7 @@ export class ConfigService {
     if (Number.isFinite(idleMinutes) && values[warningKey] >= idleMinutes) {
       values[warningKey] = Math.max(1, Math.min(5, idleMinutes - 1));
     }
+    this.overlayFlags(values, sources);
     validate(values);
     return { values, sources };
   }
@@ -123,6 +140,7 @@ export class ConfigService {
         ...d, env: undefined, default: undefined, source: this.sources[key],
         environmentVariable: this.sources[key] === 'environment' ? environmentVariable : undefined,
         managedByEnvironment,
+        managedByFlag: this.managedByFlag(key) ? vercelFlags[key] : undefined,
         configured: d.secret ? Boolean(this.values[key]) : undefined,
         overridden: Object.hasOwn(this.stored, key), requiresRestart: false,
         description: d.secret ? 'Leave blank to keep the current secret. Enter a new value to replace it.' : 'Saved settings override environment fallback values.',
@@ -170,6 +188,8 @@ export class ConfigService {
         const variable = environmentNames.find(name => this.env[name] !== undefined && this.env[name] !== '');
         throw new Error(`${definitions[managed].label} is managed by environment${variable ? ` variable ${variable}` : ''}. Change it in the deployment environment and restart the backend.`);
       }
+      const flagged = Object.keys(activePatch).find(key => this.managedByFlag(key));
+      if (flagged) throw new Error(`${definitions[flagged].label} is controlled in Vercel Flags. Change the ${vercelFlags[flagged]} flag in Vercel.`);
       validate(activePatch, { visiblePatch: true });
       const settings = { ...stored };
       const candidate = { ...original.values };

@@ -12,13 +12,11 @@ test('existing Google sign-ins always require independent mailbox verification',
 
 test('new Google accounts require open registration and an authoritative email', () => {
     const config = values => ({ get: key => values[key] });
-    for (const registrationEnabled of [false, true]) {
-        for (const publicRegistration of [false, true]) {
-            const allowed = publicRegistrationAllowed(config({ 'authentication.registrationEnabled': registrationEnabled, 'features.publicRegistration': publicRegistration }));
-            const profile = { email: 'resident@gmail.com', email_verified: true };
-            assert.equal(googleAccountAction({ profile, existingAccount: false, registrationAllowed: allowed }),
-                registrationEnabled && publicRegistration ? 'create' : 'registration_closed');
-        }
+    for (const publicRegistration of [false, true]) {
+        const allowed = publicRegistrationAllowed(config({ 'features.publicRegistration': publicRegistration }));
+        const profile = { email: 'resident@gmail.com', email_verified: true };
+        assert.equal(googleAccountAction({ profile, existingAccount: false, registrationAllowed: allowed }),
+            publicRegistration ? 'create' : 'registration_closed');
     }
     const decide = profile => googleAccountAction({ profile, existingAccount: false, registrationAllowed: true });
     assert.equal(decide({ email: 'resident@example.org', email_verified: true }), 'external_email');
