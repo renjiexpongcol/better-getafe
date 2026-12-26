@@ -8,7 +8,7 @@ export const publicConfigKeys = Object.freeze([
   'general.currency', 'general.dateFormat', 'general.language', 'general.supportEmail',
   'general.facebookUrl', 'general.facebookEmbedMode', 'general.logo', 'general.favicon',
   'general.communityBannerEnabled', 'general.communityBannerTitle', 'general.communityBannerMessage', 'general.communityBannerUrl',
-  'homepage.heroTitle', 'homepage.heroSubtitle', 'homepage.showGreeting', 'homepage.showNextEvent', 'homepage.rotatePhotos', 'homepage.heroPhotos', 'homepage.sections', 'homepage.liveUpdates', 'homepage.animations',
+  'homepage.heroTitle', 'homepage.heroSubtitle', 'homepage.showGreeting', 'homepage.showNextEvent', 'homepage.heroMotion', 'homepage.rotatePhotos', 'homepage.heroPhotos', 'homepage.sections', 'homepage.liveUpdates', 'homepage.animations',
   'features.uploads', 'features.reports', 'features.ai', 'features.publicRegistration',
   'publicData.enabled', 'publicData.disclaimer', 'publicData.featuredDatasets', 'publicData.featuredTopics',
   'authentication.registrationEnabled', 'authentication.passwordMinLength',

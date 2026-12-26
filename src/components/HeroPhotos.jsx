@@ -4,8 +4,10 @@ import { usePublicConfig } from '../context/PublicConfig'
 import { useDestinations } from '../services/destinations'
 import { homepagePhotos } from '../services/homepageLayout'
 import { useMotionAllowed } from '../hooks/useMotion'
+import HeroMotion from './HeroMotion'
 
 const DEFAULT_PHOTO = '/assets/Getafe_Bohol_1.jpg'
+const DEFAULT_PHOTOS = [DEFAULT_PHOTO]
 
 function Slides({ photos, rotate }) {
   const motion = useMotionAllowed()
@@ -44,13 +46,14 @@ function DestinationSlides() {
   return <Slides photos={photos} rotate />
 }
 
-// The page's own background photo stays underneath, so the welcome area is never blank.
+// The page's own still picture stays underneath, so the welcome area is never blank.
 export default function HeroPhotos() {
   const settings = usePublicConfig()
   const chosen = settings['homepage.heroPhotos']
   const photos = useMemo(() => homepagePhotos(chosen), [chosen])
   const rotate = settings['homepage.rotatePhotos'] !== false
   if (!settings.ready) return null
+  if (settings['homepage.heroMotion'] !== false) return <HeroMotion />
   if (photos.length) return <Slides photos={photos} rotate={rotate} />
-  return rotate ? <DestinationSlides /> : null
+  return rotate ? <DestinationSlides /> : <Slides photos={DEFAULT_PHOTOS} rotate={false} />
 }

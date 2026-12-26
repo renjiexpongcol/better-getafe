@@ -56,7 +56,7 @@ const layouts = {
     ['Community banner', 'Configure the special announcement shown on the public home page.', Users, ['communityBannerEnabled', 'communityBannerTitle', 'communityBannerMessage', 'communityBannerUrl']],
   ],
   homepage: [
-    ['Welcome area', 'The words and photos at the top of the homepage.', Image, ['heroTitle', 'heroSubtitle', 'showGreeting', 'showNextEvent', 'rotatePhotos', 'heroPhotos']],
+    ['Welcome area', 'The words and background at the top of the homepage.', Image, ['heroTitle', 'heroSubtitle', 'showGreeting', 'showNextEvent', 'heroMotion', 'rotatePhotos', 'heroPhotos']],
     ['Sections', 'Choose which sections appear, and in what order.', SlidersHorizontal, ['sections']],
     ['Live updates and motion', 'Control how lively the public website feels.', Activity, ['liveUpdates', 'animations']],
   ],
@@ -133,6 +133,7 @@ const descriptions = {
   'email.replyTo': 'Replies to portal email go to this inbox. If this is blank or a no-reply address, the support address is used.',
   'homepage.showGreeting': 'Show a Boholano and English greeting that follows Philippine time.',
   'homepage.showNextEvent': 'Show the next published event or holiday, with how soon it starts.',
+  'homepage.heroMotion': 'Show the animated Getafe shoreline. Visitors can pause it. Turn this off to use the photos below instead.',
   'homepage.rotatePhotos': 'Change the background photo every few seconds. Visitors can pause it.',
   'homepage.heroPhotos': 'Up to six photos. Choose from published stories, or type one address per line. Leave empty to use the standard photo and featured destinations.',
   'homepage.sections': 'Untick a section to hide it. Use the arrows to move it up or down.',
