@@ -295,7 +295,8 @@ export function createNewsletterDelivery({
         }
       }
       try {
-        const result = await sendEmail(delivery.recipient_email, delivery.subject, delivery.text_body, undefined, config.values, [], delivery.html_body);
+        const result = await sendEmail(delivery.recipient_email, delivery.subject, delivery.text_body, undefined, config.values, [], delivery.html_body,
+          { purpose: delivery.campaign_type === 'emergency' ? 'alerts' : 'newsletter' });
         await pool.execute(`UPDATE newsletter_deliveries SET status='sent',sent_at=NOW(),lease_until=NULL,error_code=NULL,
           provider_message_id=?,updated_at=NOW() WHERE id=?`, [String(result?.messageId || '').slice(0, 500) || null, delivery.id]);
         if (delivery.delivery_kind === 'welcome' && delivery.subscription_id) await pool.execute('UPDATE newsletter_subscriptions SET welcome_sent_at=COALESCE(welcome_sent_at,NOW()) WHERE id=?', [delivery.subscription_id]);

@@ -45,7 +45,7 @@ export async function runServerlessJob(name, dependencies = {}) {
       const sent = await drainEmailJobs(async message => {
         if (message.deliveryId && !await delivery.validateQueuedNotification(message.deliveryId)) return;
         if (message.staffNotificationId && !await staff.validateStaffEmailDelivery(message.staffNotificationId, message.to)) return;
-        await sendEmail(message.to, message.subject, message.text, undefined, undefined, message.attachments || [], message.html);
+        await sendEmail(message.to, message.subject, message.text, undefined, undefined, message.attachments || [], message.html, { purpose: message.purpose, submitter: message.submitter });
         await staff.markStaffEmailDelivery(message.staffNotificationId, true);
         await delivery.markNotificationDeliverySent(message.deliveryId);
       }, async (message, _job, error) => {
@@ -63,7 +63,7 @@ export async function runServerlessJob(name, dependencies = {}) {
       const sent = await drainEmailJobs(async message => {
         if (message.deliveryId && !await delivery.validateQueuedNotification(message.deliveryId)) return;
         if (message.staffNotificationId && !await staff.validateStaffEmailDelivery(message.staffNotificationId, message.to)) return;
-        await sendEmail(message.to, message.subject, message.text, undefined, undefined, message.attachments || [], message.html);
+        await sendEmail(message.to, message.subject, message.text, undefined, undefined, message.attachments || [], message.html, { purpose: message.purpose, submitter: message.submitter });
         await staff.markStaffEmailDelivery(message.staffNotificationId, true);
         await delivery.markNotificationDeliverySent(message.deliveryId);
       }, async (message, _job, error) => {

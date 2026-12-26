@@ -16,6 +16,7 @@ import { putState, stateKey } from './authState.js'
 import { createInAppNotification, getNotificationPreferences, notificationEventKey, queueOptionalNotification, saveNotificationPreferences } from './notificationService.js'
 import { getResidentPreferences, saveResidentPreferences } from './residentPreferences.js'
 import { enqueueEmail } from './redisInfrastructure.js'
+import { supportReplyAddress } from './emailSenders.js'
 import { contactAcknowledgementTemplate } from '../email/templates/contactAcknowledgement.js'
 import crypto from 'node:crypto'
 import { optionalSubmissionNotification, persistDocument, submissionId } from './submissionPersistence.js'
@@ -413,14 +414,14 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       const attachments = attachmentBytes ? [{ filename: String(attachment.name || 'supporting-file').replace(/[\\/\r\n]/g, '_').slice(0, 160), content: attachmentBytes, contentType: attachment.type || 'application/octet-stream' }] : []
       try {
         const queuedAttachments = attachments.map(attachment => ({ ...attachment, content: Buffer.isBuffer(attachment.content) ? attachment.content.toString('base64') : attachment.content, encoding: Buffer.isBuffer(attachment.content) ? 'base64' : attachment.encoding }))
-        await enqueueEmail({ to: config.get('general.supportEmail'), subject, text, attachments: queuedAttachments })
+        await enqueueEmail({ to: config.get('general.supportEmail'), subject, text, attachments: queuedAttachments, submitter: req.resident.email })
       } catch (error) { console.error('Unable to queue report concern email:', error.message) }
     }
     let acknowledgementStatus = config.get('email.enabled') === true ? 'failed' : 'disabled'
     if (concern && config.get('email.enabled') === true && req.resident.email) {
       const portalName = config.get('general.name') || 'Municipality of Getafe'
       const submittedAt = new Date(created).toLocaleString(config.get('general.locale') || 'en-PH', { timeZone: config.get('general.timezone') || 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' })
-      const acknowledgement = contactAcknowledgementTemplate({ recipientName: req.resident.name, referenceNumber: reference, category: 'Report a Concern', subject: `Report a Concern · ${reference}`, submittedAt, portalName, logoUrl: config.get('general.logo') || undefined })
+      const acknowledgement = contactAcknowledgementTemplate({ recipientName: req.resident.name, referenceNumber: reference, category: 'Report a Concern', subject: `Report a Concern · ${reference}`, submittedAt, portalName, logoUrl: config.get('general.logo') || undefined, supportEmail: supportReplyAddress(config.values) })
       try {
         await enqueueEmail({ to: req.resident.email, subject: `We received your message – ${portalName}`, text: acknowledgement.text, html: acknowledgement.html })
         acknowledgementStatus = 'queued'
@@ -547,7 +548,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       queueNotification({ userId: req.resident.id, type: 'appointment.requested', eventId: appointmentId, notificationId: appointmentNotification.id, data: { name: req.resident.name, serviceName: service.name, status: 'Requested', appointmentAt: date.toLocaleString('en-PH', { timeZone: 'Asia/Manila' }), appointmentId } })
     } catch (error) { console.error('Appointment notification creation failed:', error.message) }
     const recipient = integration.notification_email || config.get('general.supportEmail')
-    if (recipient) try { await enqueueEmail({ to: recipient, subject: `Appointment request · ${reference}`, text: `A new appointment request was submitted.\n\nReference: ${reference}\nBarangay: ${barangay.name}\nService: ${service.name}\nTime: ${date.toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}\nResident: ${req.resident.name}\nContact: ${contact}\nReason: ${String(req.body?.reason || '').slice(0, 1000)}` }) } catch (error) { console.error('Unable to queue barangay appointment email:', error.message) }
+    if (recipient) try { await enqueueEmail({ to: recipient, subject: `Appointment request · ${reference}`, text: `A new appointment request was submitted.\n\nReference: ${reference}\nBarangay: ${barangay.name}\nService: ${service.name}\nTime: ${date.toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}\nResident: ${req.resident.name}\nContact: ${contact}\nReason: ${String(req.body?.reason || '').slice(0, 1000)}`, submitter: req.resident.email }) } catch (error) { console.error('Unable to queue barangay appointment email:', error.message) }
     res.status(201).json({ id: appointmentId, reference_number: reference, status: 'requested', barangay_portal_url: integration.portal_url || null })
   })
   app.get('/api/citizen/documents/:id/download', resident, async (req, res) => {

@@ -198,7 +198,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       if (action === 'password_reset') {
         const resetUrl = `${String(config.get('general.url') || '').replace(/\/$/, '')}/auth/forgot-password`
         try {
-          await sendEmail(target.email, 'Password change required', `An administrator has required a password change for your Municipality of Getafe account. Sign in with your current password to set a new one. If you no longer know it, use Forgot password: ${resetUrl}. If you did not expect this request, contact the municipal administrator.`)
+          await sendEmail(target.email, 'Password change required', `An administrator has required a password change for your Municipality of Getafe account. Sign in with your current password to set a new one. If you no longer know it, use Forgot password: ${resetUrl}. If you did not expect this request, contact the municipal administrator.`, undefined, undefined, [], undefined, { purpose: 'security' })
           emailSent = true
         } catch { emailSent = false }
       }

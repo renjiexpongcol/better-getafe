@@ -1097,7 +1097,7 @@ app.post('/api/feedback/article', async (req, res) => {
       const filename = String(file.name || 'supporting-file').replace(/[\\/\0\r\n"]/g, '_').slice(0, 160);
       attachments.push({ filename, content: bytes, contentType: type });
     }
-    await sendEmail(recipient, `Article feedback: ${title || 'Untitled article'}`, `Article: ${title}\nURL: ${url}\nReporter: ${reporterName || 'Not provided'}\nReporter email: ${reporterEmail || 'Not provided'}\nReasons: ${reasons.join(', ') || 'None selected'}\nFeedback: ${feedback || 'No written feedback'}\nAttachments: ${attachments.map(item => item.filename).join(', ') || 'None'}\nUser agent: ${String(req.body.userAgent || '').slice(0, 500)}`, undefined, undefined, attachments);
+    await sendEmail(recipient, `Article feedback: ${title || 'Untitled article'}`, `Article: ${title}\nURL: ${url}\nReporter: ${reporterName || 'Not provided'}\nReporter email: ${reporterEmail || 'Not provided'}\nReasons: ${reasons.join(', ') || 'None selected'}\nFeedback: ${feedback || 'No written feedback'}\nAttachments: ${attachments.map(item => item.filename).join(', ') || 'None'}\nUser agent: ${String(req.body.userAgent || '').slice(0, 500)}`, undefined, undefined, attachments, undefined, { submitter: reporterEmail });
     if (reporterEmail) {
       const portalName = config.get('general.name') || 'Municipality of Getafe';
       const acknowledgement = `Hello ${reporterName},\n\nWe received your report about “${title || 'a municipal portal page'}”. Thank you for helping us keep the portal accurate. The Municipality of Getafe support team will review the information you submitted.\n\nThis message confirms receipt of your report; it does not mean the information has already been changed.\n\n${portalName}`;
@@ -3971,10 +3971,10 @@ export async function startServer() {
           await recoverEmailJobs();
           if (stopping || !available()) return;
           emailStarted = true;
-          startEmailWorker(async ({ to, subject, text, html, attachments, deliveryId, staffNotificationId }) => {
+          startEmailWorker(async ({ to, subject, text, html, attachments, deliveryId, staffNotificationId, purpose, submitter }) => {
             if (deliveryId && !await validateQueuedNotification(deliveryId)) return;
             if (staffNotificationId && !await validateStaffEmailDelivery(staffNotificationId,to)) return;
-            await sendEmail(to, subject, text, undefined, undefined, attachments || [], html);
+            await sendEmail(to, subject, text, undefined, undefined, attachments || [], html, { purpose, submitter });
             await markStaffEmailDelivery(staffNotificationId,true).catch(error=>console.error('[EMAIL] Staff delivery log update failed:',error.message));
             await markNotificationDeliverySent(deliveryId).catch(error => console.error('[EMAIL] Delivery log update failed:', error.message));
           }, async ({ deliveryId,staffNotificationId }, _job, error) => {

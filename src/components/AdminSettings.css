@@ -257,8 +257,8 @@
 .permission-tooltip { position: absolute; z-index: 10; left: 100%; bottom: calc(100% + 6px); width: 230px; padding: 9px 11px; border-radius: var(--radius-control); background: #18334e; color: #fff; font-size: 11px; line-height: 1.45; opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity .15s ease, transform .15s ease; }
 .settings-permission:hover .permission-tooltip, .settings-permission:focus-within .permission-tooltip { opacity: 1; transform: translateY(0); }
 .settings-save-row { display: flex; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 20px; }
-.settings-test-action { margin-bottom: 24px; }
-.settings-connection-state { display: inline-flex; align-items: center; min-height: 38px; margin-left: 10px; padding: 0 10px; border-radius: var(--radius-control); font-size: 12px; font-weight: 600; }
+.settings-test-action { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 24px; }
+.settings-connection-state { display: inline-flex; align-items: center; min-height: 38px; padding: 0 10px; border-radius: var(--radius-control); font-size: 12px; font-weight: 600; }
 .settings-connection-state.is-connected { color: #166534; background: #dcfce7; }
 .settings-connection-state.is-failed { color: #991b1b; background: #fee2e2; }
 .settings-unsaved-bar { position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; padding: 12px 14px; background: var(--color-surface); border: 1px solid #dbe3ec; border-radius: var(--radius-control); box-shadow: 0 3px 12px #0f172a0a; }

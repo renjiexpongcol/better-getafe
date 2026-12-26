@@ -79,7 +79,9 @@ const layouts = {
   ],
   email: [
     ['SMTP configuration', 'Connect your mail server for application email.', Mail, ['enabled', 'smtpHost', 'smtpPort', 'security', 'username', 'password']],
-    ['Sender identity', 'Choose the sender and reply-to details for outgoing email.', Users, ['senderName', 'senderEmail', 'replyTo']],
+    ['Account identity', 'The one mailbox that signs in and sends all portal email.', Users, ['senderName', 'senderEmail']],
+    ['Sender addresses', 'Each kind of email uses its own address. Every address must be an alias of the account above.', Mail, ['systemSender', 'newsletterSender', 'securitySender', 'alertsSender']],
+    ['Replies', 'Choose the inbox that receives replies to portal email.', Mail, ['replyTo']],
   ],
   ai: [['AI providers', 'Store provider credentials securely on the server. Manage providers, models and modules in AI Management.', KeyRound, ['openaiApiKey', 'anthropicApiKey', 'vercelAiGatewayApiKey', 'defaultModel', 'monthlyBudgetUsd']]],
   integrations: [
@@ -122,6 +124,13 @@ export function settingIsVisible(visibleWhen, values = {}) {
 }
 
 const descriptions = {
+  'email.senderName': 'Used for any sender address that has no name of its own.',
+  'email.senderEmail': 'The mailbox that signs in. Used as the sender only when the mail server refuses one of the addresses below.',
+  'email.systemSender': 'Reports, receipts, requests, appointments and staff notices.',
+  'email.newsletterSender': 'Subscription confirmations, welcome messages and newsletters.',
+  'email.securitySender': 'Sign-in codes, email verification and password messages.',
+  'email.alertsSender': 'Emergency advisories sent to subscribers.',
+  'email.replyTo': 'Replies to portal email go to this inbox. If this is blank or a no-reply address, the support address is used.',
   'homepage.showGreeting': 'Show a Boholano and English greeting that follows Philippine time.',
   'homepage.showNextEvent': 'Show the next published event or holiday, with how soon it starts.',
   'homepage.rotatePhotos': 'Change the background photo every few seconds. Visitors can pause it.',
