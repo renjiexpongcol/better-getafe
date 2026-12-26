@@ -121,7 +121,7 @@ export function installContactRoutes(app) {
     try { await createContactMessage({ referenceNumber: reference, name, email, category: 'Website data correction', subject, message }) }
     catch (error) { console.error('Unable to store barangay data correction:', error.safeMessage || error.message); return res.status(503).json({ error: 'We couldn’t store your report right now. Please try again.' }) }
     const recipient = config.get('general.supportEmail')
-    if (recipient && config.get('email.enabled') === true) await sendEmail(recipient, `Website data correction · ${reference}`, `Name: ${name}\nEmail: ${email}\n${message}`).catch(error => console.error('Data correction notification failed:', error.message))
+    if (recipient && config.get('email.enabled') === true) await sendEmail(recipient, `Website data correction · ${reference}`, `Name: ${name}\nEmail: ${email}\n${message}`, undefined, undefined, [], undefined, { submitter: email }).catch(error => console.error('Data correction notification failed:', error.message))
     let acknowledgementStatus = 'disabled'
     if (config.get('email.enabled') === true) {
       try {
@@ -194,7 +194,7 @@ export function installContactRoutes(app) {
 
     const recipient = config.get('general.supportEmail');
     if (recipient && emailEnabled) {
-      await sendEmail(recipient, `New contact message · ${reference}`, `Reference: ${reference}\nName: ${name}\nE-mail: ${email}\nCategory: ${category}\nSubject: ${subject}\nMessage:\n${message}\nSubmitted: ${submittedAt.toISOString()}`).catch((error) => console.error('Contact notification failed:', error.message));
+      await sendEmail(recipient, `New contact message · ${reference}`, `Reference: ${reference}\nName: ${name}\nE-mail: ${email}\nCategory: ${category}\nSubject: ${subject}\nMessage:\n${message}\nSubmitted: ${submittedAt.toISOString()}`, undefined, undefined, [], undefined, { submitter: email }).catch((error) => console.error('Contact notification failed:', error.message));
     }
     return res.status(201).json({ message: 'Your message has been received.', referenceNumber: reference, acknowledgementStatus });
   });

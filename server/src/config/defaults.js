@@ -65,9 +65,13 @@ export const definitions = {
   'email.username': text('SMTP username', 'SMTP_USER'),
   'email.password': secret('SMTP password', 'SMTP_PASSWORD|SMTP_PASS'),
   'email.security': choice('SMTP security', 'SMTP_SECURITY', 'starttls', ['starttls', 'tls', 'none']),
-  'email.senderName': text('Sender name', 'SMTP_FROM_NAME', 'Getafe Citizen Portal'),
-  'email.senderEmail': text('Sender email', 'SMTP_FROM', '', { format: 'email' }),
-  'email.replyTo': text('Reply-to email', 'SMTP_REPLY_TO', '', { format: 'email' }),
+  'email.senderName': text('Account sender name', 'SMTP_FROM_NAME', 'Better Getafe'),
+  'email.senderEmail': text('Account email', 'SMTP_FROM', '', { format: 'email' }),
+  'email.systemSender': text('System messages', '', 'noreply@bettergetafe.app', { format: 'email' }),
+  'email.newsletterSender': text('Newsletter', '', 'news@bettergetafe.app', { format: 'email' }),
+  'email.securitySender': text('Account security', '', 'security@bettergetafe.app', { format: 'email' }),
+  'email.alertsSender': text('Emergency advisories', '', 'alerts@bettergetafe.app', { format: 'email' }),
+  'email.replyTo': text('Send replies to', 'SMTP_REPLY_TO', 'support@better-getafe.raiseaticket.com', { format: 'email' }),
   'authentication.sessionMinutes': number('Maximum sign-in lifetime (minutes)', '', 720, 5, 43200),
   'authentication.sessionIdleEnabled': bool('Automatic log out', 'AUTH_SESSION_IDLE_ENABLED', true),
   'authentication.sessionIdleMinutes': number('Session idle timeout (minutes)', 'AUTH_SESSION_IDLE_MINUTES', 30, 5, 43200),
@@ -150,7 +154,7 @@ const whenTrue = key => ({ all: [{ key, equals: true }] });
 const whenValue = (key, equals) => ({ all: [{ key, equals }] });
 const whenAnyTrue = (...keys) => ({ any: keys.map(key => ({ key, equals: true })) });
 const conditionalSettings = {
-  ...Object.fromEntries(['smtpHost', 'smtpPort', 'security', 'username', 'password', 'senderName', 'senderEmail', 'replyTo']
+  ...Object.fromEntries(['smtpHost', 'smtpPort', 'security', 'username', 'password', 'senderName', 'senderEmail', 'systemSender', 'newsletterSender', 'securitySender', 'alertsSender', 'replyTo']
     .map(key => [`email.${key}`, whenTrue('email.enabled')])),
   'general.communityBannerTitle': whenTrue('general.communityBannerEnabled'),
   'general.communityBannerMessage': whenTrue('general.communityBannerEnabled'),

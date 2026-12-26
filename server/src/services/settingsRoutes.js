@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { buildStorage, storageLocation } from './storage.js';
 import { testAzureStorage } from './azureStorageTest.js';
 import { buildEmail, sendEmail } from './email.js';
+import { activeSenders } from './emailSenders.js';
 import { systemStatus } from './runtimeConfiguration.js';
 import { getCmsUsers } from '../repositories/cmsUserRepository.js';
 import { checkRequestOrigin } from './requestOrigin.js';
@@ -98,9 +99,21 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
         if (!resource) throw new Error('Enable SMTP to test email.');
         // Only the explicit Test Email action sends a message, to the signed-in admin.
         if (req.body.send === true) {
-          const recipient = String(req.body.recipient || '').trim();
+          const recipient = String(req.body.recipient || req.admin.email || '').trim();
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new Error('Enter a valid email address to receive the test email.');
-          await sendEmail(recipient, 'Settings test email', 'Your SMTP configuration is working.', resource, values);
+          // One message per sender shows whether the mail account accepts each alias.
+          const refused = [];
+          for (const sender of activeSenders(values)) {
+            try {
+              await sendEmail(recipient, `Settings test email · ${sender.name}`, `Your SMTP configuration can send from ${sender.address}.`, resource, values, [], undefined, { purpose: sender.purpose, strictSender: true });
+            } catch (error) {
+              console.warn(JSON.stringify({ event: 'settings_test_email_failed', purpose: sender.purpose, response_code: Number(error?.responseCode) || null }));
+              refused.push(sender.address);
+            }
+          }
+          if (refused.length) throw new Error(`Sender test failed for ${refused.join(', ')}. Check that each address is an alias of the SMTP account and is allowed to send.`);
+          resource.close();
+          return res.json({ ok: true, recipient, checkedAt: new Date().toISOString(), latencyMs: Date.now() - start });
         }
         resource.close();
       } else return res.status(404).json({ error: 'Unknown service.' });
@@ -108,7 +121,7 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
     } catch (error) {
       if (req.params.service === 'email') resource?.close();
       const message = String(error?.message || '');
-      const safe = /Permission required:|Enter a valid email address|Database connection or schema validation failed|Storage test failed|SMTP connection failed|does not exist or is not accessible|TLS certificate validation failed|host is required|IP address is required|A persistent configuration database is required/.test(message);
+      const safe = /Permission required:|Sender test failed for|Enter a valid email address|Database connection or schema validation failed|Storage test failed|SMTP connection failed|does not exist or is not accessible|TLS certificate validation failed|host is required|IP address is required|A persistent configuration database is required/.test(message);
       const forbidden = message.startsWith('Permission required:') || message.startsWith('Cannot grant');
       res.status(forbidden ? 403 : 422).json({ error: safe ? message : 'Connection test failed. Check the connection fields, credentials and required service permissions.' });
     }

@@ -33,10 +33,10 @@ try {
   await recoverEmailJobs();
   const workerReady = () => !controller.signal.aborted && config.available;
   startAiKnowledgeWorker({ isReady: workerReady });
-  startEmailWorker(async ({ to, subject, text, html, attachments, deliveryId, staffNotificationId }) => {
+  startEmailWorker(async ({ to, subject, text, html, attachments, deliveryId, staffNotificationId, purpose, submitter }) => {
     if (deliveryId && !await validateQueuedNotification(deliveryId)) return;
     if (staffNotificationId && !await validateStaffEmailDelivery(staffNotificationId, to)) return;
-    await sendEmail(to, subject, text, undefined, undefined, attachments || [], html);
+    await sendEmail(to, subject, text, undefined, undefined, attachments || [], html, { purpose, submitter });
     await markStaffEmailDelivery(staffNotificationId, true);
     await markNotificationDeliverySent(deliveryId);
   }, async ({ deliveryId, staffNotificationId }, _job, error) => {

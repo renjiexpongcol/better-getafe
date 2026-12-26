@@ -1,5 +1,6 @@
 import { config } from '../config/index.js';
 import { contactAcknowledgementTemplate } from '../email/templates/contactAcknowledgement.js';
+import { accountSender, replyAddressFor, senderFor, supportReplyAddress } from './emailSenders.js';
 import { dependencyReason } from './startupDiagnostics.js';
 let transport;
 const smtpFailure = error => ({
@@ -47,9 +48,27 @@ export function retryEmailVerification() {
     })
     .finally(() => { verifying = undefined; });
 }
-export async function sendEmail(to, subject, text, candidate = transport, values = config.values, attachments = [], html = undefined) {
+// The mail server refuses a From address that is not an alias of the account.
+const senderRefused = error => Number(error?.responseCode) >= 500 && error?.command !== 'RCPT TO'
+  && (error?.command === 'MAIL FROM' || Number(error.responseCode) === 553);
+
+export async function sendEmail(to, subject, text, candidate = transport, values = config.values, attachments = [], html = undefined, { purpose = 'system', submitter = '', strictSender = false } = {}) {
   if (!candidate) throw Object.assign(new Error('Email is not configured.'), { code: 'DEPENDENCY_UNAVAILABLE', status: 503 });
-  const result = await candidate.sendMail({ from: { name: 'Getafe Citizen Portal', address: values['email.senderEmail'] }, to, replyTo: values['email.replyTo'] || undefined, subject, text, html, attachments });
+  const from = senderFor(purpose, values);
+  const account = accountSender(values);
+  const toSupport = String(to).trim().toLowerCase() === supportReplyAddress(values).toLowerCase();
+  // Marks automated mail so vacation replies are not sent back. Help desks may
+  // discard mail with this mark, so notices to the support inbox leave it out.
+  const headers = purpose === 'newsletter' || toSupport ? undefined : { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' };
+  const message = { from, to, replyTo: replyAddressFor(to, values, submitter), subject, text, html, attachments, headers };
+  let result;
+  try { result = await candidate.sendMail(message); }
+  catch (error) {
+    if (strictSender || !senderRefused(error) || !account.address || account.address.toLowerCase() === from.address.toLowerCase()) throw error;
+    // A missing alias must not stop sign-in codes or receipts from arriving.
+    console.warn(JSON.stringify({ event: 'email_sender_refused', purpose, response_code: Number(error.responseCode) }));
+    result = await candidate.sendMail({ ...message, from: { name: from.name, address: account.address } });
+  }
   candidate.degraded = false;
   return result;
 }
@@ -64,6 +83,7 @@ export async function sendContactAcknowledgement({ to, recipientName, referenceN
     submittedAt,
     portalName: values['general.name'] || 'Municipality of Getafe',
     logoUrl: values['general.logo'] || undefined,
+    supportEmail: supportReplyAddress(values),
   });
   return sendEmail(to, `We received your message – ${values['general.name'] || 'Municipality of Getafe'}`, template.text, transport, values, [], template.html);
 }

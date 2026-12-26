@@ -252,7 +252,17 @@ export default function AdminSettings({ category = 'general', settings, settings
     }, error => { setConnectionState('failed'); return { type: 'connection-error', text: `Connection test failed: ${error.message}` } })
   }
 
-  const connectionAction = testable && <div className="settings-test-action"><button className="settings-button secondary" type="button" disabled={busy} onClick={event => testConnection(event.currentTarget.form)}><RotateCw size={14} aria-hidden="true" /> {connectionState === 'testing' ? 'Testing…' : testLabel}</button>{connectionState === 'connected' && <span className="settings-connection-state is-connected" role="status">Connected</span>}{connectionState === 'failed' && <span className="settings-connection-state is-failed" role="status">Failed</span>}</div>
+  const sendTestEmails = async form => {
+    if (!form.reportValidity()) return
+    setConnectionState('sending')
+    await run(async () => {
+      const result = await request('/test/email', { method: 'POST', body: JSON.stringify({ values: visiblePatch, send: true }) })
+      setConnectionState('idle')
+      setMessage({ type: 'test-email', text: `One test email from each sender address was sent to ${result.recipient || 'your account email'}.` })
+    }, error => { setConnectionState('idle'); return { type: 'test-email-error', text: error.message } })
+  }
+
+  const connectionAction = testable && <div className="settings-test-action"><button className="settings-button secondary" type="button" disabled={busy} onClick={event => testConnection(event.currentTarget.form)}><RotateCw size={14} aria-hidden="true" /> {connectionState === 'testing' ? 'Testing…' : testLabel}</button>{activeTab === 'email' && <button className="settings-button secondary" type="button" disabled={busy} onClick={event => sendTestEmails(event.currentTarget.form)}><Mail size={14} aria-hidden="true" /> {connectionState === 'sending' ? 'Sending…' : 'Send test emails'}</button>}{connectionState === 'connected' && <span className="settings-connection-state is-connected" role="status">Connected</span>}{connectionState === 'failed' && <span className="settings-connection-state is-failed" role="status">Failed</span>}</div>
 
   const categoryContent = <div className="settings-content" id={`settings-panel-${activeTab}`} aria-labelledby="settings-category-title">
     <header className="settings-category-heading">
@@ -261,8 +271,8 @@ export default function AdminSettings({ category = 'general', settings, settings
     </header>
     <AdminToast position={toastPosition} duration={toastDuration} onDismiss={() => setMessage(null)} notice={message && {
       text: message.text,
-      tone: message.error ? 'error' : message.type === 'success' ? 'success' : 'info',
-      title: message.type === 'connection-error' ? 'Connection test failed' : message.type === 'load-error' ? 'Unable to load status' : message.error ? 'Unable to save changes' : message.type === 'success' ? 'Changes saved' : 'Configuration priority',
+      tone: message.error ? 'error' : ['success', 'test-email'].includes(message.type) ? 'success' : 'info',
+      title: message.type === 'test-email' ? 'Test emails sent' : message.type === 'test-email-error' ? 'Test emails not sent' : message.type === 'connection-error' ? 'Connection test failed' : message.type === 'load-error' ? 'Unable to load status' : message.error ? 'Unable to save changes' : message.type === 'success' ? 'Changes saved' : 'Configuration priority',
     }}/>
     {activeTab === 'status' ? <SettingsSection title="System status" description="Service health and the latest connection checks." icon={sectionIcon('status')}>
       {loading ? <p className="settings-empty" role="status">Loading service status…</p> : <div className="settings-status">{!Object.keys(status).length && <p className="settings-empty">No service status is available. Reload this page to try again.</p>}{Object.entries(status).map(([name, service]) =>
@@ -317,8 +327,8 @@ export default function AdminSettings({ category = 'general', settings, settings
           <span aria-live="polite">{dirty ? 'You have unsaved changes.' : ''}</span>
           <button className="settings-button secondary" type="button" disabled={!Object.keys(patch).length || busy} onClick={() => { setPatch({}); setMessage(null); setConnectionState('idle') }}>Discard changes</button>
           <button className="settings-button primary" type="submit" disabled={!dirty || busy}>
-            {busy && connectionState !== 'testing' ? <LoaderCircle className="settings-spinner" aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
-            {busy && connectionState !== 'testing' ? 'Saving…' : 'Save changes'}
+            {busy && !['testing', 'sending'].includes(connectionState) ? <LoaderCircle className="settings-spinner" aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
+            {busy && !['testing', 'sending'].includes(connectionState) ? 'Saving…' : 'Save changes'}
           </button>
         </div>
       </form>}

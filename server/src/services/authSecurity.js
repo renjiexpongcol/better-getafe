@@ -26,7 +26,7 @@ const verificationMessage = (code, purpose) => verificationCodeEmail({
 });
 
 const deliverVerificationEmail = async (email, message) => {
-  const queuedMessage = { to: email, subject: message.subject, text: message.text, html: message.html, priority: 'high' };
+  const queuedMessage = { to: email, subject: message.subject, text: message.text, html: message.html, priority: 'high', purpose: 'security' };
   try {
     return await enqueueEmail(queuedMessage, { priority: 'high' });
   } catch (error) {
@@ -39,13 +39,13 @@ const deliverVerificationEmail = async (email, message) => {
         kickEmailJobs();
       } catch { /* Direct delivery remains available if background work cannot start. */ }
       console.warn(JSON.stringify({ event: 'verification_email_queue_full_direct_fallback' }));
-      return sendEmail(email, message.subject, message.text, undefined, undefined, [], message.html);
+      return sendEmail(email, message.subject, message.text, undefined, undefined, [], message.html, { purpose: 'security' });
     }
     // Production auth traffic is rejected when Redis is unavailable. Keep a
     // direct-delivery fallback for local development, where the existing auth
     // state fallback is intentionally supported.
     if (isRedisReady() || process.env.NODE_ENV === 'production') throw error;
-    return sendEmail(email, message.subject, message.text, undefined, undefined, [], message.html);
+    return sendEmail(email, message.subject, message.text, undefined, undefined, [], message.html, { purpose: 'security' });
   }
 };
 export async function loginThrottle(identities, failed) {
