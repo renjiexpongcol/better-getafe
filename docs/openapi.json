@@ -22162,7 +22162,7 @@
         "tags": [
           "contact"
         ],
-        "description": "Public. No account is needed. Returns or changes: Server validates and forwards contact form fields to the configured Discord webhook; no database write. Checks: bounded fields + published category allowlist + rate limiting + optional captcha.",
+        "description": "Public. No account is needed. Returns or changes: Server validates contact form fields, emails them to the support inbox and keeps a copy in the contact queue. Checks: field allowlist + bounded fields + contact rate limits + single-use number check.",
         "security": [],
         "requestBody": {
           "content": {
@@ -22186,6 +22186,41 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the time in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contact/challenge": {
+      "get": {
+        "operationId": "get_contact_challenge",
+        "tags": [
+          "contact"
+        ],
+        "description": "Public. No account is needed. Returns or changes: server generated number picture and signed ticket; no stored data. Checks: no input.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success."
           },
           "429": {
             "description": "Too many requests. Wait for the time in Retry-After.",

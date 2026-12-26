@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Building2, Check, CircleHelp, Clock, Copy, ExternalLink, FileText, Mail, MapPin, MessageSquare, Phone, Siren } from 'lucide-react'
+import { ArrowRight, Building2, Check, CircleHelp, Clock, Copy, ExternalLink, FileText, Mail, MapPin, Phone, Siren } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { usePublicConfig } from '../../context/PublicConfig'
-import { OFFICE_ADDRESS, SUPPORT_EMAIL, SUPPORT_TICKET_URL, phoneNumbers } from '../../services/contactDetails'
+import ContactForm from '../../components/ContactForm'
+import { OFFICE_ADDRESS, SUPPORT_EMAIL, phoneNumbers } from '../../services/contactDetails'
 import './Contact.css'
 
 const HELPFUL_PAGES = [
@@ -37,7 +38,7 @@ export default function Contact() {
   const hours = String(settings['contact.hours'] || '').trim()
   const phones = phoneNumbers(settings['contact.phone'])
   const emails = [...new Map([settings['contact.email'], settings['general.supportEmail'] || SUPPORT_EMAIL].map(value => String(value || '').trim()).filter(Boolean).map(value => [value.toLowerCase(), value])).values()]
-  const missing = [!phones.length && 'phone number', !hours && 'office hours'].filter(Boolean)
+  const missingText = !settings.ready ? '' : settings.unavailable ? 'Could not be loaded' : 'Not posted yet'
 
   return (
     <main id="contact">
@@ -55,7 +56,7 @@ export default function Contact() {
           <Siren size={24} aria-hidden="true" />
           <div>
             <h2 id="contact-emergency-title">Is this an emergency?</h2>
-            <p>Call for help now. Do not use a ticket or email for emergencies.</p>
+            <p>Call for help now. Do not use this form or email for emergencies.</p>
           </div>
           <div className="contact-page-emergency-actions">
             <a href="tel:911"><Phone size={18} aria-hidden="true" /> Call 911</a>
@@ -64,46 +65,36 @@ export default function Contact() {
         </section>
 
         <div className="contact-page-main">
-          <section className="contact-page-card" id="contact-message" aria-labelledby="contact-ticket-title">
-            <h2 id="contact-ticket-title"><MessageSquare size={22} aria-hidden="true" /> Send a question or concern</h2>
-            <p>Use the support ticket form. Your ticket gets a reference that you can use to follow up.</p>
-            <h3>What to include</h3>
-            <ul>
-              <li>What you need or what happened</li>
-              <li>The office, service or barangay involved</li>
-              <li>Your reference number, if you already have a request</li>
+          <section className="contact-panel" aria-labelledby="contact-details-title">
+            <h2 id="contact-details-title">Get in touch with us</h2>
+            <ul className="contact-tiles">
+              <li>
+                <Phone size={34} aria-hidden="true" />
+                <h3>Phone number</h3>
+                {phones.length ? phones.map(phone => <p key={phone.label}>{phone.href ? <a href={phone.href}>{phone.label}</a> : phone.label}</p>) : <p className="contact-missing">{missingText}</p>}
+              </li>
+              <li>
+                <Mail size={34} aria-hidden="true" />
+                <h3>Email</h3>
+                {emails.map(email => <EmailAddress key={email} email={email} />)}
+              </li>
+              <li>
+                <MapPin size={34} aria-hidden="true" />
+                <h3>Location</h3>
+                <p>{address}</p>
+                <p><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer">Open in Google Maps <ExternalLink size={15} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></p>
+              </li>
+              <li>
+                <Clock size={34} aria-hidden="true" />
+                <h3>Office hours</h3>
+                <p className={hours ? 'contact-page-hours' : 'contact-missing'}>{hours || missingText}</p>
+              </li>
             </ul>
-            <p className="contact-page-caution">Do not send passwords, verification codes or bank details.</p>
-            <a className="contact-page-ticket" href={SUPPORT_TICKET_URL} target="_blank" rel="noopener noreferrer">
-              Open the ticket form <ExternalLink size={18} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
-            </a>
-            <p className="contact-page-note">The form opens in a new tab. If it does not load, email us instead.</p>
           </section>
 
-          <section className="contact-page-card" aria-labelledby="contact-details-title">
-            <h2 id="contact-details-title">Contact details</h2>
-            <dl>
-              <div>
-                <dt><Mail size={20} aria-hidden="true" /> Email</dt>
-                {emails.map(email => <dd key={email}><EmailAddress email={email} /></dd>)}
-              </div>
-              {phones.length > 0 && <div>
-                <dt><Phone size={20} aria-hidden="true" /> Phone</dt>
-                {phones.map(phone => <dd key={phone.label}>{phone.href ? <a href={phone.href}>{phone.label}</a> : phone.label}</dd>)}
-              </div>}
-              <div>
-                <dt><MapPin size={20} aria-hidden="true" /> Address</dt>
-                <dd>{address}</dd>
-                <dd><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer">Open in Google Maps <ExternalLink size={15} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></dd>
-              </div>
-              {hours && <div>
-                <dt><Clock size={20} aria-hidden="true" /> Office hours</dt>
-                <dd className="contact-page-hours">{hours}</dd>
-              </div>}
-            </dl>
-            {settings.ready && missing.length > 0 && <p className="contact-page-note">{settings.unavailable
-              ? 'Some contact details could not be loaded. Reload the page to try again.'
-              : `The ${missing.join(' and ')} ${missing.length > 1 || !hours ? 'have' : 'has'} not been posted yet. Please ask before you visit.`}</p>}
+          <section className="contact-panel contact-panel-form" id="contact-message" aria-labelledby="contact-form-title">
+            <h2 id="contact-form-title">Contact us</h2>
+            <ContactForm />
           </section>
         </div>
 

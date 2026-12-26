@@ -1,7 +1,6 @@
 // Contact details shown on more than one page. Published settings win over these.
 export const OFFICE_ADDRESS = 'Municipal Hall, Poblacion, Getafe, Bohol'
 export const SUPPORT_EMAIL = 'support@better-getafe.raiseaticket.com'
-export const SUPPORT_TICKET_URL = 'https://better-getafe.raiseaticket.com/support/#/newticket'
 
 const EXTENSION = /\s*\b(?:extension|ext|local|loc)\b\.?\s*\d+/i
 
