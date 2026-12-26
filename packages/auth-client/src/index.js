@@ -58,6 +58,9 @@ export function createAuthClient({ request, normalizeError, refreshSession, onBe
     // A browser-proof failure is not a wrong password: telling the person to
     // re-check their password would send them in circles.
     if (response.status === 401 && body?.code === 'browser_proof_invalid') return { ok: false, error: 'This browser could not be verified. Refresh the page and try again.', code: body.code }
+    // Scheduled maintenance pauses resident sign-in only; say so rather than
+    // showing the generic service-unavailable copy.
+    if (response.status === 503 && body?.code === 'RESIDENT_SIGN_IN_MAINTENANCE') return { ok: false, error: body.error, code: body.code, expectedCompletion: body.expectedCompletion || '' }
     if (response.status === 401) return { ok: false, error: 'Unable to sign in. Check your email and password and try again.' }
     if (response.status === 403 && body?.error === 'Public registration is disabled.') return { ok: false, error: 'Public registration is currently closed.' }
     if (response.status === 403) return { ok: false, error: 'Unable to complete sign-in. Refresh the page and try again.' }

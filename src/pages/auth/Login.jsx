@@ -130,6 +130,7 @@ export default function Login() {
     if (searchParams.get('google') === 'verification_limited') setInfo('Too many verification emails were requested. Wait a few minutes or sign in with your password.')
     if (searchParams.get('google') === 'unavailable') setInfo('The portal could not finish signing you in. Try again or use your portal password.')
     if (searchParams.get('google') === 'account') setInfo('This account can’t use Google sign-in. Use your portal password, or contact the portal administrator for help.')
+    if (searchParams.get('google') === 'maintenance') setInfo('Resident sign-in is temporarily unavailable due to scheduled maintenance. Please try again later.')
     if (searchParams.get('google') === 'cancelled') setInfo('Google sign-in was cancelled. You can try again or sign in with your password.')
     const fragment = new URLSearchParams(window.location.hash.slice(1))
     const emailChallengeId = fragment.get('email-verification')
@@ -603,6 +604,9 @@ export default function Login() {
             <div id="login-form-error" className="login-error" role="alert">{error}</div>
           )}
 
+          {mode === 'signin' && settings['maintenance.enabled'] === true && <div className="login-info login-maintenance-notice" role="status">
+            <strong>Scheduled maintenance:</strong> resident sign-in is temporarily unavailable. Administrators can still sign in.
+          </div>}
           {info && <div className="login-info" role="status">{info}</div>}
           {statusMessage && <div className="login-info" role="status">{statusMessage}</div>}
 

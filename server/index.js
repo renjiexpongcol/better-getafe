@@ -348,25 +348,9 @@ app.use(async (req, res, next) => {
     if (req.authDiagnostic) { req.authDiagnostic.csrf = blocked ? 'rejected' : hasCookieSession ? 'accepted' : 'not_required'; if (blocked) req.authDiagnostic.rejection_reason = 'csrf_origin'; }
     if (blocked) return res.status(403).json({ error: 'Cross-site request blocked.' });
   }
-  if (config.get('maintenance.enabled') && !req.path.startsWith('/admin') && !req.path.startsWith('/api/auth/') && !req.path.startsWith('/api/portal-auth/') && req.path !== '/api/public/config' && !['/health', '/healthz', '/ready', '/api/health', '/api/health/storage'].includes(req.path)) {
-    const session = authenticated(req);
-    if (session?.kind === 'cms') {
-      try {
-        const user = await getCmsUserById(session.id);
-        const ips = config.get('maintenance.allowedAdminIps').split(',').map(ip => ip.trim()).filter(Boolean);
-        if (['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user?.role) && (!ips.length || ips.includes(resolveClientAddress(req)))) return next();
-      } catch { /* Fail closed for regular requests. */ }
-    }
-    res.setHeader('Retry-After', '60');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    // A document navigation and the frontend assets it needs are the only
-    // public requests that continue during maintenance. The React app then
-    // renders the shared 503 page. All application endpoints remain closed.
-    const frontendAsset = req.path.startsWith('/assets/') || req.path.startsWith('/packages/') || (process.env.NODE_ENV !== 'production' && (/^\/(?:src|@vite|@react-refresh|node_modules)\//.test(req.path) || ['/favicon.ico', '/vite.svg'].includes(req.path)));
-    const frontendNavigation = !/^\/api\//i.test(req.path) && ['GET', 'HEAD'].includes(req.method) && !req.path.includes('.') && req.accepts(['html']) === 'html';
-    if (frontendAsset || frontendNavigation) return next();
-    return res.status(503).json({ error: config.get('maintenance.message'), expectedCompletion: config.get('maintenance.expectedCompletion') });
-  }
+  // Maintenance mode is not a global gate: public pages and public APIs stay
+  // open. Its restriction applies only to new resident sign-ins (see
+  // residentSignInPaused), so no request is intercepted here.
   next();
 });
 // CORS is an explicit allowlist. No API response uses a wildcard origin, and
@@ -1070,8 +1054,14 @@ const createMfaEnrollmentChallenge = async (user, kind, remember, proofKey) => {
 };
 
 // -- Auth Routes --
+// Scheduled maintenance pauses only new resident sign-ins. Public pages, public
+// APIs, existing resident sessions, renewals, logout and administrator sign-in
+// all remain available.
+const residentSignInPaused = () => config.get('maintenance.enabled') === true;
+const residentSignInPausedBody = () => ({ code: 'RESIDENT_SIGN_IN_MAINTENANCE', error: 'Resident sign-in is temporarily unavailable due to scheduled maintenance. Please try again later.', expectedCompletion: config.get('maintenance.expectedCompletion') || '' });
+
 const loginUser = async (req, res) => {
-  const loginDecision = (action, result, details = {}) => {
+  const loginDecision =(action, result, details = {}) => {
     if (req.authDiagnostic) { req.authDiagnostic.authentication = result; if (details.reason) req.authDiagnostic.rejection_reason = details.reason; }
     logAuthentication(action, result, details);
   };
@@ -1112,6 +1102,10 @@ const loginUser = async (req, res) => {
       // resident login must never clear a CMS account's brute-force budget.
       for (const identity of Object.values(domainIdentities)) await loginThrottle(identity, true);
       return res.status(401).json({ error: "Invalid email or password." });
+    }
+    if (selected.kind === 'portal' && residentSignInPaused()) {
+      loginDecision('login', 'failed', { reason: 'resident_sign_in_maintenance', kind: selected.kind, account_id: accountIdentity.slice(0, 12) });
+      return res.status(503).json(residentSignInPausedBody());
     }
     const domainThrottle = await loginThrottle(domainIdentities[selected.kind]);
     if (!domainThrottle.allowed) {
@@ -1467,6 +1461,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const cmsUser = await getCmsUserByEmail(profile.email);
     const existing = cmsUser || await getPortalUserByEmail(profile.email);
     const kind = cmsUser ? 'cms' : 'portal';
+    if (kind === 'portal' && residentSignInPaused()) return res.redirect(loginDestination(intended, { google: 'maintenance' }));
     const action = googleAccountAction({
       profile,
       existingAccount: Boolean(existing),
@@ -2069,6 +2064,8 @@ app.post('/api/auth/renew-password', async (req, res) => {
   } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Password renewal failed. Sign in and try again.' }); }
 });
 app.post("/api/portal-auth/register", async (req, res) => {
+  // Registration signs the new resident in immediately, so it is a resident sign-in.
+  if (residentSignInPaused()) return res.status(503).json(residentSignInPausedBody());
   try {
     if (!publicRegistrationAllowed(config)) return res.status(403).json({ error: 'Public registration is disabled.' });
     const proofKey = normalizeProofPublicKey(req.body?.proofKey);

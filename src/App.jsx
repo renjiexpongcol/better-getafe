@@ -191,9 +191,9 @@ function AppContent({ auth = { user: null, loading: false } }) {
   const settings = usePublicConfig()
   const { user, loading } = auth
   const appSignIn = isCitizenDashboard && !loading && !user
-  const maintenanceEnd = new Date(settings['maintenance.expectedCompletion'] || NaN)
-  const maintenanceMessage = `${settings['maintenance.message'] || 'The portal is undergoing maintenance. Please try again later.'}${Number.isNaN(maintenanceEnd.getTime()) ? '' : ` We expect to be back on ${maintenanceEnd.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' })}.`}`
-  const maintenance = !isAuthPage && !appSignIn && !loading && settings['maintenance.enabled'] === true && !(user && ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role))
+  // Maintenance mode no longer replaces the site: public pages, their APIs and
+  // resident sessions stay available. Only new resident sign-in is paused, and
+  // the sign-in page explains that itself.
   useEffect(() => {
     if (isPublicPage) import('./public-pages.css')
   }, [isPublicPage])
@@ -231,12 +231,11 @@ function AppContent({ auth = { user: null, loading: false } }) {
   // Public pages, including their navigation and static service discovery,
   // must remain usable while optional portal settings are being retrieved.
   if (!settings.ready && (isAuthPage || isCitizenDashboard)) return <StartupScreen setup={location.pathname === '/app/setup'} />
-  if (settings.unavailable && (maintenance || isAuthPage || isCitizenDashboard)) return <ErrorPage code="503" title="Unable to connect to the portal" message="The portal could not load its settings. Please try again." primaryAction={{ label: 'Try again', onClick: () => window.location.reload() }} />
+  if (settings.unavailable && (isAuthPage || isCitizenDashboard)) return <ErrorPage code="503" title="Unable to connect to the portal" message="The portal could not load its settings. Please try again." primaryAction={{ label: 'Try again', onClick: () => window.location.reload() }} />
 
   return (
       <div className="page-shell" onContextMenu={event => { if (event.target instanceof HTMLImageElement || event.target instanceof HTMLAudioElement) event.preventDefault(); }}>
-        {maintenance && <ErrorPage code="503" title="Municipality of Getafe is temporarily unavailable" message={maintenanceMessage} showContact={false} />}
-        {!maintenance && <>
+        <>
         <ScrollToTop />
         <PageTitleManager />
         {!isAuthPage && !isCitizenDashboard && <a className="public-skip-link" href="#main-content" onClick={event => { if (skipToMainContent()) event.preventDefault() }}>Skip to main content</a>}
@@ -286,10 +285,10 @@ function AppContent({ auth = { user: null, loading: false } }) {
           </Routes>}
         </RouteLayout>
         {(!isAuthPage || location.pathname.startsWith('/auth')) && !isCitizenDashboard && <BackToTop />}
-        {isPublicPage && !maintenance && !location.pathname.startsWith('/errors') && <Suspense fallback={null}><ResidentAiAssistant /></Suspense>}
+        {isPublicPage && !location.pathname.startsWith('/errors') && <Suspense fallback={null}><ResidentAiAssistant /></Suspense>}
         {isPublicPage && <Suspense fallback={null}><Footer /></Suspense>}
-        </>}
-        {isPublicPage && !maintenance && !location.pathname.startsWith('/errors') && <CookieCacheBanner />}
+        </>
+        {isPublicPage && !location.pathname.startsWith('/errors') && <CookieCacheBanner />}
         <VisitorStatistics />
       </div>
   )
