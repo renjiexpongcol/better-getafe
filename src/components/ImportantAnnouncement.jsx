@@ -6,11 +6,10 @@ import ModalDialog from './ModalDialog'
 import './ImportantAnnouncement.css'
 import { clearExpiredAnnouncementDismissals, dismissAnnouncement, isAnnouncementDismissed } from '../services/announcementDismissals'
 import { publicApi } from '../services/apiClient'
-import { municipalDayKey } from '../services/homepagePresentation'
+import { eventHasEnded, eventSchedule } from '../services/homepagePresentation'
 import { trackAnnouncementInteraction } from '../services/websiteAnalytics.js'
 
 const dateFormatter = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' })
-const timeFormatter = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
 
 function validDate(value) {
   if (!value) return null
@@ -25,22 +24,14 @@ function announcementDetails(notice, type) {
     return [{ label: 'Published', value: dateFormatter.format(published), icon: CalendarDays }]
   }
 
-  const start = validDate(notice.event_start_at)
-  const end = validDate(notice.event_end_at)
-  if (!start) return []
-
-  const dateValue = end && dateFormatter.format(end) !== dateFormatter.format(start)
-    ? `${dateFormatter.format(start)} - ${dateFormatter.format(end)}`
-    : dateFormatter.format(start)
-  const timeValue = end ? `${timeFormatter.format(start)} - ${timeFormatter.format(end)}` : timeFormatter.format(start)
-  return [{ label: type === 'meeting' ? 'Meeting schedule' : 'Event schedule', value: `${dateValue} • ${timeValue} PHT`, icon: CalendarDays }]
+  if (!validDate(notice.event_start_at)) return []
+  return [{ label: type === 'meeting' ? 'Meeting schedule' : 'Event schedule', value: eventSchedule(notice), icon: CalendarDays }]
 }
 
 // An event stops being announced the day after it ends.
 function hasEnded(notice) {
   if (!['event', 'meeting'].includes(String(notice.content_type).toLowerCase())) return false
-  const end = validDate(notice.event_end_at) || validDate(notice.event_start_at)
-  return Boolean(end) && municipalDayKey(end) < municipalDayKey()
+  return eventHasEnded(notice)
 }
 
 export default function ImportantAnnouncement() {

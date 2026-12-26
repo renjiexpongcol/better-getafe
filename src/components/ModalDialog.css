@@ -12,6 +12,9 @@ dialog.modal-layer {
   overscroll-behavior: contain;
 }
 dialog.modal-layer::backdrop { background: transparent; }
+/* Public pages do not load the resident portal styles, which restyle this. */
+:where(dialog.modal-layer.portal-action-backdrop) { padding: 18px; background: rgb(7 26 51 / 58%); }
+:where(dialog.modal-layer.portal-action-backdrop[open]) { display: grid; place-items: start center; }
 .modal-theme dialog.modal-layer > [data-modal-surface="true"] {
   position: relative;
   min-width: 0;

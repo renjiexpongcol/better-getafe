@@ -59,7 +59,9 @@ export default function ArticleSeo({ article, resourceType = 'article' }) {
 
     const organizationRef = { '@id': `${origin}/#organization` }
     const isEvent = resourceType === 'event'
-    const node = isEvent
+    // An event without a stored date is described as an article, never dated by its publication.
+    const startDate = isEvent && ['event', 'meeting'].includes(article.content_type) ? isoDate(article.event_start_at) : undefined
+    const node = startDate
       ? {
         '@type': 'Event',
         '@id': `${canonicalHref}#event`,
@@ -72,8 +74,8 @@ export default function ArticleSeo({ article, resourceType = 'article' }) {
         organizer: organizationRef,
         // Only publish a location when the record actually carries one.
         ...(article.location ? { location: { '@type': 'Place', name: article.location, address: { '@type': 'PostalAddress', addressLocality: 'Getafe', addressRegion: 'Bohol', addressCountry: 'PH' } } } : {}),
-        ...(isoDate(article.start_at || article.event_date || article.published_at) ? { startDate: isoDate(article.start_at || article.event_date || article.published_at) } : {}),
-        ...(isoDate(article.end_at) ? { endDate: isoDate(article.end_at) } : {}),
+        startDate,
+        ...(isoDate(article.event_end_at) ? { endDate: isoDate(article.event_end_at) } : {}),
       }
       : {
         '@type': article.content_type === 'resolution' ? 'Article' : 'NewsArticle',

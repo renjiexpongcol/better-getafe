@@ -2,6 +2,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Newspaper } from 'lucide-react
 import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { publicApi } from '../services/apiClient'
+import { useLiveRevision } from '../services/liveContent'
 
 const NEWS_CACHE_KEY = 'better-getafe:homepage-news:v2'
 
@@ -23,14 +24,17 @@ export default function NewsSection({ socialCard = null }) {
   const [articles, setArticles] = useState(readCachedNews)
   const [loading, setLoading] = useState(() => readCachedNews().length === 0)
   const [error, setError] = useState('')
-  const [retry] = useState(0)
+  const [retry, setRetry] = useState(0)
   const [sidePage, setSidePage] = useState(0)
+  const [direction, setDirection] = useState('')
+  const live = useLiveRevision()
 
   useEffect(() => {
+    let active = true
     const loadAllHomepageNews = async () => {
       const fetchPage = page => {
         const query = new URLSearchParams({ display: 'news', homepage: 'true', public: 'true', page: String(page), limit: String(pageSize) })
-        return publicApi('/news?' + query)
+        return publicApi('/news?' + query, { force: retry > 0 || live > 0 })
       }
 
       try {
@@ -38,19 +42,20 @@ export default function NewsSection({ socialCard = null }) {
         const pageCount = Math.max(1, Number(firstPage.pages) || 1)
         const remainingPages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) => fetchPage(index + 2)))
         const nextArticles = [...(firstPage.items || []), ...remainingPages.flatMap(page => page.items || [])]
+        if (!active) return
         setArticles(nextArticles)
         try { window.sessionStorage.setItem(NEWS_CACHE_KEY, JSON.stringify(nextArticles)) } catch { /* Storage is optional. */ }
         setError('')
       } catch {
-        setError(articles.length ? '' : 'The latest updates are temporarily unavailable.')
+        if (active) setError(articles.length ? '' : 'The latest updates are temporarily unavailable.')
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     loadAllHomepageNews()
-    return undefined
-  }, [pageSize, retry])
+    return () => { active = false }
+  }, [pageSize, retry, live])
 
   const renderCard = (article, featured = false) => (
     <article className={featured ? 'home-news-card home-news-card-featured' : 'home-news-card home-news-card-secondary'} key={article.id}>
@@ -73,7 +78,7 @@ export default function NewsSection({ socialCard = null }) {
   // A refresh can return fewer updates than the cached list.
   const currentSidePage = Math.min(sidePage, Math.max(0, sidePageCount - 1))
   const visibleSideArticles = sideArticles.slice(currentSidePage * SIDE_PAGE_SIZE, (currentSidePage + 1) * SIDE_PAGE_SIZE)
-  const moveSide = direction => setSidePage((currentSidePage + direction + sidePageCount) % sidePageCount)
+  const moveSide = step => { setDirection(step < 0 ? 'back' : 'next'); setSidePage((currentSidePage + step + sidePageCount) % sidePageCount) }
   const secondaryContent = sideArticles.length > 0 && (
     <section className="home-news-secondary" aria-labelledby="more-updates-title">
       <div className="home-news-secondary-head">
@@ -83,13 +88,13 @@ export default function NewsSection({ socialCard = null }) {
           <button type="button" className="home-news-nav" onClick={() => moveSide(1)} aria-label="Next updates" data-icon-button="ghost"><ChevronRight size={17} /></button>
         </div>}
       </div>
-      <div className="home-news-secondary-grid" aria-live="polite">
+      <div className="home-news-secondary-grid" data-direction={direction || undefined} aria-live="polite">
         {visibleSideArticles.map(article => renderCard(article))}
       </div>
     </section>
   )
   const pagination = sidePageCount > 1 && <div className="home-news-dots" aria-label="News update pages">
-    {Array.from({ length: sidePageCount }, (_, index) => <button type="button" className={index === currentSidePage ? 'active' : ''} onClick={() => setSidePage(index)} aria-label={`Show updates page ${index + 1}`} aria-current={index === currentSidePage ? 'page' : undefined} key={index} />)}
+    {Array.from({ length: sidePageCount }, (_, index) => <button type="button" className={index === currentSidePage ? 'active' : ''} onClick={() => { setDirection(index < currentSidePage ? 'back' : 'next'); setSidePage(index) }} aria-label={`Show updates page ${index + 1}`} aria-current={index === currentSidePage ? 'page' : undefined} key={index} />)}
   </div>
 
   return (
@@ -102,12 +107,12 @@ export default function NewsSection({ socialCard = null }) {
         <div className={`home-news-content${socialCard ? ' has-social-card' : ''}`}>
           <div className="home-news-featured-column">
             {loading && !articles.length ? <p className="home-news-state" role="status">Loading the latest updates…</p>
-              : error ? <div className="home-news-error" role="status" aria-live="polite"><strong>News is temporarily unavailable</strong><p>We could not load the latest news right now. Please try again in a moment.</p></div>
+              : error ? <div className="home-news-error" role="status" aria-live="polite"><strong>News is temporarily unavailable</strong><p>We could not load the latest news right now. Please try again in a moment.</p><button type="button" onClick={() => { setError(''); setLoading(true); setRetry(value => value + 1) }}>Try again</button></div>
               : articles.length ? <>{renderCard(featuredArticle, true)}{secondaryContent}</>
               : <div className="home-news-empty"><Newspaper size={22} /><p>No new municipal announcements are published yet.</p><Link to="/news">Visit News &amp; Updates</Link></div>}
           </div>
-          {socialCard}
           {socialCard && pagination}
+          {socialCard}
         </div>
         {!socialCard && pagination}
       </div>

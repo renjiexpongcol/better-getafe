@@ -142,6 +142,7 @@ export default function ModalDialog({ children, onClose, busy = false, dismissib
       if (closeHostRef.current) {
         delete closeHostRef.current.dataset.modalCloseHost
         delete closeHostRef.current.dataset.modalSurface
+        closeHostRef.current = null
       }
       document.removeEventListener('keydown', containFocus, true)
       dialog.removeEventListener('input', markDirty, true)

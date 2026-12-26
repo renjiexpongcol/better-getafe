@@ -1,9 +1,11 @@
 import { useDataRevision } from '../../hooks/usePublicResource'
 import { SearchInput, LoadingState, ErrorState, EmptyState } from '../../components/ui/Primitives'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './News.css'
 import { publicApi } from '../../services/apiClient'
+import { useLiveRevision } from '../../services/liveContent'
+import LiveUpdateNotice from '../../components/LiveUpdateNotice'
 import { municipalDate } from '../../services/homepagePresentation'
 import { usePublicConfig } from '../../context/PublicConfig'
 
@@ -12,6 +14,8 @@ const date = value => municipalDate(value, { month: 'long' })
 
 export default function News() {
   const dataRevision = useDataRevision()
+  const live = useLiveRevision()
+  const shownLive = useRef(live)
   const settings = usePublicConfig()
   const maintenance = settings['maintenance.enabled'] === true
   const [data, setData] = useState({ items: [], pages: 1, page: 1, total: 0 })
@@ -41,23 +45,26 @@ export default function News() {
       return undefined
     }
     let active = true
+    // A live refresh keeps the current list on screen until the new one arrives.
+    const quiet = shownLive.current !== live
+    shownLive.current = live
     const timer = setTimeout(() => {
-      setLoading(true)
+      if (!quiet) setLoading(true)
       setError('')
       const params = new URLSearchParams({ page: String(page), limit: String(pageSize), display: 'news', public: 'true' })
       if (query) params.set('search', query)
       if (category) params.set('category', category)
-      publicApi('/news?' + params, { force: retry > 0 || dataRevision > 0, persist: false })
+      publicApi('/news?' + params, { force: retry > 0 || dataRevision > 0 || live > 0, persist: false })
         .then(next => { if (active) setData(next) })
         .catch(() => {
-          if (!active) return
+          if (!active || quiet) return
           setData({ items: [], pages: 1, page: 1, total: 0 })
           setError('We could not load the latest news right now.')
         })
         .finally(() => { if (active) setLoading(false) })
     }, 250)
     return () => { active = false; clearTimeout(timer) }
-  }, [query, category, page, pageSize, retry, dataRevision, maintenance])
+  }, [query, category, page, pageSize, retry, dataRevision, live, maintenance])
 
   const important = page === 1 && !query && !category ? data.items.find(item => item.is_important) : null
   const cards = data.items
@@ -78,5 +85,6 @@ export default function News() {
       {data.pages > 1 && <nav className="pagination" aria-label="News pages"><button type="button" disabled={loading || page <= 1} onClick={() => setPage(current => current - 1)}>Previous</button>{visiblePages.map((value, index) => <span className="news-page-step" key={value}>{index > 0 && value - visiblePages[index - 1] > 1 && <span className="news-page-gap" aria-hidden="true">…</span>}<button type="button" disabled={loading} aria-label={`Go to news page ${value}`} aria-current={page === value ? 'page' : undefined} className={page === value ? 'active' : ''} onClick={() => setPage(value)}>{value}</button></span>)}<button type="button" disabled={loading || page >= data.pages} onClick={() => setPage(current => current + 1)}>Next</button></nav>}
       {!loading && !error && total > 0 && <div className="news-listing-summary" aria-live="polite"><span>Showing {firstItem}–{lastItem} of {total} updates</span><label>Show <select aria-label="Show updates per page" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1) }}>{PAGE_SIZES.map(size => <option value={size} key={size}>{size}</option>)}</select><span>per page</span></label></div>}
     </div></section>
+    <LiveUpdateNotice />
   </main>
 }

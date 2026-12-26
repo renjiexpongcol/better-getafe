@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Check, CheckCircle2, Info, LoaderCircle, Mail, RotateCw, Search, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import SettingsPermissions from './SettingsPermissions'
+import { HomepagePhotosField, HomepageSectionsField } from './HomepageSettingsFields.jsx'
 import SessionTimeoutSettings from './SessionTimeoutSettings.jsx'
 import DatabaseManagementPanel from './DatabaseManagementPanel.jsx'
 import { categoryDescriptions, categoryLabels, categorySections, sectionIcon, fieldDescription, settingIsVisible, storageFieldIsVisible } from './settingsPresentation'
@@ -188,7 +189,7 @@ export default function AdminSettings({ category = 'general', settings, settings
   }
 
   const globalQuery = globalSearch.trim().toLowerCase()
-  const categoryKeywords = { email: 'smtp sender mail password delivery templates acknowledgement', database: 'postgresql connection database pool ssl tls health', portalDatabase: 'postgresql portal database connection resident', google: 'oauth sign-in credentials', storage: 'bucket upload storage files media', authentication: 'login registration password session concurrent devices verification', security: 'captcha security headers rate limiting permissions', notifications: 'email alerts system notifications', integrations: 'connected services api webhooks', general: 'application facebook branding regional preferences', features: 'feature flags uploads reports', publicData: 'public datasets catalog', maintenance: 'maintenance mode', legal: 'privacy terms cookies', advanced: 'diagnostics' }
+  const categoryKeywords = { email: 'smtp sender mail password delivery templates acknowledgement', database: 'postgresql connection database pool ssl tls health', portalDatabase: 'postgresql portal database connection resident', google: 'oauth sign-in credentials', storage: 'bucket upload storage files media', authentication: 'login registration password session concurrent devices verification', security: 'captcha security headers rate limiting permissions', notifications: 'email alerts system notifications', integrations: 'connected services api webhooks', general: 'application facebook branding regional preferences', homepage: 'welcome hero photos sections order greeting countdown animation motion live updates', features: 'feature flags uploads reports', publicData: 'public datasets catalog', maintenance: 'maintenance mode', legal: 'privacy terms cookies', advanced: 'diagnostics' }
   const globalMatches = tabs.filter(key => {
     if (!globalQuery) return true
     if (['status', 'history'].includes(key)) return (categoryLabels[key] || key).toLowerCase().includes(globalQuery)
@@ -481,11 +482,13 @@ function SettingsField({ settingKey: key, definition, value, secretValue, reset,
     <input {...inputProps} type="checkbox" role="switch" checked={Boolean(value)} onChange={event => onChange(event.target.checked)} /><span aria-hidden="true" />
   </label> : definition.options ? <select {...inputProps} value={value ?? ''} onChange={event => onChange(event.target.value)}>{definition.options.map(option => <option key={option} value={option}>{azureAuthenticationLabels[option] || (option === 'allow_multiple' ? 'Allow multiple sessions' : option === 'single_active' ? 'One active session' : option === 'google' || option === 'google-standard' ? 'Google reCAPTCHA (standard)' : option === 'google-enterprise' ? 'Google reCAPTCHA Enterprise' : option === 'starttls' ? 'STARTTLS' : option === 'tls' ? 'TLS' : option === 'embed' ? 'Embed Facebook Page Plugin' : option === 'fallback' ? 'Use native Getafe fallback card' : option)}</option>)}</select>
     : key === 'security.permissionGrants' ? <div className="settings-permissions" role="group" aria-labelledby={`${key}-label`}><SettingsPermissions disabled={disabled || reset} value={value} onChange={onChange} /></div>
+      : key === 'homepage.sections' ? <div role="group" aria-labelledby={`${key}-label`}><HomepageSectionsField disabled={disabled || reset} value={value} onChange={onChange} /></div>
+      : key === 'homepage.heroPhotos' ? <HomepagePhotosField disabled={disabled || reset} inputProps={inputProps} value={value} onChange={onChange} />
       : key === 'storage.azureConnectionString' ? <input {...inputProps} type="password" autoComplete="new-password" value={secretValue} onChange={event => onChange(event.target.value)} />
       : definition.secret ? <SecretInput inputProps={inputProps} value={secretValue} configured={definition.configured} onChange={onChange} />
         : definition.multiline ? <textarea {...inputProps} rows={key.startsWith('contact.') ? 3 : 8} required={definition.required} value={value ?? ''} onChange={event => onChange(event.target.value)} />
           : <input {...inputProps} autoComplete="off" type={definition.type === 'number' ? 'number' : definition.format === 'email' ? 'email' : 'text'} min={definition.min} max={definition.max} required={definition.required} value={value ?? ''} onChange={event => onChange(definition.type === 'number' ? Number(event.target.value) : event.target.value)} />
-  return <div className={`settings-field${row ? ' settings-row' : ''}${definition.multiline || key === 'security.permissionGrants' ? ' settings-field-wide' : ''}`}>
+  return <div className={`settings-field${row ? ' settings-row' : ''}${definition.multiline || key === 'homepage.sections' || key === 'security.permissionGrants' ? ' settings-field-wide' : ''}`}>
     <div className="settings-field-copy"><div className="settings-field-label"><label id={`${key}-label`} htmlFor={key}>{definition.label}{definition.required && <span aria-hidden="true"> *</span>}</label><div className="settings-field-badges">
       {badge && <StatusBadge>{badge}</StatusBadge>}
       {definition.requiresRestart && <StatusBadge>Restart required</StatusBadge>}
