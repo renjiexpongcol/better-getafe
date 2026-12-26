@@ -6,7 +6,7 @@ import ModalDialog from './ModalDialog'
 import './ImportantAnnouncement.css'
 import { clearExpiredAnnouncementDismissals, dismissAnnouncement, isAnnouncementDismissed } from '../services/announcementDismissals'
 import { publicApi } from '../services/apiClient'
-import { eventHasEnded, eventSchedule } from '../services/homepagePresentation'
+import { eventHasEnded, eventSchedule, noticeSummary } from '../services/homepagePresentation'
 import { trackAnnouncementInteraction } from '../services/websiteAnalytics.js'
 
 const dateFormatter = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' })
@@ -40,23 +40,26 @@ export default function ImportantAnnouncement() {
   const [dismissed, setDismissed] = useState(() => new Set())
   useEffect(() => {
     let active = true
+    let loading = false
+    let loaded = false
     clearExpiredAnnouncementDismissals()
     const load = async () => {
-      if (!active || document.visibilityState === 'hidden') return
+      // A page opened in a background tab loads this once it is looked at.
+      if (!active || loading || loaded || document.visibilityState === 'hidden') return
+      loading = true
       try {
-        const data = await publicApi('/news?important=true&limit=1')
+        const data = await publicApi('/news?important=true&limit=5')
         if (!active) return
-        const item = data.items?.[0]
-        const next = item && !hasEnded(item) ? item : null
+        loaded = true
+        const next = (data.items || []).find(item => !hasEnded(item)) || null
         setNotice(next)
         const nextVersion = next?.version || next?.updated_at || 1
         setDismissed(next && isAnnouncementDismissed(next.id, nextVersion) ? new Set([next.id]) : new Set())
-      } catch {
-        if (active) setNotice(null)
-      }
+      } catch { /* Keep what is on screen; the next visit to this tab tries again. */ } finally { loading = false }
     }
     load()
-    return () => { active = false }
+    document.addEventListener('visibilitychange', load)
+    return () => { active = false; document.removeEventListener('visibilitychange', load) }
   }, [dataRevision])
 
   if (!notice || dismissed.has(notice.id)) return null
@@ -88,7 +91,7 @@ function AnnouncementDialog({ notice, onDismiss }) {
   }
 
   const image = notice.featured_image || notice.featured_image_path
-  const description = notice.excerpt?.trim()
+  const description = noticeSummary(notice, 600)
 
   return <ModalDialog backdropClass="important-announcement-backdrop" labelledBy="important-announcement-title" describedBy={description ? 'important-announcement-summary' : undefined} onClose={close}>
     <section className="important-announcement">

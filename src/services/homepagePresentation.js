@@ -40,6 +40,32 @@ export function noticeKind(notice) {
   return notice.is_important ? 'Important announcement' : 'Announcement'
 }
 
+// The summary shown beside a title. Text that only repeats the title is left out.
+export function noticeSummary(notice, limit = 120) {
+  const tidy = value => String(value || '').replace(/\s+/g, ' ').trim()
+  const title = tidy(notice.title)
+  let summary = tidy(notice.excerpt)
+  if (title && summary.toLowerCase().startsWith(title.toLowerCase())) {
+    const rest = summary.slice(title.length)
+    // Only a whole repeated title is removed, not the start of a longer word.
+    if (!/^[\p{L}\p{N}]/u.test(rest)) summary = rest.replace(/^[\s:;,.!?|·–—-]+/u, '')
+  }
+  return summary.length > limit ? `${summary.slice(0, limit - 3).replace(/\s+\S*$/, '')}…` : summary
+}
+
+const withoutWww = host => host.replace(/^www\./i, '')
+
+// Uses the link saved in Settings. Addresses on this website open in the app.
+export function communityBannerLink(value, origin) {
+  const fallback = { href: '/community/civictech', external: false }
+  try {
+    const url = new URL(String(value || '').trim())
+    if (!['http:', 'https:'].includes(url.protocol)) return fallback
+    if (withoutWww(url.host) === withoutWww(new URL(origin).host)) return { href: `${url.pathname.replace(/^\/+/, '/')}${url.search}${url.hash}`, external: false }
+    return { href: url.href, external: true }
+  } catch { return fallback }
+}
+
 // First and last municipal day of an event, from either a calendar entry or an article.
 export function eventDates(item) {
   const start = item?.start_date || municipalDayKey(item?.event_start_at || null)
