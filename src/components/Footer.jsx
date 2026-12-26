@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { routeRequest } from '../services/routeRequests.js'
 import { navigationDestinationId } from '../services/websiteAnalytics.js'
 import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
+import { OFFICE_ADDRESS, SUPPORT_EMAIL, phoneNumbers } from '../services/contactDetails'
 import './Footer.css'
 
 const EXPLORE_LINKS = [
@@ -45,8 +46,8 @@ export default function Footer() {
   const captchaV3 = settings['security.recaptchaVersion'] === 'v3'
   const captchaEnterprise = settings['security.recaptchaProvider'] === 'google-enterprise'
   const company = settings['general.company'] || 'Municipality of Getafe'
-  const address = settings['contact.address'] || 'Municipal Hall, Poblacion, Getafe, Bohol'
-  const email = settings['contact.email'] || settings['general.supportEmail'] || 'lgugetafe@yahoo.com'
+  const address = settings['contact.address'] || OFFICE_ADDRESS
+  const email = settings['contact.email'] || settings['general.supportEmail'] || SUPPORT_EMAIL
   const social = [
     ['Facebook', safeExternalUrl(import.meta.env.VITE_GETAFE_FACEBOOK_URL || 'https://web.facebook.com/profile.php?id=61577786097184&locale=en_US'), FaFacebookF],
     ['Instagram', safeExternalUrl(import.meta.env.VITE_GETAFE_INSTAGRAM_URL), FaInstagram],
@@ -128,7 +129,7 @@ export default function Footer() {
           <p className="footer-description">The official digital portal of the Municipality of Getafe, Bohol, providing accessible government services, information, programs, and updates for the people of Getafe.</p>
           <div className="footer-contact" aria-label="Municipality contact information">
             <p><MapPin size={16} aria-hidden="true" /><span>{address}</span></p>
-            {settings['contact.phone'] && <p><Phone size={16} aria-hidden="true" /><a href={`tel:${settings['contact.phone'].replace(/[^0-9+]/g, '')}`}>{settings['contact.phone']}</a></p>}
+            {phoneNumbers(settings['contact.phone']).map(phone => <p key={phone.label}><Phone size={16} aria-hidden="true" />{phone.href ? <a href={phone.href}>{phone.label}</a> : <span>{phone.label}</span>}</p>)}
             {email && <p><Mail size={16} aria-hidden="true" /><a href={`mailto:${email}`}>{email}</a></p>}
           </div>
           <section className="footer-newsletter" aria-labelledby="footer-newsletter-title">

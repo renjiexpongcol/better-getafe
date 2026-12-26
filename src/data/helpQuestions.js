@@ -149,7 +149,7 @@ export const HELP_GROUPS = [
       {
         id: 'contact-municipality',
         question: 'How do I contact the Municipality?',
-        answer: ['The Contact page lists the published address, email, phone number and office hours. You can also send a support ticket there.'],
+        answer: ['The Contact page has the support ticket form, the email address and the office address. Phone numbers and office hours appear there once they are posted.'],
         links: [['Contact us', '/contact']],
       },
       {
