@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 import { getPortalUserByEmail } from '../repositories/portalUserRepository.js'
@@ -39,14 +40,14 @@ const loadTester = async (connection, id, lock = false) => {
 export function installQaTesterRoutes(app, admin) {
   app.use('/api/admin/qa-testers', admin, async (req, res, next) => {
     try { await requireAccess(req.admin, 'users.qa.manage'); next() }
-    catch (error) { res.status(error.status || 403).json({ error: 'QA Tester management access is required.' }) }
+    catch (error) { noteCause(error); res.status(error.status || 403).json({ error: 'QA Tester management access is required.' }) }
   })
 
   app.get('/api/admin/qa-testers', async (_req, res) => {
     try {
       const [rows] = await (await getCmsPool()).execute("SELECT id,name,email,role,qa_active,qa_modules,qa_expires_at,created_at,updated_at,last_login_at,mfa_enabled,mfa_secret_encrypted,mfa_verified_at FROM users WHERE role='qa_tester' ORDER BY name,id")
       res.set('Cache-Control', 'no-store, private').json({ testers: rows.map(accountView), modules: qaTesterModules })
-    } catch { res.status(503).json({ error: 'Tester accounts are temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); res.status(503).json({ error: 'Tester accounts are temporarily unavailable.' }) }
   })
 
   app.post('/api/admin/qa-testers', async (req, res) => {
@@ -75,7 +76,7 @@ export function installQaTesterRoutes(app, admin) {
         res.status(201).json({ saved: true, tester: { id, name, email, active: true, modules, expiresAt, mfaEnabled, mfaEnrolled: false } })
       } catch (error) { await connection.rollback().catch(() => {}); throw error }
       finally { connection.release() }
-    } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester account could not be created.' }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester account could not be created.' }) }
   })
 
   app.patch('/api/admin/qa-testers/:id', async (req, res) => {
@@ -105,7 +106,7 @@ export function installQaTesterRoutes(app, admin) {
         res.json({ saved: true, tester: accountView(updated) })
       } catch (error) { await connection.rollback().catch(() => {}); throw error }
       finally { connection.release() }
-    } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester account could not be updated.' }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester account could not be updated.' }) }
   })
 
   app.post('/api/admin/qa-testers/:id/password', async (req, res) => {
@@ -126,7 +127,7 @@ export function installQaTesterRoutes(app, admin) {
         res.json({ saved: true, sessionsRevoked: true })
       } catch (error) { await connection.rollback().catch(() => {}); throw error }
       finally { connection.release() }
-    } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester password could not be reset.' }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester password could not be reset.' }) }
   })
 
   app.get('/api/admin/qa-testers/:id/activity', async (req, res) => {
@@ -136,7 +137,7 @@ export function installQaTesterRoutes(app, admin) {
       if (!tester) return res.status(404).json({ error: 'Tester account not found.' })
       const [items] = await pool.execute("SELECT action,previous_value,new_value,created_at FROM auth_audit_logs WHERE target_type='qa_tester' AND target_id=? ORDER BY created_at DESC LIMIT 100", [tester.id])
       res.set('Cache-Control', 'no-store, private').json({ activity: items })
-    } catch { res.status(503).json({ error: 'Tester activity is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); res.status(503).json({ error: 'Tester activity is temporarily unavailable.' }) }
   })
 
   app.delete('/api/admin/qa-testers/:id', async (req, res) => {
@@ -153,6 +154,6 @@ export function installQaTesterRoutes(app, admin) {
         res.json({ deleted: true, sessionsRevoked: true })
       } catch (error) { await connection.rollback().catch(() => {}); throw error }
       finally { connection.release() }
-    } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester account could not be deleted.' }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: error.status ? error.message : 'Tester account could not be deleted.' }) }
   })
 }

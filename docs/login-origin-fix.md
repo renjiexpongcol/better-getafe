@@ -27,12 +27,10 @@ row lock, and single-use behavior.
 
 ## Development diagnostics
 
-Run the server with `AUTH_DEBUG=true` only while diagnosing login. The default is
-off, and production disables these diagnostics regardless of the flag. The
-`auth_request_diagnostic` event includes method, path, normalized origin and host,
-forwarded authority/protocol, JSON content-type classification, cookie presence,
-rate-limit/CSRF/CORS/authentication decisions, status, and rejection reason.
-It never includes request bodies, cookie values, passwords, OTPs, or tokens.
+Turn on the `auth_diagnostics_enabled` Vercel flag only while diagnosing login. The default is
+off. See [DIAGNOSTICS.md](DIAGNOSTICS.md) for setup, events and retention. The
+`auth_request` event states the outcome, reason, origin and host. It never contains
+email addresses, passwords, cookies or tokens.
 
 ## Verification
 

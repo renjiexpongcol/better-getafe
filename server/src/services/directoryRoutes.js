@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import { getCmsPool } from './database.js';
 import crypto from 'crypto';
 import { audit } from './authorizationService.js';
@@ -35,7 +36,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const directory = await getPublicOfficials(status, barangayId);
       publicCacheHeaders(res, 'officials-directory-public', 300);
       res.json(directory);
-    } catch (error) { console.error('Official directory lookup failed:', error.message); res.status(503).json({ error: 'Officials are temporarily unavailable.' }); }
+    } catch (error) { noteCause(error); console.error('Official directory lookup failed:', error.message); res.status(503).json({ error: 'Officials are temporarily unavailable.' }); }
   });
 
   app.get('/api/officials', async (req, res) => {
@@ -67,7 +68,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       }, { ttlSeconds: 300, staleSeconds: 900 });
       publicCacheHeaders(res, 'officials-public', 300);
       res.json(content);
-    } catch (error) { console.error('Officials lookup failed:', error.message); res.status(503).json({ error: 'Officials are temporarily unavailable.' }); }
+    } catch (error) { noteCause(error); console.error('Officials lookup failed:', error.message); res.status(503).json({ error: 'Officials are temporarily unavailable.' }); }
   });
   app.put('/api/officials', admin, permission('directory.manage'), async (req, res) => {
     try {
@@ -83,26 +84,26 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       await cacheService.invalidate('officials-directory-public');
       res.json(await decorateLegacyOfficials(saved));
     }
-    catch (error) { console.error('Officials update failed:', error.message); res.status(500).json({ error: 'Officials could not be updated.' }); }
+    catch (error) { noteCause(error); console.error('Officials update failed:', error.message); res.status(500).json({ error: 'Officials could not be updated.' }); }
   });
 
   app.get('/api/admin/officials/data-quality', admin, permission('directory.manage'), async (req, res) => {
     try { res.json(await officialsDataQuality()); }
-    catch (error) { console.error('Officials data-quality lookup failed:', error.message); res.status(503).json({ error: 'Officials data quality is temporarily unavailable.' }); }
+    catch (error) { noteCause(error); console.error('Officials data-quality lookup failed:', error.message); res.status(503).json({ error: 'Officials data quality is temporarily unavailable.' }); }
   });
   app.post('/api/admin/official-assignments', admin, permission('directory.manage'), async (req, res) => {
     try {
       const official = await createHistoricalOfficeAssignment(req.body || {}, req.admin.id);
       await auditDirectoryAction(req, 'HISTORICAL_OFFICIAL_ASSIGNMENT_CREATED', official.id, null, official);
       res.status(201).json(official);
-    } catch (error) { console.error('Historical official assignment creation failed:', error.message); res.status(422).json({ error: safeClientError(error, 'The historical assignment could not be created.') }); }
+    } catch (error) { noteCause(error); console.error('Historical official assignment creation failed:', error.message); res.status(422).json({ error: safeClientError(error, 'The historical assignment could not be created.') }); }
   });
   app.get('/api/admin/official-assignments/:id/matches', admin, permission('directory.manage'), async (req, res) => {
     try {
       const assignmentId = safeOfficialId(req.params.id); if (!assignmentId) return res.status(422).json({ error: 'Invalid official assignment.' });
       const year = Number(req.query.year); if (!Number.isInteger(year)) return res.status(422).json({ error: 'Enter a valid election year before searching.' });
       res.json(await findElectionMatches(assignmentId, { year }));
-    } catch (error) { console.error('BetterGov match search failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 502; res.status(status).json({ error: safeClientError(error, 'Election records are temporarily unavailable.') }); }
+    } catch (error) { noteCause(error); console.error('BetterGov match search failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 502; res.status(status).json({ error: safeClientError(error, 'Election records are temporarily unavailable.') }); }
   });
   app.post('/api/admin/official-assignments/:id/connect', admin, permission('directory.manage'), async (req, res) => {
     try {
@@ -113,7 +114,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const official = await connectElectionRecord(assignmentId, { personId, contestId, year: Number(year) }, req.admin.id);
       await auditDirectoryAction(req, 'BETTERGOV_RECORD_CONNECTED', assignmentId, previous, official);
       res.json(official);
-    } catch (error) { console.error('BetterGov record connect failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 422; res.status(status).json({ error: safeClientError(error, 'The election record could not be connected.') }); }
+    } catch (error) { noteCause(error); console.error('BetterGov record connect failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 422; res.status(status).json({ error: safeClientError(error, 'The election record could not be connected.') }); }
   });
   app.post('/api/admin/official-assignments/:id/refresh', admin, permission('directory.manage'), async (req, res) => {
     try {
@@ -122,7 +123,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const refreshed = await refreshElectionRecord(assignmentId);
       await auditDirectoryAction(req, refreshed.review_required ? 'BETTERGOV_UPDATE_REVIEW_REQUIRED' : 'BETTERGOV_RECORD_REFRESHED', assignmentId, previous, refreshed.official);
       res.json(refreshed);
-    } catch (error) { console.error('BetterGov refresh failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 502; res.status(status).json({ error: safeClientError(error, 'Election data could not be refreshed.') }); }
+    } catch (error) { noteCause(error); console.error('BetterGov refresh failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 502; res.status(status).json({ error: safeClientError(error, 'Election data could not be refreshed.') }); }
   });
   app.post('/api/admin/official-assignments/:id/disconnect', admin, permission('directory.manage'), async (req, res) => {
     try {
@@ -131,7 +132,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const official = await disconnectElectionRecord(assignmentId);
       await auditDirectoryAction(req, 'BETTERGOV_RECORD_DISCONNECTED', assignmentId, previous, official);
       res.json(official);
-    } catch (error) { console.error('BetterGov disconnect failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 422; res.status(status).json({ error: safeClientError(error, 'The election record could not be disconnected.') }); }
+    } catch (error) { noteCause(error); console.error('BetterGov disconnect failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 422; res.status(status).json({ error: safeClientError(error, 'The election record could not be disconnected.') }); }
   });
   app.post('/api/admin/official-assignments/:id/reject', admin, permission('directory.manage'), async (req, res) => {
     try {
@@ -142,7 +143,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const official = await rejectElectionRecord(assignmentId, { personId, contestId, year: Number(year) }, req.admin.id);
       await auditDirectoryAction(req, 'BETTERGOV_MATCH_REJECTED', assignmentId, previous, official);
       res.json(official);
-    } catch (error) { console.error('BetterGov match rejection failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 422; res.status(status).json({ error: safeClientError(error, 'The match could not be rejected.') }); }
+    } catch (error) { noteCause(error); console.error('BetterGov match rejection failed:', error.message); const status = [400, 404, 409, 422].includes(Number(error?.status)) ? error.status : 422; res.status(status).json({ error: safeClientError(error, 'The match could not be rejected.') }); }
   });
   app.get('/api/barangays', async (req, res) => {
     try {
@@ -172,7 +173,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       }, { ttlSeconds: 300, staleSeconds: 900 });
       publicCacheHeaders(res, 'barangays-public-v3', 60);
       res.json(decorated);
-    } catch (error) { console.error('Barangays lookup failed:', error.message); res.status(503).json({ error: 'Barangays are temporarily unavailable.' }); }
+    } catch (error) { noteCause(error); console.error('Barangays lookup failed:', error.message); res.status(503).json({ error: 'Barangays are temporarily unavailable.' }); }
   });
   app.post('/api/admin/psgc/sync', admin, permission('directory.manage'), async (req, res) => {
     const result = await syncGetafePsgc({ force: true });
@@ -216,7 +217,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       })));
       res.json(decorated);
     }
-    catch (error) { console.error('Barangays update failed:', error.message); res.status(500).json({ error: 'Barangays could not be updated.' }); }
+    catch (error) { noteCause(error); console.error('Barangays update failed:', error.message); res.status(500).json({ error: 'Barangays could not be updated.' }); }
   });
 
   app.get('/api/admin/barangays', admin, permission('directory.manage'), async (_req, res) => {
@@ -225,7 +226,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const decorated = await Promise.all(records.map(decorateAdminBarangay));
       res.set('Cache-Control', 'no-store, max-age=0').json(decorated);
     }
-    catch (error) { console.error('Admin barangays lookup failed:', error.message); res.status(503).json({ error: 'Barangay records are temporarily unavailable.' }); }
+    catch (error) { noteCause(error); console.error('Admin barangays lookup failed:', error.message); res.status(503).json({ error: 'Barangay records are temporarily unavailable.' }); }
   });
 
   async function decorateAdminBarangay(item) {
@@ -239,7 +240,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
     let captainPhotoPreview = captainPhotoPath;
     if (/^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(captainPhotoPath)) {
       try { captainPhotoPreview = await createDownloadUrl(captainPhotoPath); }
-      catch (error) { console.error('Barangay official photo preview URL could not be created:', error.message); }
+      catch (error) { noteCause(error); console.error('Barangay official photo preview URL could not be created:', error.message); }
     }
     return { ...item, cover_image_path: coverPath, cover_image: coverImage, captainPhoto_path: captainPhotoPath, captainPhoto_preview: captainPhotoPreview };
   }
@@ -277,13 +278,13 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
         if (linked.length) await aiPool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.content.published',NULL,?::jsonb,?)`, [crypto.randomUUID(), req.admin.id, JSON.stringify({ source: 'barangay_profile', barangayId: String(updated.id), generationId: patch.ai_generation_id }), req.ip || '']);
       } catch (error) { console.error('Barangay AI publication link failed:', error.message); }
       try { await syncBarangayTerms([updated], req.admin.id); } catch (error) { console.error('Barangay official term sync failed:', error.message); }
-      try { await auditDirectoryAction(req, 'BARANGAY_UPDATED', id, null, { fields: keys }); } catch (error) { console.error('Barangay update audit failed:', error.message); }
+      try { await auditDirectoryAction(req, 'BARANGAY_UPDATED', id, null, { fields: keys }); } catch (error) { noteCause(error); console.error('Barangay update audit failed:', error.message); }
       await cacheService.invalidate('barangays-public-v3');
       await cacheService.invalidate('officials-public');
       await cacheService.invalidate('officials-directory-public');
       const decorated = { ...(await decorateAdminBarangay(updated)), slug: updated.slug || updated.id, more_information: updated.more_information || '', latitude: updated.coords?.lat ?? null, longitude: updated.coords?.lng ?? null, punong_barangay: updated.captain || '' };
       res.set('Cache-Control', 'no-store, max-age=0').json(decorated);
-    } catch (error) { console.error('Barangay update failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Barangay changes could not be saved.' }); }
+    } catch (error) { noteCause(error); console.error('Barangay update failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Barangay changes could not be saved.' }); }
   });
 
   function validBarangayBoundary(value) {
@@ -318,9 +319,9 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       }
       const records = await saveBarangayBoundaryDrafts(boundaries, versions);
       await cacheService.invalidate('barangays-public-v3');
-      try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARIES_SAVED_AS_DRAFT', 'barangays', null, { count: boundaries.length, ids: boundaries.map(item => item.id) }); } catch (error) { console.error('Barangay boundary draft audit failed:', error.message); }
+      try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARIES_SAVED_AS_DRAFT', 'barangays', null, { count: boundaries.length, ids: boundaries.map(item => item.id) }); } catch (error) { noteCause(error); console.error('Barangay boundary draft audit failed:', error.message); }
       res.set('Cache-Control', 'no-store, max-age=0').json(records);
-    } catch (error) { console.error('Barangay boundary drafts save failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary drafts could not be saved.' }); }
+    } catch (error) { noteCause(error); console.error('Barangay boundary drafts save failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary drafts could not be saved.' }); }
   });
 
   app.post('/api/admin/barangays/boundaries/publish', admin, permission('directory.manage'), async (req, res) => {
@@ -342,11 +343,11 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       await cacheService.invalidate('barangays-public-v3');
       for (const item of items) {
         try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_PUBLISHED', item.id, null, { status: 'verified', bulk: true }); }
-        catch (error) { console.error('Bulk barangay boundary publish audit failed:', error.message); }
+        catch (error) { noteCause(error); console.error('Bulk barangay boundary publish audit failed:', error.message); }
       }
       const decorated = await Promise.all(updated.map(async record => ({ ...(await decorateAdminBarangay(record)), slug: record.slug || record.id })));
       res.set('Cache-Control', 'no-store, max-age=0').json(decorated);
-    } catch (error) { console.error('Bulk barangay boundary publish failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'The selected boundaries could not be published.' }); }
+    } catch (error) { noteCause(error); console.error('Bulk barangay boundary publish failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'The selected boundaries could not be published.' }); }
   });
 
   app.post('/api/admin/barangays/:id/boundary/publish', admin, permission('directory.manage'), async (req, res) => {
@@ -362,10 +363,10 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const nextGeographic = { ...geographic, boundaryGeoJson: geographic.draftBoundaryGeoJson, source: geographic.draftBoundarySource || geographic.source || '', sourceAttributes: geographic.draftBoundarySourceAttributes || geographic.sourceAttributes || {}, status: 'verified', mapVisible: true, lastVerifiedAt: publishedAt.slice(0, 10), publishedAt };
       delete nextGeographic.draftBoundaryGeoJson; delete nextGeographic.draftBoundarySource; delete nextGeographic.draftBoundarySourceAttributes; delete nextGeographic.draftBoundaryImportedAt;
       const updated = await patchBarangay(current.id, { researchData: { ...current.researchData, geographic: nextGeographic } }, current._version);
-      try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_PUBLISHED', current.id, { status: geographic.status, source: geographic.source || '' }, { status: 'verified', source: nextGeographic.source }); } catch (error) { console.error('Barangay boundary publish audit failed:', error.message); }
+      try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_PUBLISHED', current.id, { status: geographic.status, source: geographic.source || '' }, { status: 'verified', source: nextGeographic.source }); } catch (error) { noteCause(error); console.error('Barangay boundary publish audit failed:', error.message); }
       await cacheService.invalidate('barangays-public-v3');
       res.set('Cache-Control', 'no-store, max-age=0').json({ ...(await decorateAdminBarangay(updated)), slug: updated.slug || updated.id });
-    } catch (error) { console.error('Barangay boundary publish failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary could not be published.' }); }
+    } catch (error) { noteCause(error); console.error('Barangay boundary publish failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary could not be published.' }); }
   });
 
   app.post('/api/admin/barangays/:id/boundary-draft/discard', admin, permission('directory.manage'), async (req, res) => {
@@ -380,9 +381,9 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       delete nextGeographic.draftBoundaryGeoJson; delete nextGeographic.draftBoundarySource; delete nextGeographic.draftBoundarySourceAttributes; delete nextGeographic.draftBoundaryImportedAt;
       nextGeographic.status = geographic.boundaryGeoJson ? 'verified' : 'draft';
       const updated = await patchBarangay(current.id, { researchData: { ...current.researchData, geographic: nextGeographic } }, current._version);
-      try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_DRAFT_DISCARDED', current.id, { status: geographic.status }, { status: nextGeographic.status }); } catch (error) { console.error('Barangay boundary discard audit failed:', error.message); }
+      try { await auditDirectoryAction(req, 'BARANGAY_BOUNDARY_DRAFT_DISCARDED', current.id, { status: geographic.status }, { status: nextGeographic.status }); } catch (error) { noteCause(error); console.error('Barangay boundary discard audit failed:', error.message); }
       await cacheService.invalidate('barangays-public-v3');
       res.set('Cache-Control', 'no-store, max-age=0').json({ ...(await decorateAdminBarangay(updated)), slug: updated.slug || updated.id });
-    } catch (error) { console.error('Barangay boundary draft discard failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary draft could not be discarded.' }); }
+    } catch (error) { noteCause(error); console.error('Barangay boundary draft discard failed:', error.message); res.status(error.status || 500).json({ error: error.status ? error.message : 'Boundary draft could not be discarded.' }); }
   });
 }

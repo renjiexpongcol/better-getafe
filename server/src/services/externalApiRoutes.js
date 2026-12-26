@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import { authenticateExternalApi, createExternalApiKey, listExternalApiKeys, publicEmployee, revokeExternalApiKey, rotateExternalApiKey, updateExternalApiKey, listEmployees, API_SCOPES } from './externalApi.js';
 
 const safe = (error, fallback) => [400, 401, 403, 404, 409, 422].includes(Number(error?.status)) ? error.message : fallback;
@@ -5,7 +6,7 @@ const ip = req => req.ip || req.socket?.remoteAddress || null;
 
 export function installExternalApiRoutes(app, { admin, permission, permissionAny }) {
   const base = '/api/admin/api-keys';
-  const handle = work => async (req, res) => { try { res.json(await work(req)); } catch (error) { res.status(error.status || 503).json({ error: safe(error, 'API key service is temporarily unavailable.') }); } };
+  const handle = work => async (req, res) => { try { res.json(await work(req)); } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safe(error, 'API key service is temporarily unavailable.') }); } };
   app.get(base, admin, permissionAny(['integrations.api_keys.view', 'integrations.api_keys.manage']), handle(() => listExternalApiKeys()));
   app.post(base, admin, permission('integrations.api_keys.manage'), handle(req => createExternalApiKey(req.body, req.admin.id, ip(req))));
   app.patch(`${base}/:id`, admin, permission('integrations.api_keys.manage'), handle(req => updateExternalApiKey(req.params.id, req.body, req.admin.id, ip(req))));

@@ -1,4 +1,5 @@
 import { redactDiagnostic } from './errorHandling.js';
+import { noteCause } from './diagnostics.js';
 
 // Small helpers shared by the API route modules.
 export const safeClientError = (error, fallback) => [400, 401, 403, 404, 409, 422].includes(Number(error?.status))
@@ -6,6 +7,7 @@ export const safeClientError = (error, fallback) => [400, 401, 403, 404, 409, 42
   : fallback;
 
 export const logApiFailure = (req, operation, error, status) => {
+  noteCause(error, operation);
   console.error(JSON.stringify({
     event: 'api_error',
     request_id: req.requestId || null,

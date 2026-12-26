@@ -28,3 +28,12 @@ The maintenance message, finish time and allowed IP addresses stay in the admin 
 ## Adding a flag
 
 Create a boolean flag in Vercel, then add its setting and flag name to `vercelFlags` in `VercelFlagsProvider.js`.
+
+## Diagnostics flags
+
+| Flag in Vercel | Portal setting | What it does |
+|---|---|---|
+| `app_diagnostics_enabled` | `diagnostics.application` | Logs why requests fail or are slow |
+| `auth_diagnostics_enabled` | `diagnostics.authentication` | Logs why sign-in, sessions or permissions are refused |
+
+Both default to off and are read only from Vercel. See [DIAGNOSTICS.md](DIAGNOSTICS.md).

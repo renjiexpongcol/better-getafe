@@ -12,7 +12,13 @@ export const vercelFlags = Object.freeze({
   'homepage.rotatePhotos': 'home-rotate-photos',
   'homepage.liveUpdates': 'live-updates',
   'homepage.animations': 'motion-effects',
+  'diagnostics.application': 'app_diagnostics_enabled',
+  'diagnostics.authentication': 'auth_diagnostics_enabled',
 });
+
+// Diagnostics fail closed: a flag that is missing or unreadable is off, never
+// the last answer Vercel gave.
+const failClosedSettings = ['diagnostics.application', 'diagnostics.authentication'];
 
 const REFRESH_MS = 30_000;
 const WAIT_MS = 2_000;
@@ -45,10 +51,16 @@ export class VercelFlagsProvider {
     if (this.pending) {
       let timer;
       // A slow answer must not hold up the page. It is applied when it arrives.
-      await Promise.race([this.pending, new Promise(resolve => { timer = setTimeout(resolve, this.waitMs); })]);
+      const timedOut = await Promise.race([this.pending, new Promise(resolve => { timer = setTimeout(resolve, this.waitMs, true); })]);
       clearTimeout(timer);
+      if (timedOut) this.closeDiagnostics();
     }
     return this.values;
+  }
+
+  closeDiagnostics() {
+    if (failClosedSettings.every(setting => this.values[setting] === false)) return;
+    this.values = { ...this.values, ...Object.fromEntries(failClosedSettings.map(setting => [setting, false])) };
   }
 
   async read() {
@@ -60,7 +72,7 @@ export class VercelFlagsProvider {
       for (const [setting, flag] of Object.entries(vercelFlags)) {
         const result = results[flag];
         if (result && result.reason !== 'error' && typeof result.value === 'boolean') { values[setting] = result.value; answered = true; }
-        else missing.push(flag);
+        else { missing.push(flag); if (failClosedSettings.includes(setting)) values[setting] = false; }
       }
       // No answer at all is an outage: keep what Vercel said last.
       if (!answered) throw new Error('No flag could be read.');
@@ -71,6 +83,7 @@ export class VercelFlagsProvider {
       if (this.failing) console.info(JSON.stringify({ event: 'vercel_flags_recovered' }));
       this.failing = false;
     } catch (error) {
+      this.closeDiagnostics();
       if (!this.failing) console.warn(JSON.stringify({ event: 'vercel_flags_unavailable', reason: String(error?.name || 'Error'), usingLastAnswer: Object.keys(this.values).length > 0 }));
       this.failing = true;
     }

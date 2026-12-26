@@ -3,6 +3,7 @@ import { isDependencyFailure } from './dependencyFailures.js';
 import { dependencyReason } from './startupDiagnostics.js';
 import { DATABASE_MIGRATION_FREEZE_LOCK_ID } from './postgres.js';
 import pg from 'pg';
+import { noteCause, observeQuery } from './diagnostics.js';
 
 const active = new Map();
 const retired = new Set();
@@ -42,8 +43,8 @@ export async function discardDatabase(resource) { await dispose(resource); }
 
 function facade(category) {
   return {
-    async execute(...args) { const resource = active.get(category); if (!resource) throw new Error('PostgreSQL is not connected.'); resource.users++; try { return await resource.execute(...args); } finally { resource.users--; if (resource.retiring) retire(resource); } },
-    async getConnection() { const resource = active.get(category); if (!resource) throw new Error('PostgreSQL is not connected.'); const connection = await resource.getConnection(); const release = connection.release.bind(connection); let released = false; connection.release = () => { if (released) return; released = true; release(); if (resource.retiring) retire(resource); }; return connection; },
+    async execute(...args) { return observeQuery(category, args[0], async () => { const resource = active.get(category); if (!resource) throw new Error('PostgreSQL is not connected.'); resource.users++; try { return await resource.execute(...args); } finally { resource.users--; if (resource.retiring) retire(resource); } }); },
+    async getConnection() { const resource = active.get(category); if (!resource) throw new Error('PostgreSQL is not connected.'); const connection = await resource.getConnection().catch(error => { noteCause(error, 'database', { database: category }); throw error; }); const execute = connection.execute; connection.execute = (...args) => observeQuery(category, args[0], () => execute.apply(connection, args)); const release = connection.release.bind(connection); let released = false; connection.release = () => { if (released) return; released = true; release(); if (resource.retiring) retire(resource); }; return connection; },
   };
 }
 const cms = facade('database');

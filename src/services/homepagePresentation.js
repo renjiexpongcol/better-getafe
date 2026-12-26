@@ -16,7 +16,7 @@ export function municipalDayKey(value = new Date()) {
   return `${get('year')}-${get('month')}-${get('day')}`
 }
 
-// Only public identity and a restrictive maintenance signal survive an outage.
+// Only public identity survives an outage.
 // Never restore authentication, CAPTCHA, feature flags, or admin configuration.
 export function degradedPublicConfig(previous = {}) {
   const safe = {
@@ -25,7 +25,6 @@ export function degradedPublicConfig(previous = {}) {
     'general.logo': '/assets/getafe-seal.png',
     'general.timezone': 'Asia/Manila', 'general.locale': 'en-PH',
   }
-  if (previous['maintenance.enabled'] === true) safe['maintenance.enabled'] = true
   return safe
 }
 

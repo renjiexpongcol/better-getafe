@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 import { actionThrottle } from './authSecurity.js'
@@ -24,7 +25,7 @@ export function installDeveloperFeedbackRoutes(app, admin) {
         canManage ? [] : [req.admin.id],
       )
       return res.set('Cache-Control', 'no-store, private').json({ items: rows, canManage })
-    } catch (error) { return res.status(error.status || 503).json({ error: safeError(error) }) }
+    } catch (error) { noteCause(error); return res.status(error.status || 503).json({ error: safeError(error) }) }
   })
 
   app.post('/api/admin/developer-feedback', async (req, res) => {
@@ -55,7 +56,7 @@ export function installDeveloperFeedbackRoutes(app, admin) {
         [id, req.admin.id, text(req.admin.name, 160) || 'Team member', text(req.admin.email, 254), category, title, area, priority, description, steps, expectedResult, actualResult, environment, testResult],
       )
       return res.status(201).json({ id, message: 'Feedback submitted.' })
-    } catch (error) { return res.status(error.status || 503).json({ error: safeError(error) }) }
+    } catch (error) { noteCause(error); return res.status(error.status || 503).json({ error: safeError(error) }) }
   })
 
   app.patch('/api/admin/developer-feedback/:id', async (req, res) => {
@@ -71,6 +72,6 @@ export function installDeveloperFeedbackRoutes(app, admin) {
       const db = await ensureAuthorizationData()
       await audit(db, req.admin.id, 'DEVELOPER_FEEDBACK_TRIAGED', 'developer_feedback', req.params.id, previous, { status, reviewer_note: reviewerNote })
       return res.json({ id: req.params.id, status, reviewerNote })
-    } catch (error) { return res.status(error.status || 503).json({ error: safeError(error) }) }
+    } catch (error) { noteCause(error); return res.status(error.status || 503).json({ error: safeError(error) }) }
   })
 }

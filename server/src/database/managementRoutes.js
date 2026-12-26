@@ -1,3 +1,4 @@
+import { noteCause } from '../services/diagnostics.js';
 import { createHmac,randomUUID } from 'node:crypto';
 import { runtimeDatabaseInspection } from './runtime.js';
 import { getConfigPool } from '../config/DatabaseSettingsProvider.js';
@@ -15,7 +16,7 @@ export function installDatabaseManagementRoutes(app) {
       const {catalog,...inspection}=await runtimeDatabaseInspection({force:true});
       const inventory=JSON.parse(await fs.readFile(new URL('../../../database/system-inventory.json',import.meta.url),'utf8'));
       res.json({...inspection,expectedSchemaVersion:inventory.migrations.at(-1)?.file,discovery:inventory.summary,maintenanceActions,execution:'authorized-operator-cli',objects:catalog.tables.map(({name,rls})=>({name,rls}))});
-    }catch{res.status(503).json({error:'Database inspection is unavailable. Use the authorized recovery CLI.'});}
+    }catch(error) { noteCause(error); res.status(503).json({error:'Database inspection is unavailable. Use the authorized recovery CLI.'});}
   });
   app.post('/api/admin/settings/database-management',allowed,async(req,res)=>{
     const {action,confirmed,code}=req.body||{};
@@ -34,6 +35,6 @@ export function installDatabaseManagementRoutes(app) {
       await pool.query('INSERT INTO getafe_database_operations(id,operation,state,project_ref,report) VALUES($1,$2,$3,$4,$5::jsonb)',[id,action,'requested',process.env.SUPABASE_PROJECT_REF||'configured-pooler',JSON.stringify({authorization:report,signature:maintenanceSignature(report)})]);
       await pool.query(`INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,new_value,correlation_id,created_at) VALUES($1,$2,'DATABASE_MAINTENANCE_REQUESTED','database_operation',$3,$4::jsonb,$5,CURRENT_TIMESTAMP)`,[randomUUID(),req.admin.id,id,JSON.stringify({action,instance:inspection.identity.instance}),randomUUID()]);
       res.status(202).json({id,state:'requested',message:'Request recorded. An authorized operator must approve and execute it with separate migration credentials.',command:`npm run db:execute-job -- --id ${id} --apply --confirm-ref ${process.env.SUPABASE_PROJECT_REF||'PROJECT_REF'}`});
-    }catch{res.status(503).json({error:'Database maintenance could not be authorized. No schema changes were run by this request.'});}
+    }catch(error) { noteCause(error); res.status(503).json({error:'Database maintenance could not be authorized. No schema changes were run by this request.'});}
   });
 }

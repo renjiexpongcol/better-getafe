@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import { listDestinations, findDestination, findDestinationById, findLegacyDestination, saveDestination, deleteDestination } from '../repositories/destinationsRepository.js';
 import { getMediaByStoragePath } from '../repositories/mediaRepository.js';
 import { createDownloadUrl } from './storage.js';
@@ -90,7 +91,7 @@ export function registerDestinationRoutes(app, { admin, permission }) {
   const save = handle(async (req, res) => {
     let data;
     try { data = validateDestination(req.body || {}); }
-    catch (error) { return res.status(422).json({ error: error.message }); }
+    catch (error) { noteCause(error); return res.status(422).json({ error: error.message }); }
     for (const storagePath of [data.featuredImage, ...data.galleryImages.map(image => image.storage_path)].filter(Boolean)) {
       const media = await getMediaByStoragePath(storagePath);
       if (!media || !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(media.content_type)) return res.status(422).json({ error: 'Choose existing image files from the Media Library.' });

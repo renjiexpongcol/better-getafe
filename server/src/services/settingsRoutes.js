@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import { config } from '../config/index.js';
 import { installDatabaseManagementRoutes } from '../database/managementRoutes.js';
 import { categories, definitions, validate, visibleSettingDependencies } from '../config/defaults.js';
@@ -47,10 +48,10 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
   app.post('/api/admin/settings/database-migration', permission('settings.database.edit'), permission('settings.edit'), retiredDatabaseMigration);
   app.get('/api/admin/settings/principals', permission('settings.security.edit'), async (req, res) => {
     try { res.json((await getCmsUsers()).filter(user => ['admin', 'super_admin'].includes(user.role)).map(user => ({ id: user.id, name: user.name, role: user.role }))); }
-    catch { res.status(503).json({ error: 'Administrator list unavailable.' }); }
+    catch (error) { noteCause(error); res.status(503).json({ error: 'Administrator list unavailable.' }); }
   });
   app.get('/api/admin/settings/history', permission('settings.audit.view'), async (req, res) => {
-    try { const history = await config.provider.history(); const users = await getCmsUsers(); res.json(history.map(entry => { const user = users.find(user => user.id === entry.user_id); return { ...entry, employee_label:user ? `${user.name} · EID ${user.eid}` : 'System' }; })); } catch { res.status(503).json({ error: 'Settings history is unavailable.' }); }
+    try { const history = await config.provider.history(); const users = await getCmsUsers(); res.json(history.map(entry => { const user = users.find(user => user.id === entry.user_id); return { ...entry, employee_label:user ? `${user.name} · EID ${user.eid}` : 'System' }; })); } catch (error) { noteCause(error); res.status(503).json({ error: 'Settings history is unavailable.' }); }
   });
   app.get('/api/admin/settings/status', permission('settings.view'), async (req, res) => {
     const status = Object.fromEntries(Object.entries(systemStatus).map(([key, value]) => [key, { ...value, source: config.sources[`${key}.provider`] || config.sources['email.enabled'] }]));
@@ -107,6 +108,7 @@ export function installSettingsRoutes(app, admin, { isTrustedProxy } = {}) {
             try {
               await sendEmail(recipient, `Settings test email · ${sender.name}`, `Your SMTP configuration can send from ${sender.address}.`, resource, values, [], undefined, { purpose: sender.purpose, strictSender: true });
             } catch (error) {
+              noteCause(error);
               console.warn(JSON.stringify({ event: 'settings_test_email_failed', purpose: sender.purpose, response_code: Number(error?.responseCode) || null }));
               refused.push(sender.address);
             }

@@ -57,7 +57,6 @@ The following inventory includes retained compatibility, local/test and operatio
 | `APP_NAME` | `setting: general.name` |
 | `APP_TIMEZONE` | `setting: general.timezone` |
 | `APP_URL` | `setting: general.url`, `server/src/config/deployment.js`, `server/src/services/requestOrigin.js` |
-| `AUTH_DEBUG` | `setting: advanced.authDebug`, `server/src/services/authDiagnostics.js` |
 | `AUTH_LOCAL_FALLBACK` | `server/src/repositories/cmsUserRepository.js`, `server/src/repositories/portalUserRepository.js` |
 | `AUTH_LOCAL_FILE` | `server/src/services/authState.js` |
 | `AUTH_RATE_LIMIT_BURST` | `server/src/services/trafficProtection.js` |

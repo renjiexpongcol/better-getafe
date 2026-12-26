@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 
 const settingKeys = ['enabled', 'require_verification', 'send_welcome', 'send_announcements', 'send_news', 'send_events', 'send_emergency_advisories', 'batch_size'];
@@ -10,7 +11,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
   const handle = work => async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try { await work(req, res); }
-    catch (error) { res.status(error.status || 503).json({ error: safeError(error) }); }
+    catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeError(error) }); }
   };
 
   app.get('/api/admin/newsletter/overview', ...guard, handle(async (_req, res) => {

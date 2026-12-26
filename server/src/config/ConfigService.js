@@ -5,6 +5,10 @@ import { isDependencyFailure } from '../services/dependencyFailures.js';
 import { dependencyReason } from '../services/startupDiagnostics.js';
 import { selectedStorageProvider } from '../services/storageSelection.js';
 import { vercelFlags } from './VercelFlagsProvider.js';
+// Switches that Vercel Flags owns. They are never read from or written to the
+// database: a value saved before the switch moved to Vercel must not keep the
+// site in maintenance, and the admin portal cannot change or reset it.
+export const vercelFlagKeys = new Set(Object.keys(vercelFlags));
 const protectedInfrastructure = key => key === 'general.url' || /^storage\.(?:provider|configuredProvider|azureAccount|azureContainer|azureAuthentication|azureConnectionString)$/.test(key) || /^google\./.test(key);
 export class ConfigService {
   constructor({ provider, secrets, flags = null, env = process.env, prepare = async () => ({ activate() {}, discard() {} }) }) {
@@ -71,6 +75,9 @@ export class ConfigService {
       } else if (d.secret && stored[key]?.secret_ref && environment !== undefined) {
         values[key] = environment;
         sources[key] = 'environment';
+      } else if (vercelFlagKeys.has(key)) {
+        values[key] = environment ?? d.default;
+        sources[key] = environment !== undefined ? 'environment' : 'default';
       } else if (stored[key] !== undefined && stored[key] !== null) {
         if (hasLegacyMediaDefaults && (key === 'storage.allowedTypes' || (key === 'storage.maxUploadMb' && Number(stored[key]) === 5))) {
           values[key] = d.default;
@@ -133,6 +140,8 @@ export class ConfigService {
     for (const [key, d] of Object.entries(definitions)) {
       if (d.internal) continue;
       values[key] = d.secret ? null : this.values[key];
+      // Vercel Flags owns these switches, so the admin portal gets no editor or metadata for them.
+      if (vercelFlagKeys.has(key)) continue;
       const environmentNames = key === 'storage.configuredProvider' ? definitions['storage.provider'].env : d.env;
       const environmentVariable = environmentNames.find(name => this.env[name] !== undefined && this.env[name] !== '');
       const managedByEnvironment = this.managedByEnvironment(key);
@@ -188,7 +197,9 @@ export class ConfigService {
         const variable = environmentNames.find(name => this.env[name] !== undefined && this.env[name] !== '');
         throw new Error(`${definitions[managed].label} is managed by environment${variable ? ` variable ${variable}` : ''}. Change it in the deployment environment and restart the backend.`);
       }
-      const flagged = Object.keys(activePatch).find(key => this.managedByFlag(key));
+      // Checked against the key list rather than only the flags that answered,
+      // so a Vercel outage cannot open these switches to the admin portal.
+      const flagged = Object.keys(activePatch).find(key => vercelFlagKeys.has(key));
       if (flagged) throw new Error(`${definitions[flagged].label} is controlled in Vercel Flags. Change the ${vercelFlags[flagged]} flag in Vercel.`);
       validate(activePatch, { visiblePatch: true });
       const settings = { ...stored };
