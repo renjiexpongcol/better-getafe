@@ -3,7 +3,7 @@ import { usePublicConfig } from '../context/PublicConfig'
 import { useDestinations } from '../services/destinations'
 import { homepagePhotos } from '../services/homepageLayout'
 import { useMotionAllowed } from '../hooks/useMotion'
-import HeroMotion from './HeroMotion'
+import HeroMotion, { HeroStill } from './HeroMotion'
 
 const DEFAULT_PHOTO = '/assets/Getafe_Bohol_1.jpg'
 const DEFAULT_PHOTOS = [DEFAULT_PHOTO]
@@ -47,8 +47,10 @@ export default function HeroPhotos() {
   const chosen = settings['homepage.heroPhotos']
   const photos = useMemo(() => homepagePhotos(chosen), [chosen])
   const rotate = settings['homepage.rotatePhotos'] !== false
-  if (!settings.ready) return null
-  if (settings['homepage.heroMotion'] !== false) return <HeroMotion />
+  const shoreline = settings['homepage.heroMotion'] !== false
+  // The still picture does not wait for the settings, so it can show with the first words.
+  if (!settings.ready) return shoreline ? <HeroStill /> : null
+  if (shoreline) return <HeroMotion />
   if (photos.length) return <Slides photos={photos} rotate={rotate} />
   return rotate ? <DestinationSlides /> : <Slides photos={DEFAULT_PHOTOS} rotate={false} />
 }

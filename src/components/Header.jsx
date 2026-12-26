@@ -14,6 +14,10 @@ const LANDING_HEADER_HIDE_THRESHOLD = 220
 const DESKTOP_NAV_QUERY = '(min-width: 1121px)'
 const anchoredMenus = new Set(['services', 'discover', 'municipality', 'national-id'])
 
+const clockText = settings => new Intl.DateTimeFormat(settings['general.locale'] || 'en-PH', {
+  timeZone: settings['general.timezone'] || 'Asia/Manila', weekday: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+}).format(new Date())
+
 function MenuSection({ menuLabel, section, collapsible, children }) {
   const label = section.label || `${menuLabel} links`
   return collapsible
@@ -28,7 +32,7 @@ export default function Header({ featuresEnabled = true }) {
   const bannerLink = communityBannerLink(settings['general.communityBannerUrl'], window.location.origin)
   const [openMenu, setOpenMenu] = useState(null)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [time, setTime] = useState('')
+  const [time, setTime] = useState(() => featuresEnabled ? clockText(settings) : '')
   const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 981px)').matches)
   const navRef = useRef(null)
   const mobileMenuToggleRef = useRef(null)
@@ -117,11 +121,9 @@ export default function Header({ featuresEnabled = true }) {
 
   useEffect(() => {
     if (!featuresEnabled) return undefined
-    const formatter = new Intl.DateTimeFormat(settings['general.locale'] || 'en-PH', {
-      timeZone: settings['general.timezone'] || 'Asia/Manila', weekday: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
-    })
+    const clockSettings = { 'general.locale': settings['general.locale'], 'general.timezone': settings['general.timezone'] }
     const updateTime = () => {
-      if (document.visibilityState === 'visible') setTime(formatter.format(new Date()))
+      if (document.visibilityState === 'visible') setTime(clockText(clockSettings))
     }
 
     updateTime()
@@ -262,14 +264,24 @@ export default function Header({ featuresEnabled = true }) {
         </div>
       </div>
       </header>
+      {/* Holds the banner's place until the settings arrive, so the page below does not jump. */}
+      {isLandingPage && !settings.ready && settings['general.communityBannerEnabled'] === undefined && (
+        <div className="civic-community-banner is-loading" aria-hidden="true">
+          <div className="container civic-community-inner">
+            <span className="civic-community-icon"><Users size={18} /></span>
+            <p className="civic-community-copy"><strong>{bannerTitle}</strong> <span>{bannerMessage}</span></p>
+            <span className="civic-community-link">Learn more <ArrowRight size={15} /></span>
+          </div>
+        </div>
+      )}
       {isLandingPage && settings['general.communityBannerEnabled'] === true && (
         <aside className="civic-community-banner" aria-label={bannerTitle}>
           <div className="container civic-community-inner">
             <span className="civic-community-icon"><Users size={18} aria-hidden="true" /></span>
             <p className="civic-community-copy"><strong>{bannerTitle}</strong> <span>{bannerMessage}</span></p>
             {bannerLink.external
-              ? <a className="civic-community-link" href={bannerLink.href} target="_blank" rel="noopener noreferrer" aria-label={`Learn more: ${bannerTitle} (opens in a new tab)`}>Learn more <ExternalLink size={14} aria-hidden="true" /></a>
-              : <Link className="civic-community-link" to={bannerLink.href} aria-label={`Learn more: ${bannerTitle}`}>Learn more <ArrowRight size={15} aria-hidden="true" /></Link>}
+              ? <a className="civic-community-link" href={bannerLink.href} target="_blank" rel="noopener noreferrer"><span>Learn more<span className="sr-only">: {bannerTitle} (opens in a new tab)</span></span> <ExternalLink size={14} aria-hidden="true" /></a>
+              : <Link className="civic-community-link" to={bannerLink.href}><span>Learn more<span className="sr-only">: {bannerTitle}</span></span> <ArrowRight size={15} aria-hidden="true" /></Link>}
           </div>
         </aside>
       )}

@@ -2,27 +2,32 @@ import { skipToMainContent } from './services/focusManagement'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams, matchPath } from 'react-router-dom'
 import { RouteActivityProvider, useRouteActivity } from './context/RouteActivity'
-import { AuthProvider } from './context/AuthContext'
-import { ResidentPreferencesProvider } from './context/ResidentPreferencesContext'
-const Header = lazy(() => import('./components/Header'))
+// Only the sign-in, resident, staff and admin pages need these.
+const loadAuthProvider = () => import('./context/AuthContext').then(module => ({ default: module.AuthProvider }))
+const AuthProvider = lazy(loadAuthProvider)
+const ResidentPreferencesProvider = lazy(() => import('./context/ResidentPreferencesContext').then(module => ({ default: module.ResidentPreferencesProvider })))
 const Footer = lazy(() => import('./components/Footer'))
 const ResidentAiAssistant = lazy(() => import('./components/ResidentAiAssistant'))
 import PageTitleManager from './components/PageTitleManager'
 import { PublicConfigProvider } from './context/PublicConfig'
 import { usePublicConfig } from './context/PublicConfig'
-import { useAuth } from './context/AuthContext'
+import { useAuth } from './context/authSession'
 import CookieCacheBanner from './components/CookieCacheBanner'
 import BackToTop from './components/BackToTop'
 import { pageRoutes } from './routes'
+import { publicHeader } from './homepageStart'
 import { AccessDeniedPage, ErrorBoundaryPreview, ErrorPage, ErrorStatusPreview, NotFoundPage, ResourceNotFoundPreview, RouteErrorBoundary } from './components/RouteStatusPages'
 import { getProtectedRouteState, LEGACY_REDIRECTS } from './routeConfig'
 import { legacyAdminTarget, legacyAppTarget, legacyStaffTarget, normalizePathname, ownedSearch, ROUTES, canonicalSettingsTarget } from './routeRegistry'
-import speechNarrationService from './services/speechNarrationService'
+import { stopNarration } from './services/narrationStop'
 import { isAuthenticatedSurface } from './services/securitySurfaces'
 import { loginDestination, setPendingReturnUrl } from './authNavigation'
 import StartupScreen from './components/StartupScreen'
 import { surfaceAllowsPath } from './surfacePolicy'
 import { trackPublicPageView, observeNavigationPlacements } from './services/websiteAnalytics'
+
+// Start at once instead of waiting for the first render. A failure is handled there.
+if (isAuthenticatedSurface(window.location.pathname)) loadAuthProvider().catch(() => {})
 
 // ============================================================
 // ScrollToTop: whenever the route changes, instantly jump back to
@@ -71,7 +76,7 @@ function App() {
   const known = pageRoutes.some(route => matchPath(route.path, pathname)) || LEGACY_REDIRECTS.some(([path]) => matchPath(path, pathname)) || ['/auth/callback', '/auth/callback/'].includes(pathname) || /^\/(app|admin)(\/|$)/.test(pathname)
   const needsPublicConfig = known && !pathname.startsWith('/errors') && !pathname.startsWith('/admin')
   return <RouteActivityProvider><PublicConfigProvider enabled={needsPublicConfig}>{isAuthenticatedSurface(pathname) && known
-    ? <AuthProvider><AuthenticatedSurface /></AuthProvider>
+    ? <RouteErrorBoundary resetKey="sign-in"><Suspense fallback={<StartupScreen setup={pathname === '/app/setup'} />}><AuthProvider><AuthenticatedSurface /></AuthProvider></Suspense></RouteErrorBoundary>
     : <AppContent />}</PublicConfigProvider></RouteActivityProvider>
 }
 
@@ -81,7 +86,7 @@ function AuthenticatedSurface() {
   const content = <AppContent auth={auth} />
   const residentPage = pathname === '/app' || pageRoutes.some(route => route.path.startsWith('/app/') && !route.path.startsWith('/app/staff') && matchPath(route.path, pathname))
   return auth.user?.role === 'resident' && residentPage && !pathname.startsWith('/app/staff')
-    ? <ResidentPreferencesProvider>{content}</ResidentPreferencesProvider>
+    ? <Suspense fallback={<PageLoader />}><ResidentPreferencesProvider>{content}</ResidentPreferencesProvider></Suspense>
     : content
 }
 
@@ -192,7 +197,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
     if (isPublicPage) import('./public-pages.css')
   }, [isPublicPage])
   useEffect(() => {
-    speechNarrationService.stop()
+    stopNarration()
   }, [location.pathname])
   useEffect(() => {
     if (!settings.ready || !isPublicPage || maintenance || !pageRoutes.length || !surfaceAllowsPath(surface, location.pathname)) return
@@ -247,7 +252,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
         <ScrollToTop />
         <PageTitleManager />
         {!isAuthPage && !isCitizenDashboard && <a className="public-skip-link" href="#main-content" onClick={event => { if (skipToMainContent()) event.preventDefault() }}>Skip to main content</a>}
-        {isPublicPage && <Suspense fallback={null}><Header featuresEnabled={isOnline && !location.pathname.startsWith('/errors') && pageRoutes.some(route => matchPath(route.path, location.pathname))} /></Suspense>}
+        {isPublicPage && <Suspense fallback={<div className="topbar-space" aria-hidden="true" />}><publicHeader.Component featuresEnabled={isOnline && !location.pathname.startsWith('/errors') && pageRoutes.some(route => matchPath(route.path, location.pathname))} /></Suspense>}
         <RouteLayout>
         {!isOnline && !browseOffline ? <ErrorPage code="offline" secondaryAction={{ label: 'Continue browsing', onClick: () => setBrowseOffline(true) }} /> : <Routes>
             {import.meta.env.DEV && <Route path="/errors/resource/:type" element={<ResourceNotFoundPreview />} />}

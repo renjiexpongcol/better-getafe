@@ -231,12 +231,12 @@ export function activeAzureImageKey(value) {
     const prefix = container.pathname.replace(/\/$/, '') + '/';
     if (url.origin !== container.origin || !url.pathname.startsWith(prefix)) return null;
     const key = decodeURIComponent(url.pathname.slice(prefix.length));
-    return validObjectKey(key) && !/^(citizen-private|profiles|eservices)\//i.test(key) ? key : null;
+    return validObjectKey(key) && !privateKey(key) ? key : null;
   } catch { return null; }
 }
 
 export function openAzureArticleImage(key, abortSignal) {
-  if (storageProvider() !== 'azure' || !validObjectKey(key) || /^(citizen-private|profiles|eservices)\//i.test(key)) {
+  if (storageProvider() !== 'azure' || !validObjectKey(key) || privateKey(key)) {
     throw new Error('Invalid public image key.');
   }
   return azureBlob(key).download(0, undefined, { abortSignal });
@@ -249,21 +249,32 @@ export function openAzureArticleImage(key, abortSignal) {
 // same URL, letting browsers and the CDN reuse the redirect and Azure reuse
 // cached bytes. Each link is valid for at least one window and at most two.
 export const PUBLIC_MEDIA_WINDOW_MS = 20 * 60000
+// Published photos keep one address for a week, so browsers can reuse them on
+// later visits. Every upload has its own key and its bytes never change, so the
+// copy never goes out of date. The link itself stops working after 7 to 14
+// days, and at once if the file is deleted.
+const PUBLIC_IMAGE_WINDOW_MS = 7 * 24 * 60 * 60000
+const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable'
+const privateKey = key => /^(citizen-private|profiles|eservices)\//i.test(key)
+const windowEnd = (now, length) => new Date((Math.floor(now / length) + 2) * length)
 export async function createPublicMediaUrl(key, { contentType, contentDisposition, now = Date.now() } = {}) {
-  if (storageProvider() !== 'azure' || !validObjectKey(key) || /^(citizen-private|profiles|eservices)\//i.test(key)) return null
+  if (storageProvider() !== 'azure' || !validObjectKey(key) || privateKey(key)) return null
   const properties = await azureBlob(key).getProperties()
   if (contentType && properties.contentType !== contentType) return null
-  const expiresOn = new Date((Math.floor(now / PUBLIC_MEDIA_WINDOW_MS) + 2) * PUBLIC_MEDIA_WINDOW_MS)
+  const image = String(properties.contentType).startsWith('image/')
+  const expiresOn = windowEnd(now, image ? PUBLIC_IMAGE_WINDOW_MS : PUBLIC_MEDIA_WINDOW_MS)
   const url = await azureBlob(key).generateSasUrl({
     permissions: BlobSASPermissions.parse('r'), expiresOn, protocol: 'https',
     contentType: properties.contentType,
     ...(contentDisposition ? { contentDisposition } : {}),
-    cacheControl: 'public, max-age=3600',
+    cacheControl: image ? IMAGE_CACHE_CONTROL : 'public, max-age=3600',
   })
   return { url, contentType: properties.contentType, contentLength: properties.contentLength }
 }
 
-export async function createDownloadUrl(objectKey, targetBucket, targetProvider) {
+// publicImage is only for photos on published pages. Admin previews, documents
+// and private files keep the short link.
+export async function createDownloadUrl(objectKey, targetBucket, targetProvider, { publicImage = false, now = Date.now() } = {}) {
   if (!objectKey) return null;
   if (/^https?:\/\//i.test(objectKey)) return objectKey;
   if (!validObjectKey(objectKey)) throw new Error('Invalid storage object key.');
@@ -277,8 +288,11 @@ export async function createDownloadUrl(objectKey, targetBucket, targetProvider)
       if (record && record.storage_provider !== 'azure') throw storageUnavailable();
       if (record?.storage_bucket && record.storage_bucket !== activeStorage.bucket) throw storageUnavailable();
     }
+    if (publicImage && !privateKey(objectKey)) {
+      return azureBlob(objectKey, targetBucket).generateSasUrl({ permissions: BlobSASPermissions.parse('r'), expiresOn: windowEnd(now, PUBLIC_IMAGE_WINDOW_MS), protocol: 'https', cacheControl: IMAGE_CACHE_CONTROL });
+    }
     const minutes = Math.min(15, Math.max(1, Number(config.get('storage.signedUrlMinutes') || 15)));
-    return azureBlob(objectKey, targetBucket).generateSasUrl({ permissions: BlobSASPermissions.parse('r'), expiresOn: new Date(Date.now() + minutes * 60000), protocol: 'https' });
+    return azureBlob(objectKey, targetBucket).generateSasUrl({ permissions: BlobSASPermissions.parse('r'), expiresOn: new Date(now + minutes * 60000), protocol: 'https' });
   }
   if (storageIsLocal()) return `/uploads/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
   if (!activeStorage.client) throw storageUnavailable();

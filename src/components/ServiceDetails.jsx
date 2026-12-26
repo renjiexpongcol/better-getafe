@@ -1,7 +1,7 @@
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { loginDestination } from '../authNavigation';
 import { useEffect, useRef, useState } from 'react';
-import { useOptionalAuth } from '../context/AuthContext';
+import { useOptionalAuth } from '../context/authSession';
 import { esApi, useEservice, money } from './EserviceUI';
 import { publicStatus } from '../data/serviceApplication';
 import { publicErrorMessage } from '../services/publicError';

@@ -719,6 +719,7 @@ button:focus-visible {
 .home-notice { border-bottom: 1px solid #cfdeea; background: #eef5fb; color: #123b68; animation: home-notice-in .25s ease-out; }
 @keyframes home-notice-in { from { opacity: 0; } }
 .civic-community-banner { --gov-container: 1280px; }
+.civic-community-banner.is-loading > * { visibility: hidden; }
 .page-shell .civic-community-inner,
 .page-shell .home-notice-inner { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 56px; padding-block: 8px; }
 .civic-community-icon,
@@ -4870,6 +4871,12 @@ html.high-contrast .home-notice-action { border: 1px solid #ffff00; padding-inli
   place-items: center;
   min-height: 60vh;
 }
+/* Holds the header's place while its code loads. Heights match .topbar at each size. */
+.topbar-space { height: 63px; }
+@media (max-width: 1120px) { .topbar-space { height: 61px; } }
+@media (max-width: 700px) { .topbar-space { height: 122px; } }
+/* A loading page fills the screen, so the footer does not show and then jump away. */
+.main-content-target > .page-loader { min-height: 100vh; }
 
 .page-loader-spinner {
   display: block;

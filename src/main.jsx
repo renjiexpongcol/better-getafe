@@ -3,6 +3,9 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
+import { prepareHomepage } from './homepageStart'
+import { lateStylesReady } from './lateStyles'
+import { fetchFullStylesOnUse, fullStyles } from './fullStyles'
 import { ErrorNavigationProvider } from './context/ErrorNavigation'
 import './index.css'
 import './page-consistency.css'
@@ -98,10 +101,13 @@ window.fetch = (input, init = {}) => {
   return attempt()
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const render = () => ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <ErrorNavigationProvider><App /></ErrorNavigationProvider>
     </BrowserRouter>
   </React.StrictMode>,
 )
+
+Promise.all([lateStylesReady(), window.location.pathname === '/' ? prepareHomepage() : fullStyles()])
+  .finally(() => { render(); fetchFullStylesOnUse() })

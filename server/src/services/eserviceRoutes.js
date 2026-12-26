@@ -145,6 +145,8 @@ export function installEserviceRoutes(
           service.hero_url = await createDownloadUrl(
             media.storage_path,
             media.storage_bucket,
+            undefined,
+            { publicImage: true },
           );
       }
       const [department] = service.department_id ? await engine.read('SELECT name FROM departments WHERE id=?', [service.department_id]) : [];

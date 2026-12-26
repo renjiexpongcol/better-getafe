@@ -5,19 +5,19 @@ import { getCmsPool } from './database.js';
 import { sanitizeDestinationDescription, validateDestination } from './destinationValidation.js';
 import { inlineNewsMediaIds } from './sanitizeHtml.js';
 import { getContentMedia, getContentMediaBatch, syncContentMedia } from '../repositories/contentMediaRepository.js';
-const decorate = async item => {
+const decorate = async (item, { publicImage = false } = {}) => {
   const { galleryRelationships = [], ...destination } = item;
   const media = item.featuredImage ? await getMediaByStoragePath(item.featuredImage) : null;
   const galleryImages = await Promise.all(galleryRelationships.filter(image => image.role === 'gallery').map(async image => ({
     storage_path: image.storage_path,
-    url: await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider),
+    url: await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider, { publicImage }),
     alt: image.alt_text || '',
     caption: image.caption || '',
     position: Number(image.position || 0),
   })));
   const inlineMedia = await Promise.all(galleryRelationships.filter(image => image.role === 'inline').map(async image => ({
     id: image.media_id,
-    url: await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider),
+    url: await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider, { publicImage }),
   })));
   const inlineUrls = new Map(inlineMedia.map(image => [String(image.id), image.url]));
   const fullDescription = sanitizeDestinationDescription(destination.fullDescription).replace(/<img\b[^>]*>/gi, tag => {
@@ -27,7 +27,7 @@ const decorate = async item => {
     const safeUrl = url.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
     return /\bsrc=["'][^"']*["']/i.test(tag) ? tag.replace(/\bsrc=["'][^"']*["']/i, `src="${safeUrl}"`) : tag.replace(/>$/, ` src="${safeUrl}">`);
   });
-  return { ...destination, fullDescription, galleryImages, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider) : '' };
+  return { ...destination, fullDescription, galleryImages, featuredMediaId: media?.id || null, imageUrl: media ? await createDownloadUrl(media.storage_path, media.storage_bucket, media.storage_provider, { publicImage }) : '' };
 };
 const publicView = item => ({
   id: item.id,
@@ -62,19 +62,19 @@ export function registerDestinationRoutes(app, { admin, permission }) {
   app.get('/api/discover', handle(async (req, res) => {
     const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
     const result = await listDestinations({ featured: req.query.featured === 'true', limit: req.query.featured === 'true' ? 3 : 100, offset });
-    res.json({ ...result, items: (await Promise.all(result.items.map(decorate))).map(publicView) });
+    res.json({ ...result, items: (await Promise.all(result.items.map(item => decorate(item, { publicImage: true })))).map(publicView) });
   }));
   app.get('/api/discover/legacy/:key', handle(async (req, res) => {
     const item = await findLegacyDestination(req.params.key);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
     const relationships = await getContentMedia('destination', item.id);
-    res.json(publicView(await decorate({ ...item, galleryRelationships: relationships })));
+    res.json(publicView(await decorate({ ...item, galleryRelationships: relationships }, { publicImage: true })));
   }));
   app.get('/api/discover/:slug', handle(async (req, res) => {
     const item = await findDestination(req.params.slug);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
     const relationships = await getContentMedia('destination', item.id);
-    res.json(publicView(await decorate({ ...item, galleryRelationships: relationships })));
+    res.json(publicView(await decorate({ ...item, galleryRelationships: relationships }, { publicImage: true })));
   }));
   app.get('/api/admin/destinations', ...guard, handle(async (req, res) => {
     const result = await listDestinations({ admin: true, limit: 100, offset: Math.max(0, Number.parseInt(req.query.offset, 10) || 0) });

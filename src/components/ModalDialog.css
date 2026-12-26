@@ -80,6 +80,10 @@ dialog.modal-layer [data-modal-redundant-close] { display:none !important; }
   text-decoration:none;
   overflow-wrap:anywhere;
   cursor:pointer;
+  transition:none;
+}
+/* Fade only while someone uses a button. The colours arrive just after the dialog opens. */
+.modal-theme dialog.modal-layer [data-modal-action-group] > [data-modal-action]:is(:hover,:focus-visible,:active) {
   transition:background-color var(--duration-fast),border-color var(--duration-fast),color var(--duration-fast);
 }
 .modal-theme dialog.modal-layer [data-modal-action-group] > [data-modal-action="secondary"] {

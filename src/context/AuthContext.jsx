@@ -1,15 +1,17 @@
 import { onDataChanged } from '../services/dataChanges'
 import { AUTH_ENDPOINTS, createAuthClient, nextSessionDeadline, shouldSendActivityUpdate } from '@getafe/auth-client'
 import { apiFetch, requestJson } from '../services/apiTransport.js'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clearPrivateCache } from '../services/requestCache'
 import { normalizePublicError } from '../services/publicError'
 import { pendingReturnUrlKey } from '../authNavigation'
 import { SessionTimeoutWarning } from '../components/SessionTimeoutWarning.jsx'
 import { createAuthTabSync } from '../services/authTabSync.js'
+import { AuthContext } from './authSession'
 import './qaMode.css'
 
-const AuthContext = createContext(null)
+export { useAuth, useOptionalAuth } from './authSession'
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -418,15 +420,4 @@ export function AuthProvider({ children }) {
   }, [idleTimeoutEnabled, renewSession, user])
   const authValue = { user, loading, sessionUnavailable, signedOut, login: authClient.login, completeMfa: authClient.completeMfa, startMfaEnrollment: authClient.startMfaEnrollment, completeMfaEnrollment: authClient.completeMfaEnrollment, chooseMfaBrowser: authClient.chooseMfaBrowser, register: authClient.register, logout: authClient.logout, validateSession, refreshUser, updateUser, renewSession, sessionExpiresAt, absoluteSessionExpiresAt, warningMinutes }
   return <AuthContext.Provider value={authValue}>{user?.role === 'qa_tester' && <aside className="qa-global-mode" role="status"><strong>QA Testing Mode</strong><span>You are signed in with a read-only tester account. You can explore and inspect authorized features, but changes to production data and system configurations are not permitted.</span></aside>}{children}<SessionTimeoutWarning lastActivityRef={lastActivityRef} user={user} initialized={sessionInitialized && !loading} idleTimeoutEnabled={idleTimeoutEnabled} expiresAt={sessionExpiresAt} absoluteExpiresAt={absoluteSessionExpiresAt} warningMinutes={warningMinutes} renewSession={renewSession} renewalPending={renewalPending} validateSession={validateSession} logout={authClient.logout} expireSession={expireSession} /></AuthContext.Provider>
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used within an AuthProvider')
-  return ctx
-}
-
-// Published pages intentionally do not bootstrap a private session.
-export function useOptionalAuth() {
-  return useContext(AuthContext) || { user: null, loading: false }
 }

@@ -37,7 +37,7 @@ export function registerDepartmentRoutes(app, { admin, permission }) {
       id: item.id, slug: item.slug, name: item.name, icon: item.icon || 'Building2', shortDescription: item.shortDescription || '', description: item.description || '',
       responsibilities: item.responsibilities || '', programs: item.programs || '',
       phone: item.phone || '', email: item.email || '', location: item.location || '', hours: item.hours || '', imageAlt: item.imageAlt || '',
-      imageUrl: image?.status === 'active' ? await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider) : '',
+      imageUrl: image?.status === 'active' ? await createDownloadUrl(image.storage_path, image.storage_bucket, image.storage_provider, { publicImage: true }) : '',
       official: people.find(person => person.slug === item.officialSlug) || (!item.officialSlug && item.slug === 'executive' ? people.find(person => person.position?.slug === 'mayor' && ['current', 'unknown'].includes(person.term?.status)) : null) || null,
       services: catalog.filter(service => service.department_id === item.id || item.serviceIds.includes(service.id)).map(service => ({ id: service.id, name: service.name, department_id: item.id, href: `/services/e-services/${encodeURIComponent(service.slug)}` })),
       announcements: news.filter(article => item.newsIds.includes(article.id) && article.status === 'published' && (!article.published_at || new Date(article.published_at) <= new Date())).sort((a, b) => new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at)).map(article => ({ id: article.id, title: article.title, excerpt: article.excerpt, slug: article.slug, publishedAt: article.published_at })),
