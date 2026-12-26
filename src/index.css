@@ -2888,6 +2888,8 @@ button:focus-visible {
   cursor: pointer;
 }
 
+.login-policy-note { margin:0 0 14px; color:#5f7388; font-size:.82rem; line-height:1.5; }
+.login-policy-note a { color:#1769a8; font-weight:600; text-decoration:underline; text-underline-offset:2px; }
 .login-link-btn:hover {
   text-decoration: underline;
 }

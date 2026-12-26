@@ -4,9 +4,9 @@ import '../../components/LegalDocumentPage.css'
 import './LegalCenter.css'
 
 const policies = [
-  { to: '/legal/terms', title: 'Terms of Use', detail: 'Rules and guidance for using public information and online services.', icon: BookOpen },
-  { to: '/legal/privacy', title: 'Privacy Policy', detail: 'How personal information is handled across portal features.', icon: ShieldCheck },
-  { to: '/legal/cookies', title: 'Cookies and cache', detail: 'Browser storage, analytics preferences, and public cache settings.', icon: Cookie },
+  { to: '/legal/terms', title: 'Terms of Use', detail: 'The rules for using this website and its online services.', icon: BookOpen },
+  { to: '/legal/privacy', title: 'Privacy Policy', detail: 'What personal information we collect, why, and your rights.', icon: ShieldCheck },
+  { to: '/legal/cookies', title: 'Cookie Policy', detail: 'What we save in your browser and how to change your choices.', icon: Cookie },
 ]
 
 export default function LegalCenter() {
