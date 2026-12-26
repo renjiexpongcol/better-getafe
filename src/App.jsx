@@ -2,6 +2,7 @@ import { skipToMainContent } from './services/focusManagement'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams, matchPath } from 'react-router-dom'
 import { RouteActivityProvider, useRouteActivity } from './context/RouteActivity'
+import { Analytics } from '@vercel/analytics/react'
 // Only the sign-in, resident, staff and admin pages need these.
 const loadAuthProvider = () => import('./context/AuthContext').then(module => ({ default: module.AuthProvider }))
 const AuthProvider = lazy(loadAuthProvider)
@@ -302,6 +303,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
         {isPublicPage && <Suspense fallback={null}><Footer /></Suspense>}
         </>}
         {isPublicPage && !maintenance && !location.pathname.startsWith('/errors') && <CookieCacheBanner />}
+        <Analytics />
       </div>
   )
 }
