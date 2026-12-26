@@ -24,3 +24,14 @@ Do not automatically roll back 056: restoring broad anonymous grants would reope
 
 Default privileges are repaired for the executing migration owner (`postgres`). Other privileged database owners can still create new grants; enforce the same standard in future migrations and rerun the security advisors. The replacement installation now uses a tested restricted runtime role; see [DATABASE_RECOVERY_REPORT.md](DATABASE_RECOVERY_REPORT.md). Migration 058 adds durable installation identity, signed maintenance journals and first-admin setup control. The separate migration credential remains operator-only.
 
+## Compatible migrations
+
+Name a migration `NNN_description_compat.sql` only when both the previous and the next release work with it applied. The server then keeps sign-in, administration and submissions available while the database is one step ahead of or behind the release, including after a rollback. Any other pending, newer or edited migration still stops those features.
+
+A compatible migration may add an index, a new table, or a nullable column or column with a default. It must not drop, rename, rewrite or tighten anything. A new table must include its row-level security, runtime-role grant and policy.
+
+- **Indexes only:** apply before or after deployment.
+- **New tables or columns:** apply first, then deploy the release that uses them.
+- **Removing something:** first release code that no longer uses it. Remove it in a later, separately reviewed migration.
+
+This protection starts with the release that contains migration 077, so deploy that release before applying 077. Update `database/schema-manifest.json` in the same change and check it with `node scripts/check-schema-manifest.mjs`.

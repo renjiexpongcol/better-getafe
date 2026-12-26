@@ -1021,7 +1021,8 @@ function parseNewsQuery(query, { admin: isAdmin = false } = {}) {
 app.get('/rss.xml', async (req, res) => {
   try {
     const baseUrl = siteUrl(req);
-    const published = (await getNewsArticles())
+    const recent = await getNewsPage({ display: 'news', limit: 50, page: 1 });
+    const published = (recent?.items ?? await getNewsArticles())
       .filter((article) => article.content_type !== 'resolution' && article.status === 'published' && (article.show_in_news === true || article.show_in_news === 1) && article.published_at && new Date(article.published_at) <= new Date())
       .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))
       .slice(0, 50);
@@ -1048,6 +1049,7 @@ app.get('/rss.xml', async (req, res) => {
     <atom:link xmlns:atom="http://www.w3.org/2005/Atom" href="${xmlEscape(`${baseUrl}/rss.xml`)}" rel="self" type="application/rss+xml" />${items}
   </channel>
 </rss>`;
+    publicCacheHeaders(res, 'news-public', 300);
     res.type('application/rss+xml').send(feed);
   } catch (error) {
     console.error('RSS feed generation failed:', error);
@@ -2751,7 +2753,8 @@ app.get("/api/categories", async (req, res) => {
       });
       return (dataApiRows ?? await getCategories()).map(toPublicCategory).filter(Boolean);
     }, { ttlSeconds: 300, staleSeconds: 900 });
-    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400').json(categories);
+    publicCacheHeaders(res, 'categories-public', 300);
+    res.json(categories);
   } catch (error) {
     logApiFailure(req, 'categories_lookup', error, 503);
     res.set({ 'Cache-Control': 'no-store', 'Retry-After': '2' }).status(503)
@@ -2771,7 +2774,8 @@ app.get("/api/popular-services", async (req, res) => {
       async () => (await getPopularServices(requestedLimit)).map(toPublicPopularService).filter(Boolean),
       { ttlSeconds: 300, staleSeconds: 900 },
     );
-    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400').json(services);
+    publicCacheHeaders(res, 'popular-services-public', 300);
+    res.json(services);
   } catch (error) {
     console.error('Popular services lookup failed:', error.message);
     res.status(503).json({ error: 'Popular services are temporarily unavailable.' });
@@ -2794,7 +2798,8 @@ app.get('/api/officials/directory', async (req, res) => {
     const barangayId = typeof req.query.barangay === 'string' && /^[a-z0-9-]{1,120}$/i.test(req.query.barangay) ? req.query.barangay : null;
     const cacheKey = JSON.stringify({ status, barangayId });
     const directory = await cacheService.getOrSetStale('officials-directory-public', cacheKey, async () => toPublicOfficialsDirectory(await getOfficialDirectory(sanitizeOfficials(await getOfficials()) || {}, { status, barangayId })), { ttlSeconds: 300, staleSeconds: 900 });
-    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400').json(directory);
+    publicCacheHeaders(res, 'officials-directory-public', 300);
+    res.json(directory);
   } catch (error) { console.error('Official directory lookup failed:', error.message); res.status(503).json({ error: 'Officials are temporarily unavailable.' }); }
 });
 
@@ -2825,7 +2830,8 @@ app.get('/api/officials', async (req, res) => {
     if (Array.isArray(content.directory?.items)) content.directory.items = await Promise.all(content.directory.items.map(refreshStoredPhoto));
     return toPublicOfficials(content);
     }, { ttlSeconds: 300, staleSeconds: 900 });
-    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400').json(content);
+    publicCacheHeaders(res, 'officials-public', 300);
+    res.json(content);
   } catch (error) { console.error('Officials lookup failed:', error.message); res.status(503).json({ error: 'Officials are temporarily unavailable.' }); }
 });
 app.put('/api/officials', admin, permission('directory.manage'), async (req, res) => {

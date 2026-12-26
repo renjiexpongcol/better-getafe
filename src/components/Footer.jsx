@@ -156,9 +156,9 @@ export default function Footer() {
             <div className="footer-partners">
               <span>Government partners</span>
               <div>
-                <img src="/assets/FOI-logo.png" alt="Freedom of Information Philippines" />
+                <img src="/assets/FOI-logo.webp" alt="Freedom of Information Philippines" />
                 <img src="/assets/transparency-seal.png" alt="Transparency Seal" />
-                <img src="/assets/transeal.png" alt="Transparency Seal" />
+                <img src="/assets/transeal.webp" alt="Transparency Seal" />
               </div>
             </div>
           </div>

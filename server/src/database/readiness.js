@@ -23,12 +23,31 @@ const optionalFeatureTables = new Set([
   'emergency_agency_social_links','emergency_agency_operating_hours',
   'emergency_contact_verifications','emergency_banners','emergency_settings','emergency_audit_logs',
 ]);
+// A migration named NNN_description_compat.sql is reviewed to work with both
+// the previous and the next release: it only adds objects and nothing requires
+// them. See docs/DATABASE_MIGRATIONS.md for the rules.
+const compatibleMigration = /^(\d+)_[a-z0-9_]+_compat\.sql$/;
+const migrationNumber = version => Number(/^\d+/.exec(version)?.[0] ?? NaN);
+export const isCompatibleMigration = version => compatibleMigration.test(version);
+
+// The database can be ahead of this release after a rollback, or while a new
+// release is still being deployed. Only newer compatible migrations qualify.
+function aheadOfRelease(report) {
+  const newest = Math.max(...(report.releaseMigrations || []).map(migrationNumber));
+  return report.state === 'inconsistent_migrations' && Number.isFinite(newest)
+    && !report.changedMigrations?.length && report.unknownMigrations?.length > 0
+    && report.unknownMigrations.every(version => isCompatibleMigration(version) && migrationNumber(version) > newest);
+}
 export function supportsCoreRuntime(report) {
-  // These migrations add optional features or update source metadata. Keep
+  // Optional migrations add separate features or update source metadata. Keep
   // core routes available while the installation is otherwise compatible.
-  return report.state === 'outdated' && report.pendingMigrations?.length > 0
-    && report.pendingMigrations.every(version => optionalCoreMigrations.has(version))
+  const pending = report.pendingMigrations || [];
+  const pendingCompatible = pending.some(isCompatibleMigration);
+  return (report.state === 'outdated' && pending.length > 0 || aheadOfRelease(report))
+    && pending.every(version => optionalCoreMigrations.has(version) || isCompatibleMigration(version))
     && !report.missingObjects?.some(row => {
+      // An index changes speed, not behaviour.
+      if (row.kind === 'indexes' && pendingCompatible) return false;
       if (row.kind === 'tables' && optionalFeatureTables.has(row.name)) return false;
       return row.table !== 'civictech_requests' || !optionalDiscordObjects.has(`${row.kind}:${row.name}`);
     })
@@ -57,7 +76,8 @@ export async function inspectRuntimeDatabase(client, expected) {
   const state = changedMigrations.length || unknownMigrations.length ? 'inconsistent_migrations'
     : pendingMigrations.length ? 'outdated' : missingObjects.length ? 'missing_objects'
       : !snapshot.instance ? 'missing_system_records' : missingChecksums.length ? 'unverified_migration_history' : 'healthy';
-  const runtimeCompatible = supportsCoreRuntime({ state, pendingMigrations, missingObjects, missingChecksums, identity: snapshot });
+  const releaseMigrations = [...files.keys()];
+  const runtimeCompatible = supportsCoreRuntime({ state, pendingMigrations, changedMigrations, unknownMigrations, releaseMigrations, missingObjects, missingChecksums, identity: snapshot });
   return { state, identity: { database: snapshot.database, role: snapshot.role, instance: snapshot.instance },
     missingObjects, pendingMigrations, changedMigrations, unknownMigrations, missingChecksums,
     runtimeCompatible,

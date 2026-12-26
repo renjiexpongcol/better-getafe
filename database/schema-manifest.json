@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "5466c8f1ce7c39bac816f554d772e50efeebf8d94dab32da9fbf32dbdc98bc05",
+  "migrationDigest": "392e0a0840aae7f1ac67e0a7482f1bbbb3920f219f7caa05560b13bc4f2dd95c",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -313,6 +313,10 @@
     {
       "version": "076_ai_multi_provider.sql",
       "checksum": "154370f0ee3247cfd4cfee3a80c7b94c11938031b957333654287301dfefcbcc"
+    },
+    {
+      "version": "077_relationship_indexes_compat.sql",
+      "checksum": "b9a7d31c6c2bfcb4e531839631e853708ccf15d61b38515c64980a3bd114b184"
     }
   ],
   "catalog": {
@@ -29357,8 +29361,26 @@
       {
         "schema": "public",
         "table": "application_documents",
+        "name": "application_documents_application_id_lookup_idx",
+        "definition": "CREATE INDEX application_documents_application_id_lookup_idx ON public.application_documents USING btree (application_id)"
+      },
+      {
+        "schema": "public",
+        "table": "application_documents",
         "name": "application_documents_pkey",
         "definition": "CREATE UNIQUE INDEX application_documents_pkey ON public.application_documents USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "application_documents",
+        "name": "application_documents_user_id_lookup_idx",
+        "definition": "CREATE INDEX application_documents_user_id_lookup_idx ON public.application_documents USING btree (user_id)"
+      },
+      {
+        "schema": "public",
+        "table": "application_status_history",
+        "name": "application_status_history_application_id_lookup_idx",
+        "definition": "CREATE INDEX application_status_history_application_id_lookup_idx ON public.application_status_history USING btree (application_id)"
       },
       {
         "schema": "public",
@@ -29531,6 +29553,12 @@
       {
         "schema": "public",
         "table": "auth_user_groups",
+        "name": "auth_user_groups_group_id_lookup_idx",
+        "definition": "CREATE INDEX auth_user_groups_group_id_lookup_idx ON public.auth_user_groups USING btree (group_id)"
+      },
+      {
+        "schema": "public",
+        "table": "auth_user_groups",
         "name": "auth_user_groups_pkey",
         "definition": "CREATE UNIQUE INDEX auth_user_groups_pkey ON public.auth_user_groups USING btree (user_id, group_id)"
       },
@@ -29561,6 +29589,12 @@
       {
         "schema": "public",
         "table": "billing_accounts",
+        "name": "billing_accounts_business_id_lookup_idx",
+        "definition": "CREATE INDEX billing_accounts_business_id_lookup_idx ON public.billing_accounts USING btree (business_id)"
+      },
+      {
+        "schema": "public",
+        "table": "billing_accounts",
         "name": "billing_accounts_pkey",
         "definition": "CREATE UNIQUE INDEX billing_accounts_pkey ON public.billing_accounts USING btree (id)"
       },
@@ -29578,6 +29612,12 @@
       },
       {
         "schema": "public",
+        "table": "billing_statement_items",
+        "name": "billing_statement_items_statement_id_lookup_idx",
+        "definition": "CREATE INDEX billing_statement_items_statement_id_lookup_idx ON public.billing_statement_items USING btree (statement_id)"
+      },
+      {
+        "schema": "public",
         "table": "billing_statements",
         "name": "billing_statements_account_id_source_reference_key",
         "definition": "CREATE UNIQUE INDEX billing_statements_account_id_source_reference_key ON public.billing_statements USING btree (account_id, source_reference)"
@@ -29591,6 +29631,12 @@
       {
         "schema": "public",
         "table": "business_applications",
+        "name": "business_applications_business_id_lookup_idx",
+        "definition": "CREATE INDEX business_applications_business_id_lookup_idx ON public.business_applications USING btree (business_id)"
+      },
+      {
+        "schema": "public",
+        "table": "business_applications",
         "name": "business_applications_pkey",
         "definition": "CREATE UNIQUE INDEX business_applications_pkey ON public.business_applications USING btree (request_id)"
       },
@@ -29599,6 +29645,12 @@
         "table": "business_owners",
         "name": "business_owners_pkey",
         "definition": "CREATE UNIQUE INDEX business_owners_pkey ON public.business_owners USING btree (business_id, user_id, effective_from)"
+      },
+      {
+        "schema": "public",
+        "table": "business_owners",
+        "name": "business_owners_user_id_lookup_idx",
+        "definition": "CREATE INDEX business_owners_user_id_lookup_idx ON public.business_owners USING btree (user_id)"
       },
       {
         "schema": "public",
@@ -29959,6 +30011,12 @@
         "table": "eservice_notification_outbox",
         "name": "eservice_notification_outbox_pkey",
         "definition": "CREATE UNIQUE INDEX eservice_notification_outbox_pkey ON public.eservice_notification_outbox USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "eservice_notification_outbox",
+        "name": "eservice_notification_outbox_request_id_lookup_idx",
+        "definition": "CREATE INDEX eservice_notification_outbox_request_id_lookup_idx ON public.eservice_notification_outbox USING btree (request_id)"
       },
       {
         "schema": "public",
@@ -30605,6 +30663,12 @@
       {
         "schema": "public",
         "table": "news",
+        "name": "news_category_id_lookup_idx",
+        "definition": "CREATE INDEX news_category_id_lookup_idx ON public.news USING btree (category_id)"
+      },
+      {
+        "schema": "public",
+        "table": "news",
         "name": "news_pkey",
         "definition": "CREATE UNIQUE INDEX news_pkey ON public.news USING btree (id)"
       },
@@ -30682,6 +30746,12 @@
       },
       {
         "schema": "public",
+        "table": "newsletter_deliveries",
+        "name": "newsletter_deliveries_subscription_id_lookup_idx",
+        "definition": "CREATE INDEX newsletter_deliveries_subscription_id_lookup_idx ON public.newsletter_deliveries USING btree (subscription_id)"
+      },
+      {
+        "schema": "public",
         "table": "newsletter_settings",
         "name": "newsletter_settings_pkey",
         "definition": "CREATE UNIQUE INDEX newsletter_settings_pkey ON public.newsletter_settings USING btree (id)"
@@ -30733,6 +30803,12 @@
         "table": "newsletter_unsubscribe_tokens",
         "name": "newsletter_unsubscribe_tokens_subscription_idx",
         "definition": "CREATE INDEX newsletter_unsubscribe_tokens_subscription_idx ON public.newsletter_unsubscribe_tokens USING btree (subscription_id)"
+      },
+      {
+        "schema": "public",
+        "table": "notification_deliveries",
+        "name": "notification_deliveries_notification_id_lookup_idx",
+        "definition": "CREATE INDEX notification_deliveries_notification_id_lookup_idx ON public.notification_deliveries USING btree (notification_id)"
       },
       {
         "schema": "public",
@@ -30797,6 +30873,12 @@
       {
         "schema": "public",
         "table": "payment_allocations",
+        "name": "payment_allocations_payment_order_id_lookup_idx",
+        "definition": "CREATE INDEX payment_allocations_payment_order_id_lookup_idx ON public.payment_allocations USING btree (payment_order_id)"
+      },
+      {
+        "schema": "public",
+        "table": "payment_allocations",
         "name": "payment_allocations_pkey",
         "definition": "CREATE UNIQUE INDEX payment_allocations_pkey ON public.payment_allocations USING btree (payment_id, payment_order_id)"
       },
@@ -30826,9 +30908,21 @@
       },
       {
         "schema": "public",
+        "table": "payment_attempts",
+        "name": "payment_attempts_user_id_lookup_idx",
+        "definition": "CREATE INDEX payment_attempts_user_id_lookup_idx ON public.payment_attempts USING btree (user_id)"
+      },
+      {
+        "schema": "public",
         "table": "payment_gateway_checkouts",
         "name": "gateway_checkout_one_pending",
         "definition": "CREATE UNIQUE INDEX gateway_checkout_one_pending ON public.payment_gateway_checkouts USING btree (payment_order_id) WHERE (status = 'PENDING'::text)"
+      },
+      {
+        "schema": "public",
+        "table": "payment_gateway_checkouts",
+        "name": "payment_gateway_checkouts_payment_id_lookup_idx",
+        "definition": "CREATE INDEX payment_gateway_checkouts_payment_id_lookup_idx ON public.payment_gateway_checkouts USING btree (payment_id)"
       },
       {
         "schema": "public",
@@ -30841,6 +30935,12 @@
         "table": "payment_gateway_checkouts",
         "name": "payment_gateway_checkouts_provider_provider_reference_key",
         "definition": "CREATE UNIQUE INDEX payment_gateway_checkouts_provider_provider_reference_key ON public.payment_gateway_checkouts USING btree (provider, provider_reference)"
+      },
+      {
+        "schema": "public",
+        "table": "payment_order_items",
+        "name": "payment_order_items_payment_order_id_lookup_idx",
+        "definition": "CREATE INDEX payment_order_items_payment_order_id_lookup_idx ON public.payment_order_items USING btree (payment_order_id)"
       },
       {
         "schema": "public",
@@ -30893,8 +30993,26 @@
       {
         "schema": "public",
         "table": "payment_receipts",
+        "name": "payment_receipts_payment_id_lookup_idx",
+        "definition": "CREATE INDEX payment_receipts_payment_id_lookup_idx ON public.payment_receipts USING btree (payment_id)"
+      },
+      {
+        "schema": "public",
+        "table": "payment_receipts",
         "name": "payment_receipts_pkey",
         "definition": "CREATE UNIQUE INDEX payment_receipts_pkey ON public.payment_receipts USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "payments",
+        "name": "payments_application_id_lookup_idx",
+        "definition": "CREATE INDEX payments_application_id_lookup_idx ON public.payments USING btree (application_id)"
+      },
+      {
+        "schema": "public",
+        "table": "payments",
+        "name": "payments_payment_order_id_lookup_idx",
+        "definition": "CREATE INDEX payments_payment_order_id_lookup_idx ON public.payments USING btree (payment_order_id)"
       },
       {
         "schema": "public",
@@ -30913,6 +31031,12 @@
         "table": "payments",
         "name": "payments_provider_reference_idx",
         "definition": "CREATE UNIQUE INDEX payments_provider_reference_idx ON public.payments USING btree (provider, provider_reference) WHERE (provider_reference IS NOT NULL)"
+      },
+      {
+        "schema": "public",
+        "table": "payments",
+        "name": "payments_user_id_lookup_idx",
+        "definition": "CREATE INDEX payments_user_id_lookup_idx ON public.payments USING btree (user_id)"
       },
       {
         "schema": "public",
@@ -30958,9 +31082,21 @@
       },
       {
         "schema": "public",
+        "table": "privacy_request_events",
+        "name": "privacy_request_events_request_id_lookup_idx",
+        "definition": "CREATE INDEX privacy_request_events_request_id_lookup_idx ON public.privacy_request_events USING btree (request_id)"
+      },
+      {
+        "schema": "public",
         "table": "privacy_requests",
         "name": "privacy_requests_pkey",
         "definition": "CREATE UNIQUE INDEX privacy_requests_pkey ON public.privacy_requests USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "privacy_requests",
+        "name": "privacy_requests_user_id_lookup_idx",
+        "definition": "CREATE INDEX privacy_requests_user_id_lookup_idx ON public.privacy_requests USING btree (user_id)"
       },
       {
         "schema": "public",
@@ -30988,9 +31124,21 @@
       },
       {
         "schema": "public",
+        "table": "request_actions",
+        "name": "request_actions_request_id_lookup_idx",
+        "definition": "CREATE INDEX request_actions_request_id_lookup_idx ON public.request_actions USING btree (request_id)"
+      },
+      {
+        "schema": "public",
         "table": "request_assignments",
         "name": "request_assignments_pkey",
         "definition": "CREATE UNIQUE INDEX request_assignments_pkey ON public.request_assignments USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "request_assignments",
+        "name": "request_assignments_request_id_lookup_idx",
+        "definition": "CREATE INDEX request_assignments_request_id_lookup_idx ON public.request_assignments USING btree (request_id)"
       },
       {
         "schema": "public",
@@ -31048,9 +31196,21 @@
       },
       {
         "schema": "public",
+        "table": "request_notes",
+        "name": "request_notes_request_id_lookup_idx",
+        "definition": "CREATE INDEX request_notes_request_id_lookup_idx ON public.request_notes USING btree (request_id)"
+      },
+      {
+        "schema": "public",
         "table": "request_status_history",
         "name": "request_status_history_pkey",
         "definition": "CREATE UNIQUE INDEX request_status_history_pkey ON public.request_status_history USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "request_status_history",
+        "name": "request_status_history_request_id_lookup_idx",
+        "definition": "CREATE INDEX request_status_history_request_id_lookup_idx ON public.request_status_history USING btree (request_id)"
       },
       {
         "schema": "public",
@@ -31225,6 +31385,12 @@
         "table": "school_learner_enrollments",
         "name": "school_learner_enrollments_pkey",
         "definition": "CREATE UNIQUE INDEX school_learner_enrollments_pkey ON public.school_learner_enrollments USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "school_learner_enrollments",
+        "name": "school_learner_enrollments_section_id_lookup_idx",
+        "definition": "CREATE INDEX school_learner_enrollments_section_id_lookup_idx ON public.school_learner_enrollments USING btree (section_id)"
       },
       {
         "schema": "public",
@@ -31601,6 +31767,18 @@
       {
         "schema": "public",
         "table": "services",
+        "name": "services_category_id_lookup_idx",
+        "definition": "CREATE INDEX services_category_id_lookup_idx ON public.services USING btree (category_id)"
+      },
+      {
+        "schema": "public",
+        "table": "services",
+        "name": "services_department_id_lookup_idx",
+        "definition": "CREATE INDEX services_department_id_lookup_idx ON public.services USING btree (department_id)"
+      },
+      {
+        "schema": "public",
+        "table": "services",
         "name": "services_pkey",
         "definition": "CREATE UNIQUE INDEX services_pkey ON public.services USING btree (id)"
       },
@@ -31621,6 +31799,12 @@
         "table": "settlement_requests",
         "name": "settlement_requests_pkey",
         "definition": "CREATE UNIQUE INDEX settlement_requests_pkey ON public.settlement_requests USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "settlement_requests",
+        "name": "settlement_requests_user_id_lookup_idx",
+        "definition": "CREATE INDEX settlement_requests_user_id_lookup_idx ON public.settlement_requests USING btree (user_id)"
       },
       {
         "schema": "public",
@@ -31651,6 +31835,12 @@
         "table": "staff_notifications",
         "name": "staff_notifications_pkey",
         "definition": "CREATE UNIQUE INDEX staff_notifications_pkey ON public.staff_notifications USING btree (id)"
+      },
+      {
+        "schema": "public",
+        "table": "staff_notifications",
+        "name": "staff_notifications_request_id_lookup_idx",
+        "definition": "CREATE INDEX staff_notifications_request_id_lookup_idx ON public.staff_notifications USING btree (request_id)"
       },
       {
         "schema": "public",

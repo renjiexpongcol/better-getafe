@@ -96,7 +96,7 @@ body:has(.dataset-filters) .data-page-title .data-eyebrow {
   min-height: 430px;
   background-image:
     linear-gradient(90deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.84) 52%, rgba(255, 255, 255, 0.35) 100%),
-    url('/assets/pages/bg/philippines-open-data-statistics.png');
+    url('/assets/pages/bg/philippines-open-data-statistics.webp');
   background-size: cover;
   background-position: center bottom;
 }

@@ -7,6 +7,7 @@ import { toPublicOfficialsDirectory } from './publicApiDtos.js';
 import { getNewsArticles } from '../repositories/newsRepository.js';
 import { getMediaByStoragePath } from '../repositories/mediaRepository.js';
 import { createDownloadUrl } from './storage.js';
+import { publicCacheHeaders, purgePublicCache } from './publicCache.js';
 import { syncContentMedia } from '../repositories/contentMediaRepository.js';
 
 export function registerDepartmentRoutes(app, { admin, permission }) {
@@ -43,11 +44,17 @@ export function registerDepartmentRoutes(app, { admin, permission }) {
       documents,
     };
   };
-  app.get('/api/departments', handle(async (_req, res) => res.json({ items: (await listDepartments()).map(item => ({ id: item.id, slug: item.slug, name: item.name, shortDescription: item.shortDescription || '' })) })));
+  app.get('/api/departments', handle(async (_req, res) => {
+    const items = (await listDepartments()).map(item => ({ id: item.id, slug: item.slug, name: item.name, shortDescription: item.shortDescription || '' }));
+    publicCacheHeaders(res, 'departments-public', 60);
+    res.json({ items });
+  }));
   app.get('/api/departments/:slug', handle(async (req, res) => {
     const item = await findDepartment(req.params.slug);
     if (!item) return res.status(404).json({ error: 'Office not found.' });
-    res.json(await decorate(item));
+    const office = await decorate(item);
+    publicCacheHeaders(res, 'departments-public', 60);
+    res.json(office);
   }));
   app.get('/api/admin/departments/options', ...guard, handle(async (_req, res) => {
     const [people, news, departments] = await Promise.all([officials(), getNewsArticles(), listDepartments(true)]);
@@ -80,6 +87,7 @@ export function registerDepartmentRoutes(app, { admin, permission }) {
     const id = await saveDepartment(data, req.params.id);
     if (!id) return res.status(404).json({ error: 'Office not found.' });
     await syncContentMedia('department', id, { featuredImage: data.featuredImage, galleryImages: data.documentPaths.map(storage_path => ({ storage_path })) });
+    await purgePublicCache('departments-public');
     res.status(req.params.id ? 200 : 201).json(await findDepartment(id, true));
   });
   app.post('/api/admin/departments', ...guard, save);
