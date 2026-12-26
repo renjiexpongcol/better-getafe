@@ -27,14 +27,14 @@ Keep the current structure: one React application, one Express API, one PostgreS
 | 7 | No automated backup schedule is configured in this repository | Recovery depends on the database provider's plan or a manual backup | Decision needed |
 | 8 | No outside uptime monitor or alert is configured in this repository | An outage is noticed only when someone reports it | Decision needed |
 | 9 | Scheduled jobs run once a day; the continuous worker needs its own host | Failed notifications and scheduled newsletters can wait | Decision needed |
-| 10 | `server/index.js` is about 4,000 lines and `src/index.css` about 12,000 | Changes in one area can affect another | Phase 2 |
+| 10 | `server/index.js` is about 4,000 lines and `src/index.css` about 12,000 | Changes in one area can affect another | Phase 2, started |
 | 11 | News search reads the text of every article | Slows with thousands of articles | Phase 3 |
 | 12 | OpenAPI responses are not described yet | Clients must inspect responses | Phase 3 |
 
 ## Phases
 
 1. **Safe growth (done in code).** Items 1 to 6. Migration 077 still has to be applied by an operator.
-2. **Smaller modules.** Move one group at a time out of `server/index.js` (accounts, news, officials and barangays, media) into `register…Routes` files, with unchanged URLs. Split page styles out of `src/index.css`.
+2. **Smaller modules (started).** Categories, officials and barangays, and the media library now have their own route files with unchanged URLs. News, accounts and the document renderer remain in `server/index.js`; move one group at a time. Split page styles out of `src/index.css`.
 3. **Volume.** Full-text search for news, described API responses, and a load test against a separate database.
 4. **Operations.** Backups, monitoring and the worker, once the decisions below are made.
 
@@ -46,7 +46,7 @@ Keep the current structure: one React application, one Express API, one PostgreS
 
 ## Adding a module
 
-1. Put data access in `server/src/repositories` and routes in `server/src/services/<name>Routes.js`, exporting one `register<Name>Routes(app, guards)` function. Call it from `server/index.js`.
+1. Put data access in `server/src/repositories` and routes in `server/src/services/<name>Routes.js`, exporting one `register<Name>Routes(app, guards)` function. Call it from `server/index.js`. Shared request helpers are in `routeHelpers.js`.
 2. Declare every route in `apiEndpointPolicies.js`. Undeclared API routes are not served. Then run `npm run api:openapi`.
 3. Use existing permissions or add one in the permission catalogue. Record administrative changes in the audit log.
 4. Page every list, with a maximum limit. Index the columns used to filter and join.
