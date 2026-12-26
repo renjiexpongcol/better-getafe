@@ -48,7 +48,7 @@ export default function Hero() {
 
   return (
     <>
-      <section className="hero" aria-labelledby="home-hero-title">
+      <section className={settings['homepage.heroMotion'] === false ? 'hero' : 'hero has-shoreline'} aria-labelledby="home-hero-title">
         <HeroPhotos />
         <div className="container hero-grid">
           <div className="hero-copy">

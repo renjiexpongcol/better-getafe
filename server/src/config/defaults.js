@@ -39,6 +39,7 @@ export const definitions = {
   'homepage.heroSubtitle': text('Welcome text', '', 'Find municipal services, permits, and offices.'),
   'homepage.showGreeting': bool('Greeting by time of day', '', true),
   'homepage.showNextEvent': bool('Next event countdown', '', true),
+  'homepage.heroMotion': bool('Animated background', '', true),
   'homepage.rotatePhotos': bool('Rotate background photos', '', true),
   'homepage.heroPhotos': text('Background photos', '', '', { multiline: true }),
   'homepage.sections': text('Section order', '', HOMEPAGE_SECTION_IDS.join(',')),

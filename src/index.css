@@ -866,7 +866,7 @@ html.high-contrast .home-notice-action { border: 1px solid #ffff00; padding-inli
   align-items: center;
   color: #fff;
   background:
-    url('/assets/Getafe_Bohol_1.jpg') center 48% / cover no-repeat,
+    url('/assets/hero/getafe-shoreline-wide-v1.webp') center 55% / cover no-repeat,
     #102d50;
   overflow: hidden;
 }
@@ -12056,12 +12056,40 @@ body { background: var(--surface-muted); color: var(--text-primary); }
 /* Welcome area: rotating photos, greeting and the next calendar item. */
 .page-shell .hero::before { z-index: 1; }
 .page-shell .hero .hero-grid { z-index: 2; justify-content: space-between; gap: 32px; }
+/* Animated Getafe shoreline. The still picture shows first and for visitors who prefer less motion. */
+.hero-motion { position: absolute; inset: 0; }
+.hero-motion-still { background: url('/assets/hero/getafe-shoreline-wide-v1.webp') center 55% / cover no-repeat; }
+.hero-motion video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 55%; opacity: 0; transition: opacity .5s ease; pointer-events: none; }
+.hero-motion video.is-playing { opacity: 1; }
+.page-shell .hero.has-shoreline { background-position: center 55%; }
+@media (min-width: 761px) {
+  .page-shell .hero.has-shoreline::before { background: linear-gradient(90deg, rgb(7 26 51 / 95%) 0%, rgb(7 26 51 / 84%) 34%, rgb(7 26 51 / 52%) 54%, rgb(7 26 51 / 12%) 76%, rgb(7 26 51 / 0%) 100%); }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  .hero-motion-still { background-position: 74% 55%; }
+  .hero-motion video { object-position: 74% 55%; }
+  .page-shell .hero.has-shoreline::before { background: linear-gradient(90deg, rgb(7 26 51 / 95%) 0%, rgb(7 26 51 / 86%) 40%, rgb(7 26 51 / 74%) 66%, rgb(7 26 51 / 14%) 100%); }
+}
+/* Phones: the words come first and the shoreline sits below the buttons. */
+@media (max-width: 760px) {
+  .page-shell .hero.has-shoreline { padding-bottom: 150px; background: #0b2849; }
+  .page-shell .hero.has-shoreline::before { background: linear-gradient(180deg, #0b2849 0%, #0b2849 calc(100% - 236px), rgb(11 40 73 / 78%) calc(100% - 170px), rgb(11 40 73 / 0%) calc(100% - 118px)); }
+  .hero-motion { top: auto; height: 236px; }
+  .hero-motion-still { background-image: url('/assets/hero/getafe-shoreline-tall-v1.webp'); background-position: center 56%; }
+  .hero-motion video { object-position: center 56%; }
+}
+html[data-high-contrast="true"] .hero-motion { display: none; }
+html[data-high-contrast="true"] .page-shell .hero.has-shoreline { padding-bottom: 0; background: #000; }
+html[data-high-contrast="true"] .page-shell .hero.has-shoreline::before { background: none; }
+html[data-high-contrast="true"] .page-shell .hero.has-shoreline :is(.hero-cta, .service-finder-search) { border: 2px solid #fff; }
 .hero-photos, .hero-photos span { position: absolute; inset: 0; }
 .hero-photos span { background-position: center 46%; background-size: cover; opacity: 0; transition: opacity 1.4s ease; }
 .hero-photos span.is-current { opacity: 1; }
 html[data-high-contrast="true"] .hero-photos, html[data-high-contrast="true"] .hero-photos-toggle { display: none; }
 .page-shell .hero .hero-photos-toggle { position: absolute; z-index: 3; right: 16px; bottom: 16px; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 1px solid rgb(255 255 255 / 55%); border-radius: 50%; background: rgb(7 26 51 / 72%); box-shadow: none; color: #fff; cursor: pointer; }
 .page-shell .hero .hero-photos-toggle:hover { background: #071a33; }
+/* The assistant and accessibility buttons float at the bottom right on phones. */
+@media (max-width: 760px) { .page-shell .hero.has-shoreline .hero-photos-toggle { right: auto; left: 16px; } }
 .hero-greeting { margin: 0 0 8px; color: #d5e6f3; font-size: 1rem; line-height: 1.5; }
 .hero-greeting span { color: #fff; font-weight: 600; }
 .hero-next-event { display: grid; flex: 0 1 340px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px 12px; box-sizing: border-box; min-width: 0; padding: 18px; border: 1px solid rgb(255 255 255 / 32%); border-radius: var(--radius-panel, 8px); background: rgb(7 26 51 / 82%); color: #fff; text-decoration: none; }
