@@ -22,6 +22,8 @@ import { registerDestinationRoutes } from './src/services/destinationRoutes.js';
 import { rememberGoogleProfile, googleOnboarding } from './src/services/googleOnboarding.js';
 import { installCitizenRoutes } from './src/services/citizenRoutes.js';
 import { homepageMetadata, isKnownRoute } from './src/services/homepageMetadata.js';
+import { applyPageContent, createPageContent } from './src/services/pageContent.js';
+import { articlePath } from '../src/seo/siteMetadata.js';
 import { safeReturnPath, loginDestination, resolvePostAuthDestination } from '../src/authNavigation.js';
 // Continuing to serve requests after an uncaught exception or unhandled
 // rejection can leave shared state partially updated. Log the fatal error and
@@ -116,6 +118,8 @@ import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUs
 import { generateTotpSecret, verifyTotp, encryptMfaSecret, decryptMfaSecret, generateRecoveryCodes, hashRecoveryCode, recoveryCodeMatches } from './src/services/mfa.js';
 import { createTrustedMfaBrowser, trustedBrowserCookie, trustedBrowserCookieName } from './src/services/trustedMfaBrowser.js';
 import { getOfficials, saveOfficials } from "./src/repositories/officialsRepository.js";
+import { listDepartments } from "./src/repositories/departmentsRepository.js";
+import { findLegacyDestination, listDestinations } from "./src/repositories/destinationsRepository.js";
 import { getAdminBarangays, getBarangays, patchBarangay, publishBarangayBoundaryDrafts, saveBarangayBoundaryDrafts, saveBarangays } from "./src/repositories/barangaysRepository.js";
 import { decorateLegacyOfficials, getOfficialDirectory, syncLegacyOfficials, syncBarangayTerms, findElectionMatches, connectElectionRecord, disconnectElectionRecord, rejectElectionRecord, refreshElectionRecord, officialsDataQuality, getOfficeholder, createHistoricalOfficeAssignment } from './src/repositories/governmentOfficialsRepository.js';
 import { getPostgresRuntime } from './src/repositories/postgresRuntime.js';
@@ -337,6 +341,12 @@ app.use((req, res, next) => {
   next();
 });
 app.use(authDiagnostics({ hasSessionCookie: req => Boolean(readCookies(req.headers.cookie)[SESSION_COOKIE]) }));
+app.use((req, res, next) => {
+  // Crawlers may load public API data to render a page, but the raw responses
+  // are not pages. Article images stay eligible for image search.
+  if (/^\/api\//i.test(req.path) && !Object.hasOwn(req.query, 'image')) res.set('X-Robots-Tag', 'noindex');
+  next();
+});
 app.use(trafficProtector.middleware());
 // Rate limits run before parsing bodies so large JSON payloads cannot consume
 // parsing capacity after a client has already been rejected.
@@ -3724,13 +3734,20 @@ app.get('/sitemap.xml', async (req, res) => {
     entries.push(...records.map((item) => ({ loc: `/barangays/${item.id}`, priority: '0.6', changefreq: 'monthly' })));
   } catch { /* Keep the core sitemap available if CMS data is unavailable. */ }
   try {
+    // Both lists return published records only.
+    entries.push(...(await listDepartments()).filter((item) => item.slug).map((item) => ({ loc: `/departments/${encodeURIComponent(item.slug)}`, priority: '0.6', changefreq: 'monthly' })));
+  } catch { /* Core routes stay available when the CMS cannot be read. */ }
+  try {
+    const { items } = await listDestinations({ limit: 1000 });
+    entries.push(...items.filter((item) => item.slug).map((item) => ({ loc: `/discover/${encodeURIComponent(item.slug)}`, lastmod: item.updatedAt, priority: '0.6', changefreq: 'monthly' })));
+  } catch { /* Core routes stay available when the CMS cannot be read. */ }
+  try {
     // Only published, non-future articles belong in the sitemap; this mirrors
     // the RSS filter so drafts and scheduled posts are never advertised.
     const published = (await getNewsArticles())
       .filter((article) => article.status === 'published' && article.published_at && new Date(article.published_at) <= new Date() && article.slug);
     for (const article of published) {
-      const section = article.content_type === 'resolution' ? 'resolutions' : 'news';
-      entries.push({ loc: `/${section}/${encodeURIComponent(article.slug)}`, lastmod: article.updated_at || article.published_at, priority: '0.7', changefreq: 'monthly' });
+      entries.push({ loc: articlePath(article), lastmod: article.updated_at || article.published_at, priority: '0.7', changefreq: 'monthly' });
     }
   } catch { /* Core routes stay available when the CMS cannot be read. */ }
   const seen = new Set();
@@ -3744,16 +3761,15 @@ app.get('/robots.txt', (req, res) => {
   // The canonical origin keeps the advertised sitemap on the indexed hostname
   // even when a preview or apex host serves the request.
   const origin = siteUrl(req);
+  // Public API data and uploads must stay reachable: Google renders pages with
+  // the same requests a browser makes, and blocking them leaves pages empty.
+  const rules = ['Allow: /', 'Disallow: /auth', 'Disallow: /app', 'Disallow: /admin', 'Disallow: /api/admin/', 'Disallow: /api/auth/', 'Disallow: /search?', ''];
   res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send([
     'User-agent: *',
-    'Allow: /',
-    'Disallow: /auth',
-    'Disallow: /app',
-    'Disallow: /admin',
-    'Disallow: /api/',
-    'Disallow: /uploads/',
-    'Disallow: /search?',
-    '',
+    ...rules,
+    '# Search and AI search assistants are welcome on every public page.',
+    ...['Googlebot', 'Google-Extended', 'Bingbot', 'DuckDuckBot', 'DuckAssistBot', 'Applebot', 'Applebot-Extended', 'OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'Claude-SearchBot', 'Claude-User', 'ClaudeBot', 'PerplexityBot', 'Perplexity-User', 'meta-externalagent', 'Amazonbot'].map(agent => `User-agent: ${agent}`),
+    ...rules,
     `Sitemap: ${origin}/sitemap.xml`,
     '',
   ].join('\n'));
@@ -3800,11 +3816,15 @@ app.use('/assets', express.static(path.join(distDirectory, 'assets'), {
 }));
 // Crawlers index the HTML they are served without executing the SPA, so every
 // document response carries the metadata and structured data for its own route.
+const pageContent = createPageContent({ getNewsArticles, getBarangays: async () => sanitizeBarangays(await getBarangays()), listDepartments, listDestinations, findLegacyDestination });
 const renderDocument = async (req, res, next, pathname, status = 200) => {
   try {
     const html = await (await import('node:fs/promises')).readFile(path.join(distDirectory, 'index.html'), 'utf8');
     const settings = Object.fromEntries(publicConfigKeys.map(key => [key, config.get(key)]));
-    res.status(status).set('Cache-Control', 'no-store').type('html').send(homepageMetadata(html, siteUrl(req), settings, pathname, res.locals.cspNonce));
+    const rendered = homepageMetadata(html, siteUrl(req), settings, pathname, res.locals.cspNonce);
+    const page = status === 200 ? await pageContent(pathname, siteUrl(req)) : null;
+    if (page?.missing) status = 404;
+    res.status(status).set('Cache-Control', 'no-store').type('html').send(applyPageContent(rendered, { pathname, origin: siteUrl(req), settings, page }));
   } catch (error) { next(error); }
 };
 app.get('/', (req, res, next) => renderDocument(req, res, next, '/'));

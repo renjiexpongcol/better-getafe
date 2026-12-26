@@ -183,6 +183,8 @@ export function homepageMetadata(html, siteUrl, settings = {}, pathname = '/', n
     // Authorize the document's own inline bootstrap scripts. Without this the
     // policy blocks them and the settings they apply never take effect.
     .replace(/<script(?![^>]*\bsrc=)(?![^>]*\bnonce=)([^>]*)>/gi, safeNonce ? `<script nonce="${safeNonce}"$1>` : '<script$1>')
+    // The build already rendered homepage values into the static document.
+    .replace(/<(title|script)\b[^>]*\sdata-seo>[\s\S]*?<\/\1>\n?|<(?:meta|link)\b[^>]*\sdata-seo>\n?/gi, '')
     .replace(/<title>[\s\S]*?<\/title>/i, '')
     .replace(/<meta\s+name="description"[\s\S]*?>/i, '')
     .replace(/<link\s+rel="canonical"[^>]*>/i, '')

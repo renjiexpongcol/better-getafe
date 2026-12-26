@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { usePublicConfig } from '../context/PublicConfig'
-import { ORGANIZATION_NAME, SITE_NAME } from '../seo/siteMetadata'
+import { ORGANIZATION_NAME, SITE_NAME, articlePath } from '../seo/siteMetadata'
 
 const plainText = html => String(html || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 const isoDate = value => {
@@ -23,7 +23,7 @@ export default function ArticleSeo({ article, resourceType = 'article' }) {
       if (['https:', 'http:'].includes(configured.protocol) && !configured.username && !configured.password) origin = configured.origin
     } catch { /* Use the current public origin. */ }
 
-    const canonicalHref = origin + window.location.pathname
+    const canonicalHref = origin + (article.slug ? articlePath(article) : window.location.pathname)
     const brand = settings['general.name'] || 'Getafe'
     const title = `${article.title} | ${brand}, Bohol`
     const description = (article.excerpt && plainText(article.excerpt)) || plainText(article.content).slice(0, 300) || `Published by the ${ORGANIZATION_NAME}.`

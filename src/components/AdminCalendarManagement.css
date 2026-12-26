@@ -50,3 +50,4 @@
 .calendar-sync-error { color:#a43d26!important; font-weight:700; }
 @media(max-width:760px){.calendar-admin-head{flex-direction:column}.calendar-admin-overview{grid-template-columns:1fr}.calendar-admin-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-admin-record{grid-template-columns:1fr;align-items:start;gap:11px}.calendar-record-actions{justify-content:flex-start}.calendar-cms-link{justify-self:start}.calendar-form-footer{align-items:flex-start;flex-direction:column}}
 @media(max-width:520px){.calendar-admin-head h1{font-size:1.6rem}.calendar-admin-actions{width:100%}.calendar-admin-actions button{flex:1}.calendar-admin-shortcuts,.calendar-form-grid{grid-template-columns:1fr}.calendar-form-wide,.calendar-check{grid-column:auto}.calendar-admin .calendar-record-form,.calendar-settings-panel{padding:16px}}
+.calendar-admin .ui-alert button { margin-inline-start:12px; }

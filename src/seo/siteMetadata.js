@@ -59,6 +59,15 @@ export function isKnownRoute(pathname) {
   return Boolean(ROUTE_SEO[pathname]) || DYNAMIC_ROUTES.some(pattern => pattern.test(pathname))
 }
 
+// One address per article: an event opened under /news, or a story opened under
+// /events, names the same canonical page so the two never compete in search.
+export function articlePath(article) {
+  const type = String(article.content_type || '').toLowerCase()
+  const section = type === 'resolution' ? 'resolutions'
+    : ['event', 'meeting'].includes(type) ? 'events' : 'news'
+  return `/${section}/${encodeURIComponent(article.slug)}`
+}
+
 // Mirrors the server graph: one Organization and one WebSite on stable @id
 // values that every WebPage node references.
 export function siteGraph(origin, settings = {}) {
