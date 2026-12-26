@@ -309,7 +309,7 @@ export default function AdminEservices() {
               </tbody>
             </table>
           </div>
-          <nav className="es-toolbar es-pagination" aria-label="Catalog pagination"><span>{total} services · Page {currentPage} of {pages}</span><button className="es-secondary" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button><button className="es-secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</button></nav>
+          <nav className="es-toolbar es-pagination" aria-label="Catalog pagination"><span>{total} {total === 1 ? 'service' : 'services'} · Page {currentPage} of {pages}</span><button className="es-secondary" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button><button className="es-secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</button></nav>
           </>}
           {workspace === "Categories" && <section className="es-section">
             <h2>Service categories</h2>

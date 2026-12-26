@@ -270,6 +270,10 @@
 .es-catalog-status.is-published { background: #e2f3e9; color: #195b3a; }
 .es-pagination { justify-content: flex-end; }
 .es-pagination > span { margin-right: auto; }
+@media (max-width: 600px) {
+  .es-pagination.es-pagination > span { flex: 1 0 100%; margin: 0; }
+  .es-pagination.es-pagination > button { flex: 1 1 0; width: auto; }
+}
 .es-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .es-appointment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .es-appointment-fields h2, .es-appointment-fields p, .es-appointment-fields label:nth-last-child(2) { grid-column: 1 / -1; }

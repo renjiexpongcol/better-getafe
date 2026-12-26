@@ -439,6 +439,8 @@ export default function Admin() {
     [media, setMedia] = useState([]),
     [settings, setSettings] = useState(null),
     [settingsLoading, setSettingsLoading] = useState(false),
+    [settingsError, setSettingsError] = useState(''),
+    [settingsAttempt, setSettingsAttempt] = useState(0),
     [confirmDialog, setConfirmDialog] = useState(null),
      [selectedArticles, setSelectedArticles] = useState([]),
      [selectedMedia, setSelectedMedia] = useState([]),
@@ -755,30 +757,33 @@ export default function Admin() {
     }
     draftRestoreAttemptRef.current = `${user.id}:editor`;
   }, [tab, user?.id, articles]);
+  const permissionSignature = Array.isArray(user?.permissions) ? user.permissions.join('|') : '';
   useEffect(() => {
     if (authLoading || !routeAuthorized || !["admin", "super_admin"].includes(user?.role) || tab !== "settings") return undefined;
     const category = routeState?.category || 'general';
     const path = ['status', 'history'].includes(category)
       ? '/api/admin/settings'
       : `/api/admin/settings/${encodeURIComponent(category)}`;
-    const permissionSignature = Array.isArray(user.permissions) ? user.permissions.join('|') : '';
     const key = `${user.id}:${permissionSignature}:${path}`;
     let promise = settingsRequestRef.current.key === key ? settingsRequestRef.current.promise : null;
     if (!promise) {
       promise = api(path, token);
       settingsRequestRef.current = { key, promise };
-      promise.catch(() => {
+      // Share only a request that is still running. A finished one may be older than the last save.
+      const release = () => {
         if (settingsRequestRef.current.promise === promise) settingsRequestRef.current = { key: '', promise: null };
-      });
+      };
+      promise.then(release, release);
     }
     let active = true;
     setSettingsLoading(true);
+    setSettingsError('');
     promise
       .then(body => { if (active) setSettings(body); })
-      .catch(error => { if (active && error?.name !== 'AbortError') setNotice(error.message, 'error'); })
+      .catch(error => { if (active && error?.name !== 'AbortError') setSettingsError(error.message || 'Settings could not be loaded.'); })
       .finally(() => { if (active) setSettingsLoading(false); });
     return () => { active = false; };
-  }, [authLoading, routeState?.category, tab, user?.id, user?.permissions, user?.role]);
+  }, [authLoading, permissionSignature, routeAuthorized, routeState?.category, settingsAttempt, tab, user?.id, user?.role]);
   const saveArticle = async (e) => {
     e.preventDefault();
     if (saving || newsMediaUpload) return;
@@ -1587,6 +1592,8 @@ export default function Admin() {
             category={routeState?.category || 'general'}
             settings={settings}
             settingsLoading={settingsLoading}
+            settingsError={settingsError}
+            onRetry={() => setSettingsAttempt(attempt => attempt + 1)}
             setSettings={setSettings}
             toastPosition={toastPosition}
             toastDuration={toastDuration}

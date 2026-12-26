@@ -1,17 +1,20 @@
 .emergency-admin-page { display:grid; gap:18px; }
 .emergency-admin-page .cms-dashboard-heading { align-items:center; }
 .emergency-admin-page .cms-dashboard-heading h1 { margin:2px 0; }
-.emergency-admin-page .cms-dashboard-heading span { color:var(--color-text-secondary); }
+.emergency-admin-page .cms-dashboard-heading span { color:#cfdeed; }
+.portal-v2 .emergency-admin-page .citizen-panel { border:1px solid #d5dfe9; border-radius:var(--radius-panel); background:var(--color-surface); }
 .emergency-admin-tabs { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:12px; border-bottom:1px solid var(--color-border); }
 .emergency-admin-tabs button { min-height:42px; padding:8px 13px; border:1px solid var(--color-border); border-radius:8px; background:var(--color-surface); color:var(--color-text); font:inherit; cursor:pointer; }
 .emergency-admin-tabs button[aria-current=page] { border-color:var(--color-brand-primary); background:var(--color-brand-muted); color:var(--color-brand-primary); font-weight:700; }
 .emergency-admin-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
-.emergency-admin-stats article { display:grid; gap:5px; padding:18px; }
+.portal-v2 .emergency-admin-stats article { display:grid; align-content:start; gap:4px; padding:18px; }
+.emergency-admin-stats article > * { grid-column:1; }
 .emergency-admin-stats article strong { color:var(--color-brand-primary); font-size:1.75rem; }
 .emergency-admin-stats article span { font-weight:700; }
 .emergency-admin-stats article small { color:var(--color-text-secondary); }
 .emergency-admin-panel { display:grid; gap:16px; padding:22px; }
 .emergency-admin-panel h2 { margin:0; }
+.emergency-admin-panel > :is(.citizen-primary,.citizen-secondary) { justify-self:start; }
 .emergency-admin-panel > p { margin:0; color:var(--color-text-secondary); line-height:1.55; }
 .emergency-admin-panel .citizen-panel-head { display:flex; justify-content:space-between; align-items:center; gap:16px; }
 .emergency-admin-agency { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; padding:16px 0; border-top:1px solid var(--color-border); }

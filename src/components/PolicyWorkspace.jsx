@@ -73,7 +73,7 @@ export default function PolicyWorkspace({ currentUser, Editor, describe, directo
   return <section className="access-management policy-workspace" aria-label="Policy workspace">
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {data?.readOnly && <p role="status">{data.readOnlyReason || 'Policies are available to view. Editing, delegation, and revision history will be enabled after the policy workflow tables are applied in Supabase.'}</p>}
-    {((error && !data) || data?.readOnly) && <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry connection</button>}
+    {((error && !data) || data?.readOnly) && <button type="button" style={{ justifySelf: 'start', alignSelf: 'flex-start' }} onClick={() => setAttempt(value => value + 1)}>Retry connection</button>}
     {!data && !error && <p>Loading policies…</p>}
     {data && <><div className="access-table-wrap"><table className="access-table"><thead><tr><th>Policy</th><th>Effect</th><th>Condition</th><th>Status</th><th>Actions</th></tr></thead><tbody>
     {data.policies.map(p => <tr key={p.id}><td><strong>{p.name}</strong><small className="table-description">{p.description}</small><small>{p.permission_label || 'All group permissions'}</small></td><td>{p.effect === 'allow' ? 'Allow' : 'Deny'}</td><td>{describe(p.condition_json)}</td><td><span className={p.enabled ? "access-status enabled" : "access-status disabled"}>{p.enabled?'Enabled':'Disabled'}</span></td><td><div className="policy-row-actions">

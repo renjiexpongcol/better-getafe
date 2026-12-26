@@ -176,8 +176,3 @@ dialog.modal-layer.important-announcement-backdrop::backdrop {
     animation-duration: .01ms !important;
   }
 }
-
-.cms-editor .cms-important-control { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid #b9d3eb; border-radius: var(--radius-control); background: var(--blue-50, #F5FAFE); }
-.cms-important-control input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--navy-700, var(--color-brand-primary)); }
-.cms-important-control small { display: block; margin-top: 6px; color: var(--text-secondary, var(--color-text-muted)); font-weight: 400; line-height: 1.6; }
-.cms-important-badge { display: block; width: fit-content; margin-top: 5px; padding: 2px 7px; border-radius: 4px; background: var(--blue-100, var(--color-brand-muted)); color: var(--navy-700, var(--color-brand-primary)); font-size: 11px; font-weight: 700; }

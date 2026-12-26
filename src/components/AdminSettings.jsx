@@ -18,7 +18,14 @@ import './AdminSettings.css'
 const sources = { database: 'Saved', 'secret-manager': 'Secure storage', environment: 'Managed by environment', 'unavailable-secret':'Original encryption key required' }
 const storageLabels = { azure: 'Microsoft Azure Blob Storage', local: 'Local storage' }
 const serviceLabels = { resources: 'Resource monitoring', application: 'Application runtime', redis: 'Redis', authentication: 'Authentication', backgroundJobs: 'Background jobs', scheduledTasks: 'Scheduled tasks', ai: 'AI services' }
-const azureAuthenticationLabels = { 'connection-string': 'Connection string', 'managed-identity': 'Managed identity', ...storageLabels }
+const optionLabels = {
+  ...storageLabels, 'connection-string': 'Connection string', 'managed-identity': 'Managed identity', supabase: 'Supabase PostgreSQL',
+  allow_multiple: 'Allow multiple sessions', single_active: 'One active session',
+  google: 'Google reCAPTCHA (standard)', 'google-standard': 'Google reCAPTCHA (standard)', 'google-enterprise': 'Google reCAPTCHA Enterprise',
+  starttls: 'STARTTLS', tls: 'TLS', none: 'None (not encrypted)', embed: 'Facebook Page Plugin', fallback: 'Getafe card',
+  short: 'Short (12/26/26)', medium: 'Medium (Dec 26, 2026)', long: 'Long (December 26, 2026)',
+  'top-right': 'Top right', 'top-center': 'Top center', 'bottom-right': 'Bottom right', 'bottom-center': 'Bottom center',
+}
 async function request(path, options = {}, { connectionTest = false } = {}) {
   const response = await fetch(`/api/admin/settings${path}`, {
     credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...options,
@@ -84,7 +91,7 @@ function useUnsavedSettingsWarning(enabled) {
   }, [enabled])
 }
 
-export default function AdminSettings({ category = 'general', settings, settingsLoading, setSettings, toastPosition, toastDuration }) {
+export default function AdminSettings({ category = 'general', settings, settingsLoading, settingsError = '', onRetry, setSettings, toastPosition, toastDuration }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const [patch, setPatch] = useState({})
@@ -119,7 +126,9 @@ export default function AdminSettings({ category = 'general', settings, settings
     settings?.metadata?.[key] && fieldVisible(key, settings.metadata[key])))
   const dirty = Object.keys(visiblePatch).length > 0
   const can = permission => settings?.permissions?.includes(permission)
-  const tabs = [...(settings?.categories || []), 'status', ...(can('settings.audit.view') ? ['history'] : [])]
+  // A category without any setting has nothing to open.
+  const usedCategories = new Set(Object.keys(settings?.metadata || {}).map(key => key.split('.')[0]))
+  const tabs = [...(settings?.categories || []).filter(key => !usedCategories.size || usedCategories.has(key)), 'status', ...(can('settings.audit.view') ? ['history'] : [])]
   const activeTab = category
   const writable = (key, definition) => can('settings.edit') && (!definition.secret || can('settings.secrets.edit'))
     && (!['database', 'portalDatabase'].includes(key.split('.')[0]) || can('settings.database.edit'))
@@ -191,6 +200,8 @@ export default function AdminSettings({ category = 'general', settings, settings
     const categoryFields = Object.entries(settings?.metadata || {}).filter(([fieldKey]) => fieldKey.startsWith(`${key}.`))
     return `${categoryLabels[key] || key} ${categoryKeywords[key] || ''} ${categoryFields.map(([fieldKey, definition]) => `${fieldKey} ${definition.label} ${fieldDescription(fieldKey, definition)}`).join(' ')}`.toLowerCase().includes(globalQuery)
   })
+  const loadFailure = settingsError && !settingsLoading && <div className="settings-notice" role="alert"><p>Settings could not be loaded. {settingsError}</p>{onRetry && <button type="button" className="settings-button secondary" onClick={onRetry}><RotateCw size={14} aria-hidden="true" /> Try again</button>}</div>
+  if (!settings && loadFailure) return <section className="settings-panel" aria-label="Settings">{loadFailure}</section>
   if (!settings) return <section className="settings-panel" aria-label="Loading settings" aria-busy="true"><div className="settings-skeleton" /><div className="settings-skeleton" /><div className="settings-skeleton tall" /></section>
   if (activeTab === 'history' && !can('settings.audit.view')) return <ModuleAccessDeniedPage />
   if (!tabs.includes(activeTab)) return <ModuleNotFoundPage home={ROUTES.admin.setting('general')} />
@@ -254,7 +265,7 @@ export default function AdminSettings({ category = 'general', settings, settings
       title: message.type === 'connection-error' ? 'Connection test failed' : message.type === 'load-error' ? 'Unable to load status' : message.error ? 'Unable to save changes' : message.type === 'success' ? 'Changes saved' : 'Configuration priority',
     }}/>
     {activeTab === 'status' ? <SettingsSection title="System status" description="Service health and the latest connection checks." icon={sectionIcon('status')}>
-      {loading ? <p className="settings-empty" role="status">Loading service status…</p> : <div className="settings-status">{Object.entries(status).map(([name, service]) =>
+      {loading ? <p className="settings-empty" role="status">Loading service status…</p> : <div className="settings-status">{!Object.keys(status).length && <p className="settings-empty">No service status is available. Reload this page to try again.</p>}{Object.entries(status).map(([name, service]) =>
         <article key={name}><div><h3>{serviceLabels[name] || categoryLabels[name] || name}</h3>
           {service.provider && <p>{service.provider}</p>}
           <p>{service.latencyMs !== undefined && `${service.latencyMs} ms · `}{service.checkedAt ? new Date(service.checkedAt).toLocaleString() : 'Not checked'}</p>
@@ -270,10 +281,10 @@ export default function AdminSettings({ category = 'general', settings, settings
             setStatus(current => ({ ...current, redis: { ...current.redis, status: 'unavailable', latencyMs: undefined, reason: 'Verify the managed Redis endpoint and configuration.', checkedAt: new Date().toISOString() } }))
             return { type: 'connection-error', text: error.message }
           })}>{busy ? 'Testing connection…' : 'Test connection'}</button>}
-        </div><StatusBadge>{service.status || 'Not checked'}</StatusBadge></article>,
+        </div><StatusBadge state={service.status}>{service.status ? service.status.replaceAll('_', ' ') : 'Not checked'}</StatusBadge></article>,
       )}</div>}
-    </SettingsSection> : activeTab === 'history' ? <AuditHistory history={history} loading={loading} /> : <>
-      {settingsLoading || !categoryReady ? <p role="status">{settingsLoading ? "Loading settings…" : "Settings could not be loaded. Reload this page to try again."}</p> :
+    </SettingsSection> : activeTab === 'history' ? <AuditHistory history={history} loading={loading} metadata={settings.metadata} /> : <>
+      {settingsLoading || loadFailure || !categoryReady ? loadFailure || <p className="settings-empty" role="status">{settingsLoading ? 'Loading settings…' : 'Settings could not be loaded. Reload this page to try again.'}</p> :
       <form id={`cms-settings-form-${activeTab}`} onSubmit={save}>
         {activeTab === 'google' && <p className="settings-notice" role="status">Google OAuth is <strong>not verified</strong> until a fresh sign-in completes Google’s callback, token exchange, verified account lookup, and session creation. Confirm the client ID, secret, and exact callback URI together in Google Cloud Console.</p>}
         {storageUpdateNotice}
@@ -298,11 +309,11 @@ export default function AdminSettings({ category = 'general', settings, settings
           <p className="settings-help">The active check uses the running backend connection settings. The server connection URL controls which Supabase database is tested.</p>
           <div className="settings-test-action">
             <button type="button" className="settings-button secondary" disabled={busy || Boolean(testingDatabase)}
-              onClick={() => runDatabaseTest('active')}>{testingDatabase ? 'Testing.' : 'Test active database'}</button>
+              onClick={() => runDatabaseTest('active')}>{testingDatabase ? 'Testing…' : 'Test active database'}</button>
           </div>
           {databaseTest && <DatabaseConnectionResult result={databaseTest} />}
         </SettingsSection>}
-        <div className="settings-page-actions">
+        <div className={`settings-page-actions${dirty ? ' has-changes' : ''}`}>
           <span aria-live="polite">{dirty ? 'You have unsaved changes.' : ''}</span>
           <button className="settings-button secondary" type="button" disabled={!Object.keys(patch).length || busy} onClick={() => { setPatch({}); setMessage(null); setConnectionState('idle') }}>Discard changes</button>
           <button className="settings-button primary" type="submit" disabled={!dirty || busy}>
@@ -446,7 +457,8 @@ function SettingsSection({ icon: Icon, title, description, children }) {
     {children}
   </section>
 }
-function StatusBadge({ children }) { return <span className="settings-badge">{children}</span> }
+const badgeTones = { healthy: 'good', connected: 'good', unavailable: 'bad', unhealthy: 'bad', failed: 'bad', degraded: 'warning', Edited: 'info', 'Not saved yet': 'info' }
+function StatusBadge({ state, children }) { return <span className="settings-badge" data-tone={badgeTones[state]}>{children}</span> }
 
 function DatabaseConnectionResult({ result }) {
   const { connection } = result
@@ -471,42 +483,67 @@ function SettingsField({ settingKey: key, definition, value, secretValue, reset,
   const row = definition.type === 'boolean' || definition.type === 'number' || Boolean(definition.options)
   const description = fieldDescription(key, definition)
   const inputProps = { id: key, disabled: disabled || reset, 'aria-describedby': [description && `${key}-help`, diagnostic && `${key}-diagnostic`].filter(Boolean).join(' ') || undefined }
-  const badge = definition.managedByEnvironment ? 'Managed by environment' : reset ? 'Reset pending' : edited ? 'Edited'
+  const badge = definition.managedByEnvironment ? 'Managed by environment' : reset ? 'Not saved yet' : edited ? 'Edited'
     : definition.secret ? (definition.configured ? 'Configured' : 'Not configured')
-      : sources[definition.source]
+      : definition.source === 'database' ? null : sources[definition.source]
+  // A pending reset shows what will apply after saving, not the value being replaced.
+  if (reset) value = definition.resetValue ?? ''
+  const placeholder = reset ? definition.type === 'number' ? 'Default' : 'The default will be used' : undefined
+  const action = !canEdit || definition.managedByEnvironment ? null
+    : reset ? { label: 'Undo restore', run: onUndo }
+      : edited ? { label: 'Undo change', run: onUndo }
+        : definition.overridden ? { label: definition.secret ? 'Remove saved value' : 'Restore default', run: () => onChange(null) } : null
   const control = definition.type === 'boolean' ? <label className="settings-toggle">
     <input {...inputProps} type="checkbox" role="switch" checked={Boolean(value)} onChange={event => onChange(event.target.checked)} /><span aria-hidden="true" />
-  </label> : definition.options ? <select {...inputProps} value={value ?? ''} onChange={event => onChange(event.target.value)}>{definition.options.map(option => <option key={option} value={option}>{azureAuthenticationLabels[option] || (option === 'allow_multiple' ? 'Allow multiple sessions' : option === 'single_active' ? 'One active session' : option === 'google' || option === 'google-standard' ? 'Google reCAPTCHA (standard)' : option === 'google-enterprise' ? 'Google reCAPTCHA Enterprise' : option === 'starttls' ? 'STARTTLS' : option === 'tls' ? 'TLS' : option === 'embed' ? 'Embed Facebook Page Plugin' : option === 'fallback' ? 'Use native Getafe fallback card' : option)}</option>)}</select>
+  </label> : definition.options ? <select {...inputProps} value={value ?? ''} onChange={event => onChange(event.target.value)}>{definition.options.filter(option => option !== 'google' || value === 'google').map(option => <option key={option} value={option}>{optionLabels[option] || option}</option>)}</select>
     : key === 'security.permissionGrants' ? <div className="settings-permissions" role="group" aria-labelledby={`${key}-label`}><SettingsPermissions disabled={disabled || reset} value={value} onChange={onChange} /></div>
       : key === 'homepage.sections' ? <div role="group" aria-labelledby={`${key}-label`}><HomepageSectionsField disabled={disabled || reset} value={value} onChange={onChange} /></div>
       : key === 'homepage.heroPhotos' ? <HomepagePhotosField disabled={disabled || reset} inputProps={inputProps} value={value} onChange={onChange} />
-      : key === 'storage.azureConnectionString' ? <input {...inputProps} type="password" autoComplete="new-password" value={secretValue} onChange={event => onChange(event.target.value)} />
-      : definition.secret ? <SecretInput inputProps={inputProps} value={secretValue} configured={definition.configured} onChange={onChange} />
-        : definition.multiline ? <textarea {...inputProps} rows={key.startsWith('contact.') ? 3 : 8} required={definition.required} value={value ?? ''} onChange={event => onChange(event.target.value)} />
-          : <input {...inputProps} autoComplete="off" type={definition.type === 'number' ? 'number' : definition.format === 'email' ? 'email' : 'text'} min={definition.min} max={definition.max} required={definition.required} value={value ?? ''} onChange={event => onChange(definition.type === 'number' ? Number(event.target.value) : event.target.value)} />
-  return <div className={`settings-field${row ? ' settings-row' : ''}${definition.multiline || key === 'homepage.sections' || key === 'security.permissionGrants' ? ' settings-field-wide' : ''}`}>
+      : key === 'storage.azureConnectionString' ? <input {...inputProps} type="password" autoComplete="new-password" placeholder={reset ? 'Will be removed when you save' : definition.configured ? 'Enter a new value to replace' : 'Enter a secret value'} value={secretValue} onChange={event => onChange(event.target.value)} />
+      : definition.secret ? <SecretInput inputProps={inputProps} value={secretValue} configured={definition.configured} reset={reset} onChange={onChange} />
+        : definition.multiline ? <textarea {...inputProps} rows={key.startsWith('contact.') ? 3 : 8} placeholder={placeholder} required={definition.required} value={value ?? ''} onChange={event => onChange(event.target.value)} />
+          : <input {...inputProps} autoComplete="off" type={definition.type === 'number' ? 'number' : definition.format === 'email' ? 'email' : 'text'} min={definition.min} max={definition.max} placeholder={placeholder} required={definition.required || definition.type === 'number'} value={value ?? ''} onChange={event => onChange(definition.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />
+  return <div className={`settings-field${row ? ' settings-row' : ''}${definition.type === 'boolean' ? ' settings-switch-row' : ''}${definition.multiline || key === 'homepage.sections' || key === 'security.permissionGrants' ? ' settings-field-wide' : ''}`}>
     <div className="settings-field-copy"><div className="settings-field-label"><label id={`${key}-label`} htmlFor={key}>{definition.label}{definition.required && <span aria-hidden="true"> *</span>}</label><div className="settings-field-badges">
-      {badge && <StatusBadge>{badge}</StatusBadge>}
+      {badge && <StatusBadge state={badge}>{badge}</StatusBadge>}
       {definition.requiresRestart && <StatusBadge>Restart required</StatusBadge>}
     </div></div>{definition.managedByEnvironment
       ? <p id={`${key}-help`} className="settings-field-help">Controlled by <code>{definition.environmentVariable || 'deployment environment'}</code>. Change it in the deployment environment and restart the backend.</p>
-      : description && <p id={`${key}-help`} className="settings-field-help">{description}{definition.environmentVariable && definition.source === 'environment' ? <> Source: <code>{definition.environmentVariable}</code>.</> : null}</p>}</div>
+      : description && <p id={`${key}-help`} className="settings-field-help">{description}{definition.environmentVariable && definition.source === 'environment' ? <> Source: <code>{definition.environmentVariable}</code>.</> : null}</p>}
+      {action && <button className="settings-reset" type="button" disabled={disabled} aria-label={`${action.label}: ${definition.label}`} onClick={action.run}>{action.label}</button>}</div>
     <div className="settings-field-control">{control}{diagnostic && <p className="settings-field-help" id={`${key}-diagnostic`}>{diagnostic}</p>}</div>
-    {(definition.overridden || edited) && canEdit && <button className="settings-reset" type="button" disabled={disabled} onClick={() => reset ? onUndo() : onChange(null)}>{reset ? 'Cancel reset' : 'Restore default'}</button>}
   </div>
 }
 
-function SecretInput({ inputProps, value, configured, onChange }) {
+function SecretInput({ inputProps, value, configured, reset, onChange }) {
   const [visible, setVisible] = useState(false)
   useEffect(() => { if (!value) setVisible(false) }, [value])
-  return <div className="settings-secret"><input {...inputProps} type={visible ? 'text' : 'password'} autoComplete="new-password" value={value} placeholder={configured ? 'Enter a new value to replace' : 'Enter a secret value'} onChange={event => onChange(event.target.value)} />
+  return <div className="settings-secret"><input {...inputProps} type={visible ? 'text' : 'password'} autoComplete="new-password" value={value} placeholder={reset ? 'Will be removed when you save' : configured ? 'Enter a new value to replace' : 'Enter a secret value'} onChange={event => onChange(event.target.value)} />
     <button type="button" disabled={inputProps.disabled || !value} aria-label={`${visible ? 'Hide' : 'Show'} new secret`} aria-pressed={visible} onClick={() => setVisible(previous => !previous)}>{visible ? 'Hide' : 'Show'}</button></div>
 }
-function AuditHistory({ history, loading }) {
+const auditTime = value => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })
+}
+// The database keeps each audited value as JSON text; older file records keep it as is.
+const auditValue = stored => {
+  let value = stored
+  if (typeof stored === 'string') { try { value = JSON.parse(stored) } catch { /* Already plain text. */ } }
+  if (value === null || value === undefined) return 'Default'
+  if (typeof value === 'boolean') return value ? 'On' : 'Off'
+  if (value === '') return 'Empty'
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text
+}
+function AuditHistory({ history, loading, metadata = {} }) {
   const [filter, setFilter] = useState('')
-  const rows = history.filter(entry => JSON.stringify(entry).toLowerCase().includes(filter.toLowerCase()))
+  const rows = history.map(entry => {
+    const category = categoryLabels[entry.setting_key?.split('.')[0]]
+    const label = metadata[entry.setting_key]?.label
+    return { ...entry, title: label ? `${category ? `${category} · ` : ''}${label}` : entry.setting_key, time: auditTime(entry.created_at) }
+  }).filter(entry => JSON.stringify(entry).toLowerCase().includes(filter.trim().toLowerCase()))
   return <SettingsSection title="Audit history" description="Review configuration changes. Secret values remain protected." icon={sectionIcon('history')}>
     <label className="settings-search settings-audit-search"><Search size={14} aria-hidden="true" /><input type="search" aria-label="Search audit history" placeholder="Search activity…" value={filter} onChange={event => setFilter(event.target.value)} /></label>
-    {loading ? <p className="settings-empty" role="status">Loading audit history…</p> : <>{rows.map(entry => <article className="settings-history-row" key={entry.id}><strong>{entry.setting_key}</strong><span>{String(entry.old_value ?? 'Default')} → {String(entry.new_value ?? 'Credential updated')}</span><small>{entry.created_at} · {entry.employee_label || 'System'} · {entry.ip_address}</small></article>)}{!rows.length && <p className="settings-empty">{filter ? 'No matching activity.' : 'No settings changes recorded.'}</p>}</>}
+    {loading ? <p className="settings-empty" role="status">Loading audit history…</p> : <>{rows.map(entry => <article className="settings-history-row" key={entry.id}><strong>{entry.title}</strong><span>{auditValue(entry.old_value)} → {auditValue(entry.new_value)}</span><small>{[entry.time, entry.employee_label || 'System', entry.ip_address].filter(Boolean).join(' · ')}</small></article>)}{!rows.length && <p className="settings-empty">{filter ? 'No matching activity.' : 'No settings changes recorded.'}</p>}</>}
   </SettingsSection>
 }

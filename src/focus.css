@@ -6,6 +6,10 @@
   :is(a[href],button,input,select,textarea,summary,[role="button"],[role="tab"],[role="menuitem"],[tabindex]:not([tabindex="-1"])):focus:not(:focus-visible) {
     outline:none !important;
   }
+  /* Browsers switch a clicked control to :focus-visible as soon as any key is
+     pressed, even a lone Shift, and then paint their own heavy ring. A dialog
+     opened with the mouse gets the same ring on its scrolling area. */
+  html[data-focus-modality="pointer"] :focus:not(input,select,textarea,[contenteditable="true"]) { outline:none !important; }
   /* The site search input draws its keyboard outline on the surrounding bar. */
   html:not([data-focus-modality="pointer"]) :is(a[href],button,input,select,textarea,summary,[role="button"],[role="tab"],[role="menuitem"],[tabindex]:not([tabindex="-1"])):focus-visible:not(:where(.site-search-bar > input,.ui-search > input)) {
     outline:2px solid var(--focus-ring) !important;

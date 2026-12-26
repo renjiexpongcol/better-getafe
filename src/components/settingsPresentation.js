@@ -31,7 +31,7 @@ export const categoryDescriptions = {
   weather: 'Configure weather service credentials.',
   publicData: 'Manage the public data catalog and its connections.',
   features: 'Turn portal features on or off.',
-  ai: 'Configure the secure OpenAI provider and conservative AI usage defaults.',
+  ai: 'Store AI provider keys and set the default model and monthly budget.',
   maintenance: 'Control public access during maintenance.',
   legal: 'Edit the policies published on the website.',
   advanced: 'Configure application diagnostics.',
@@ -49,7 +49,7 @@ const layouts = {
   ],
   google: [['Sign-in provider', 'Configure external sign-in credentials.', KeyRound, ['clientId', 'clientSecret', 'redirectUri']]],
   general: [
-    ['Application details', 'The identity and contact details of your Getafe portal.', Building2, ['name', 'company', 'url', 'supportEmail']],
+    ['Application details', 'The identity and contact details of your Getafe portal.', Building2, ['name', 'company', 'locationLabel', 'url', 'supportEmail']],
     ['Facebook updates', 'Choose the official Facebook Page Plugin or a native Getafe fallback card.', Globe2, ['facebookUrl', 'facebookEmbedMode']],
     ['Regional preferences', 'Language, timezone and formatting for your application.', Globe2, ['timezone', 'locale', 'currency', 'dateFormat', 'language']],
     ['Brand assets', 'Logo and browser icon used by the application.', Image, ['logo', 'favicon']],
@@ -85,10 +85,12 @@ const layouts = {
   integrations: [
     ['External integration', 'Connect an external service using its existing API credentials.', Plug, ['enabled', 'baseUrl', 'clientId', 'clientSecret', 'apiKey', 'oauthClientSecret']],
     ['PSA PSGC data', 'Refresh Getafe barangay references through PSA’s official token-authenticated PSGC API. The token is stored as a protected server secret.', KeyRound, ['psgcApiVersion', 'psgcApiToken']],
+    ['Live streaming', 'Connect the Cloudflare Stream account used for municipal broadcasts.', Cloud, ['cloudflareAccountId', 'cloudflareStreamApiToken', 'cloudflareStreamWebhookSecret', 'cloudflareStreamNotificationSecret']],
   ],
   notifications: [['Notification preferences', 'Control application notifications and how updates appear.', Bell, ['enabled', 'emailEnabled', 'toastDuration', 'toastPosition']]],
   weather: [['Weather providers', 'Manage credentials for the portal’s weather services.', CloudSun, ['openWeatherApiKey', 'accuWeatherApiKey']]],
   features: [['Application features', 'Manage the features available in the Getafe portal.', Flag, ['uploads', 'reports', 'ai', 'publicRegistration']]],
+  publicData: [['Public data portal', 'Choose what the public data pages show and how often they refresh.', Globe2, ['enabled', 'disclaimer', 'featuredDatasets', 'featuredTopics', 'catalogCacheHours']]],
   maintenance: [['Maintenance mode', 'Restrict portal access and set the public maintenance message.', Wrench, ['enabled', 'message', 'expectedCompletion', 'allowedAdminIps']]],
   legal: [['Public policies', 'Manage the policy content published on your portal.', FileText, ['privacy', 'terms', 'cookies']]],
   advanced: [['Application diagnostics', 'Use additional authentication diagnostics when troubleshooting.', SlidersHorizontal, ['authDebug']]],
@@ -153,7 +155,7 @@ const descriptions = {
 }
 export function fieldDescription(key, definition) {
   if (descriptions[key]) return descriptions[key]
-  if (definition.secret) return 'Leave blank to keep the current secret.'
+  if (definition.secret) return definition.configured ? 'Leave blank to keep the saved value.' : ''
   if (definition.description?.includes('Saved settings override environment fallback values.')) return ''
   return definition.description || ''
 }
