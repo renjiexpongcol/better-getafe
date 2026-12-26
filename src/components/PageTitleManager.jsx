@@ -4,6 +4,14 @@ import { routeTitles } from '../routes';
 import { usePublicConfig } from '../context/PublicConfig';
 import { ROUTE_SEO, SITE_NAME, isKnownRoute, siteGraph } from '../seo/siteMetadata';
 
+// The server names a detail page after its record (a barangay, destination or
+// article). Keep that title and canonical while the visitor is still on it.
+const servedPath = typeof window === 'undefined' ? '' : window.location.pathname;
+const servedTitle = typeof document === 'undefined' ? '' : document.head.querySelector('title[data-seo-record]')?.textContent || '';
+const servedCanonicalPath = (() => {
+  try { return servedTitle ? new URL(document.head.querySelector('link[rel="canonical"]').href).pathname : ''; } catch { return ''; }
+})();
+
 export default function PageTitleManager() {
   const { pathname } = useLocation();
   const settings = usePublicConfig();
@@ -34,7 +42,7 @@ export default function PageTitleManager() {
       ? `${SITE_NAME} | Municipality of Getafe, Bohol, Philippines`
       : seo ? `${seo.title} | ${brand}, Bohol` : null;
     const description = seo ? seo.description : null;
-    const canonicalHref = `${origin}${pathname === '/' ? '/' : pathname}`;
+    const canonicalHref = origin + (pathname === servedPath && servedCanonicalPath || pathname);
     const image = origin + '/assets/Getafe_Bohol_1.jpg';
     const imageAlt = 'Getafe, Bohol - Municipality of Getafe';
 
@@ -99,6 +107,11 @@ export default function PageTitleManager() {
     // A route with curated SEO metadata already set its own document title.
     if (pathname === '/' || ROUTE_SEO[pathname]) {
       setAnnouncement(ROUTE_SEO[pathname]?.title || 'Home');
+      return;
+    }
+    if (servedTitle && pathname === servedPath) {
+      document.title = servedTitle;
+      setAnnouncement(servedTitle);
       return;
     }
     const dynamicTitle = Object.entries(routeTitles).find(([pattern]) => pattern.includes(':') && matchPath({ path: pattern, end: true }, pathname))?.[1];
