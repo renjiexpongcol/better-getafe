@@ -12085,11 +12085,7 @@ html[data-high-contrast="true"] .page-shell .hero.has-shoreline :is(.hero-cta, .
 .hero-photos, .hero-photos span { position: absolute; inset: 0; }
 .hero-photos span { background-position: center 46%; background-size: cover; opacity: 0; transition: opacity 1.4s ease; }
 .hero-photos span.is-current { opacity: 1; }
-html[data-high-contrast="true"] .hero-photos, html[data-high-contrast="true"] .hero-photos-toggle { display: none; }
-.page-shell .hero .hero-photos-toggle { position: absolute; z-index: 3; right: 16px; bottom: 16px; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 1px solid rgb(255 255 255 / 55%); border-radius: 50%; background: rgb(7 26 51 / 72%); box-shadow: none; color: #fff; cursor: pointer; }
-.page-shell .hero .hero-photos-toggle:hover { background: #071a33; }
-/* The assistant and accessibility buttons float at the bottom right on phones. */
-@media (max-width: 760px) { .page-shell .hero.has-shoreline .hero-photos-toggle { right: auto; left: 16px; } }
+html[data-high-contrast="true"] .hero-photos { display: none; }
 .hero-greeting { margin: 0 0 8px; color: #d5e6f3; font-size: 1rem; line-height: 1.5; }
 .hero-greeting span { color: #fff; font-weight: 600; }
 .hero-next-event { display: grid; flex: 0 1 340px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px 12px; box-sizing: border-box; min-width: 0; padding: 18px; border: 1px solid rgb(255 255 255 / 32%); border-radius: var(--radius-panel, 8px); background: rgb(7 26 51 / 82%); color: #fff; text-decoration: none; }
