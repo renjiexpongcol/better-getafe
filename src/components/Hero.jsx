@@ -4,10 +4,14 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { publicApi } from '../services/apiClient'
 import { makeSearchSubmission, searchResultsPath } from '../services/siteSearch'
+import { usePublicConfig } from '../context/PublicConfig'
+import HeroPhotos from './HeroPhotos'
+import { HeroGreeting, HeroNextEvent } from './HeroNow'
 import { navigationDestinationId, trackPublicAction } from '../services/websiteAnalytics'
 
 export default function Hero() {
   const dataRevision = useDataRevision()
+  const settings = usePublicConfig()
   const navigate = useNavigate()
   const [searchSuggestions, setSearchSuggestions] = useState({ pinned: [], popular: [], terms: [] })
   const [suggestionsLoaded, setSuggestionsLoaded] = useState(false)
@@ -45,10 +49,12 @@ export default function Hero() {
   return (
     <>
       <section className="hero" aria-labelledby="home-hero-title">
+        <HeroPhotos />
         <div className="container hero-grid">
           <div className="hero-copy">
-            <h1 id="home-hero-title">Welcome to Getafe</h1>
-            <p className="hero-text hero-subtitle">Find municipal services, permits, and offices.</p>
+            {settings['homepage.showGreeting'] !== false && <HeroGreeting />}
+            <h1 id="home-hero-title">{settings['homepage.heroTitle'] || 'Welcome to Getafe'}</h1>
+            <p className="hero-text hero-subtitle">{settings['homepage.heroSubtitle'] ?? 'Find municipal services, permits, and offices.'}</p>
             <div className="hero-service-finder">
               <form className="service-finder-search" aria-label="Search the Getafe website" onSubmit={searchWebsite}>
                 <Search size={20} aria-hidden="true" />
@@ -88,6 +94,7 @@ export default function Hero() {
               <Link className="hero-cta hero-cta-secondary" to="/contact" data-analytics-placement="home.hero-cta" data-analytics-destination="/contact" onClick={() => trackPublicAction('report_concern_click')}><Info size={17} aria-hidden="true" /> Report a Concern</Link>
             </div>
           </div>
+          {settings['homepage.showNextEvent'] !== false && <HeroNextEvent />}
         </div>
       </section>
     </>

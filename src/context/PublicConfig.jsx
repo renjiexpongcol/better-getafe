@@ -39,6 +39,7 @@ export function PublicConfigProvider({ children, enabled = true }) {
   return () => { active = false }
  }, [enabled])
  useEffect(() => {
+  if (values['homepage.animations'] === false) document.documentElement.dataset.motion = 'off'; else delete document.documentElement.dataset.motion
   if (values['general.language']) document.documentElement.lang = values['general.language']
   if (values['general.favicon']) { let icon = document.querySelector('link[rel="icon"]'); if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.appendChild(icon) } icon.href = values['general.favicon'] }
  }, [values])

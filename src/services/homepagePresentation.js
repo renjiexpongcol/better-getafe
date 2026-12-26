@@ -7,6 +7,7 @@ export const municipalDate = (value, options = {}) => {
 }
 
 export function municipalDayKey(value = new Date()) {
+  if (value === null || value === '') return ''
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
@@ -37,4 +38,45 @@ export function noticeKind(notice) {
   if (['emergency', 'emergency-alerts'].includes(category)) return 'Emergency alert'
   if (['advisory', 'advisories', 'service-advisory'].includes(category)) return 'Service advisory'
   return notice.is_important ? 'Important announcement' : 'Announcement'
+}
+
+// First and last municipal day of an event, from either a calendar entry or an article.
+export function eventDates(item) {
+  const start = item?.start_date || municipalDayKey(item?.event_start_at || null)
+  const end = item?.end_date || municipalDayKey(item?.event_end_at || null) || start
+  return { start, end: end < start ? start : end }
+}
+
+export function eventHasEnded(item) {
+  const { end } = eventDates(item)
+  return Boolean(end) && end < municipalDayKey()
+}
+
+const eventClock = value => String(value || '').length > 10 ? municipalDate(value, { year: undefined, month: undefined, day: undefined, hour: 'numeric', minute: '2-digit' }) : ''
+
+// End times are shown for one-day events only; across several days they read as daily hours.
+export function eventTime(item) {
+  if (item?.all_day) return ''
+  const { start, end } = eventDates(item)
+  const from = eventClock(item?.event_start_at)
+  const to = start === end ? eventClock(item?.event_end_at) : ''
+  return to && to !== from ? `${from} – ${to}` : from
+}
+
+export function eventDateLabel(item) {
+  const { start, end } = eventDates(item)
+  if (!start) return ''
+  const label = (key, options) => municipalDate(`${key}T00:00:00+08:00`, { month: 'long', ...options })
+  if (start === end) return label(start)
+  return `${label(start, start.slice(0, 4) === end.slice(0, 4) ? { year: undefined } : {})} – ${label(end)}`
+}
+
+export function eventSchedule(item) {
+  const { start, end } = eventDates(item)
+  const time = eventTime(item)
+  return `${eventDateLabel(item)}${time ? ` • ${start === end ? '' : 'from '}${time} (Philippine time)` : ''}`
+}
+
+export const publicWebUrl = value => {
+  try { return ['https:', 'http:'].includes(new URL(value).protocol) ? value : '' } catch { return '' }
 }

@@ -5,6 +5,7 @@ const number = (label, env, value, min, max) => ({ ...text(label, env, value), t
 const bool = (label, env, value = false, extra = {}) => ({ ...text(label, env, value), type: 'boolean', ...extra });
 const choice = (label, env, value, options) => ({ ...text(label, env, value), options });
 const secret = (label, env) => text(label, env, '', { secret: true });
+const HOMEPAGE_SECTION_IDS = ['actions', 'updates', 'events', 'discover', 'mayor', 'help'];
 export const definitions = {
   'general.name': text('Application name', 'APP_NAME', 'Municipality of Getafe', { required: true }),
   'general.company': text('Organization name', 'COMPANY_NAME', 'Municipality of Getafe'),
@@ -34,6 +35,15 @@ export const definitions = {
   'general.communityBannerTitle': text('Community banner title', '', ''),
   'general.communityBannerMessage': text('Community banner message', '', ''),
   'general.communityBannerUrl': text('Community banner link', '', '', { format: 'url' }),
+  'homepage.heroTitle': text('Welcome title', '', 'Welcome to Getafe', { required: true }),
+  'homepage.heroSubtitle': text('Welcome text', '', 'Find municipal services, permits, and offices.'),
+  'homepage.showGreeting': bool('Greeting by time of day', '', true),
+  'homepage.showNextEvent': bool('Next event countdown', '', true),
+  'homepage.rotatePhotos': bool('Rotate background photos', '', true),
+  'homepage.heroPhotos': text('Background photos', '', '', { multiline: true }),
+  'homepage.sections': text('Section order', '', HOMEPAGE_SECTION_IDS.join(',')),
+  'homepage.liveUpdates': bool('Live updates', '', true),
+  'homepage.animations': bool('Motion effects', '', true),
   'google.clientId': text('OAuth client ID', 'GOOGLE_CLIENT_ID'),
   'google.clientSecret': secret('OAuth client secret', 'GOOGLE_CLIENT_SECRET'),
   'google.redirectUri': text('OAuth redirect URI', 'GOOGLE_REDIRECT_URI', ''),
@@ -200,7 +210,7 @@ for (const [key, visibleWhen] of Object.entries(conditionalSettings)) {
   if (definitions[key]) definitions[key].visibleWhen = visibleWhen;
 }
 
-export const categories = ['general', 'contact', 'database', 'portalDatabase', 'google', 'storage', 'authentication', 'email', 'security', 'notifications', 'integrations', 'weather', 'publicData', 'features', 'ai', 'maintenance', 'legal', 'advanced'];
+export const categories = ['general', 'homepage', 'contact', 'database', 'portalDatabase', 'google', 'storage', 'authentication', 'email', 'security', 'notifications', 'integrations', 'weather', 'publicData', 'features', 'ai', 'maintenance', 'legal', 'advanced'];
 definitions['authentication.sessionWarningMinutes'].description = 'Show the sign-out warning before the idle timeout. Must be shorter than the timeout and cannot exceed 30 minutes.';
 
 function conditionMatches(condition, values) {
@@ -244,6 +254,14 @@ export function validate(values, { visiblePatch = false } = {}) {
     if (d.options && !d.options.includes(value)) throw new Error(`Invalid ${d.label}`);
     if (d.format === 'url' && value) { const url = new URL(value); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error(`${d.label} must be an HTTP(S) URL without credentials`); }
     if (d.format === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) throw new Error(`Invalid ${d.label}`);
+    if (key === 'homepage.sections') {
+      const ids = value.split(',').map(entry => entry.trim().replace(/^-/, ''));
+      if (new Set(ids).size !== ids.length || ids.some(id => !HOMEPAGE_SECTION_IDS.includes(id))) throw new Error('Choose valid homepage sections.');
+    }
+    if (key === 'homepage.heroPhotos') {
+      const photos = value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      if (photos.length > 6 || photos.some(photo => !/^https:\/\/[^\s]+$/i.test(photo) && !/^\/(?!\/)[^\s\\]+$/.test(photo))) throw new Error('Add up to six photo addresses, one per line, starting with https:// or /.');
+    }
     if (key === 'general.timezone') new Intl.DateTimeFormat('en', { timeZone: value });
     if (key === 'general.locale' || key === 'general.language') Intl.getCanonicalLocales(value);
     if (key === 'general.currency' && !/^[A-Z]{3}$/.test(value)) throw new Error('Currency must be a three-letter uppercase code.');

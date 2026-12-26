@@ -1,0 +1,9 @@
+.live-update { position: fixed; z-index: 1100; left: 20px; bottom: 22px; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: min(360px, calc(100vw - 32px)); padding: 12px 8px 12px 16px; border: 1px solid #c5d5e6; border-radius: var(--radius-panel, 8px); background: #fff; color: #173755; box-shadow: 0 12px 32px rgb(16 47 87 / 22%); }
+.live-update > svg { flex: none; color: #1769aa; }
+.live-update > div { flex: 1; min-width: 0; }
+.live-update strong { display: block; font-size: .8125rem; }
+.live-update a { display: -webkit-box; overflow: hidden; color: #174b85; font-size: .9375rem; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.live-update button { flex: none; width: 44px; height: 44px; }
+@media (max-width: 899px) { .live-update { left: 16px; bottom: 146px; width: min(360px, calc(100vw - 96px)); } }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion="off"]) .live-update { animation: live-update-in .35s ease-out; } }
+@keyframes live-update-in { from { opacity: 0; transform: translateY(16px); } }

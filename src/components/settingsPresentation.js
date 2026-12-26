@@ -1,7 +1,7 @@
-import { Settings, Building2, Globe2, Database, Folder, LockKeyhole, ShieldCheck, Mail, Bell, Plug, Cloud, CloudSun, Flag, Wrench, FileText, SlidersHorizontal, Activity, History, Users, Image, KeyRound } from 'lucide-react'
+import { Settings, House, Building2, Globe2, Database, Folder, LockKeyhole, ShieldCheck, Mail, Bell, Plug, Cloud, CloudSun, Flag, Wrench, FileText, SlidersHorizontal, Activity, History, Users, Image, KeyRound } from 'lucide-react'
 
-export const categoryLabels = { general: 'General', contact: 'Public contact & operations', database: 'Supabase Database', portalDatabase: 'Supabase Database Pool', google: 'Google Sign-in', storage: 'Storage', authentication: 'Authentication', email: 'Email', security: 'Security', notifications: 'Notifications', integrations: 'Integrations', weather: 'Weather', publicData: 'Public Data', features: 'Feature Flags', ai: 'AI Management', maintenance: 'Maintenance', legal: 'Legal Policies', advanced: 'Advanced', status: 'System Status', history: 'Audit History' }
-const icons = { general: Settings, database: Database, portalDatabase: Database, storage: Folder, authentication: LockKeyhole, security: ShieldCheck, email: Mail, notifications: Bell, integrations: Plug, weather: CloudSun, features: Flag, ai: KeyRound, maintenance: Wrench, legal: FileText, advanced: SlidersHorizontal, status: Activity, history: History }
+export const categoryLabels = { general: 'General', homepage: 'Homepage', contact: 'Public contact & operations', database: 'Supabase Database', portalDatabase: 'Supabase Database Pool', google: 'Google Sign-in', storage: 'Storage', authentication: 'Authentication', email: 'Email', security: 'Security', notifications: 'Notifications', integrations: 'Integrations', weather: 'Weather', publicData: 'Public Data', features: 'Feature Flags', ai: 'AI Management', maintenance: 'Maintenance', legal: 'Legal Policies', advanced: 'Advanced', status: 'System Status', history: 'Audit History' }
+const icons = { general: Settings, homepage: House, database: Database, portalDatabase: Database, storage: Folder, authentication: LockKeyhole, security: ShieldCheck, email: Mail, notifications: Bell, integrations: Plug, weather: CloudSun, features: Flag, ai: KeyRound, maintenance: Wrench, legal: FileText, advanced: SlidersHorizontal, status: Activity, history: History }
 export const sectionIcon = category => icons[category] || Settings
 const storageProviderFields = {
   azure: new Set(['azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString']),
@@ -17,6 +17,7 @@ export function storageFieldIsVisible(key, values) {
 }
 export const categoryDescriptions = {
   general: 'Manage the portal identity, branding, and regional preferences.',
+  homepage: 'Change what visitors see on the homepage, without a developer.',
   contact: 'Set public office details and the options residents see when they contact the municipality.',
   database: 'View and test the shared Supabase PostgreSQL connection used across the portal. The URL is managed by the backend environment.',
   portalDatabase: 'Adjust the resident services connection pool. It uses the same Supabase database as CMS services.',
@@ -53,6 +54,11 @@ const layouts = {
     ['Regional preferences', 'Language, timezone and formatting for your application.', Globe2, ['timezone', 'locale', 'currency', 'dateFormat', 'language']],
     ['Brand assets', 'Logo and browser icon used by the application.', Image, ['logo', 'favicon']],
     ['Community banner', 'Configure the special announcement shown on the public home page.', Users, ['communityBannerEnabled', 'communityBannerTitle', 'communityBannerMessage', 'communityBannerUrl']],
+  ],
+  homepage: [
+    ['Welcome area', 'The words and photos at the top of the homepage.', Image, ['heroTitle', 'heroSubtitle', 'showGreeting', 'showNextEvent', 'rotatePhotos', 'heroPhotos']],
+    ['Sections', 'Choose which sections appear, and in what order.', SlidersHorizontal, ['sections']],
+    ['Live updates and motion', 'Control how lively the public website feels.', Activity, ['liveUpdates', 'animations']],
   ],
   security: [
     ['reCAPTCHA protection', 'Protect public forms against automated abuse.', ShieldCheck, ['registrationCaptcha', 'contactCaptcha', 'recaptchaProvider', 'recaptchaVersion', 'recaptchaProjectId', 'recaptchaSiteKey', 'recaptchaSecretKey']],
@@ -114,6 +120,13 @@ export function settingIsVisible(visibleWhen, values = {}) {
 }
 
 const descriptions = {
+  'homepage.showGreeting': 'Show a Boholano and English greeting that follows Philippine time.',
+  'homepage.showNextEvent': 'Show the next published event or holiday, with how soon it starts.',
+  'homepage.rotatePhotos': 'Change the background photo every few seconds. Visitors can pause it.',
+  'homepage.heroPhotos': 'Up to six photos. Choose from published stories, or type one address per line. Leave empty to use the standard photo and featured destinations.',
+  'homepage.sections': 'Untick a section to hide it. Use the arrows to move it up or down.',
+  'homepage.liveUpdates': 'Refresh news and events on open pages, and tell visitors when something new is published.',
+  'homepage.animations': 'Fade in sections and move cards slightly. Always off for visitors who ask their device for less motion.',
   'storage.azureConnectionString': 'In Azure Portal, open the storage account and go to Access keys. Copy the full Connection string for Key 1 or Key 2. It already contains the account key. Leave this field blank to keep the saved credential.',
   'security.registrationCaptcha': 'Protect registration forms from automated submissions.',
   'integrations.psgcApiVersion': 'PSA PSGC release requested during scheduled and manual refreshes. The active local snapshot remains available if PSA cannot provide it.',

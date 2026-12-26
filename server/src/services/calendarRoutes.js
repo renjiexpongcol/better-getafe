@@ -6,7 +6,8 @@ import { publicCacheHeaders, purgePublicCache } from './publicCache.js'
 import { hasAccess } from './authorizationService.js'
 
 const categories = new Set(['national-holiday','provincial-holiday','municipal-holiday','barangay-fiesta','municipal-event','public-meeting','community-activity','commemorative-day'])
-const barangayIds = new Set(barangays.map(item => item.id))
+const barangayNames = new Map(barangays.map(item => [item.id, item.name]))
+const barangayIds = new Set(barangayNames.keys())
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
 const fail = (message, status = 422) => Object.assign(new Error(message), { status })
 const safeUrl = value => { try { const url = new URL(value); return ['https:','http:'].includes(url.protocol) } catch { return false } }
@@ -25,6 +26,10 @@ export function validateRange(query) {
   if (!validDate(start) || !validDate(end) || span < 0 || span > 92) throw fail('Choose a valid calendar range of 93 days or less.')
   return { start, end }
 }
+function coverageName(record) {
+  if (record.coverage_type === 'barangay') return `Barangay ${barangayNames.get(record.barangay_id) || record.coverage_name}`
+  return { national:'Philippines', province:'Bohol', municipality:'Municipality of Getafe' }[record.coverage_type] || ''
+}
 function calendarDto(record) {
   const classificationLabels={regular_holiday:'Regular holiday',special_non_working:'Special non-working',special_working:'Special working',commemorative:'Commemorative day',fiesta:'Fiesta',event:'Event',public_meeting:'Public meeting',unclassified:'Needs classification'}
   const classification=record.classification || 'unclassified'
@@ -35,7 +40,7 @@ function calendarDto(record) {
     start_date:dateOnly(record.start_date), end_date:dateOnly(record.end_date),
     event_start_at:record.start_time ? `${dateOnly(record.start_date)}T${String(record.start_time).slice(0,8)}+08:00` : dateOnly(record.start_date),
     event_end_at:record.end_time ? `${dateOnly(record.end_date)}T${String(record.end_time).slice(0,8)}+08:00` : dateOnly(record.end_date),
-    all_day:record.all_day, timezone:'Asia/Manila', location:record.location || '', coverage_type:record.coverage_type,
+    all_day:record.all_day, timezone:'Asia/Manila', location:record.location || '', coverage_type:record.coverage_type, coverage_name:coverageName(record),
     barangay_id:record.barangay_id || null, patron_saint:record.patron_saint || '', source_url:record.source_url || '',
     legal_reference:record.legal_reference || '', verification_status:record.verification_status,
     slug:null, url:null, recurrence:record.recurrence || {},
@@ -56,7 +61,8 @@ function dedupe(items) {
 export function calendarOccurrences(record,start,end) {
   const recurrence=typeof record.recurrence==='string'?JSON.parse(record.recurrence||'{}'):record.recurrence||{}
   if(recurrence.frequency!=='yearly')return [record]
-  const firstYear=Number(start.slice(0,4)),lastYear=Number(end.slice(0,4)),month=Number(recurrence.month),day=Number(recurrence.day)
+  // Start a year early: an occurrence can run across New Year into this range.
+  const firstYear=Number(start.slice(0,4))-1,lastYear=Number(end.slice(0,4)),month=Number(recurrence.month),day=Number(recurrence.day)
   if(month<1||month>12||(!Number.isInteger(day)&&!['saturday',6].includes(recurrence.weekday))||day<1||day>31)return []
   const originalStart=dateOnly(record.start_date),originalEnd=dateOnly(record.end_date)
   const duration=Math.max(0,Math.round((Date.parse(`${originalEnd}T00:00:00Z`)-Date.parse(`${originalStart}T00:00:00Z`))/86400000))
@@ -83,7 +89,7 @@ async function publicCalendar(query) {
       AND (r.coverage_type IN ('national','municipality') OR (r.coverage_type='province' AND lower(r.coverage_name)='bohol') OR (r.coverage_type='barangay' AND r.barangay_id=ANY(?::text[])))
       AND (?::text IS NULL OR r.category_id=?) AND (?::text IS NULL OR r.barangay_id IS NULL OR r.barangay_id=?)
       ORDER BY r.start_date,r.title`, [end,start,barangay ? [barangay] : [...barangayIds],category,category,barangay,barangay])
-    const cms = await rows(pool, `SELECT n.id,n.title,n.slug,n.excerpt,n.content,n.content_type,n.event_start_at,n.event_end_at,
+    const cms = await rows(pool, `SELECT n.id,n.title,n.slug,n.excerpt,n.content_type,n.event_start_at,n.event_end_at,
       (n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text AS start_date,
       COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date::text,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text) AS end_date,
       n.featured_image,''::text AS location,''::text AS venue,c.name AS cms_category
@@ -99,7 +105,7 @@ async function publicCalendar(query) {
     return { items:dedupe([...entries,...filteredCms]), start, end, timezone:'Asia/Manila', generated_at:new Date().toISOString() }
   }
   const item = await cacheService.getOrSetStale('municipal-calendar-public', cacheKey, load, { ttlSeconds:30, staleSeconds:300 })
-  return { item, cacheKey }
+  return { item }
 }
 const fields = ['title','description','category_id','classification','start_date','end_date','all_day','start_time','end_time','coverage_type','coverage_name','barangay_id','location','patron_saint','source_id','source_url','legal_reference','verification_status','publication_status','recurrence','applicable_year','related_news_id']
 function validateRecord(body, partial = false) {
@@ -143,7 +149,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
   // Admin calendar routes need the CMS session middleware: it sets req.admin,
   // which every permission check below reads.
   if (typeof admin !== 'function') throw new TypeError('registerCalendarRoutes requires the admin session middleware.')
-  app.get('/api/public/calendar', result(async (req,res) => { const {item,cacheKey}=await publicCalendar(req.query); publicCacheHeaders(res,'municipal-calendar-public',30); res.setHeader('Vercel-Cache-Tag',`municipal-calendar-public,${cacheKey}`); res.json(item) }))
+  app.get('/api/public/calendar', result(async (req,res) => { const {item}=await publicCalendar(req.query); publicCacheHeaders(res,'municipal-calendar-public',30); res.json(item) }))
   app.get('/api/public/calendar/upcoming', result(async (req,res) => {
     const start = req.query.start || new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
     if (!validDate(start)) throw fail('Choose a valid calendar start date.')
@@ -186,6 +192,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
     await require(req.admin,'calendar.manage')
     const data=validateRecord(req.body,true), pool=await getCmsPool(), before=(await rows(pool,'SELECT * FROM municipal_calendar_records WHERE id=?',[req.params.id]))[0]
     if (!before) throw fail('Calendar record not found.',404)
+    if ((data.end_date ?? dateOnly(before.end_date)) < (data.start_date ?? dateOnly(before.start_date))) throw fail('End date must be on or after start date.')
     const status=data.publication_status ?? before.publication_status, verification=data.verification_status ?? before.verification_status, source=data.source_url ?? before.source_url
     if (status==='published' && (verification!=='verified'||!source)) throw fail('Only verified records with a source URL can be published.')
     if (data.verification_status==='verified'||status==='published') {
