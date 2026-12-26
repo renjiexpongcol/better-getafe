@@ -42,8 +42,8 @@ export default function Home() {
   return (
     <main id="home" ref={main}>
       <ImportantAnnouncement />
-      <EmergencyAlert />
       <EmergencyPublicBanner />
+      <EmergencyAlert />
       <Hero />
       {homepageSections(settings['homepage.sections']).filter(section => !section.hidden).map(({ id }) => { const Section = sectionComponents[id]; return <Section key={id} /> })}
       <LiveUpdateNotice />

@@ -1,9 +1,10 @@
 import { usePublicConfig } from '../context/PublicConfig'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { Accessibility, ArrowRight, BookOpen, Building2, CalendarDays, ChevronDown, ClipboardCheck, CloudSun, Compass, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map as MapIcon, Menu, Newspaper, PhoneCall, Radio, Rocket, Siren, Users, WalletCards, ChartNoAxesCombined, X } from 'lucide-react'
+import { Accessibility, ArrowRight, BookOpen, Building2, CalendarDays, ChevronDown, ClipboardCheck, CloudSun, Compass, ExternalLink, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map as MapIcon, Menu, Newspaper, PhoneCall, Radio, Siren, Users, WalletCards, ChartNoAxesCombined, X } from 'lucide-react'
 import HeaderInfoWidget from './HeaderInfoWidget'
 import { buildPublicHeaderMenus, groupPublicHeaderMenuItems } from './headerNavigation'
+import { communityBannerLink } from '../services/homepagePresentation'
 import { navigationDestinationId } from '../services/websiteAnalytics.js'
 import { PUBLIC_SERVICE_DIRECTORY_HREF } from '../data/publicServiceRegistry.js'
 
@@ -22,12 +23,16 @@ function MenuSection({ menuLabel, section, collapsible, children }) {
 
 export default function Header({ featuresEnabled = true }) {
   const settings = usePublicConfig()
+  const bannerTitle = settings['general.communityBannerTitle']?.trim() || 'Join the Getafe CivicTech Community'
+  const bannerMessage = settings['general.communityBannerMessage']?.trim() || 'Help improve local services through technology.'
+  const bannerLink = communityBannerLink(settings['general.communityBannerUrl'], window.location.origin)
   const [openMenu, setOpenMenu] = useState(null)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [time, setTime] = useState('')
   const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 981px)').matches)
   const navRef = useRef(null)
   const mobileMenuToggleRef = useRef(null)
+  const headerRef = useRef(null)
   useEffect(() => {
     const media = window.matchMedia('(min-width: 981px)')
     const update = () => setDesktop(media.matches)
@@ -126,7 +131,9 @@ export default function Header({ featuresEnabled = true }) {
 
   useEffect(() => {
     const handleScroll = () => {
-      const shouldHide = !mobileNavOpen && window.scrollY > hideThreshold
+      // The header stays while someone is moving through it with the keyboard.
+      const keyboardInside = Boolean(headerRef.current?.querySelector(':focus-visible'))
+      const shouldHide = !mobileNavOpen && !keyboardInside && window.scrollY > hideThreshold
       setIsHidden(shouldHide)
       if (shouldHide) setOpenMenu(null)
     }
@@ -134,7 +141,7 @@ export default function Header({ featuresEnabled = true }) {
     handleScroll()
     window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
-  }, [hideThreshold, mobileNavOpen, settings])
+  }, [hideThreshold, mobileNavOpen])
 
   // Core service discovery is static and ready on the first render; managed
   // navigation records can never remove or delay these public destinations.
@@ -148,7 +155,7 @@ export default function Header({ featuresEnabled = true }) {
 
   return (
     <>
-      <header className={isHidden ? 'topbar topbar-hidden' : 'topbar'}>
+      <header ref={headerRef} className={isHidden ? 'topbar topbar-hidden' : 'topbar'} onFocus={event => { if (event.target.matches(':focus-visible')) setIsHidden(false) }}>
       <div className="container topbar-inner">
         <Link
           to="/"
@@ -256,16 +263,13 @@ export default function Header({ featuresEnabled = true }) {
       </div>
       </header>
       {isLandingPage && settings['general.communityBannerEnabled'] === true && (
-        <aside className="civic-community-banner" aria-label="Getafe civic technology community">
+        <aside className="civic-community-banner" aria-label={bannerTitle}>
           <div className="container civic-community-inner">
-            <div className="civic-community-copy">
-              <span className="civic-community-icon"><Users size={18} aria-hidden="true" /></span>
-              <strong><Rocket size={15} aria-hidden="true" /> {settings['general.communityBannerTitle'] || 'Join the Getafe CivicTech Community'}</strong>
-              <span>{settings['general.communityBannerMessage'] || 'Help improve local services through technology.'}</span>
-            </div>
-            <div className="civic-community-actions">
-              <Link to="/community/civictech">Learn more</Link>
-            </div>
+            <span className="civic-community-icon"><Users size={18} aria-hidden="true" /></span>
+            <p className="civic-community-copy"><strong>{bannerTitle}</strong> <span>{bannerMessage}</span></p>
+            {bannerLink.external
+              ? <a className="civic-community-link" href={bannerLink.href} target="_blank" rel="noopener noreferrer" aria-label={`Learn more: ${bannerTitle} (opens in a new tab)`}>Learn more <ExternalLink size={14} aria-hidden="true" /></a>
+              : <Link className="civic-community-link" to={bannerLink.href} aria-label={`Learn more: ${bannerTitle}`}>Learn more <ArrowRight size={15} aria-hidden="true" /></Link>}
           </div>
         </aside>
       )}
