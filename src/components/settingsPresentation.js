@@ -1,7 +1,7 @@
-import { Settings, House, Building2, Globe2, Database, Folder, LockKeyhole, ShieldCheck, Mail, Bell, Plug, Cloud, CloudSun, Flag, Wrench, FileText, SlidersHorizontal, Activity, History, Users, Image, KeyRound } from 'lucide-react'
+import { Settings, House, Building2, Globe2, Database, Folder, LockKeyhole, ShieldCheck, Mail, Bell, Plug, Cloud, CloudSun, Wrench, FileText, SlidersHorizontal, Activity, History, Users, Image, KeyRound } from 'lucide-react'
 
-export const categoryLabels = { general: 'General', homepage: 'Homepage', contact: 'Public contact & operations', database: 'Supabase Database', portalDatabase: 'Supabase Database Pool', google: 'Google Sign-in', storage: 'Storage', authentication: 'Authentication', email: 'Email', security: 'Security', notifications: 'Notifications', integrations: 'Integrations', weather: 'Weather', publicData: 'Public Data', features: 'Feature Flags', ai: 'AI Management', maintenance: 'Maintenance', legal: 'Legal Policies', advanced: 'Advanced', status: 'System Status', history: 'Audit History' }
-const icons = { general: Settings, homepage: House, database: Database, portalDatabase: Database, storage: Folder, authentication: LockKeyhole, security: ShieldCheck, email: Mail, notifications: Bell, integrations: Plug, weather: CloudSun, features: Flag, ai: KeyRound, maintenance: Wrench, legal: FileText, advanced: SlidersHorizontal, status: Activity, history: History }
+export const categoryLabels = { general: 'General', homepage: 'Homepage', contact: 'Public contact & operations', database: 'Supabase Database', portalDatabase: 'Supabase Database Pool', google: 'Google Sign-in', storage: 'Storage', authentication: 'Authentication', email: 'Email', security: 'Security', notifications: 'Notifications', integrations: 'Integrations', weather: 'Weather', publicData: 'Public Data', ai: 'AI Management', maintenance: 'Maintenance', legal: 'Legal Policies', advanced: 'Advanced', status: 'System Status', history: 'Audit History' }
+const icons = { general: Settings, homepage: House, database: Database, portalDatabase: Database, storage: Folder, authentication: LockKeyhole, security: ShieldCheck, email: Mail, notifications: Bell, integrations: Plug, weather: CloudSun, ai: KeyRound, maintenance: Wrench, legal: FileText, advanced: SlidersHorizontal, status: Activity, history: History }
 export const sectionIcon = category => icons[category] || Settings
 const storageProviderFields = {
   azure: new Set(['azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString']),
@@ -30,7 +30,6 @@ export const categoryDescriptions = {
   integrations: 'Manage external services and data integrations.',
   weather: 'Configure weather service credentials.',
   publicData: 'Manage the public data catalog and its connections.',
-  features: 'Turn portal features on or off.',
   ai: 'Store AI provider keys and set the default model and monthly budget.',
   maintenance: 'Control public access during maintenance.',
   legal: 'Edit the policies published on the website.',
@@ -56,9 +55,8 @@ const layouts = {
     ['Community banner', 'Configure the special announcement shown on the public home page.', Users, ['communityBannerEnabled', 'communityBannerTitle', 'communityBannerMessage', 'communityBannerUrl']],
   ],
   homepage: [
-    ['Welcome area', 'The words and background at the top of the homepage.', Image, ['heroTitle', 'heroSubtitle', 'showGreeting', 'showNextEvent', 'heroMotion', 'rotatePhotos', 'heroPhotos']],
+    ['Welcome area', 'The words and background at the top of the homepage.', Image, ['heroTitle', 'heroSubtitle', 'heroPhotos']],
     ['Sections', 'Choose which sections appear, and in what order.', SlidersHorizontal, ['sections']],
-    ['Live updates and motion', 'Control how lively the public website feels.', Activity, ['liveUpdates', 'animations']],
   ],
   security: [
     ['reCAPTCHA protection', 'Protect public forms against automated abuse.', ShieldCheck, ['registrationCaptcha', 'contactCaptcha', 'recaptchaProvider', 'recaptchaVersion', 'recaptchaProjectId', 'recaptchaSiteKey', 'recaptchaSecretKey']],
@@ -91,14 +89,17 @@ const layouts = {
   ],
   notifications: [['Notification preferences', 'Control application notifications and how updates appear.', Bell, ['enabled', 'emailEnabled', 'toastDuration', 'toastPosition']]],
   weather: [['Weather providers', 'Manage credentials for the portal’s weather services.', CloudSun, ['openWeatherApiKey', 'accuWeatherApiKey']]],
-  features: [['Application features', 'Manage the features available in the Getafe portal.', Flag, ['uploads', 'reports', 'ai', 'publicRegistration']]],
   publicData: [['Public data portal', 'Choose what the public data pages show and how often they refresh.', Globe2, ['enabled', 'disclaimer', 'featuredDatasets', 'featuredTopics', 'catalogCacheHours']]],
-  maintenance: [['Maintenance mode', 'Restrict portal access and set the public maintenance message.', Wrench, ['enabled', 'message', 'expectedCompletion', 'allowedAdminIps']]],
+  maintenance: [['Maintenance mode', 'Set the maintenance message shown to residents. Turn maintenance on in Vercel Flags.', Wrench, ['message', 'expectedCompletion', 'allowedAdminIps']]],
   legal: [['Public policies', 'Manage the policy content published on your portal.', FileText, ['privacy', 'terms', 'cookies']]],
   advanced: [['Application diagnostics', 'Use additional authentication diagnostics when troubleshooting.', SlidersHorizontal, ['authDebug']]],
 }
 
-export function categorySections(category, fields) {
+// These switches live in Vercel Flags, so the admin portal does not show them.
+const vercelFlagSettings = new Set(['maintenance.enabled', 'features.uploads', 'features.reports', 'features.ai', 'features.publicRegistration', 'homepage.showGreeting', 'homepage.showNextEvent', 'homepage.heroMotion', 'homepage.rotatePhotos', 'homepage.liveUpdates', 'homepage.animations'])
+
+export function categorySections(category, allFields) {
+  const fields = allFields.filter(([key]) => !vercelFlagSettings.has(key))
   const database = ['database', 'portalDatabase'].includes(category)
   const layout = database ? [
     [category === 'database' ? 'Primary database' : 'Portal database connection', category === 'database' ? 'Configure the database used by Getafe CMS.' : 'Configure the database used by the public-facing portal.', Database, ['provider', 'engine', 'connectionMode', 'host', 'port', 'name', 'username', 'password']],
@@ -131,14 +132,8 @@ const descriptions = {
   'email.securitySender': 'Sign-in codes, email verification and password messages.',
   'email.alertsSender': 'Emergency advisories sent to subscribers.',
   'email.replyTo': 'Replies to portal email go to this inbox. If this is blank or a no-reply address, the support address is used.',
-  'homepage.showGreeting': 'Show a Boholano and English greeting that follows Philippine time.',
-  'homepage.showNextEvent': 'Show the next published event or holiday, with how soon it starts.',
-  'homepage.heroMotion': 'Show the animated Getafe shoreline. Turn this off to use the photos below instead.',
-  'homepage.rotatePhotos': 'Change the background photo every few seconds.',
   'homepage.heroPhotos': 'Up to six photos. Choose from published stories, or type one address per line. Leave empty to use the standard photo and featured destinations.',
   'homepage.sections': 'Untick a section to hide it. Use the arrows to move it up or down.',
-  'homepage.liveUpdates': 'Refresh news and events on open pages, and tell visitors when something new is published.',
-  'homepage.animations': 'Fade in sections and move cards slightly. Always off for visitors who ask their device for less motion.',
   'storage.azureConnectionString': 'In Azure Portal, open the storage account and go to Access keys. Copy the full Connection string for Key 1 or Key 2. It already contains the account key. Leave this field blank to keep the saved credential.',
   'security.registrationCaptcha': 'Protect registration forms from automated submissions.',
   'integrations.psgcApiVersion': 'PSA PSGC release requested during scheduled and manual refreshes. The active local snapshot remains available if PSA cannot provide it.',
@@ -155,11 +150,6 @@ const descriptions = {
   'authentication.authenticatorMfaEnabled': 'When off, sign-in skips authenticator challenges for every account. Individual authenticator enrollment settings are preserved. Only a super administrator can change this switch.',
   'authentication.mobileVerificationEnabled': 'Allow residents to verify their saved mobile number by SMS.',
   'authentication.requireMobileVerification': 'Require a verified mobile number to finish Google account setup. Enable mobile verification and configure the Semaphore SMS API key first.',
-  'features.uploads': 'Allow profile photo and media library uploads.',
-  'features.reports': 'Allow staff to open reports.',
-  'features.ai': 'Turn every AI feature on or off. AI Management decides which modules run while this is on.',
-  'features.publicRegistration': 'Allow residents to create new accounts.',
-  'maintenance.enabled': 'Display the maintenance page to public visitors.',
   'maintenance.message': 'Shown on the maintenance page. You can prepare it before maintenance starts.',
   'advanced.authDebug': 'Enable authentication diagnostics without including credentials.',
   'legal.privacy': 'Replaces the built-in Privacy Policy. Leave blank to keep it. Separate paragraphs with a blank line.',

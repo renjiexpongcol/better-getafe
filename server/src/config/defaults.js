@@ -208,7 +208,7 @@ for (const [key, visibleWhen] of Object.entries(conditionalSettings)) {
   if (definitions[key]) definitions[key].visibleWhen = visibleWhen;
 }
 
-export const categories = ['general', 'homepage', 'contact', 'database', 'portalDatabase', 'google', 'storage', 'authentication', 'email', 'security', 'notifications', 'integrations', 'weather', 'publicData', 'features', 'ai', 'maintenance', 'legal', 'advanced'];
+export const categories = ['general', 'homepage', 'contact', 'database', 'portalDatabase', 'google', 'storage', 'authentication', 'email', 'security', 'notifications', 'integrations', 'weather', 'publicData', 'ai', 'maintenance', 'legal', 'advanced'];
 definitions['authentication.sessionWarningMinutes'].description = 'Show the sign-out warning before the idle timeout. Must be shorter than the timeout and cannot exceed 30 minutes.';
 
 function conditionMatches(condition, values) {
