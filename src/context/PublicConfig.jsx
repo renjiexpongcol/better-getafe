@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { cachedRequest, readCached } from '../services/requestCache'
 import { requestJson } from '../services/apiTransport.js'
 import { degradedPublicConfig } from '../services/homepagePresentation.js'
-import { configureWebsiteAnalytics } from '../services/websiteAnalytics.js'
 const cacheKey = 'public-config'
 const cacheOptions = { ttl: 300000, persist: true }
 const publicCacheEnabled = () => document.cookie.split(';').some(item => item.trim() === 'getafe_cache=on')
@@ -23,7 +22,6 @@ export function PublicConfigProvider({ children, enabled = true }) {
    return cachedRequest(cacheKey, () => requestJson('/api/public/config', { cache: 'default', timeoutMs: 3000, signal: AbortSignal.timeout(5000) }), { ...cacheOptions, persist: publicCacheEnabled(), force: force || !publicCacheEnabled(), coalesce: true })
     .then(body => {
       if (!active || requestId !== latestRequest) return
-      configureWebsiteAnalytics(body?.['analytics.collectionEnabled'])
       setUnavailable(false)
       setValues(current => JSON.stringify(current) === JSON.stringify(body) ? current : body)
     })

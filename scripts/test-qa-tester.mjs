@@ -38,7 +38,7 @@ async function decision(method, path, { modules = user.qa_modules, account = { .
 }
 
 test('QA modules are an explicit allowlist and do not inherit group or administrator permissions', async () => {
-  assert.deepEqual(qaTesterModules, ['dashboard', 'content', 'services', 'analytics', 'directory', 'public_data', 'calendar'])
+  assert.deepEqual(qaTesterModules, ['dashboard', 'content', 'services', 'directory', 'public_data', 'calendar'])
   assert.deepEqual(qaPermissionsFor(user), ['admin.dashboard.view', 'content.news.manage'])
   assert.equal(await hasAccess(user, 'content.news.manage'), true)
   assert.equal(await hasAccess(user, 'users.manage'), false)
@@ -69,7 +69,7 @@ test('only reviewed read routes carry a QA module policy', () => {
 test('authorized reads pass and unassigned reads are denied before any route handler', async () => {
   const allowed = await decision('GET', '/api/admin/news')
   assert.equal(allowed.continued, true)
-  const denied = await decision('GET', '/api/admin/analytics/website')
+  const denied = await decision('GET', '/api/admin/calendar')
   assert.equal(denied.continued, false)
   assert.equal(denied.res.statusCode, 403)
   assert.equal(denied.res.body.code, 'READ_ONLY_ACCESS')

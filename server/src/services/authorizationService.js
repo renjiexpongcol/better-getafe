@@ -70,8 +70,7 @@ export const permissionCatalog = [
   ['calendar.sync', 'Events & Meetings', 'Synchronize calendar sources', 'Run the scheduled holiday candidate synchronization.', true],
   ['content.categories.manage', 'Content', 'Manage categories', 'Create and organize public content categories.'],
   ['content.media.manage', 'Content', 'Manage media', 'Upload and maintain public media assets.'],
-  ['search.manage', 'Content', 'Manage site search', 'Manage public search topics, aliases, and aggregate search analytics.', true],
-  ['analytics.view', 'Governance', 'View website analytics', 'View consent-based, aggregate website usage reports.', true],
+  ['search.manage', 'Content', 'Manage site search', 'Manage public search topics and aliases.', true],
   ['directory.manage', 'Content', 'Manage public directory', 'Maintain barangays and municipal officials.'],
   ...[
     ['municipal_data.view','View municipal data hub','Review centralized municipal geographic data and provenance.'],
@@ -131,7 +130,6 @@ export const qaModulePermissions = Object.freeze({
   dashboard: ['admin.dashboard.view'],
   content: ['content.news.manage'],
   services: ['services.catalog.view'],
-  analytics: ['analytics.view'],
   directory: ['directory.manage'],
   public_data: ['municipal_data.view'],
   calendar: ['calendar.view'],

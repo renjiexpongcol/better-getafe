@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Download } from 'lucide-react'
 import { buildStatisticalReport, formatReportValue, resolveReportLayout, statisticalReportCsv } from '../pages/data/statisticalReport'
-import { trackOpenDataActivity } from '../services/websiteAnalytics.js'
 import './StatisticalReportTable.css'
 
 function flattenHeaderTree(node, leaves = []) {
@@ -25,7 +24,6 @@ function missing(value) {
 }
 
 function downloadReport(report, datasetId) {
-  trackOpenDataActivity(String(datasetId), 'csv_download_click')
   const blob = new Blob([`\uFEFF${statisticalReportCsv(report)}`], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -86,7 +84,6 @@ function xlsxCell(reference, value, numeric = false) {
   return `<c r="${reference}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`
 }
 function downloadReportXlsx(report, datasetId) {
-  trackOpenDataActivity(String(datasetId), 'xlsx_download_click')
   const rowHeaders = report.rowDimensions.length ? report.rowDimensions.map(dimension => dimension.label) : ['Observation']
   const columnHeaders = report.leaves.map(leaf => leaf.labels.length
     ? leaf.labels.map((value, index) => `${report.columnDimensions[index].label}: ${value}`).join(' / ')

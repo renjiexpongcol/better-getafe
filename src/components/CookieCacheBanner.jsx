@@ -3,7 +3,7 @@ import { Cookie, Settings, X } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import ModalDialog from './ModalDialog'
 import { COOKIE_KEY as PREFERENCES_KEY, CONSENT_VERSION, defaultPreferences, readPreferences } from '../services/cookiePreferences'
-import { analyticsConsentChanged } from '../services/websiteAnalytics'
+import { PREFERENCES_CHANGED } from '../services/visitorStatistics'
 
 export default function CookieCacheBanner() {
   const [preferences, setPreferences] = useState(() => ({ ...defaultPreferences, ...(readPreferences() || {}) }))
@@ -12,7 +12,7 @@ export default function CookieCacheBanner() {
   // Let people read the policies before they choose; the notice returns on other pages.
   const readingPolicy = /^\/legal(\/|$)/.test(useLocation().pathname)
   const saveRef = useRef(null)
-  saveRef.current = next => { try { window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ essential: true, publicCache: next.publicCache === true, analytics: next.analytics === true, acknowledged: true, consentVersion: CONSENT_VERSION })); document.cookie = `getafe_cache=${next.publicCache ? 'on' : 'off'}; Max-Age=31536000; Path=/; SameSite=Lax` } catch { /* Preferences remain active for this visit if storage is unavailable. */ } setPreferences(next); analyticsConsentChanged(); setOpen(false); setRequested(false) }
+  saveRef.current = next => { try { window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ essential: true, publicCache: next.publicCache === true, analytics: next.analytics === true, acknowledged: true, consentVersion: CONSENT_VERSION })); document.cookie = `getafe_cache=${next.publicCache ? 'on' : 'off'}; Max-Age=31536000; Path=/; SameSite=Lax` } catch { /* Preferences remain active for this visit if storage is unavailable. */ } setPreferences(next); window.dispatchEvent(new Event(PREFERENCES_CHANGED)); setOpen(false); setRequested(false) }
   useEffect(() => {
     const reopen = () => { setPreferences({ ...defaultPreferences, ...(readPreferences() || {}) }); setCustomize(true); setRequested(true); setOpen(true) }
     window.addEventListener('open-cookie-preferences', reopen)
@@ -28,7 +28,7 @@ export default function CookieCacheBanner() {
       {!customize ? <>
         <span className="cookie-cache-banner-icon" aria-hidden="true"><Cookie size={20}/></span>
         <h2 id="cookie-cache-title">Cookies on this website</h2>
-          <p>We use cookies that the website needs to work. We also count visits and the features people use, without identifying you. This is on unless you turn it off. You can change your choice at any time on the <Link to="/legal/cookies" target="_blank">Cookie Policy</Link> page. Our <Link to="/legal/privacy" target="_blank">Privacy Policy</Link> has more details.</p>
+          <p>We use cookies that the website needs to work. We also count visits to our pages, without identifying you. This is on unless you turn it off. You can change your choice at any time on the <Link to="/legal/cookies" target="_blank">Cookie Policy</Link> page. Our <Link to="/legal/privacy" target="_blank">Privacy Policy</Link> has more details.</p>
         <div className="cookie-cache-dialog-actions"><button type="button" className="cookie-cache-secondary" onClick={() => setCustomize(true)}><Settings size={15}/> Customize choices</button><button type="button" className="cookie-cache-primary" onClick={() => save(preferences)}>Continue</button></div>
       </> : <>
         <h2 id="cookie-cache-title">Choose your preferences</h2>
@@ -36,7 +36,7 @@ export default function CookieCacheBanner() {
         <div className="cookie-cache-options">
           <PreferenceToggle title="Needed for the website" description="Keeps you signed in and remembers your settings. Always on." checked disabled/>
           <PreferenceToggle title="Faster loading" description="Lets your browser keep public files from this website so that pages open faster." checked={preferences.publicCache} onChange={value => setPreferences(current => ({ ...current, publicCache: value }))}/>
-          <PreferenceToggle title="Visitor statistics" description="Counts visits to pages and use of services, search results and downloads. It does not identify you." checked={preferences.analytics} onChange={value => setPreferences(current => ({ ...current, analytics: value }))}/>
+          <PreferenceToggle title="Visitor statistics" description="Counts visits to our public pages. It does not identify you." checked={preferences.analytics} onChange={value => setPreferences(current => ({ ...current, analytics: value }))}/>
         </div>
         <div className="cookie-cache-dialog-actions"><button type="button" className="cookie-cache-secondary" onClick={() => setCustomize(false)}>Back</button><button type="button" className="cookie-cache-primary" onClick={() => save(preferences)}>Save choices</button></div>
       </>}

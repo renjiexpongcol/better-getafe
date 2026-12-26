@@ -4,7 +4,6 @@ import http from 'node:http';
 
 process.env.NODE_ENV = 'production';
 process.env.PORTAL_SERVERLESS = 'true';
-mock.module('../server/src/services/websiteAnalyticsRoutes.js', { namedExports: { recordServerOperation: async () => {} } });
 let upstream = 0;
 mock.method(globalThis, 'fetch', async () => {
   upstream++;

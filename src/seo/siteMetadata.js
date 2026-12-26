@@ -14,7 +14,6 @@ export const ROUTE_SEO = Object.freeze({
   '/services': { title: 'Public Services', description: 'Municipal services of Getafe, Bohol - requirements, procedures, and the offices that handle each request.' },
   '/services/directory': { title: 'Service Directory', description: 'Browse the complete directory of public services offered by the Municipality of Getafe, Bohol.' },
   '/services/certificates': { title: 'Certificates & IDs', description: 'Civil registry documents and identification services in Getafe, Bohol, with requirements and procedures.' },
-  '/services/hotlines': { title: 'Emergency Hotlines', description: 'Emergency contact numbers for Getafe, Bohol - police, fire, medical, rescue, and disaster response.' },
   '/emergency-hotlines': { title: 'Emergency Hotline Directory', description: 'Published emergency hotline numbers for police, fire, ambulance, rescue, and disaster response in Getafe, Bohol.' },
   '/services/business-trade': { title: 'Business & Trade Services', description: 'Business registration, permits, and trade services for enterprises operating in Getafe, Bohol.' },
   '/services/education': { title: 'Education & Scholarships', description: 'Education programs, scholarships, and student assistance offered in Getafe, Bohol.' },

@@ -2,7 +2,7 @@ import { skipToMainContent } from './services/focusManagement'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams, matchPath } from 'react-router-dom'
 import { RouteActivityProvider, useRouteActivity } from './context/RouteActivity'
-import { Analytics } from '@vercel/analytics/react'
+import VisitorStatistics from './components/VisitorStatistics'
 // Only the sign-in, resident, staff and admin pages need these.
 const loadAuthProvider = () => import('./context/AuthContext').then(module => ({ default: module.AuthProvider }))
 const AuthProvider = lazy(loadAuthProvider)
@@ -25,7 +25,6 @@ import { isAuthenticatedSurface } from './services/securitySurfaces'
 import { loginDestination, setPendingReturnUrl } from './authNavigation'
 import StartupScreen from './components/StartupScreen'
 import { surfaceAllowsPath } from './surfacePolicy'
-import { trackPublicPageView, observeNavigationPlacements } from './services/websiteAnalytics'
 
 // Start at once instead of waiting for the first render. A failure is handled there.
 if (isAuthenticatedSurface(window.location.pathname)) loadAuthProvider().catch(() => {})
@@ -185,7 +184,6 @@ function AppContent({ auth = { user: null, loading: false } }) {
   const normalizedPathname = normalizePathname(location.pathname)
   const surface = import.meta.env.VITE_APP_SURFACE || 'all'
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
-  const analyticsRouteRef = useRef({ pathname: null, visit: 0 })
   const [browseOffline, setBrowseOffline] = useState(false)
   const isAuthPage = location.pathname.startsWith('/auth') || location.pathname.startsWith('/admin')
   const isCitizenDashboard = location.pathname === '/app' || location.pathname.startsWith('/app/')
@@ -200,19 +198,6 @@ function AppContent({ auth = { user: null, loading: false } }) {
   useEffect(() => {
     stopNarration()
   }, [location.pathname])
-  useEffect(() => {
-    if (!settings.ready || !isPublicPage || maintenance || !pageRoutes.length || !surfaceAllowsPath(surface, location.pathname)) return
-    if (analyticsRouteRef.current.pathname === location.pathname) return
-    const route = pageRoutes.find(candidate => matchPath({ path: candidate.path, end: true }, location.pathname))
-    if (!route || /^\/(?:admin|auth|app|staff)(?:\/|$)/i.test(route.path)) return
-    if (route.path === '/newsletter/subscribe/:token' || route.path === '/newsletter/unsubscribe/:token') return
-    analyticsRouteRef.current = { pathname: location.pathname, visit: analyticsRouteRef.current.visit + 1 }
-    trackPublicPageView(route.path.toLocaleLowerCase('en-US'), analyticsRouteRef.current.visit)
-  }, [isPublicPage, maintenance, location.pathname, settings.ready, surface])
-  useEffect(() => {
-    if (!settings.ready || !isPublicPage || maintenance || !surfaceAllowsPath(surface, location.pathname)) return undefined
-    return observeNavigationPlacements()
-  }, [isPublicPage, maintenance, location.pathname, settings.ready, settings['analytics.collectionEnabled'], surface])
   useEffect(() => {
     const onOnline = () => { setIsOnline(true); setBrowseOffline(false) }
     const onOffline = () => { setIsOnline(false); setBrowseOffline(false) }
@@ -298,12 +283,12 @@ function AppContent({ auth = { user: null, loading: false } }) {
             <Route path="*" element={<NotFoundPage />} />
           </Routes>}
         </RouteLayout>
-        {!isAuthPage && !isCitizenDashboard && <BackToTop />}
+        {(!isAuthPage || location.pathname.startsWith('/auth')) && !isCitizenDashboard && <BackToTop />}
         {isPublicPage && !maintenance && !location.pathname.startsWith('/errors') && <Suspense fallback={null}><ResidentAiAssistant /></Suspense>}
         {isPublicPage && <Suspense fallback={null}><Footer /></Suspense>}
         </>}
         {isPublicPage && !maintenance && !location.pathname.startsWith('/errors') && <CookieCacheBanner />}
-        <Analytics />
+        <VisitorStatistics />
       </div>
   )
 }

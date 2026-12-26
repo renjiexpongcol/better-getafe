@@ -1,7 +1,5 @@
 import { PageHeader } from './ui/Primitives'
 import { Phone, MapPin, Clock, ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
-import { trackServiceJourneyStep } from '../services/websiteAnalytics.js'
 
 // Shared layout for LGU service category pages (Business, Certificates,
 // Education, Health). Each page passes in its own content.
@@ -20,21 +18,8 @@ export default function ServicePageLayout({
   requirementsTitle = 'Services we offer',
   stepsTitle = 'How to apply',
   variant = '',
-  analyticsServiceId = '',
   children,
 }) {
-  const requirementsRef = useRef(null)
-  useEffect(() => { if (analyticsServiceId) trackServiceJourneyStep(analyticsServiceId, 'service_viewed') }, [analyticsServiceId])
-  useEffect(() => {
-    const node = requirementsRef.current
-    if (!analyticsServiceId || !node) return undefined
-    if (!('IntersectionObserver' in window)) { trackServiceJourneyStep(analyticsServiceId, 'requirements_opened'); return undefined }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { trackServiceJourneyStep(analyticsServiceId, 'requirements_opened'); observer.disconnect() }
-    }, { threshold: 0.25 })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [analyticsServiceId])
   return (
     <main className={`service-detail ${variant}`}>
       <div className="page-header">
@@ -52,7 +37,7 @@ export default function ServicePageLayout({
 
         <div className="service-detail-grid">
           <div className="service-detail-main">
-            <section ref={requirementsRef} className="service-block">
+            <section className="service-block">
               <h2>{requirementsTitle}</h2>
               <div className="service-items">
                 {services.map((s) => (
@@ -125,8 +110,8 @@ export default function ServicePageLayout({
             <div className="service-info-card">
               <span className="service-info-icon"><Phone size={20} /></span>
               <h3>Contact</h3>
-              <p><a href={`tel:${contact.phone}`} onClick={() => analyticsServiceId && trackServiceJourneyStep(analyticsServiceId, 'service_contact_clicked')}>{contact.phone}</a></p>
-              <p><a href={`mailto:${contact.email}`} onClick={() => analyticsServiceId && trackServiceJourneyStep(analyticsServiceId, 'service_contact_clicked')}>{contact.email}</a></p>
+              <p><a href={`tel:${contact.phone}`}>{contact.phone}</a></p>
+              <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>
             </div>
             <div className="service-info-note">
               Requirements and fees may vary. Verify with the concerned office before applying.

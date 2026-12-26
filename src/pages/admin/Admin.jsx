@@ -21,7 +21,7 @@ const AdminEmergencyManagement = lazy(() => import('../../components/AdminEmerge
 const AdminCalendarManagement = lazy(() => import('../../components/AdminCalendarManagement'));
 const AdminAiManagement = lazy(() => import('../../components/AdminAiManagement'));
 const AiContentStudio = lazy(() => import('../../components/AiContentStudio'));
-const WebsiteAnalytics = lazy(() => import('../../components/WebsiteAnalytics'));
+const SearchManagement = lazy(() => import('../../components/SearchManagement'));
 const AdminNewsletter = lazy(() => import('../../components/AdminNewsletter'));
 const AdminAccessManagement = lazy(() => import('../../components/AdminAccessManagement'));
 const AdminLiveStreaming = lazy(() => import('../../components/AdminLiveStreaming'));
@@ -239,7 +239,7 @@ const toLocalDateTimeInput = value => {
   const pad = number => String(number).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
-const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, 'developer-feedback': ClipboardList, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, calendar: CalendarDays, streaming: Radio, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
+const navigationIcons = { 'service-catalog': FileText, search: Search, 'developer-feedback': ClipboardList, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, calendar: CalendarDays, streaming: Radio, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
 // Matches the server's slug rules, with accented letters kept readable.
 const slugFromTitle = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -1154,11 +1154,10 @@ export default function Admin() {
   if (!routeAuthorized) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleAccessDeniedPage /></main>;
   const published = articleCounts.published;
   const navigationGroups = [
-    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["public-content", "Public content"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
+    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["public-content", "Public content"], ["search", "Search Management"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
     ["Community", [["calendar", "Calendar Management"]]],
     ["Broadcasting", [["streaming", "Live Streaming Management"]]],
     ["E-Services", [["service-catalog", "Service Catalog"]]],
-    ["Analytics", [["website-analytics", "Website Analytics"]]],
     ["Engineering", [["developer-feedback", "Developer QA & feedback"]]],
     ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"], ["emergency", "Emergency Management"]]],
     ["Access & security", [["groups", "Groups"], ["permissions", "Permissions"], ["policies", "Policies"], ["audit", "Audit log"]]],
@@ -1234,7 +1233,7 @@ export default function Admin() {
         {tab === "newsletter" && <AdminNewsletter canManageEmail={can('system.settings.manage')} />}
         {tab === "departments" && <AdminDepartments canManageMedia={can("content.media.manage")} onNotice={setNotice} />}
         {tab === "service-catalog" && <AdminEservices />}
-        {(tab === "search" || tab === "website-analytics") && <WebsiteAnalytics canManageSearch={can('search.manage')} canViewAnalytics={can('analytics.view')} initialView={tab === 'search' ? 'search-topics' : undefined} />}
+        {tab === "search" && <SearchManagement />}
         {tab === "discover" && <AdminDestinations canManageMedia={can("content.media.manage")} onNotice={setNotice} />}
         {tab === "dashboard" && (
           <div className="cms-dashboard">

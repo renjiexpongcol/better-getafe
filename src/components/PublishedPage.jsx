@@ -1,10 +1,8 @@
-import { Link, useLocation } from 'react-router-dom'
-import { useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { usePublicConfig } from '../context/PublicConfig'
 import { usePublishedContent } from '../hooks/usePublicResource'
 import { EmptyState, ErrorState, LoadingState } from './ui/Primitives'
 import ServicePageLayout from './ServicePageLayout'
-import { trackServiceJourneyStep, trackContentView } from '../services/websiteAnalytics.js'
 
 const SERVICE_PAGE_LINKS = {
   'page-certificates': [
@@ -26,39 +24,16 @@ const SERVICE_PAGE_LINKS = {
 }
 
 export default function PublishedPage({ contentKey, title, legalKey, children, fallback }) {
-  const analyticsRoot = useRef(null)
   const resource = usePublishedContent(contentKey)
-  const location = useLocation()
   const settings = usePublicConfig()
   const content = resource.content
   const legal = legalKey && settings[legalKey]
   const serviceLinks = SERVICE_PAGE_LINKS[contentKey] || []
-  const analyticsServiceId = contentKey === 'page-barangay-clearance' ? 'barangay-clearance' : ''
-  useEffect(() => {
-    if (!content || content.service || !SERVICE_PAGE_LINKS[contentKey]) return
-    trackContentView(contentKey, 'service', location.key)
-  }, [content, contentKey, location.key])
-  useEffect(() => {
-    if (!analyticsServiceId) return undefined
-    trackServiceJourneyStep(analyticsServiceId, 'service_viewed')
-    const root = analyticsRoot.current
-    if (!root || resource.loading) return undefined
-    const sections = [...root.querySelectorAll('section, article, .published-content')]
-    const target = sections.find(section => /requirements|instructions|how to apply/i.test(section.textContent || ''))
-    if (!target) return undefined
-    if (!('IntersectionObserver' in window)) { trackServiceJourneyStep(analyticsServiceId, 'requirements_opened'); return undefined }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { trackServiceJourneyStep(analyticsServiceId, 'requirements_opened'); observer.disconnect() }
-    }, { threshold: 0.25 })
-    observer.observe(target)
-    return () => observer.disconnect()
-  }, [analyticsServiceId, resource.loading, content])
   if (!resource.loading && !resource.error && content?.service) {
     const { services, steps, office, contact } = content.service
     return (
       <ServicePageLayout
         {...content.service}
-        analyticsServiceId={analyticsServiceId}
         services={services || []}
         steps={steps || []}
         office={office || {}}
@@ -68,17 +43,8 @@ export default function PublishedPage({ contentKey, title, legalKey, children, f
       </ServicePageLayout>
     )
   }
-  const trackServiceLink = event => {
-    if (!analyticsServiceId) return
-    const link = event.target.closest?.('a[href]')
-    if (!link) return
-    const href = link.getAttribute('href') || ''
-    if (/^(?:mailto:|tel:)/i.test(href)) trackServiceJourneyStep(analyticsServiceId, 'service_contact_clicked')
-    else if (link.hasAttribute('download') || /\.(?:pdf|docx?|xlsx?)$/i.test(href.split(/[?#]/, 1)[0])) trackServiceJourneyStep(analyticsServiceId, 'service_form_download_clicked')
-    else if (/\/app\/(?:services|e-requests)|\bapply\b|application/i.test(`${href} ${link.textContent || ''}`)) trackServiceJourneyStep(analyticsServiceId, 'service_apply_clicked')
-  }
   return (
-    <main ref={analyticsRoot} onClickCapture={trackServiceLink} className="published-page">
+    <main className="published-page">
       <div className="page-header">
         <div className="container page-header-inner">
           <div>

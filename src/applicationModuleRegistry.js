@@ -36,7 +36,6 @@ export const MODULE_REGISTRY = {
     integrations: { permission: 'integrations.view', anyPermissions: ['integrations.api_keys.view', 'integrations.api_keys.manage'], title: 'Integrations' },
     'service-catalog': { permission: 'services.catalog.view', title: 'Service catalog' },
     search: { permission: 'search.manage', title: 'Search management' },
-    'website-analytics': { permission: 'analytics.view', anyPermissions: ['search.manage'], qaModule: 'analytics', title: 'Website Analytics' },
     newsletter: { permission: 'newsletter.manage', title: 'Newsletter Management' },
     discover: { permission: 'content.news.manage', title: 'Discover Getafe' },
     dashboard: { permission: 'admin.dashboard.view', qaModule: 'dashboard', title: 'Dashboard' },

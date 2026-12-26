@@ -4,7 +4,7 @@
 //
 // Text format: a blank line starts a new paragraph, lines that begin with "- "
 // form a list, and [label](/path) makes a link.
-export const POLICY_UPDATED = 'December 26, 2026'
+export const POLICY_UPDATED = 'December 27, 2026'
 
 const makeSections = entries => entries.map(([title, text, references]) => ({ title, text, body: text, references }))
 
@@ -53,7 +53,7 @@ We do not keep the text of your chat. Please do not enter passwords, codes, ID n
 If you use voice input, your browser turns your speech into text and may send the recording to the company that makes the browser.
 
 The assistant gives general information only. It does not decide on any application or request.`],
-  ['Visitor statistics', `We count visits and the use of our pages and services so that we can improve them. These counts do not identify you, and they do not include your name, your search words or what you type in a form.
+  ['Visitor statistics', `We count visits to our public pages so that we can improve them. A service provider does this for us. The counts show details such as the page, the website you came from, your country and your type of device. They do not identify you, and they do not include your name, your search words or what you type in a form.
 
 You can turn this off at any time on the [Cookie Policy](/legal/cookies) page.`],
   ['Messages from us', `We send messages that a service needs, such as verification codes, security notices and updates about your request. You can manage optional notifications in your account settings.

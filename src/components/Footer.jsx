@@ -4,7 +4,6 @@ import { Mail, MapPin, Phone } from 'lucide-react'
 import { usePublicConfig } from '../context/PublicConfig'
 import { useEffect, useRef, useState } from 'react'
 import { routeRequest } from '../services/routeRequests.js'
-import { navigationDestinationId } from '../services/websiteAnalytics.js'
 import { PUBLIC_SERVICE_CATEGORIES } from '../data/publicServiceRegistry.js'
 import { OFFICE_ADDRESS, SUPPORT_EMAIL, phoneNumbers } from '../services/contactDetails'
 import './Footer.css'
@@ -166,7 +165,7 @@ export default function Footer() {
         </div>
         {groups.map(([title, links]) => <div className="footer-column footer-navigation" key={title}>
           <h4>{title}</h4>
-          <ul>{links.map(link => { const analytics = { 'data-analytics-placement': `footer.${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, 'data-analytics-destination': navigationDestinationId(link.url) }; return <li key={link.name}>{link.url.startsWith('/') ? <Link to={link.url} {...analytics}>{link.name}</Link> : <a href={link.url} target="_blank" rel="noreferrer" {...analytics}>{link.name}</a>}</li> })}</ul>
+          <ul>{links.map(link => <li key={link.name}>{link.url.startsWith('/') ? <Link to={link.url}>{link.name}</Link> : <a href={link.url} target="_blank" rel="noreferrer">{link.name}</a>}</li>)}</ul>
         </div>)}
       </div>
       <div className="container footer-bottom footer-legal">

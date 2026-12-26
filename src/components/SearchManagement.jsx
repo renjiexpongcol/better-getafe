@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Plus, RefreshCw, Search, X } from 'lucide-react'
+import { Plus, RefreshCw, X } from 'lucide-react'
 import { requestJson } from '../services/apiTransport.js'
 import { routeRequest } from '../services/routeRequests.js'
 import './SearchManagement.css'
 
 const emptyForm = { label: '', canonicalQuery: '', aliases: '', publicVisible: true, pinOrder: '' }
-const rateLabel = value => `${(Number(value || 0) * 100).toFixed(1)}%`
-const numberLabel = value => new Intl.NumberFormat('en-PH').format(Number(value) || 0)
 
-export default function SearchManagement({ embedded = false, showAnalytics = !embedded } = {}) {
+export default function SearchManagement() {
   const [topics, setTopics] = useState([])
-  const [analytics, setAnalytics] = useState({ 7: null, 30: null })
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -24,22 +21,14 @@ export default function SearchManagement({ embedded = false, showAnalytics = !em
     setLoading(true)
     setError('')
     try {
-      const requests = [
-        routeRequest('/api/admin/search/topics', { scope: 'cms' }),
-      ]
-      if (showAnalytics) requests.push(
-        routeRequest('/api/admin/search/analytics?days=7', { scope: 'cms' }),
-        routeRequest('/api/admin/search/analytics?days=30', { scope: 'cms' }),
-      )
-      const [topicResult, week, month] = await Promise.all(requests)
-      setTopics(topicResult.items || [])
-      if (showAnalytics) setAnalytics({ 7: week, 30: month })
+      const result = await routeRequest('/api/admin/search/topics', { scope: 'cms' })
+      setTopics(result.items || [])
     } catch (loadError) {
       setError(loadError.message || 'Search management could not be loaded.')
     } finally {
       setLoading(false)
     }
-  }, [showAnalytics])
+  }, [])
 
   useEffect(() => { load() }, [load, refresh])
 
@@ -79,30 +68,12 @@ export default function SearchManagement({ embedded = false, showAnalytics = !em
     }
   }
 
-  const report = days => {
-    const data = analytics[days]
-    if (!data) return null
-    return <section className="search-analytics-panel citizen-panel" aria-labelledby={`search-analytics-${days}`}>
-      <header><div><h2 id={`search-analytics-${days}`}>{days}-day search analytics</h2><p>Calendar days in Asia/Manila, including today.</p></div><span>{numberLabel(data.topics.reduce((sum, item) => sum + item.typedSubmissions + item.chipClicks, 0) + data.unmatched.typedSubmissions)} completed searches</span></header>
-      <div className="search-analytics-summary">
-        <div><small>Typed searches</small><strong>{numberLabel(data.topics.reduce((sum, item) => sum + item.typedSubmissions, 0) + data.unmatched.typedSubmissions)}</strong></div>
-        <div><small>Quick-link clicks</small><strong>{numberLabel(data.topics.reduce((sum, item) => sum + item.chipClicks, 0))}</strong></div>
-        <div><small>Zero-result searches</small><strong>{numberLabel(data.topics.reduce((sum, item) => sum + item.zeroResultCount, 0) + data.unmatched.zeroResultCount)}</strong></div>
-      </div>
-      <div className="search-analytics-table-wrap"><table className="search-analytics-table"><thead><tr><th>Topic</th><th>Typed</th><th>Quick-link clicks</th><th>Typed zero results</th><th>Click zero results</th><th>Zero-result rate</th></tr></thead><tbody>
-        {data.topics.map(topic => <tr key={topic.id}><th scope="row"><span>{topic.label}</span><small>{topic.publicVisible ? 'Public' : 'Hidden from suggestions'}</small></th><td>{numberLabel(topic.typedSubmissions)}</td><td>{numberLabel(topic.chipClicks)}</td><td>{numberLabel(topic.typedZeroResults)}</td><td>{numberLabel(topic.chipZeroResults)}</td><td>{rateLabel(topic.zeroResultRate)}</td></tr>)}
-        <tr className="search-analytics-unmatched"><th scope="row"><span>Unmatched typed searches</span><small>Submitted text is not retained</small></th><td>{numberLabel(data.unmatched.typedSubmissions)}</td><td>—</td><td>{numberLabel(data.unmatched.zeroResultCount)}</td><td>—</td><td>{rateLabel(data.unmatched.typedSubmissions ? data.unmatched.zeroResultCount / data.unmatched.typedSubmissions : 0)}</td></tr>
-        {!data.topics.length && <tr><td colSpan="6">No completed searches in this period.</td></tr>}
-      </tbody></table></div>
-    </section>
-  }
-
   return <div className="search-management">
-    {!embedded && <header className="search-management-heading"><div><p className="service-directory-kicker">Portal discovery</p><h1>Search Management</h1><p>Manage canonical topics, synonyms, public suggestions, and privacy-safe search aggregates.</p></div><button type="button" className="citizen-secondary" onClick={() => setRefresh(value => value + 1)} disabled={loading}><RefreshCw size={16} aria-hidden="true"/> Refresh</button></header>}
+    <header className="search-management-heading"><div><p className="service-directory-kicker">Portal discovery</p><h1>Search Management</h1><p>Choose the quick links on the homepage and the words that lead to the same search.</p></div><button type="button" className="citizen-secondary" onClick={() => setRefresh(value => value + 1)} disabled={loading}><RefreshCw size={16} aria-hidden="true"/> Refresh</button></header>
     {error && <div className="portal-error" role="alert">{error}</div>}
     {notice && <div className="search-management-notice" role="status">{notice}<button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><X size={16}/></button></div>}
     <section className="search-topic-editor citizen-panel" aria-labelledby="search-topic-editor-title">
-      <header><div><h2 id="search-topic-editor-title">{editingId ? 'Edit search topic' : 'Add a search topic'}</h2><p>Aliases resolve to the canonical query and share its aggregate counts.</p></div>{editingId && <button type="button" className="citizen-secondary" onClick={resetForm}>Cancel edit</button>}</header>
+      <header><div><h2 id="search-topic-editor-title">{editingId ? 'Edit search topic' : 'Add a search topic'}</h2><p>Someone who types an alias sees the results for the canonical query.</p></div>{editingId && <button type="button" className="citizen-secondary" onClick={resetForm}>Cancel edit</button>}</header>
       <form onSubmit={save}>
         <label>Public label<input ref={labelRef} required maxLength="120" value={form.label} onChange={event => setForm(current => ({ ...current, label: event.target.value }))} placeholder="Business Permit"/></label>
         <label>Canonical query<input required maxLength="160" value={form.canonicalQuery} onChange={event => setForm(current => ({ ...current, canonicalQuery: event.target.value }))} placeholder="Business Permit"/><small>Visitors searching this topic will see results for this query.</small></label>
@@ -114,10 +85,8 @@ export default function SearchManagement({ embedded = false, showAnalytics = !em
     </section>
 
     <section className="search-topics-panel citizen-panel" aria-labelledby="search-topics-title">
-      <header><div><h2 id="search-topics-title">Topics and aliases</h2><p>Hiding a topic removes it from public suggestions without removing its analytics.</p></div>{embedded && <button type="button" className="citizen-secondary" onClick={() => setRefresh(value => value + 1)} disabled={loading}><RefreshCw size={16} aria-hidden="true"/> Refresh topics</button>}</header>
-      {loading ? <p role="status">Loading search topics and reports…</p> : topics.length ? <div className="search-analytics-table-wrap"><table className="search-analytics-table"><thead><tr><th>Label</th><th>Canonical query</th><th>Aliases</th><th>Visibility</th><th>Pin order</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{topics.map(topic => <tr key={topic.id}><th scope="row">{topic.label}</th><td>{topic.canonicalQuery}</td><td>{topic.aliases?.length ? topic.aliases.join(', ') : '—'}</td><td>{topic.publicVisible ? 'Public' : 'Hidden'}</td><td>{topic.pinOrder ?? '—'}</td><td><button type="button" className="citizen-secondary" onClick={() => editTopic(topic)}>Edit</button></td></tr>)}</tbody></table></div> : <p>No topics yet. Add a canonical query and its aliases to start tracking search activity.</p>}
+      <header><div><h2 id="search-topics-title">Topics and aliases</h2><p>Hidden topics do not appear in public suggestions.</p></div></header>
+      {loading ? <p role="status">Loading search topics…</p> : topics.length ? <div className="search-topic-table-wrap"><table className="search-topic-table"><thead><tr><th>Label</th><th>Canonical query</th><th>Aliases</th><th>Visibility</th><th>Pin order</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{topics.map(topic => <tr key={topic.id}><th scope="row">{topic.label}</th><td>{topic.canonicalQuery}</td><td>{topic.aliases?.length ? topic.aliases.join(', ') : '—'}</td><td>{topic.publicVisible ? 'Public' : 'Hidden'}</td><td>{topic.pinOrder ?? '—'}</td><td><button type="button" className="citizen-secondary" onClick={() => editTopic(topic)}>Edit</button></td></tr>)}</tbody></table></div> : <p>No topics yet. Add a canonical query and its aliases.</p>}
     </section>
-
-    {showAnalytics && <><div className="search-analytics-reports">{report(7)}{report(30)}</div><p className="search-privacy-note"><Search size={16} aria-hidden="true"/>Search analytics include completed submissions recorded while default-on Analytics collection is enabled, after the reporting cutover. Visitors can opt out in Cookie settings. Daily totals are shared with Website Analytics. Submitted text, IP addresses, and user identifiers are not stored.</p></>}
   </div>
 }
