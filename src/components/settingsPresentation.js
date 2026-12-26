@@ -147,9 +147,9 @@ const descriptions = {
   'features.ai': 'Control the existing AI feature flag.',
   'maintenance.enabled': 'Display the maintenance page to public visitors.',
   'advanced.authDebug': 'Enable authentication diagnostics without including credentials.',
-  'legal.privacy': 'Public Privacy Policy content. Separate paragraphs with a blank line.',
-  'legal.terms': 'Public Terms of Use content. Separate paragraphs with a blank line.',
-  'legal.cookies': 'Public cookies and cache notice. Separate paragraphs with a blank line.',
+  'legal.privacy': 'Replaces the built-in Privacy Policy. Leave blank to keep it. Separate paragraphs with a blank line.',
+  'legal.terms': 'Replaces the built-in Terms of Use. Leave blank to keep them. Separate paragraphs with a blank line.',
+  'legal.cookies': 'Replaces the built-in Cookie Policy. Leave blank to keep it. Separate paragraphs with a blank line.',
 }
 export function fieldDescription(key, definition) {
   if (descriptions[key]) return descriptions[key]

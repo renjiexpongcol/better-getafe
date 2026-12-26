@@ -32,6 +32,7 @@ const pageKeywords = {
   '/help': 'faq faqs help support questions answers chat limit connect password verification code',
   '/legal/privacy': 'personal information data protection',
   '/legal/terms': 'terms conditions',
+  '/legal/cookies': 'cookies cache analytics visitor statistics browser storage',
 }
 
 const searchText = value => String(value || '').replace(/&/g, ' and ').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

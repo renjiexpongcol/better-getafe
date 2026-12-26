@@ -108,7 +108,7 @@ export const routeTitles = {
   '/legal/privacy': 'Privacy Policy',
   '/legal/terms': 'Terms of Use',
   '/legal': 'Legal and Policies',
-  '/legal/cookies': 'Cookies & Cache',
+  '/legal/cookies': 'Cookie Policy',
   '/departments': 'Departments & Offices',
   '/departments/:slug': 'Municipal Department',
   '/services': 'Municipal Services',

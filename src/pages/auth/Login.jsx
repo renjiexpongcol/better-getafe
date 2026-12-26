@@ -709,6 +709,8 @@ export default function Login() {
               </div>
             )}
 
+            {mode === 'register' && <p className="login-policy-note">Before you create an account, please read the <Link to="/legal/terms" target="_blank">Terms of Use</Link> and <Link to="/legal/privacy" target="_blank">Privacy Policy</Link>.</p>}
+
             <button type="submit" className="login-submit" disabled={loading || cooldown > 0}>
               {loading ? (
                 <><Loader2 size={18} className="spin" /> {mode === 'signin' ? 'Signing in…' : 'Creating account…'}</>
