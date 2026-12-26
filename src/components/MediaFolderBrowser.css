@@ -109,7 +109,6 @@
 .media-folder-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .media-folder-upload-hint { flex-basis: 100%; font-size: .72rem; font-weight: 500; text-align: center; }
 .media-folder-upload:has(input:disabled) { opacity: .65; cursor: default; }
-.cms-news-media-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .admin-portal.portal-v2 .cms-editor .media-folder-upload { color: var(--color-on-brand); font-size: .875rem; }
 .media-folder-upload:focus-within, .media-folder-search:focus-within {
   outline: 2px solid var(--color-brand-primary);

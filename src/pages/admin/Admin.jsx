@@ -28,6 +28,7 @@ const AdminLiveStreaming = lazy(() => import('../../components/AdminLiveStreamin
 const AdminDeveloperFeedback = lazy(() => import('../../components/AdminDeveloperFeedback'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import "../../citizen.css";
+import ArticleMediaField from "../../components/ArticleMediaField.jsx";
 import "./AdminDashboard.css";
 import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen, CalendarDays, Radio } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
@@ -1024,6 +1025,14 @@ export default function Admin() {
       ...(featuredWasRemoved ? { featured_image: '', featured_image_preview: '' } : {}),
     };
   });
+  // A photo without a file link cannot be shown or saved.
+  const isBlankGalleryImage = image => !image?.storage_path && !image?.media_id && !image?.url;
+  const galleryCount = (form.gallery_images || []).length;
+  const blankGalleryCount = (form.gallery_images || []).filter(isBlankGalleryImage).length;
+  const removeBlankGalleryImages = () => setForm(current => ({
+    ...current,
+    gallery_images: (current.gallery_images || []).filter(image => !isBlankGalleryImage(image)).map((image, position) => ({ ...image, position })),
+  }));
   const setFeaturedGalleryImage = index => setForm(current => {
     const image = (current.gallery_images || [])[index];
     if (!image?.storage_path) return current;
@@ -1115,9 +1124,9 @@ export default function Admin() {
       setNewsMediaUpload('');
     }
   };
-  const newsUploadControl = (target, label) => can('content.media.manage') && (
+  const newsUploadControl = (target, label, subject) => can('content.media.manage') && (
     <label className="media-folder-upload">
-      <Plus size={16} aria-hidden="true" />{newsMediaUpload === target ? 'Uploading…' : label}
+      <Plus size={16} aria-hidden="true" />{newsMediaUpload === target ? 'Uploading…' : label}<span className="sr-only"> {subject}</span>
       <input type="file" accept={target === 'featured-video' ? 'video/mp4,video/x-m4v,video/webm,video/quicktime' : 'image/jpeg,image/png,image/webp,image/avif'} multiple={target === 'gallery'}
         disabled={Boolean(newsMediaUpload) || saving} onChange={event => uploadNewsMedia(event, target)} />
     </label>
@@ -1444,37 +1453,37 @@ export default function Admin() {
             </fieldset>
             {form.content_type !== 'resolution' && <fieldset className="cms-form-section">
               <legend>Media</legend>
-            <div className="cms-news-media-actions">
-              <strong>Cover image</strong>
-              {newsUploadControl('featured', 'Upload cover image')}
-              <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedPickerOpen(true)}>Choose cover image</button>
+            <div className="article-media-grid">
+              <ArticleMediaField title="Cover image" help="Shown on news cards and at the top of the article." value={form.featured_image}
+                src={form.featured_image_preview || form.featured_image} disabled={Boolean(newsMediaUpload)}
+                onRemove={() => setForm(current => ({ ...current, featured_image: '', featured_image_preview: '' }))}>
+                {newsUploadControl('featured', 'Upload', 'cover image')}
+                <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedPickerOpen(true)}>Choose from library<span className="sr-only"> for the cover image</span></button>
+              </ArticleMediaField>
+              <ArticleMediaField kind="video" title="Article video" help="Optional. Shown below the article title." value={form.featured_video}
+                src={form.featured_video_preview || form.featured_video} disabled={Boolean(newsMediaUpload)}
+                onRemove={() => setForm(current => ({ ...current, featured_video: '', featured_video_preview: '' }))}>
+                {newsUploadControl('featured-video', 'Upload', 'article video')}
+                <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedVideoPickerOpen(true)}>Choose from library<span className="sr-only"> for the article video</span></button>
+              </ArticleMediaField>
             </div>
             {featuredPickerOpen && <MediaFolderPicker title="Choose cover image" kind="images" onClose={() => setFeaturedPickerOpen(false)} onSelect={([item]) => setFeaturedMedia(item)} />}
-            {form.featured_image && (
-              <img key={form.featured_image_preview || form.featured_image} className="cms-preview" src={form.featured_image_preview || form.featured_image} alt="Selected cover image" onError={(event) => { event.currentTarget.style.display = "none" }} />
-            )}
-            <div className="cms-news-media-actions">
-              <strong>Article video (shown below the title)</strong>
-              {newsUploadControl('featured-video', 'Upload article video')}
-              <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setFeaturedVideoPickerOpen(true)}>Choose article video</button>
-            </div>
             {featuredVideoPickerOpen && <MediaFolderPicker title="Choose article video" kind="videos" onClose={() => setFeaturedVideoPickerOpen(false)} onSelect={([item]) => setFeaturedVideo(item)} />}
-            {form.featured_video && <div className="cms-news-featured-video-preview">
-              <video key={form.featured_video_preview || form.featured_video} className="cms-preview" src={form.featured_video_preview || form.featured_video} controls preload="metadata" />
-              <button type="button" className="cms-gallery-danger" onClick={() => setForm(current => ({ ...current, featured_video: '', featured_video_preview: '' }))}>Remove article video</button>
-            </div>}
             <div className="cms-gallery-field">
               <div className="cms-gallery-header">
                 <div>
-                  <h2>Gallery images</h2>
-                  <p>Manage article images, captions, accessibility text, featured image, and display order.</p>
+                  <h3>Gallery images{galleryCount > 0 && <span className="cms-gallery-count">{galleryCount} {galleryCount === 1 ? 'photo' : 'photos'}</span>}</h3>
+                  <p>{galleryCount > 1 ? 'Drag photos to change their order. ' : ''}Removing a photo here keeps it in the Media Library.</p>
                 </div>
-                <div className="cms-news-media-actions">
-                  {newsUploadControl('gallery', 'Upload gallery images')}
-                  <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setGalleryLibraryOpen(true)}>Select from Media Library</button>
+                <div className="article-media-actions">
+                  {newsUploadControl('gallery', 'Upload', 'gallery images')}
+                  <button type="button" disabled={Boolean(newsMediaUpload)} onClick={() => setGalleryLibraryOpen(true)}>Choose from library<span className="sr-only"> for the gallery</span></button>
                 </div>
               </div>
-              <p className="cms-gallery-storage-note">Images use the existing Media Library and storage service. Removing an image here only detaches it from this article.</p>
+              {blankGalleryCount > 0 && <div className="cms-gallery-blank" role="status">
+                <p>{blankGalleryCount === 1 ? '1 photo is no longer linked to a file.' : `${blankGalleryCount} photos are no longer linked to a file.`} Remove {blankGalleryCount === 1 ? 'it' : 'them'} before saving, then add the photos again.</p>
+                <div className="article-media-actions"><button type="button" onClick={removeBlankGalleryImages}>Remove {blankGalleryCount} blank {blankGalleryCount === 1 ? 'photo' : 'photos'}</button></div>
+              </div>}
               {(form.gallery_images || []).length ? <div className="cms-gallery-grid" aria-label="Gallery images">
                 {(form.gallery_images || []).map((image, index) => {
                   const imageKey = galleryImageKey(image, index);
@@ -1520,7 +1529,7 @@ export default function Admin() {
                     </div>
                   </article>;
                 })}
-              </div> : <div className="cms-gallery-empty"><Images size={28} aria-hidden="true" /><strong>No gallery images yet</strong><p>Upload images or choose them from the Media Library.</p></div>}
+              </div> : <div className="cms-gallery-empty"><Images size={24} aria-hidden="true" /><p>No gallery images yet</p></div>}
             </div>
             {newsMediaUpload && <p role="status">Uploading {({ featured: 'the featured image', gallery: 'gallery images', content: 'article media' })[newsMediaUpload]}…</p>}
             {newsMediaError && <p className="media-folder-message" role="alert">{newsMediaError}</p>}
