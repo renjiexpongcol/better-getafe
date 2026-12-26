@@ -27,11 +27,12 @@ function ProviderCard({ provider, canManage, canConfigureSecret, busy, run, mult
   const selectedIds = new Set(provider.selectedModels.map(model => model.id))
   const managed = !multiProviderReady && provider.key !== 'openai'
 
-  const saveKey = () => run(async () => { await aiRequest(`/providers/${provider.key}/credential`, { method: 'PUT', body: JSON.stringify({ apiKey: apiKey.trim() }) }); setApiKey('') }, `${provider.label} API key saved securely. Run a test to confirm it works.`)
-  const disconnect = () => { if (window.confirm(`Disconnect ${provider.label}? Its saved API key will be removed and the provider disabled.`)) run(() => aiRequest(`/providers/${provider.key}/credential`, { method: 'DELETE' }), `${provider.label} disconnected.`) }
+  const saveKey = () => run(async () => { await aiRequest(`/providers/${provider.key}/credential`, { method: 'PUT', body: JSON.stringify({ apiKey: apiKey.trim() }) }); setApiKey(''); setTest(null); setModels(null) }, `${provider.label} API key saved securely. Run a test to confirm it works.`)
+  const disconnect = () => { if (window.confirm(`Disconnect ${provider.label}? Its saved API key will be removed and the provider disabled.`)) run(async () => { await aiRequest(`/providers/${provider.key}/credential`, { method: 'DELETE' }); setTest(null); setModels(null) }, `${provider.label} disconnected.`) }
   const patch = body => run(() => aiRequest(`/providers/${provider.key}`, { method: 'PUT', body: JSON.stringify(body) }), `${provider.label} updated.`)
   const discover = () => run(async () => { const body = await aiRequest(`/providers/${provider.key}/models`); setModels(body.models || []) }, null, false)
   const runTest = generation => run(async () => {
+    setTest(null)
     const body = await aiRequest(`/providers/${provider.key}/test`, { method: 'POST', body: JSON.stringify({ model: testModel, generation }) })
     setTest(body)
   }, generation ? `${provider.label} test request succeeded.` : `${provider.label} credential verified (no tokens used).`)

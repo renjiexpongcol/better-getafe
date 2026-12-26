@@ -14,14 +14,28 @@
 
 /* Events page calendar shares the same control sizes and mobile rhythm. */
 .public-event-calendar { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1fr); gap: 32px; margin-block: 24px 40px; padding: 24px; border: 1px solid var(--border, #cbd8e6); border-radius: var(--radius-panel, 8px); background: var(--color-surface, #fff); }
-.public-calendar-toggle, .public-calendar-head button, .public-event-calendar button { min-height: 44px; border: 1px solid #9eb1c6; border-radius: var(--radius-control, 6px); background: #fff; color: #123452; padding: 8px; font: inherit; cursor: pointer; }
+.public-calendar-toggle, .public-calendar-head button, .public-event-calendar button { box-sizing: border-box; min-height: 44px; border: 1px solid #9eb1c6; border-radius: var(--radius-control, 6px); background: #fff; color: #123452; padding: 8px; font: inherit; cursor: pointer; }
 .public-calendar-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .public-calendar-head h3 { margin: 0; }
 .public-calendar-head > div { display: flex; gap: 8px; }
 .public-calendar-weekdays, .public-calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
 .public-calendar-weekdays { margin-bottom: 8px; font-size: .8125rem; }
-.public-calendar-days button { display: grid; place-content: center; gap: 2px; box-sizing: border-box; width: min(44px, 100%); min-width: 0; height: auto; aspect-ratio: 1; min-height: 0; margin-inline: auto; padding: 0; border-color: transparent; border-radius: 50%; box-shadow: none; }
-.public-calendar-days button span { display: block; line-height: .6; }
+.public-calendar-days button { position: relative; display: grid; place-content: center; box-sizing: border-box; width: min(44px, 100%); min-width: 0; height: auto; aspect-ratio: 1; min-height: 0; margin-inline: auto; padding: 0; border-color: transparent; border-radius: 50%; box-shadow: none; }
+.public-calendar-dots { position: absolute; right: 0; bottom: 5px; left: 0; display: flex; justify-content: center; gap: 3px; }
+.public-event-calendar i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #1769aa; }
+.public-event-calendar i.is-holiday { background: #c2410c; }
+.public-calendar-days button[aria-pressed="true"] i { background: #fff; }
+.public-calendar-key { display: flex; gap: 20px; margin: 16px 0 0; color: #526a81; font-size: .875rem; }
+.public-calendar-key span { display: inline-flex; align-items: center; gap: 7px; }
+.public-event-calendar > div:last-child h3 { display: flex; align-items: center; min-height: 44px; margin: 0; }
+.public-event-calendar > div:last-child p { margin: 8px 0; line-height: 1.55; }
+.public-calendar-next { margin-top: 24px; }
+.public-calendar-next h4 { margin: 0 0 8px; }
+.public-calendar-next ul { margin: 0; padding: 0; list-style: none; }
+.public-event-calendar .public-calendar-next button { display: grid; gap: 2px; width: 100%; padding: 10px 0; border: 0; border-top: 1px solid var(--border, #cbd8e6); border-radius: 0; background: none; box-shadow: none; text-align: left; }
+.public-event-calendar .public-calendar-next button:hover strong { text-decoration: underline; }
+.public-calendar-next span { color: #526a81; font-size: .875rem; }
+.public-calendar-next strong { color: #194a78; font-weight: 600; overflow-wrap: anywhere; }
 .public-calendar-days button[aria-pressed="true"] { background: #123452; color: #fff; }
 .public-calendar-days button[aria-current="date"] { border: 2px solid #123452; }
 .event-group-title { margin: 32px 0 16px; font-size: 1.25rem; line-height: 1.3; }

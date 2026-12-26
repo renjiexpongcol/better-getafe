@@ -355,7 +355,7 @@ app.use(async (req, res, next) => {
     // nonce authorizes exactly that script without weakening the policy for
     // anything else, and survives whitespace changes that break a hash.
     res.locals.cspNonce = crypto.randomBytes(16).toString('base64');
-    res.setHeader('Content-Security-Policy', `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: https:; media-src 'self' https://*.blob.core.windows.net; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'nonce-${res.locals.cspNonce}' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'`);
+    res.setHeader('Content-Security-Policy', `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; child-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; frame-src 'self' https://*.cloudflarestream.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; img-src 'self' data: blob: https:; media-src 'self' https://*.blob.core.windows.net; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'nonce-${res.locals.cspNonce}' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; connect-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; font-src 'self' data: https:; form-action 'self'`);
   }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && /^\/api\//i.test(req.path)) {
     const cookies = readCookies(req.headers.cookie);
@@ -2393,7 +2393,10 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
         const until = new Date(Date.UTC(year, month, 1) - 8 * 60 * 60 * 1000);
         items = items.filter(n => ['event', 'meeting'].includes(n.content_type) && n.event_start_at && new Date(n.event_start_at) < until && new Date(n.event_end_at || n.event_start_at) >= from);
       }
-      if (query.day) items = items.filter(n => String(n.published_at || '').slice(0, 10) === query.day);
+      if (query.day) {
+        const from = new Date(`${query.day}T00:00:00+08:00`).getTime();
+        items = items.filter(n => { const time = new Date(n.published_at || NaN).getTime(); return time >= from && time < from + 24 * 60 * 60 * 1000; });
+      }
       if (query.published_month) items = items.filter(n => publicationMonth(n.published_at) === query.published_month);
       if (query.temporal === 'upcoming') {
         items = items.filter((n) => ['event', 'meeting'].includes(n.content_type) && n.event_start_at && new Date(n.event_end_at || n.event_start_at) >= now);
@@ -2493,6 +2496,9 @@ async function sendPublishedArticleImage(req, res, article, selector) {
   if (!key) return res.sendStatus(404);
   if (await redirectToPublishedMedia(req, res, key, { allowedTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] })) return;
   const controller = new AbortController();
+  // The stream pipeline adds its own listeners on top of the platform's; the
+  // number is fixed per response, so allow it instead of warning about a leak.
+  res.setMaxListeners(20);
   res.once('close', () => controller.abort());
   const deadline = setTimeout(() => controller.abort(), 15000);
   let source;
@@ -2536,6 +2542,9 @@ async function sendPublishedArticleAttachment(req, res, article, mediaId) {
     if (await redirectToPublishedMedia(req, res, key, { allowedTypes: [item.content_type], contentType: item.content_type, contentDisposition: disposition })) return;
   }
   const controller = new AbortController();
+  // The stream pipeline adds its own listeners on top of the platform's; the
+  // number is fixed per response, so allow it instead of warning about a leak.
+  res.setMaxListeners(20);
   res.once('close', () => controller.abort());
   const deadline = setTimeout(() => controller.abort(), 30000);
   let source;
@@ -2683,13 +2692,13 @@ app.patch("/api/news/:id/draft", admin, permission('content.news.manage'), async
     return res.status(422).json({ error: 'The draft revision is invalid.' });
   }
   try {
-    const article = await updateNewsArticle(req.params.id, body, { expectedVersion });
+    const article = await updateNewsArticle(req.params.id, body, { expectedVersion, draftOnly: true });
     if (!article) return res.status(404).json({ error: "Article not found." });
     await linkAiContentDraft(req.body, article, req.admin.id);
     await invalidatePublicNewsCaches();
     res.json(await decorate(article));
   } catch (error) {
-    if (error.code === 'DRAFT_CONFLICT') return res.status(409).json({ error: error.message, code: error.code });
+    if (['DRAFT_CONFLICT', 'ARTICLE_PUBLISHED'].includes(error.code)) return res.status(409).json({ error: error.message, code: error.code });
     console.error('Draft autosave failed:', error.message);
     res.status(500).json({ error: 'The draft could not be saved.' });
   }
@@ -2706,6 +2715,12 @@ app.post("/api/news/bulk", admin, permission('content.news.manage'), async (req,
     const { ids, action } = req.body || {};
     if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: "Select at least one article" });
     if (!['delete', 'published', 'draft'].includes(action)) return res.status(400).json({ error: "Unsupported bulk action" });
+    if (action === 'published') {
+      // The editor refuses to publish without these; bulk publishing must too.
+      const incomplete = (await getNewsArticles()).filter(item => ids.includes(item.id) && item.status !== 'published'
+        && ['title', 'excerpt', 'content'].some(field => !String(item[field] || '').trim()));
+      if (incomplete.length) return res.status(422).json({ error: `Add a title, excerpt and content before publishing: ${incomplete.slice(0, 3).map(item => item.title?.trim() || 'Untitled draft').join(', ')}${incomplete.length > 3 ? ` and ${incomplete.length - 3} more` : ''}.` });
+    }
     const count = await bulkUpdateNewsArticles(ids, action);
     await invalidatePublicNewsCaches();
     res.json({ count });

@@ -217,3 +217,5 @@
   .page-shell .service-directory-office-card { padding: 20px 0; gap: 12px; }
   .page-shell .news-page .news-card-body { padding: 20px; }
 }
+
+.page-shell .events-heading .public-calendar-toggle { padding-inline: 16px; }

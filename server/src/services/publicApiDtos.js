@@ -13,7 +13,7 @@ export const publicConfigKeys = Object.freeze([
   'publicData.enabled', 'publicData.disclaimer', 'publicData.featuredDatasets', 'publicData.featuredTopics',
   'authentication.registrationEnabled', 'authentication.passwordMinLength',
   'security.registrationCaptcha', 'security.contactCaptcha', 'security.recaptchaProvider', 'security.recaptchaVersion', 'security.recaptchaProjectId', 'security.recaptchaSiteKey',
-  'notifications.enabled', 'maintenance.enabled', 'maintenance.message', 'maintenance.expectedCompletion',
+  'notifications.enabled', 'notifications.toastDuration', 'notifications.toastPosition', 'maintenance.enabled', 'maintenance.message', 'maintenance.expectedCompletion',
 ])
 
 const text = (value, max = 4000) => typeof value === 'string' ? value.slice(0, max) : ''

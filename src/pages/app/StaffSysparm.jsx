@@ -4,6 +4,7 @@ import { lazy, useEffect, useRef, useState } from 'react'
 import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu, ShieldCheck, Radio } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { requestJson } from '../../services/apiTransport'
+import { MAX_UPLOAD_BYTES, UPLOAD_TIMEOUT_MS } from '../../services/uploadLimits'
 import { invalidateRouteRequestCache, routeRequest } from '../../services/routeRequests'
 import { useAuth } from '../../context/AuthContext'
 import { resolveModuleAccess } from '../../applicationModuleRegistry'
@@ -123,14 +124,14 @@ export default function StaffSysparm() {
     if (eventOrFile?.preventDefault) eventOrFile.preventDefault()
     const nextFile = eventOrFile instanceof File ? eventOrFile : requestFile
     if (!nextFile || !selectedRequest || operationRef.current) return
-    if (nextFile.size > 5 * 1024 * 1024 || !['application/pdf', 'image/jpeg', 'image/png'].includes(nextFile.type)) { setRequestError('Choose a PDF, JPEG, or PNG up to 5 MB.'); return }
+    if (nextFile.size > MAX_UPLOAD_BYTES || !['application/pdf', 'image/jpeg', 'image/png'].includes(nextFile.type)) { setRequestError('Choose a PDF, JPEG, or PNG up to 4 MB.'); return }
     operationRef.current = true
     const recordId = selectedRequest.id
     setUploadingFile(true)
     setRequestError('')
     setRequestNotice('')
     try {
-      await requestJson(`/staff/applications/${encodeURIComponent(selectedRequest.id)}/documents?name=${encodeURIComponent(nextFile.name)}`, { method: 'POST', headers: { 'Content-Type': nextFile.type }, body: nextFile })
+      await requestJson(`/staff/applications/${encodeURIComponent(selectedRequest.id)}/documents?name=${encodeURIComponent(nextFile.name)}`, { method: 'POST', headers: { 'Content-Type': nextFile.type }, body: nextFile, timeoutMs: UPLOAD_TIMEOUT_MS })
       if (currentRecordRef.current !== recordId) return
       setRequestFile(null)
       // Keep unsaved note/status while refreshing only the server record.

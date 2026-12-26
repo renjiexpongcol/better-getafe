@@ -9,6 +9,7 @@ import { fieldProfileSource } from '../data/serviceApplication';
 import {routeRequest, invalidateRouteRequestCache} from '../services/routeRequests';
 import {apiPath} from '../services/apiTransport';
 import {isPublicApiRequest} from '../services/securitySurfaces';
+import { MAX_UPLOAD_BYTES, UPLOAD_TIMEOUT_MS } from '../services/uploadLimits';
 
 export const esApi = (path, method = "GET", data, operationKey, options = {}) =>
   (method === 'GET' ? routeRequest(apiPath(path), { scope: isPublicApiRequest(apiPath(path)) ? 'public' : 'eservice', ttl: path === '/services' ? 60000 : 0, ...options }) : requestJson(path, {
@@ -600,6 +601,8 @@ export function OrderView({ order, staff = false, onRefresh }) {
   );
 }
 export async function uploadDocument(request, requirement, file, replaces) {
+  if (!["application/pdf", "image/png", "image/jpeg"].includes(file.type) || file.size > MAX_UPLOAD_BYTES)
+    throw new Error("Choose a PDF, PNG or JPEG file of up to 4 MB.");
   const response = await apiFetch(`/requests/${request.id}/documents`, {
     method: "POST",
     headers: {
@@ -611,9 +614,14 @@ export async function uploadDocument(request, requirement, file, replaces) {
       ...(replaces ? { "X-Replaces-Id": replaces } : {}),
     },
     body: file,
+    timeoutMs: UPLOAD_TIMEOUT_MS,
   });
-  const result = await response.json();
-  if (!response.ok)
-    throw new Error(result.error || "The document could not be uploaded.");
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result)
+    throw new Error(
+      response.status === 413
+        ? "This file is too large. Choose a file of up to 4 MB."
+        : typeof result?.error === "string" ? result.error : "The document could not be uploaded. Try again.",
+    );
   return result;
 }

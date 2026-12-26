@@ -13,6 +13,7 @@ import ResidentBusinesses from '../../components/ResidentBusinesses'
 import MobileVerification from '../../components/MobileVerification'
 import { normalizeMobile } from '../../data/residentContact'
 import ConfirmationDialog from '../../components/ConfirmationDialog'
+import { MAX_UPLOAD_BYTES } from '../../services/uploadLimits'
 
 // Kept as a route component for old bookmarks and legacy links. Resident
 // profile is now owned by CitizenLayout and opens as a modal on the current
@@ -98,6 +99,7 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > MAX_UPLOAD_BYTES) { setAvatarError('Choose a JPEG, PNG or WebP photo up to 4 MB.'); return }
     setAvatarBusy(true)
     setAvatarError('')
     try {
@@ -131,7 +133,7 @@ export const ProfileForm = forwardRef(function ProfileForm({ onClose }, ref) {
             <h2 id="profile-personal-information-title">Personal and contact information</h2>
             <p className="portal-muted">Keep your information current to make municipal applications easier. Your email is linked to your account.</p>
             <label className="profile-photo-button"><Camera size={16} aria-hidden="true" />{avatarBusy ? 'Uploading…' : 'Upload profile photo'}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadAvatar} disabled={avatarBusy} /></label>
-            <small className="profile-photo-help">JPEG, PNG or WebP · up to 5 MB</small>
+            <small className="profile-photo-help">JPEG, PNG or WebP · up to 4 MB</small>
             {avatarError && <p className="portal-error" role="alert">{avatarError}</p>}
           </div>
         </div>

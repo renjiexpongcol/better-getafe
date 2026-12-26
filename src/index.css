@@ -100,11 +100,6 @@ html::-webkit-scrollbar {
 .login-page.login-challenge-page { grid-template-columns:1fr !important; }
 .login-challenge-page .login-main { min-height:100vh; }
 .home-about-section { display:none; }
-.cms-toast { position:fixed; z-index:2500; display:flex; align-items:center; gap:18px; max-width:min(460px, calc(100vw - 32px)); padding:13px 16px; border:1px solid #b9e4cc; border-radius:var(--radius-panel); background:#e9f8ef; color:#12633e; box-shadow:0 12px 28px #0f27471c; font-size:.9rem; animation:toast-in .2s ease-out; }
-.cms-toast span { flex:1; }
-.cms-toast button { border:0; background:transparent; color:#12633e; padding:0 2px; font-size:1.3rem; line-height:1; cursor:pointer; }
-.toast-top-right { top:20px; right:20px; }.toast-top-center { top:20px; left:50%; transform:translateX(-50%); }.toast-bottom-right { bottom:20px; right:20px; }.toast-bottom-center { bottom:20px; left:50%; transform:translateX(-50%); }
-@keyframes toast-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; } }
 .article-content { max-width:1120px; }
 .article-content h1 { max-width:1000px; }
 .article-image { max-height:540px; }

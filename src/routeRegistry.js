@@ -132,6 +132,7 @@ export const APP_MODULE_PATHS = freeze({
 
 const SETTINGS_SLUGS = freeze({
   general: 'general',
+  homepage: 'homepage',
   contact: 'contact',
   database: 'database',
   portalDatabase: 'portal-database',

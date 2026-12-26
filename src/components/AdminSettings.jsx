@@ -12,6 +12,7 @@ import { ROUTES } from '../routeRegistry'
 import ConfirmationDialog from './ConfirmationDialog'
 import ModalDialog from './ModalDialog'
 import { normalizePublicError } from '../services/publicError'
+import AdminToast from './AdminToast.jsx'
 import './AdminSettings.css'
 
 const sources = { database: 'Saved', 'secret-manager': 'Secure storage', environment: 'Managed by environment', 'unavailable-secret':'Original encryption key required' }
@@ -83,7 +84,7 @@ function useUnsavedSettingsWarning(enabled) {
   }, [enabled])
 }
 
-export default function AdminSettings({ category = 'general', settings, settingsLoading, setSettings, onSaved }) {
+export default function AdminSettings({ category = 'general', settings, settingsLoading, setSettings, toastPosition, toastDuration }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const [patch, setPatch] = useState({})
@@ -139,15 +140,10 @@ export default function AdminSettings({ category = 'general', settings, settings
     setLoading(true)
     request(`/${activeTab}`, { signal: controller.signal })
       .then(body => { if (active) (activeTab === 'history' ? setHistory : setStatus)(body) })
-      .catch(error => { if (active && error?.name !== 'AbortError') setMessage({ error: true, text: error.message }) })
+      .catch(error => { if (active && error?.name !== 'AbortError') setMessage({ error: true, type: 'load-error', text: error.message }) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false; controller.abort('settings-view-changed') }
   }, [activeTab])
-  useEffect(() => {
-    if (!message || message.error) return
-    const timer = window.setTimeout(() => setMessage(null), 5000)
-    return () => window.clearTimeout(timer)
-  }, [message])
 
   const run = async (operation, onError) => {
     setBusy(true); setMessage(null)
@@ -184,7 +180,6 @@ export default function AdminSettings({ category = 'general', settings, settings
       if (Number.isInteger(warningMinutes)) window.dispatchEvent(new CustomEvent('auth-session-warning-minutes', { detail: { minutes: warningMinutes } }))
       if (activeTab === 'authentication') window.dispatchEvent(new Event('auth-session-policy-changed'))
       setMessage({ type: 'success', text: 'Your settings have been saved.' })
-      onSaved?.('Changes saved')
     })
   }
 
@@ -253,10 +248,11 @@ export default function AdminSettings({ category = 'general', settings, settings
       <div><h2 id="settings-category-title">{categoryLabels[activeTab]}</h2><p>{categoryDescriptions[activeTab]}</p></div>
       {activeTab === 'email' && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => showTemplate(true)}><Mail size={15} aria-hidden="true" /> Email templates</button>}
     </header>
-    {message && <div className={`settings-message ${message.error ? 'is-error' : ''} ${message.type ? `is-${message.type}` : ''}`} role={message.error ? 'alert' : 'status'} aria-live={message.error ? 'assertive' : 'polite'}>
-      <span className="settings-message-icon">{message.error ? <Info size={18} /> : message.type === 'success' ? <CheckCircle2 size={19} /> : <Info size={18} />}</span><span className="settings-message-copy"><strong>{message.error ? message.type === 'connection-error' ? 'Connection test failed' : 'Unable to save changes' : message.type === 'success' ? 'Changes saved' : 'Configuration priority'}</strong><span>{message.text}</span></span>
-      <button type="button" aria-label="Dismiss message" onClick={() => setMessage(null)} data-icon-button="ghost"><X size={14} /></button>
-    </div>}
+    <AdminToast position={toastPosition} duration={toastDuration} onDismiss={() => setMessage(null)} notice={message && {
+      text: message.text,
+      tone: message.error ? 'error' : message.type === 'success' ? 'success' : 'info',
+      title: message.type === 'connection-error' ? 'Connection test failed' : message.type === 'load-error' ? 'Unable to load status' : message.error ? 'Unable to save changes' : message.type === 'success' ? 'Changes saved' : 'Configuration priority',
+    }}/>
     {activeTab === 'status' ? <SettingsSection title="System status" description="Service health and the latest connection checks." icon={sectionIcon('status')}>
       {loading ? <p className="settings-empty" role="status">Loading service status…</p> : <div className="settings-status">{Object.entries(status).map(([name, service]) =>
         <article key={name}><div><h3>{serviceLabels[name] || categoryLabels[name] || name}</h3>

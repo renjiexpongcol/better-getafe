@@ -12,10 +12,11 @@ const editorContent = value => {
   if (/<\/?[a-z][^>]*>/i.test(text)) return text
   return `<p>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>`
 }
-export default function AdminDestinations({ canManageMedia }) {
+export default function AdminDestinations({ canManageMedia, onNotice }) {
   const [items, setItems] = useState([])
   const [form, setForm] = useState(null)
-  const [notice, setNotice] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [offset, setOffset] = useState(0)
@@ -29,18 +30,18 @@ export default function AdminDestinations({ canManageMedia }) {
   const load = async () => { const data = await destinationRequest(`/api/admin/destinations?offset=${offset}`); setItems(data.items); setTotal(data.total) }
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    destinationRequest(`/api/admin/destinations?offset=${offset}`, { signal: controller.signal }).then(data => { setItems(data.items); setTotal(data.total) }).catch(error => { if (error.name !== 'AbortError') setNotice(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    setLoading(true); setLoadError('')
+    destinationRequest(`/api/admin/destinations?offset=${offset}`, { signal: controller.signal }).then(data => { setItems(data.items); setTotal(data.total) }).catch(error => { if (error.name !== 'AbortError') setLoadError(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [offset])
+  }, [offset, attempt])
   const field = key => ({ value: form[key], onChange: event => setForm({ ...form, [key]: event.target.value }) })
   const save = async event => {
-    event.preventDefault(); setNotice('')
-    if (form.published && !form.featuredImage) { setNotice('Select a verified Media Library image before publishing.'); return }
-    if (form.published && !String(form.imageAlt || '').trim()) { setNotice('Write meaningful alt text before publishing.'); return }
+    event.preventDefault()
+    if (form.published && !form.featuredImage) { onNotice('Select a verified Media Library image before publishing.', 'error'); return }
+    if (form.published && !String(form.imageAlt || '').trim()) { onNotice('Write meaningful alt text before publishing.', 'error'); return }
     setBusy(true)
-    try { await destinationRequest(`/api/admin/destinations${form.id ? `/${encodeURIComponent(form.id)}` : ''}`, { method: form.id ? 'PUT' : 'POST', body: JSON.stringify(form) }); setForm(null); await load(); setNotice('Destination saved.') }
-    catch (error) { setNotice(error.message) } finally { setBusy(false) }
+    try { await destinationRequest(`/api/admin/destinations${form.id ? `/${encodeURIComponent(form.id)}` : ''}`, { method: form.id ? 'PUT' : 'POST', body: JSON.stringify(form) }); setForm(null); await load(); onNotice('Destination saved.') }
+    catch (error) { onNotice(error.message, 'error') } finally { setBusy(false) }
   }
   const remove = async item => {
     await confirm({
@@ -49,12 +50,12 @@ export default function AdminDestinations({ canManageMedia }) {
       confirmLabel: 'Delete destination',
       onConfirm: async () => {
         setBusy(true)
-        try { await destinationRequest(`/api/admin/destinations/${encodeURIComponent(item.id)}`, { method: 'DELETE' }); await load(); setNotice('Destination deleted.') }
+        try { await destinationRequest(`/api/admin/destinations/${encodeURIComponent(item.id)}`, { method: 'DELETE' }); if (items.length === 1 && offset > 0) setOffset(value => Math.max(0, value - 100)); else await load(); onNotice('Destination deleted.') }
         finally { setBusy(false) }
       },
     })
   }
-  return <section><div className="cms-title"><h1>Discover Getafe</h1><button onClick={() => { setForm({ ...blank }); setNotice('') }} disabled={busy}>Create destination</button></div><p>Review destination information and choose a verified Media Library photo before publishing. Lower display orders appear first.</p>{notice && <p role="status">{notice}</p>}
+  return <section><div className="cms-title"><h1>Discover Getafe</h1><button onClick={() => { setForm({ ...blank }) }} disabled={busy}>Create destination</button></div><p>Review destination information and choose a verified Media Library photo before publishing. Lower display orders appear first.</p>
     {form ? <form className="cms-editor" onSubmit={save}><h2>{form.id ? 'Edit destination' : 'New destination'}</h2><fieldset disabled={busy} style={{ border: 0, padding: 0 }}>
       <label>Title<input required maxLength={200} {...field('title')}/></label>
       <label>Slug<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={200} {...field('slug')}/></label>
@@ -62,7 +63,7 @@ export default function AdminDestinations({ canManageMedia }) {
       <div className="destination-description-editor"><strong>Full description</strong><RichContentEditor value={editorContent(form.fullDescription)} editorRef={destinationContentRef} onChange={value => setForm(current => ({ ...current, fullDescription: value }))} disabled={busy} allowMedia={false} figureImages onBrowseLibrary={canManageMedia ? () => setInlineImagePickerOpen(true) : undefined} />
         {inlineImagePickerOpen && <MediaFolderPicker title="Insert a numbered figure" kind="images" onClose={() => setInlineImagePickerOpen(false)} onSelect={([item]) => {
           const editor = destinationContentRef.current
-          if (!editor || !item?.id || !item.content_type?.startsWith('image/')) { setNotice('Choose an image from the Media Library to insert it into the description.'); setInlineImagePickerOpen(false); return }
+          if (!editor || !item?.id || !item.content_type?.startsWith('image/')) { onNotice('Choose an image from the Media Library to insert it into the description.', 'error'); setInlineImagePickerOpen(false); return }
           let figureNumber = 1
           editor.state.doc.descendants(node => { if (node.type.name === 'destinationFigure') figureNumber += 1 })
           editor.chain().focus().insertContent([{ type: 'destinationFigure', attrs: { src: item.preview_url || item.url || '', alt: item.original_filename || '', 'data-news-media': item.id, figureNumber, caption: '' } }, { type: 'paragraph' }]).run()
@@ -123,6 +124,6 @@ export default function AdminDestinations({ canManageMedia }) {
       <label><span><input type="checkbox" checked={form.featured} onChange={event => setForm({ ...form, featured: event.target.checked })}/> Featured on homepage</span></label>
       <label><span><input type="checkbox" checked={form.published} onChange={event => setForm({ ...form, published: event.target.checked })}/> Published</span></label>
       <div className="discover-admin-actions"><button type="submit">Save destination</button><button type="button" onClick={() => setForm(null)}>Cancel</button></div>
-    </fieldset></form> : loading ? <p role="status">Loading destinations…</p> : <><div className="discover-admin-list">{items.map(item => <article key={item.id}><div><strong>{item.title}</strong><small>{item.published ? 'Published' : 'Draft'} · Order {item.displayOrder}{item.featured ? ' · Featured' : ''}</small></div><div className="discover-admin-actions"><button disabled={busy} onClick={() => setForm({ ...item })} aria-label={`Edit ${item.title}`}>Edit</button><button disabled={busy} onClick={() => remove(item)} aria-label={`Delete ${item.title}`}>Delete</button></div></article>)}</div>{!items.length && <p>No destinations yet. Create one to get started.</p>}<div className="discover-admin-actions">{offset > 0 && <button onClick={() => setOffset(offset - 100)}>Previous</button>}{offset + items.length < total && <button onClick={() => setOffset(offset + 100)}>Next</button>}</div></>}
+    </fieldset></form> : loading ? <p role="status">Loading destinations…</p> : loadError ? <div role="alert"><p>{loadError}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button></div> : <><div className="discover-admin-list">{items.map(item => <article key={item.id}><div><strong>{item.title}</strong><small>{item.published ? 'Published' : 'Draft'} · Order {item.displayOrder}{item.featured ? ' · Featured' : ''}</small></div><div className="discover-admin-actions"><button disabled={busy} onClick={() => setForm({ ...item })} aria-label={`Edit ${item.title}`}>Edit</button><button disabled={busy} onClick={() => remove(item)} aria-label={`Delete ${item.title}`}>Delete</button></div></article>)}</div>{!items.length && <p>No destinations yet. Create one to get started.</p>}<div className="discover-admin-actions">{offset > 0 && <button onClick={() => setOffset(offset - 100)}>Previous</button>}{offset + items.length < total && <button onClick={() => setOffset(offset + 100)}>Next</button>}</div></>}
   {confirmationDialog}</section>
 }

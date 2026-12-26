@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { usePublicConfig } from '../../context/PublicConfig'
 import { passwordPassesPolicy } from '../../passwordPolicy'
 import { citizenApi } from '../../services/citizenData'
+import { MAX_UPLOAD_BYTES } from '../../services/uploadLimits'
 import { useBarangays } from '../../hooks/usePublicResource'
 import StableAvatar from '../../components/StableAvatar'
 import ModalDialog from '../../components/ModalDialog'
@@ -99,7 +100,7 @@ export default function Setup() {
       setContactValidationVisible(true)
       if (!validMobile(form.mobile) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return
     }
-    if (!valid()) { setError(step === 3 ? `Use 12 to 128 characters with uppercase, lowercase, a number, and a symbol. Avoid common passwords. Both passwords must match.` : 'Please complete the required fields. A valid mobile number (10–15 digits) is required for Google accounts.'); return }
+    if (!valid()) { setError(step === 3 ? `Use ${minimumPasswordLength} to 128 characters with uppercase, lowercase, a number, and a symbol. Avoid common passwords. Both passwords must match.` : 'Please complete the required fields. A valid mobile number (10–15 digits) is required for Google accounts.'); return }
     if (step === 1 && verificationOptions?.mobileVerificationRequired && !mobileVerified) { setContactValidationVisible(true); return }
     if (step < steps.length - 1 && step !== 1 && (step !== 3 || passwordSet)) {
       setStep(step === 2 && passwordSet ? 4 : step + 1)
@@ -144,7 +145,7 @@ export default function Setup() {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) { setError('Upload a JPEG, PNG, or WebP photo up to 5 MB.'); return }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > MAX_UPLOAD_BYTES) { setError('Upload a JPEG, PNG, or WebP photo up to 4 MB.'); return }
     setPhoto({ url: URL.createObjectURL(file), file })
   }
 

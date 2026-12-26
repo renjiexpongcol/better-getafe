@@ -1,6 +1,6 @@
 import RecordNavigation from '../../components/RecordNavigation';
 import { useParams, Link } from "react-router-dom";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import AppPage from "./AppPage";
 import { billingStatus } from "../../data/businessBillingWorkflow";
 import {
@@ -29,13 +29,23 @@ export default function Ebilling() {
       [kind],
     );
   const [statements, setStatements] = useState(null);
-  const view = async (id) => {
+  const viewTurn = useRef(0);
+  const view = async (account) => {
+    const turn = ++viewTurn.current;
+    state.setError("");
     try {
-      setStatements(await esApi(`/billing/accounts/${id}/statements`));
+      const result = await esApi(`/billing/accounts/${account.id}/statements`);
+      if (turn === viewTurn.current) setStatements({ kind, account, items: result.items });
     } catch (e) {
-      state.setError(e.message);
+      if (turn === viewTurn.current) state.setError(e.message);
     }
   };
+  const orders = (state.data?.orders || []).filter(
+    (order) =>
+      kind === "all" ||
+      kind === "payment_order" ||
+      order.account_type?.toLowerCase() === kind,
+  );
   return (
     <AppPage title="Billing and payment">
       <section className="es-workspace"><RecordNavigation kind="payments"/>
@@ -117,7 +127,7 @@ export default function Ebilling() {
                     {label(account.account_type)} · {account.account_number}
                   </strong>
                   <p>{account.property_identifier}</p>
-                  <button onClick={() => view(account.id)}>
+                  <button onClick={() => view(account)}>
                     View statements
                   </button>
                 </section>
@@ -133,9 +143,10 @@ export default function Ebilling() {
                     : "No billing accounts are linked to your profile."}
               </p>
             )}
-            {statements && (
+            {statements?.kind === kind && (
               <section>
-                <h2>Statements</h2>
+                <h2>Statements for {statements.account.account_number}</h2>
+                {!statements.items.length && <p>No statements have been issued for this account.</p>}
                 {statements.items.map((statement) => (
                   <p key={statement.id}>
                     {statement.period} · {money(statement.total)} · Balance{" "}
@@ -156,13 +167,7 @@ export default function Ebilling() {
             )}
             <h2>Payment orders</h2>
             <ul className="es-links">
-              {state.data.orders
-                .filter(
-                  (order) =>
-                    kind === "all" ||
-                    kind === "payment_order" ||
-                    order.account_type?.toLowerCase() === kind,
-                )
+              {orders
                 .map((order) => (
                   <li key={order.id}>
                     <Link to={`/app/e-payment/${order.id}`}>
@@ -172,7 +177,7 @@ export default function Ebilling() {
                   </li>
                 ))}
             </ul>
-            {!state.data.orders.length && (
+            {!orders.length && (
               <p>No payment orders have been issued.</p>
             )}
           </>

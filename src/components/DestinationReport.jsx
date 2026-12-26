@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from 'react'
 import { Paperclip, X } from 'lucide-react'
 import { securityFetch } from '../services/securityFetch.js'
+import { MAX_EMBEDDED_UPLOAD_BYTES } from '../services/uploadLimits.js'
 import ReportModal from './ReportModal'
 
 const reasons = ['Outdated information', 'Incorrect information', 'Image or caption issue']
 const attachmentTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
-const maxAttachmentBytes = 5 * 1024 * 1024
 
 export default function DestinationReport({ title }) {
   const titleId = useId()
@@ -70,8 +70,8 @@ export default function DestinationReport({ title }) {
     setAttachmentError('')
     setAttachment(null)
     if (!file) return
-    if (!attachmentTypes.has(file.type) || file.size > maxAttachmentBytes) {
-      setAttachmentError('Choose a JPG, PNG, WEBP, or PDF file smaller than 5 MB.')
+    if (!attachmentTypes.has(file.type) || file.size > MAX_EMBEDDED_UPLOAD_BYTES) {
+      setAttachmentError('Choose a JPG, PNG, WEBP, or PDF file up to 3 MB.')
       event.target.value = ''
       return
     }
@@ -122,7 +122,7 @@ export default function DestinationReport({ title }) {
         <div className="destination-report-attachment">
           <label htmlFor="destination-report-file"><Paperclip size={16} aria-hidden="true" /> Attach a file <span>(optional)</span></label>
           <input ref={attachmentInputRef} id="destination-report-file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={sending} onChange={selectAttachment} />
-          <small>JPG, PNG, WEBP, or PDF · up to 5 MB</small>
+          <small>JPG, PNG, WEBP, or PDF · up to 3 MB</small>
           {attachment && <div className="destination-report-selected-file"><span>{attachment.name} · {(attachment.size / 1024 / 1024).toFixed(1)} MB</span><button type="button" aria-label="Remove attachment" disabled={sending} onClick={() => { setAttachment(null); setAttachmentError(''); if (attachmentInputRef.current) attachmentInputRef.current.value = '' }}><X size={15} aria-hidden="true" /></button></div>}
           {attachmentError && <p className="destination-report-attachment-error" role="alert">{attachmentError}</p>}
         </div>

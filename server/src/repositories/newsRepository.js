@@ -142,10 +142,15 @@ export async function createNewsArticle(b, author_id) {
   return article;
 }
 
-export async function updateNewsArticle(articleId, b, { expectedVersion = null } = {}) {
+export async function updateNewsArticle(articleId, b, { expectedVersion = null, draftOnly = false } = {}) {
   const allNews = await getNewsArticles();
   const existing = allNews.find(n => n.id === articleId);
   if (!existing) return null;
+  // Autosave must never take a public story offline. Moving one back to draft is
+  // a deliberate save through the normal update.
+  if (draftOnly && existing.status === 'published') {
+    throw Object.assign(new Error('This story is already published. Use Publish changes to update it.'), { status: 409, code: 'ARTICLE_PUBLISHED' });
+  }
 
   // Draft autosaves can omit immutable editor metadata. Resolve the type once
   // and use it for both slug policy and persistence so a resolution stays one.
@@ -170,7 +175,7 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null }
     const update = async (connection) => {
       const [rows, result] = await connection.execute(
         `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, featured_video=?, gallery_images=?, category_id=?, content_origin=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, send_to_newsletter=?, autosave_version=autosave_version+1, last_autosaved_at=?
-         WHERE id=?${expectedVersion === null ? '' : ' AND autosave_version=?'}`,
+         WHERE id=?${expectedVersion === null ? '' : ' AND autosave_version=?'}${draftOnly ? " AND status<>'published'" : ''}`,
         [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", b.featured_video ?? existing.featured_video ?? "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, placement.send_to_newsletter, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
       );
       if (!result.rowCount) throw Object.assign(new Error('This draft was changed in another window. Reload it before saving.'), { status: 409, code: 'DRAFT_CONFLICT' });
@@ -241,8 +246,11 @@ export async function bulkUpdateNewsArticles(articleIds, action) {
       return result.affectedRows || 0;
     }
     if (!['published', 'draft'].includes(action)) throw new Error('Unsupported bulk action');
-    const publishedAt = action === 'published' ? now() : null;
-    const [result] = await pool.execute(`UPDATE news SET status=?, published_at=?, updated_at=? WHERE id IN (${placeholders})`, [action, publishedAt, now(), ...ids]);
+    // Stories that are already public keep their original publication date.
+    const updated = now();
+    const [result] = action === 'published'
+      ? await pool.execute(`UPDATE news SET status='published', published_at=COALESCE(published_at,?), updated_at=? WHERE id IN (${placeholders})`, [updated, updated, ...ids])
+      : await pool.execute(`UPDATE news SET status='draft', published_at=NULL, updated_at=? WHERE id IN (${placeholders})`, [updated, ...ids]);
     return result.affectedRows || 0;
   }
 
@@ -257,5 +265,5 @@ export async function bulkUpdateNewsArticles(articleIds, action) {
       : article);
   } else throw new Error('Unsupported bulk action');
   await saveLocalDb(db);
-  return action === 'delete' ? before - db.news.length : ids.filter((id) => before !== db.news.length && selected.has(id)).length;
+  return action === 'delete' ? before - db.news.length : db.news.filter((article) => selected.has(article.id)).length;
 }

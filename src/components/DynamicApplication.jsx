@@ -14,7 +14,7 @@ export function RequirementDocuments({ request, editable, busy, upload }) {
         {current && <p><a href={`/api/requests/${request.id}/documents/${current.id}`} target="_blank" rel="noreferrer">{current.original_filename}</a> · {label(current.status)}{current.review_reason && ` · ${current.review_reason}`}</p>}</div>
         {editable && <label>{current ? 'Replace document' : 'Upload document'}<input type="file" accept="application/pdf,image/png,image/jpeg" disabled={busy} onChange={event => { upload(requirement, event.target.files[0], current); event.target.value = ''; }} /></label>}</div>;
     }) : <p>No attachments are required.</p>}
-    {editable && request.requirements.length > 0 && <small>PDF, PNG or JPEG. Maximum 10 MB per document.</small>}
+    {editable && request.requirements.length > 0 && <small>PDF, PNG or JPEG. Maximum 4 MB per document.</small>}
   </section>;
 }
 export default function DynamicApplication({ request, onRefresh, onSubmitted }) {
@@ -22,9 +22,13 @@ export default function DynamicApplication({ request, onRefresh, onSubmitted }) 
   const [values, setValues] = useState(request.values || {});
   const [operation, setOperation] = useState('Saving…');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [autosaving, setAutosaving] = useState(false);
   const [declaration, setDeclaration] = useState(false), [dirty, setDirty] = useState(false);
   const [availability, setAvailability] = useState(null), [availabilityError, setAvailabilityError] = useState(''), [availabilityRevision, setAvailabilityRevision] = useState(0), [appointmentAttempted, setAppointmentAttempted] = useState(false);
   const [appointment, setAppointment] = useState(request.draft_context?.appointment || { date: '', time: '', reason: '', contact: request.applicant_snapshot?.mobile || '' });
+  // Saves run one at a time and send the latest answers, so typing during a
+  // save is never lost and two saves never use the same version.
+  const latest = useRef({ values, appointment }), edits = useRef(0), saves = useRef(Promise.resolve());
   const form = useRef(null), version = useRef(request.version), heading = useRef(null);
   const groups = applicationSections(request.fields);
   const sections = [{ name: 'Applicant information', fields: groups.find(group => group.name === 'Applicant information')?.fields || [] }, { name: 'Documents', documents: true }, ...groups.filter(group => group.name !== 'Applicant information'), ...(request.status === 'DRAFT' && request.settings_snapshot?.appointment_required ? [{ name: 'Appointment', appointment: true }] : []), { name: 'Review', review: true }];
@@ -43,11 +47,17 @@ export default function DynamicApplication({ request, onRefresh, onSubmitted }) 
     esApi(`/requests/${request.id}/appointment-availability`).then(result => { if (active) setAvailability(result); }).catch(err => { if (active) setAvailabilityError(err.message); });
     return () => { active = false; };
   }, [request.id, request.status, request.settings_snapshot?.appointment_required, availabilityRevision, appointment.date]);
-  const changeAppointment = next => { setAppointment(next); setDirty(true); setNotice(''); };
-  const update = next => { setValues(next); setDirty(true); setNotice(''); };
-  const persist = async next => {
-    const saved = await esApi(`/requests/${request.id}/draft`, 'PATCH', { version: version.current, values, draft_step: next, appointment });
-    version.current = saved.version; setDirty(false); return saved;
+  const edited = change => { latest.current = { ...latest.current, ...change }; edits.current += 1; setDirty(true); setNotice(''); setError(''); };
+  const changeAppointment = next => { setAppointment(next); edited({ appointment: next }); };
+  const update = next => { setValues(next); edited({ values: next }); };
+  const persist = next => {
+    const result = saves.current.then(async () => {
+      const started = edits.current;
+      const saved = await esApi(`/requests/${request.id}/draft`, 'PATCH', { version: version.current, ...latest.current, draft_step: next });
+      version.current = saved.version; if (edits.current === started) setDirty(false); return saved;
+    });
+    saves.current = result.catch(() => {});
+    return result;
   };
   const save = async next => {
     setOperation('Saving…'); setBusy(true); setError('');
@@ -55,9 +65,15 @@ export default function DynamicApplication({ request, onRefresh, onSubmitted }) 
     catch (err) { setError(`${err.message} Your last saved draft is preserved.`); }
     finally { setBusy(false); }
   };
+  const autosave = async () => {
+    setAutosaving(true);
+    try { await persist(step); }
+    catch (err) { setError(`${err.message} Your last saved draft is preserved.`); }
+    finally { setAutosaving(false); }
+  };
   useEffect(() => {
     if (!dirty || busy || error) return;
-    const timer = window.setTimeout(() => save(step), 1200);
+    const timer = window.setTimeout(autosave, 1200);
     return () => window.clearTimeout(timer);
   }, [values, appointment, dirty, busy, step, error]);
   useEffect(() => {
@@ -99,7 +115,7 @@ export default function DynamicApplication({ request, onRefresh, onSubmitted }) 
   };
   return <form ref={form} onSubmit={submit} className="es-application" aria-busy={busy || undefined}>
     <ol className="es-application-steps" aria-label="Application progress">{sections.map((section, index) => <li key={section.name} aria-current={index === step ? 'step' : undefined}><span>{index + 1}</span>{section.name}</li>)}</ol>
-    <Feedback error={error} notice={busy ? '' : notice} /><p className="es-save-state" role="status">{busy ? operation : dirty ? 'Unsaved changes' : request.status === 'DRAFT' ? 'Draft saved' : 'Changes saved'}</p><div className="es-step-heading"><p>Step {step + 1} of {sections.length}</p><h2 ref={heading} tabIndex={-1}>{current.name}</h2></div>
+    <Feedback error={error} notice={busy ? '' : notice} /><p className="es-save-state" role="status">{busy ? operation : autosaving ? 'Saving…' : dirty ? 'Unsaved changes' : request.status === 'DRAFT' ? 'Draft saved' : 'Changes saved'}</p><div className="es-step-heading"><p>Step {step + 1} of {sections.length}</p><h2 ref={heading} tabIndex={-1}>{current.name}</h2></div>
     {step === 0 && <><dl className="es-metadata"><div><dt>Applicant</dt><dd>{snapshot.full_name || 'See your account profile'}</dd></div><div><dt>Email</dt><dd>{snapshot.email || 'See your account profile'}</dd></div></dl><p className="es-profile-note">Account details are filled in where available. <Link to="/app/profile">Update your profile</Link></p></>}
     {current.fields && <DynamicFields fields={current.fields} values={values} setValues={update} disabled={busy} />}
     {current.documents && <RequirementDocuments request={request} editable busy={busy} upload={upload} />}

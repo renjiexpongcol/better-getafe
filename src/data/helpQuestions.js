@@ -108,7 +108,7 @@ export const HELP_GROUPS = [
       {
         id: 'services-files',
         question: 'What files can I upload with an application?',
-        answer: ['You can upload PDF, PNG or JPEG files of up to 10 MB each. If a file is too large, scan it at a lower quality or save it as a smaller PDF.'],
+        answer: ['You can upload PDF, PNG or JPEG files of up to 4 MB each. If a file is too large, scan it at a lower quality or save it as a smaller PDF.'],
       },
       {
         id: 'services-barangay-clearance',
