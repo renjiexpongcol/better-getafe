@@ -90,6 +90,7 @@ const bodyFields = {
   '/api/admin/api-keys/:id': ['description', 'scopes', 'ipAllowlist', 'enabled'],
   '/api/admin/api-keys/:id/rotate': [],
   '/api/admin/api-keys/:id/revoke': [],
+  '/api/contact': ['firstName', 'lastName', 'mobile', 'email', 'message', 'website', 'ticket', 'code'],
   '/api/businesses': ['business_name', 'trade_name', 'ownership_type', 'address'],
   '/api/businesses/:id': ['business_name', 'trade_name', 'ownership_type', 'address'],
   '/api/payment-orders/:id/payment-submissions': ['method', 'reference', 'amount'],

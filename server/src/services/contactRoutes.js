@@ -3,7 +3,9 @@ import { config } from '../config/index.js';
 import { createContactMessage } from '../repositories/contactMessagesRepository.js';
 import { stateKey, stateTransaction } from './authState.js';
 import { resolveClient } from './trafficProtection.js';
+import { createContactChallenge, verifyContactChallenge } from './contactChallenge.js';
 import { sendContactAcknowledgement, sendEmail } from './email.js';
+import { supportReplyAddress } from './emailSenders.js';
 import { verifyRecaptchaToken } from './recaptchaVerification.js';
 
 const windows = { short: 10 * 60 * 1000, daily: 24 * 60 * 60 * 1000 };
@@ -47,54 +49,8 @@ function referenceNumber() {
   return `GETAFE-CON-${new Date().getFullYear()}-${token}`;
 }
 
-function getDiscordWebhook() {
-  const value = String(process.env.DISCORD_WEBHOOK_URL || '').trim();
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' || url.hostname !== 'discord.com' || !/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(url.pathname)) return null;
-    return url.toString();
-  } catch {
-    return null;
-  }
-}
-
-async function sendContactToDiscord({ reference, name, email, category, subject, message, submittedAt }) {
-  const webhook = getDiscordWebhook();
-  if (!webhook) return false;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
-  try {
-    const response = await fetch(webhook, {
-      method: 'POST',
-      redirect: 'error',
-      signal: controller.signal,
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        allowed_mentions: { parse: [] },
-        embeds: [{
-          title: 'New website contact message',
-          color: 15418713,
-          fields: [
-            { name: 'Reference', value: reference, inline: true },
-            { name: 'Name', value: name.slice(0, 256), inline: true },
-            { name: 'Email', value: email.slice(0, 256), inline: true },
-            { name: 'Category', value: category.slice(0, 1024), inline: true },
-            { name: 'Subject', value: subject.slice(0, 1024), inline: true },
-            { name: 'Message', value: message.slice(0, 3500), inline: false },
-          ],
-          footer: { text: 'Better Getafe Portal contact form' },
-          timestamp: submittedAt.toISOString(),
-        }],
-      }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
+const singleLine = value => text(value).replace(/[\s\p{Cc}]+/gu, ' ');
+const looksLikeLink = value => /https?:|www\.|[<>@/\\]/i.test(value);
 
 export function installContactRoutes(app) {
   app.post('/api/contact/data-correction', async (req, res) => {
@@ -135,67 +91,74 @@ export function installContactRoutes(app) {
     return res.status(201).json({ message: 'Your report has been received for review.', referenceNumber: reference, acknowledgementStatus })
   })
 
+  app.get('/api/contact/challenge', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { return res.json(createContactChallenge()); }
+    catch (error) {
+      console.error('Contact number check unavailable:', error.message);
+      return res.status(503).json({ error: 'The number check is not available right now.' });
+    }
+  });
+
   app.post('/api/contact', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const client = resolveClient(req).value;
     if (text(body.website)) {
-      console.warn(JSON.stringify({ event: 'contact.honeypot_triggered', ip: resolveClient(req).value }));
+      console.warn(JSON.stringify({ event: 'contact.honeypot_triggered', ip: client }));
       return res.status(400).json({ error: 'Invalid submission.' });
     }
 
-    const name = text(body.name);
-    const email = text(body.email).toLowerCase();
-    const category = text(body.category);
-    const subject = text(body.subject);
-    const message = text(body.message);
+    const firstName = singleLine(body.firstName), lastName = singleLine(body.lastName);
+    const mobile = singleLine(body.mobile), email = text(body.email).toLowerCase(), message = text(body.message);
     const errors = {};
-    if (!name) errors.name = 'Name is required.';
-    else if (name.length > 100) errors.name = 'Name must be 100 characters or fewer.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'A valid email is required.';
-    else if (email.length > 254) errors.email = 'E-mail must be 254 characters or fewer.';
-    if (!String(config.get('contact.categories') || '').split('\n').map(value => value.trim()).filter(Boolean).includes(category)) errors.category = 'Select a valid category.';
-    if (!subject) errors.subject = 'Subject is required.';
-    else if (subject.length > 200) errors.subject = 'Subject must be 200 characters or fewer.';
-    if (!message) errors.message = 'Message is required.';
-    else if (message.length > 5000) errors.message = 'Message must be 5,000 characters or fewer.';
-    if (Object.keys(errors).length) {
-      console.warn(JSON.stringify({ event: 'contact.validation_failed', fields: Object.keys(errors), ip: resolveClient(req).value }));
-      return res.status(400).json({ error: 'Please correct the highlighted fields.', fields: errors });
-    }
+    if (!firstName) errors.firstName = 'Enter your first name.';
+    else if (firstName.length > 49 || looksLikeLink(firstName)) errors.firstName = 'Enter a name of up to 49 characters, without links.';
+    if (lastName.length > 50 || looksLikeLink(lastName)) errors.lastName = 'Enter a name of up to 50 characters, without links.';
+    if (!/^\+?[\d\s().-]{7,25}$/.test(mobile) || !/^\d{7,15}$/.test(mobile.replace(/\D/g, ''))) errors.mobile = 'Enter a valid mobile number.';
+    if (email.length > 254 || !/^[^\s@<>,;:"()[\]\\]+@[a-z\d.-]+\.[a-z]{2,}$/.test(email)) errors.email = 'Enter a valid email address.';
+    if (!message) errors.message = 'Enter your message.';
+    else if (message.length > 5000) errors.message = 'Keep your message to 5,000 characters or fewer.';
+    if (!text(body.code)) errors.code = 'Enter the number shown in the picture.';
+    if (Object.keys(errors).length) return res.status(400).json({ error: 'Please correct the highlighted fields.', fields: errors });
 
-    if (!(await verifyCaptcha(text(body.captchaToken)))) {
-      console.warn(JSON.stringify({ event: 'contact.bot_verification_failed', ip: resolveClient(req).value }));
-      return res.status(400).json({ error: 'Please complete the verification and try again.' });
-    }
-
-    const reference = referenceNumber();
-    const submittedAt = new Date();
-    const delivered = await sendContactToDiscord({ reference, name, email, category, subject, message, submittedAt });
-    if (!delivered) {
-      console.warn(JSON.stringify({ event: 'contact.discord_delivery_failed', reference }));
-      return res.status(503).json({ error: 'We couldn\'t send your message right now. Please try again later.' });
-    }
-
-    console.info(`[contact] submission delivered ref=${reference}`);
-    const emailEnabled = config.get('email.enabled') === true;
-    let acknowledgementStatus = 'disabled';
-    if (emailEnabled) {
-      try {
-        await sendContactAcknowledgement({ to: email, recipientName: name, referenceNumber: reference, category, subject, submittedAt: submittedAt.toLocaleString(config.get('general.locale') || 'en-PH', { timeZone: config.get('general.timezone') || 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' }) });
-        acknowledgementStatus = 'sent';
-        console.info(`[email] contact acknowledgement sent ref=${reference}`);
-      } catch (error) {
-        acknowledgementStatus = 'failed';
-        console.error(`[email] contact acknowledgement failed ref=${reference}`);
+    const tooMany = rate => { res.set('Retry-After', String(rate.retryAfter)); return res.status(429).json({ error: 'Too many messages. Please try again later.' }); };
+    try {
+      const clientRate = await consumeContactRate('message-ip', client);
+      if (!clientRate.allowed) return tooMany(clientRate);
+      if (!(await verifyContactChallenge(body.ticket, body.code))) {
+        console.warn(JSON.stringify({ event: 'contact.number_check_failed', ip: client }));
+        return res.status(400).json({ error: 'Please correct the highlighted fields.', fields: { code: 'That number did not match or has expired. Enter the new one.' } });
       }
-    } else {
-      console.info(`[email] contact acknowledgement skipped ref=${reference} reason=smtp_disabled`);
+      // Counted after the number check, so a bot cannot lock out someone else's address.
+      const emailRate = await consumeContactRate('message-email', email);
+      if (!emailRate.allowed) return tooMany(emailRate);
+    } catch (error) {
+      console.error('Contact protection unavailable:', error.message);
+      return res.status(503).json({ error: 'We could not send your message right now. Please try again later.' });
     }
 
-    const recipient = config.get('general.supportEmail');
-    if (recipient && emailEnabled) {
-      await sendEmail(recipient, `New contact message · ${reference}`, `Reference: ${reference}\nName: ${name}\nE-mail: ${email}\nCategory: ${category}\nSubject: ${subject}\nMessage:\n${message}\nSubmitted: ${submittedAt.toISOString()}`, undefined, undefined, [], undefined, { submitter: email }).catch((error) => console.error('Contact notification failed:', error.message));
+    const reference = referenceNumber(), submittedAt = new Date();
+    const name = [firstName, lastName].filter(Boolean).join(' ');
+    const subject = 'Website contact form';
+    const submitted = submittedAt.toLocaleString(config.get('general.locale') || 'en-PH', { timeZone: config.get('general.timezone') || 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' });
+    try {
+      if (config.get('email.enabled') !== true) throw new Error('Email is turned off.');
+      await sendEmail(supportReplyAddress(config.values), `New contact message · ${reference}`, `Reference: ${reference}\nName: ${name}\nMobile: ${mobile}\nEmail: ${email}\nSent: ${submitted}\n\nMessage:\n${message}\n\nReply to this email to answer the sender.`, undefined, undefined, [], undefined, { submitter: email });
+    } catch (error) {
+      console.error(`[contact] delivery failed ref=${reference}:`, error.message);
+      return res.status(503).json({ error: 'We could not send your message right now. Please try again later.' });
     }
-    return res.status(201).json({ message: 'Your message has been received.', referenceNumber: reference, acknowledgementStatus });
+    // A mail server can accept a message and still fail to deliver it later, so keep a copy.
+    await createContactMessage({ referenceNumber: reference, name, email, category: 'Contact form', subject, message: `Mobile: ${mobile}\n\n${message}` })
+      .catch(error => console.error(`[contact] copy not stored ref=${reference}:`, error.safeMessage || error.message));
+
+    let acknowledgementStatus = 'sent';
+    try { await sendContactAcknowledgement({ to: email, recipientName: name, referenceNumber: reference, category: 'Contact form', subject, submittedAt: submitted }); }
+    catch (error) {
+      acknowledgementStatus = 'failed';
+      console.error(`[email] contact acknowledgement failed ref=${reference}:`, error.message);
+    }
+    return res.status(201).json({ message: 'Your message has been sent.', referenceNumber: reference, acknowledgementStatus });
   });
 }

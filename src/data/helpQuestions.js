@@ -125,8 +125,8 @@ export const HELP_GROUPS = [
       {
         id: 'website-page-not-loading',
         question: 'A page is not loading or shows an error. What can I do?',
-        steps: ['Check your internet connection.', 'Reload the page.', 'Try another browser or device.', 'If it still does not work, send a support ticket with the page address and what you saw.'],
-        links: [['Send a support ticket', '/contact#contact-message']],
+        steps: ['Check your internet connection.', 'Reload the page.', 'Try another browser or device.', 'If it still does not work, send us a message with the page address and what you saw.'],
+        links: [['Send us a message', '/contact#contact-message']],
       },
       {
         id: 'website-accessibility',
@@ -149,7 +149,7 @@ export const HELP_GROUPS = [
       {
         id: 'contact-municipality',
         question: 'How do I contact the Municipality?',
-        answer: ['The Contact page has the support ticket form, the email address and the office address. Phone numbers and office hours appear there once they are posted.'],
+        answer: ['The Contact page has a contact form, the email address and the office address. Phone numbers and office hours appear there once they are posted.'],
         links: [['Contact us', '/contact']],
       },
       {
