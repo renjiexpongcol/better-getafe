@@ -11,7 +11,7 @@ const date = value => value ? new Date(value).toLocaleString('en-PH',{timeZone:'
 export const staffRecordPath = row => row.source === 'eservice' ? `/app/staff/e-requests/${encodeURIComponent(row.id)}` : `/app/staff/requests/${encodeURIComponent(row.id)}`
 
 function useStaffQuery(path) {
-  const {user}=useAuth(), [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0)
+  const {user}=useAuth(), [result,setResult]=useState({path:null,data:null}),[loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0)
   useEffect(()=>{
     const refresh=()=>{if(document.visibilityState==='visible')setRevision(value=>value+1)}
     const unsubscribe=onDataChanged(refresh)
@@ -20,10 +20,12 @@ function useStaffQuery(path) {
   },[])
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);setError('')
-    routeRequest(path,{signal:controller.signal,scope:`staff:${user.id}`,ttl:5000,force:revision>0}).then(result=>{if(!controller.signal.aborted)setData(result)}).catch(issue=>{if(!controller.signal.aborted)setError(issue.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)})
+    routeRequest(path,{signal:controller.signal,scope:`staff:${user.id}`,ttl:5000,force:revision>0}).then(data=>{if(!controller.signal.aborted)setResult({path,data})}).catch(issue=>{if(!controller.signal.aborted)setError(issue.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)})
     return()=>controller.abort()
   },[path,user.id,revision])
-  return{data,loading,error,refresh:()=>setRevision(value=>value+1)}
+  // The previous filter's rows stay available for its options, but only rows
+  // for this path count as current; a background refresh keeps them on screen.
+  return{data:result.data,current:result.path===path,loading,error,refresh:()=>setRevision(value=>value+1)}
 }
 
 export function StaffOperationsDashboard() {
@@ -73,6 +75,7 @@ export function StaffApplicationsQueue() {
       <label>Sort<select value={params.get('sort')||'submitted_desc'} onChange={event=>filter('sort',event.target.value)}>{[['submitted_desc','Newest submitted'],['submitted_asc','Oldest submitted'],['updated_desc','Recently updated'],['updated_asc','Least recently updated'],['priority','Priority / due date']].map(([value,title])=><option key={value} value={value}>{title}</option>)}</select></label>
       <Button variant="outline" onClick={()=>{setSearch('');setParams({})}}>Clear filters</Button>
     </div>
-    {state.error?<ErrorState message={state.error} onRetry={state.refresh}/>:state.loading?<LoadingState label="Loading requests…"/>:<section className="staff-panel"><p className="staff-scope">{state.data?.total||0} matching requests</p>{state.data?.items?.length?<StaffRecords items={state.data.items}/>:<EmptyState title="No matching requests" description="Try changing your filters."/>}<Pagination page={state.data?.page||1} totalPages={Math.ceil((state.data?.total||0)/(state.data?.limit||20))} onChange={page=>filter('page',String(page))}/></section>}
+    {state.error&&<ErrorState message={state.error} onRetry={state.refresh}/>}
+    {!state.current?!state.error&&<LoadingState label="Loading requests…"/>:<section className="staff-panel"><p className="staff-scope">{state.data?.total||0} matching requests</p>{state.data?.items?.length?<StaffRecords items={state.data.items}/>:<EmptyState title="No matching requests" description="Try changing your filters."/>}<Pagination page={state.data?.page||1} totalPages={Math.ceil((state.data?.total||0)/(state.data?.limit||20))} onChange={page=>filter('page',String(page))}/></section>}
   </div>
 }

@@ -42,6 +42,7 @@ export default function StaffBillingOperations() {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const result = await esApi(
         "/staff/eservices/billing",
@@ -57,6 +58,9 @@ export default function StaffBillingOperations() {
       setNotice(
         `Statement recorded. Payment order ${result.order.order_number} issued.`,
       );
+      // Ready for the next statement; the recorded one must not be sent again.
+      setData((current) => ({ ...current, source_reference: "", period: "", due_at: "" }));
+      setItems([{ description: "", amount: "" }]);
     } catch (e) {
       setError(e.message);
     } finally {

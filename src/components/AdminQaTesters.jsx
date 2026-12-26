@@ -77,7 +77,7 @@ export default function AdminQaTesters() {
     <header className="qa-testers-heading"><div><span>Access Management</span><h1>Tester Accounts</h1><p>Provision read-only accounts and choose which reviewed views each tester can access.</p></div><button type="button" onClick={() => { setEditing(null); setForm(emptyForm); setEditorOpen(true) }}><Plus size={17}/>Create tester</button></header>
     {notice && <p className="qa-feedback" role="status"><Check size={17}/>{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss"><X size={15}/></button></p>}
     {error && <p className="qa-feedback error" role="alert">{error}<button type="button" onClick={() => activityTarget ? void showActivity(activityTarget) : (setPasswordTarget(null), void reload())}><RefreshCw size={15}/>Retry</button></p>}
-    <div className="qa-mode-note"><ShieldCheck size={19}/><p><strong>QA Testing Mode</strong><br/>You are signed in with a read-only tester account. You can explore and inspect authorized features, but changes to production data and system configurations are not permitted.</p></div>
+    <div className="qa-mode-note"><ShieldCheck size={19}/><p><strong>QA Testing Mode</strong><br/>Testers sign in with read-only accounts. They can explore the features you select, but they cannot change production data or system settings.</p></div>
     {!data ? <p role="status">Loading tester accounts…</p> : <div className="qa-table-wrap"><table><thead><tr><th>Tester</th><th>Read-only modules</th><th>Account status</th><th>Last sign-in</th><th>Authenticator MFA</th><th>Actions</th></tr></thead><tbody>{data.testers.map(tester => {
       const expired = tester.expiresAt && Date.parse(tester.expiresAt) <= Date.now()
       const active = tester.active && !expired

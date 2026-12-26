@@ -26,10 +26,14 @@ export default function Events() {
   const showCalendar = searchParams.get('view') === 'calendar'
   const toggleCalendar = () => setSearchParams(current => {
     const next = new URLSearchParams(current)
-    if (showCalendar) next.delete('view')
+    if (showCalendar) { next.delete('view'); next.delete('date') }
     else next.set('view', 'calendar')
     return next
   }, { replace: true, preventScrollReset: true })
+  const term = query.trim().toLowerCase()
+  // Results sit under the calendar, so it steps aside while someone is searching.
+  const calendarOpen = showCalendar && !term
+  const pressCalendar = () => { if (term && showCalendar) setQuery(''); else { if (!showCalendar) setQuery(''); toggleCalendar() } }
 
   useEffect(() => {
     let active = true
@@ -58,18 +62,19 @@ export default function Events() {
   }, [retry, dataRevision, live])
 
   const filteredEvents = useMemo(() => {
-    const term = query.trim().toLowerCase()
     return term ? events.filter((event) => {
       return `${event.title} ${event.excerpt} ${event.content_type || ''} ${event.category?.name || ''} ${eventDateLabel(event)}`.toLowerCase().includes(term)
     }) : events
-  }, [events, query])
+  }, [events, term])
 
   // What is still ahead comes first, soonest first; the rest follow newest first.
   const groups = useMemo(() => {
     const startOf = event => eventDates(event).start
     const upcoming = filteredEvents.filter(event => startOf(event) && !eventHasEnded(event)).sort((a, b) => startOf(a).localeCompare(startOf(b)))
-    const past = filteredEvents.filter(event => !upcoming.includes(event)).sort((a, b) => startOf(b).localeCompare(startOf(a)))
-    return { upcoming, past }
+    const past = filteredEvents.filter(eventHasEnded).sort((a, b) => startOf(b).localeCompare(startOf(a)))
+    // Without a saved date there is no telling whether it is over.
+    const undated = filteredEvents.filter(event => !startOf(event)).sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0))
+    return { upcoming, past, undated }
   }, [filteredEvents])
   const visiblePast = groups.past.slice(0, visibleCount)
 
@@ -100,27 +105,31 @@ export default function Events() {
         <div className="container">
           <div className="events-heading">
             <div><h2>Community events</h2></div>
-            <button type="button" className="public-calendar-toggle" aria-expanded={showCalendar} aria-controls="full-event-calendar" onClick={toggleCalendar}>{showCalendar ? 'Close calendar' : 'View calendar'}</button>
+            <button type="button" className="public-calendar-toggle" aria-expanded={calendarOpen} aria-controls="full-event-calendar" onClick={pressCalendar}>{calendarOpen ? 'Close calendar' : 'View calendar'}</button>
             <SearchInput label="Search events" value={query} onChange={event => { setQuery(event.target.value); setVisibleCount(PAGE_SIZE) }} placeholder="Search events" />
           </div>
-          <div id="full-event-calendar">{showCalendar && <EventCalendar />}</div>
+          <div id="full-event-calendar" hidden={!calendarOpen}>{showCalendar && <EventCalendar />}</div>
 
-          {query && !loading && <p className="events-result-count" role="status">Showing {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'}</p>}
+          {term && !loading && !error && <p className="events-result-count" role="status">Showing {filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'}</p>}
 
           {loading ? <LoadingState label="Loading events…"/> : error ? <ErrorState message={error} onRetry={() => setRetry(value => value + 1)}/> : filteredEvents.length ? (
             <>
-              {(!query || groups.upcoming.length > 0) && <section aria-labelledby="upcoming-events-title">
+              {(!term || groups.upcoming.length > 0) && <section aria-labelledby="upcoming-events-title">
                 <h2 className="event-group-title" id="upcoming-events-title">Upcoming events</h2>
                 {groups.upcoming.length ? <div className="event-sections">{groups.upcoming.map((event, index) => renderEvent(event, index === 0))}</div>
-                  : <p className="event-group-empty">No upcoming events have been published yet.{!showCalendar && <> <button type="button" onClick={toggleCalendar}>See holidays in the calendar</button></>}</p>}
+                  : <p className="event-group-empty">No upcoming community events have been published yet. {showCalendar ? 'Holidays and fiestas are listed in the calendar above.' : <button type="button" onClick={toggleCalendar}>See holidays and fiestas in the calendar</button>}</p>}
               </section>}
               {groups.past.length > 0 && <section aria-labelledby="past-events-title">
                 <h2 className="event-group-title" id="past-events-title">Past events</h2>
                 <div className="event-sections">{visiblePast.map((event, index) => renderEvent(event, !groups.upcoming.length && index === 0))}</div>
                 {visiblePast.length < groups.past.length && <Button variant="outline" className="event-show-more" onClick={() => setVisibleCount(value => value + PAGE_SIZE)}>Show more events</Button>}
               </section>}
+              {groups.undated.length > 0 && <section aria-labelledby="undated-events-title">
+                <h2 className="event-group-title" id="undated-events-title">More event stories</h2>
+                <div className="event-sections">{groups.undated.map(event => renderEvent(event, false))}</div>
+              </section>}
             </>
-          ) : <EmptyState title="No events found" description={query ? 'Try another search term or clear your search.' : 'No public events have been published yet.'} action={query && <Button variant="outline" onClick={() => setQuery('')}>Clear search</Button>}/>}
+          ) : <EmptyState title="No events found" description={term ? 'Try another search term or clear your search.' : 'No public events have been published yet.'} action={term && <Button variant="outline" onClick={() => setQuery('')}>Clear search</Button>}/>}
 
         </div>
       </section>

@@ -1,0 +1,21 @@
+/* Above every Admin dialog (3000), so a message is never hidden behind one. */
+.admin-toast-region { position: fixed; z-index: 3200; right: 24px; left: 24px; display: flex; justify-content: flex-end; pointer-events: none; }
+.admin-toast-region.is-top-right, .admin-toast-region.is-top-center { top: 80px; }
+.admin-toast-region.is-bottom-right, .admin-toast-region.is-bottom-center { bottom: 24px; }
+.admin-toast-region.is-top-center, .admin-toast-region.is-bottom-center { justify-content: center; }
+.admin-toast { display: flex; align-items: flex-start; gap: 11px; box-sizing: border-box; min-width: min(280px, 100%); max-width: min(440px, 100%); padding: 13px 12px 13px 15px; border: 1px solid #b8e1c8; border-left: 4px solid #16804a; border-radius: 10px; background: #f4fcf7; color: #14532d; box-shadow: 0 14px 34px rgba(15, 39, 71, .18); font-size: 14px; line-height: 1.45; pointer-events: auto; animation: admin-toast-in .2s ease-out; }
+.admin-toast.is-error { border-color: #f0b8b3; border-left-color: #b42318; background: #fff8f7; color: #8f211c; }
+.admin-toast.is-info { border-color: #c2d9ee; border-left-color: #0a4d8c; background: #f6faff; color: #29445f; }
+.admin-toast-icon { flex: 0 0 auto; margin-top: 1px; }
+.admin-toast-copy { display: grid; flex: 1; gap: 2px; min-width: 0; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; }
+.admin-toast-copy strong { font-weight: 700; }
+.admin-portal.portal-v2 .cms .admin-toast button, .admin-toast button { display: grid; flex: 0 0 auto; place-items: center; width: 28px; min-width: 28px; height: 28px; min-height: 28px; margin: -3px -2px 0 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.admin-portal.portal-v2 .cms .admin-toast button:hover, .admin-toast button:hover { background: rgba(15, 39, 71, .08); }
+.admin-toast button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+@keyframes admin-toast-in { from { transform: translateY(-8px); } to { transform: none; } }
+@media (max-width: 720px) {
+  .admin-toast-region { right: 12px; left: 12px; }
+  .admin-toast-region.is-top-right, .admin-toast-region.is-top-center { top: 72px; }
+  .admin-toast-region.is-bottom-right, .admin-toast-region.is-bottom-center { bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .admin-toast { animation: none; } }

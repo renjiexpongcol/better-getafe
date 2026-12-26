@@ -1,6 +1,7 @@
 import MediaFolderPicker, { MediaFolderBrowser } from '../../components/MediaFolderBrowser'
 import { uploadMediaFile } from '../../services/mediaUpload'
 import ModalDialog from '../../components/ModalDialog'
+import AdminToast from '../../components/AdminToast'
 import ConfirmationDialog from '../../components/ConfirmationDialog'
 import { PageHeader, Button, Field, ErrorState, Alert, EmptyState } from '../../components/ui/Primitives'
 import { requestJson, apiFetch } from '../../services/apiTransport.js';
@@ -238,6 +239,13 @@ const toLocalDateTimeInput = value => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 const navigationIcons = { 'service-catalog': FileText, search: Search, 'website-analytics': BarChart3, 'developer-feedback': ClipboardList, departments: Users, discover: MapPin, dashboard: LayoutDashboard, news: Newspaper, categories: Tags, media: Images, officials: Users, barangays: MapPin, 'municipal-data': MapPin, calendar: CalendarDays, streaming: Radio, settings: SettingsIcon, ai: Sparkles, errors: AlertTriangle, privacy: ShieldCheck, users: Users, groups: Users, permissions: ShieldCheck, policies: ShieldCheck, audit: FileText, access: ShieldCheck };
+// Matches the server's slug rules, with accented letters kept readable.
+const slugFromTitle = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const manilaDay = value => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date) : '';
+};
 const blank = {
   title: "",
   slug: "",
@@ -315,8 +323,11 @@ const editorDraftPayload = ({ featured_image_preview: _imagePreview, featured_vi
   event_start_at: toIsoDateTime(value.event_start_at),
   event_end_at: toIsoDateTime(value.event_end_at),
 });
+// An empty rich-text box still holds "<p></p>", which is not worth a draft.
+const hasRichContent = value => /<(?:img|audio|video|iframe|a)\b/i.test(String(value || ''))
+  || Boolean(String(value || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').trim());
 const hasDraftContent = (value) => Boolean(
-  value.title?.trim() || value.excerpt?.trim() || value.content?.trim() || value.featured_image || value.featured_video || value.gallery_images?.length,
+  value.title?.trim() || value.excerpt?.trim() || hasRichContent(value.content) || value.featured_image || value.featured_video || value.gallery_images?.length,
 );
 const formatFileSize = (bytes) => {
   const value = Number(bytes);
@@ -424,7 +435,7 @@ export default function Admin() {
     [editing, setEditing] = useState(null),
     [saving, setSaving] = useState(false),
     [autosaveState, setAutosaveState] = useState(''),
-    [notice, setNotice] = useState(""),
+    [notice, setNoticeState] = useState(null),
     [media, setMedia] = useState([]),
     [settings, setSettings] = useState(null),
     [settingsLoading, setSettingsLoading] = useState(false),
@@ -473,7 +484,13 @@ export default function Admin() {
     return () => { content?.removeAttribute('inert'); sidebar.removeEventListener('keydown', trap); trigger?.focus({ preventScroll:true }); };
   }, [mobileSidebarOpen]);
   const settingsRequestRef = useRef({ key: '', promise: null });
-  const noticeTimer = useRef(null);
+  const noticeId = useRef(0);
+  const setNotice = (text, tone = 'success') => setNoticeState(text ? { text, tone, id: ++noticeId.current } : null);
+  // Settings load one category at a time, so the saved pop-up preferences come
+  // from the shared configuration until the Notifications category is opened.
+  const [toastPreferences, setToastPreferences] = useState({});
+  const toastPosition = toastPreferences.position;
+  const toastDuration = toastPreferences.duration ?? 5;
   const autosaveTimer = useRef(null);
   const autosaveQueue = useRef(Promise.resolve());
   const draftCreatePromiseRef = useRef(null);
@@ -483,18 +500,27 @@ export default function Admin() {
   const skipDraftRestoreRef = useRef(false);
   const draftRestoreAttemptRef = useRef('');
   const lastAutosaveSignatureRef = useRef('');
+  // Autosave writes drafts. A story that is already public must only change when
+  // the editor chooses "Publish changes", so it never enters the autosave path.
+  const editingPublishedRef = useRef(false);
+  // Identifies one visit to the editor, so a slow save cannot touch the next one.
+  const editorSessionRef = useRef(0);
   formRef.current = form;
   editingRef.current = editing;
   useEffect(() => {
-    if (!notice) return undefined;
-    clearTimeout(noticeTimer.current);
-    const duration = Number(
-      settings?.values?.["notifications.toastDuration"] ?? 5,
-    );
-    if (duration > 0)
-      noticeTimer.current = setTimeout(() => setNotice(""), duration * 1000);
-    return () => clearTimeout(noticeTimer.current);
-  }, [notice, settings]);
+    const values = settings?.values;
+    if (!values || !('notifications.toastDuration' in values)) return;
+    setToastPreferences({ position: values['notifications.toastPosition'], duration: values['notifications.toastDuration'] });
+  }, [settings]);
+  useEffect(() => {
+    if (authLoading || !routeAuthorized) return undefined;
+    let active = true;
+    // Preferences only change how messages look, so a failure keeps the defaults.
+    requestJson('/api/public/config').then(values => {
+      if (active) setToastPreferences(current => ({ position: values['notifications.toastPosition'], duration: values['notifications.toastDuration'], ...current }));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [authLoading, routeAuthorized]);
   const load = async (signal) => {
     if (!routeAuthorized) return;
     if (signal?.aborted) return;
@@ -550,7 +576,7 @@ export default function Admin() {
       setNewsLoading(false);
     }
     if (errors.length)
-      setNotice(`Some dashboard data could not be loaded. ${errors.join(" ")}`);
+      setNotice(`Some information could not be loaded. ${errors.join(" ")}`, "error");
   };
   useEffect(() => {
     const contentTab = tab === 'news' || tab === 'editor';
@@ -601,12 +627,13 @@ export default function Admin() {
   const createDraftOnce = (snapshot) => {
     if (editingRef.current) return Promise.resolve(null);
     if (draftCreatePromiseRef.current) return draftCreatePromiseRef.current;
+    const session = editorSessionRef.current;
     const payload = { ...editorDraftPayload(snapshot), status: 'draft' };
     const promise = api('/api/news/drafts', token, {
       method: 'POST',
       body: JSON.stringify(payload),
     }).then(saved => {
-      if (saved?.id) {
+      if (saved?.id && session === editorSessionRef.current) {
         editingRef.current = saved.id;
         setEditing(saved.id);
         try { localStorage.setItem(draftStorageKey('last'), saved.id); } catch { /* best effort */ }
@@ -619,14 +646,17 @@ export default function Admin() {
     return promise;
   };
   const queueDraftAutosave = (snapshot, sequence) => {
+    const session = editorSessionRef.current;
     autosaveQueue.current = autosaveQueue.current
       .catch(() => {})
       .then(async () => {
+        if (session !== editorSessionRef.current || editingPublishedRef.current) return;
         const currentId = editingRef.current;
-        const payload = { ...editorDraftPayload(snapshot), status: 'draft' };
+        const payload = { ...editorDraftPayload(snapshot), autosave_version: formRef.current.autosave_version, status: 'draft' };
         const saved = currentId
           ? await api(`/api/news/${currentId}/draft`, token, { method: 'PATCH', body: JSON.stringify(payload) })
           : await createDraftOnce(snapshot);
+        if (session !== editorSessionRef.current) return;
         if (saved?.id) {
           const savedPath = saved.featured_image_path || saved.featured_image || '';
           setForm((current) => ({
@@ -653,8 +683,12 @@ export default function Admin() {
   useEffect(() => {
     if (tab !== 'editor' || !user?.id) return undefined;
     if (!hasDraftContent(form)) return undefined;
-    persistLocalDraft(form);
     const signature = draftSignature(form);
+    if (editingPublishedRef.current) {
+      setAutosaveState(signature === lastAutosaveSignatureRef.current ? '' : 'published-changes');
+      return undefined;
+    }
+    persistLocalDraft(form);
     if (signature === lastAutosaveSignatureRef.current) return undefined;
     clearTimeout(autosaveTimer.current);
     setAutosaveState('unsaved');
@@ -662,6 +696,12 @@ export default function Admin() {
     autosaveTimer.current = setTimeout(() => queueDraftAutosave(formRef.current, sequence), 1100);
     return () => clearTimeout(autosaveTimer.current);
   }, [form, editing, tab, user?.id]);
+  useEffect(() => {
+    if (tab !== 'editor' || autosaveState !== 'published-changes') return undefined;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [tab, autosaveState]);
   useEffect(() => {
     if (tab !== 'editor' || !user?.id || draftRestoreAttemptRef.current === `${user.id}:editor`) return;
     if (skipDraftRestoreRef.current) {
@@ -735,7 +775,7 @@ export default function Admin() {
     setSettingsLoading(true);
     promise
       .then(body => { if (active) setSettings(body); })
-      .catch(error => { if (active && error?.name !== 'AbortError') setNotice(error.message); })
+      .catch(error => { if (active && error?.name !== 'AbortError') setNotice(error.message, 'error'); })
       .finally(() => { if (active) setSettingsLoading(false); });
     return () => { active = false; };
   }, [authLoading, routeState?.category, tab, user?.id, user?.permissions, user?.role]);
@@ -778,7 +818,10 @@ export default function Admin() {
         localStorage.removeItem(draftStorageKey(saved?.id || editing || 'new'));
         if (localStorage.getItem(draftStorageKey('last')) === (saved?.id || editing)) localStorage.removeItem(draftStorageKey('last'));
       } catch { /* best effort */ }
+      ++editorSessionRef.current;
       lastAutosaveSignatureRef.current = '';
+      editingPublishedRef.current = false;
+      setAutosaveState('');
       setForm(blank);
       editingRef.current = null;
       setEditing(null);
@@ -788,7 +831,7 @@ export default function Admin() {
       }
       navigate(ROUTES.admin.news);
     } catch (e) {
-      setNotice(e.message);
+      setNotice(e.message, "error");
     } finally {
       setSaving(false);
     }
@@ -879,20 +922,56 @@ export default function Admin() {
       const detail = failures.length === 1
         ? failures[0].error
         : `${failures.length} item${failures.length === 1 ? "" : "s"} could not be deleted.`;
-      setNotice(deletedIds.length ? `${deletedIds.length} media deleted. ${detail}` : detail);
+      setNotice(deletedIds.length ? `${deletedIds.length} media deleted. ${detail}` : detail, "error");
     } else {
       setNotice(`${deletedIds.length === 1 ? "Media deleted" : `${deletedIds.length} media deleted`}. The file${deletedIds.length === 1 ? " was" : "s were"} permanently removed from the Media Library and storage.`);
     }
   };
+  const openEditor = (article, type = 'news') => {
+    clearTimeout(autosaveTimer.current);
+    ++autosaveSequence.current;
+    ++editorSessionRef.current;
+    draftCreatePromiseRef.current = null;
+    // The chosen item always wins over a locally recovered draft.
+    skipDraftRestoreRef.current = true;
+    const next = article ? editorFormFromArticle(article) : { ...blank, content_type: type, ...(type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, send_to_newsletter: false } : {}) };
+    formRef.current = next;
+    editingRef.current = article?.id || null;
+    editingPublishedRef.current = article?.status === 'published';
+    lastAutosaveSignatureRef.current = article ? draftSignature(next) : '';
+    setForm(next);
+    setEditing(article?.id || null);
+    setAutosaveState('');
+    setNewsMediaError('');
+    setBrokenGalleryImages({});
+    navigate(ROUTES.admin.editor);
+  };
   const removeArticle = async (id) =>
     askConfirm(
       "Delete content item?",
-      "This content item will be permanently removed.",
+      `“${articles.find(item => item.id === id)?.title || "Untitled draft"}” will be permanently removed.`,
       async () => {
         await api(`/api/news/${id}`, token, { method: "DELETE" });
+        setSelectedArticles(current => current.filter(value => value !== id));
+        forgetDeletedArticles([id]);
+        setNotice("Content deleted.");
         load();
       },
     );
+  // The editor keeps its last item in memory. Drop it once that item is deleted,
+  // so returning to the editor cannot save to something that no longer exists.
+  const forgetDeletedArticles = (ids) => {
+    if (!editingRef.current || !ids.includes(editingRef.current)) return;
+    clearTimeout(autosaveTimer.current);
+    ++editorSessionRef.current;
+    editingRef.current = null;
+    editingPublishedRef.current = false;
+    lastAutosaveSignatureRef.current = '';
+    formRef.current = blank;
+    setForm(blank);
+    setEditing(null);
+    setAutosaveState('');
+  };
   const bulkAction = (action, ids) => {
     if (!ids.length) return;
     const run = async () => {
@@ -901,11 +980,8 @@ export default function Admin() {
         body: JSON.stringify({ ids, action }),
       });
       setSelectedArticles([]);
-      setNotice(
-        action === "delete"
-          ? "Selected articles deleted."
-          : `Selected articles moved to ${action}.`,
-      );
+      forgetDeletedArticles(action === "delete" ? ids : []);
+      setNotice({ delete: "Selected content deleted.", published: "Selected content published.", draft: "Selected content moved to drafts." }[action]);
       load();
     };
     if (action === "delete")
@@ -914,7 +990,7 @@ export default function Admin() {
         `${ids.length} article${ids.length === 1 ? "" : "s"} will be permanently removed.`,
         run,
       );
-    else run().catch((e) => setNotice(e.message));
+    else run().catch((e) => setNotice(e.message, "error"));
   };
   const reorderGalleryImage = (index, offset) => setForm(current => {
     const images = [...(current.gallery_images || [])];
@@ -1044,25 +1120,21 @@ export default function Admin() {
   const galleryImageKey = (image, index) => image.id || image.storage_path || image.url || `gallery-${index}`;
   const copyMediaUrl = async item => {
     if (!item.preview_url) {
-      setNotice('This file has no usable preview URL to copy.');
+      setNotice('This file has no usable preview URL to copy.', 'error');
       return;
     }
     try {
       await navigator.clipboard.writeText(new URL(item.preview_url, window.location.origin).href);
       setNotice('Preview URL copied.');
     } catch {
-      setNotice('The preview URL could not be copied on this device.');
+      setNotice('The preview URL could not be copied on this device.', 'error');
     }
   };
   if (authLoading) return null;
   if (!user) return <Navigate to="/auth/login" replace />;
   if (!privilegedRoles.includes(user.role))
     return <Navigate to="/" replace />;
-  const addContent = (type = 'news') => {
-    const next = { ...blank, content_type: type, ...(type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, send_to_newsletter: false } : {}) };
-    skipDraftRestoreRef.current = true;
-    formRef.current = next; setForm(next); editingRef.current = null; setEditing(null); setAutosaveState(''); navigate(ROUTES.admin.editor);
-  };
+  const addContent = (type = 'news') => openEditor(null, type);
   if (!requestedModuleAccess) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleNotFoundPage home={location.pathname.startsWith(`${ROUTES.admin.settings}/`) ? ROUTES.admin.setting('general') : undefined} /></main>;
   if (!routeAuthorized) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleAccessDeniedPage /></main>;
   const published = articleCounts.published;
@@ -1142,35 +1214,18 @@ export default function Admin() {
         {tab === 'emergency' && <AdminEmergencyManagement user={user} />}
         {tab === 'calendar' && <AdminCalendarManagement canManage={can('calendar.manage')} canVerify={can('calendar.verify')} canSync={can('calendar.sync')} />}
         {tab === 'streaming' && <AdminLiveStreaming user={user} />}
-        {notice && (
-          <div
-            className={`cms-toast toast-${settings?.values?.["notifications.toastPosition"] || "top-right"}`}
-            role="status"
-          >
-            <span>{notice}</span>
-            <button
-              type="button"
-              aria-label="Dismiss notification"
-              onClick={() => setNotice("")}
-             data-icon-button="ghost">
-              ×
-            </button>
-          </div>
-        )}
+        <AdminToast notice={notice} position={toastPosition} duration={toastDuration} onDismiss={() => setNotice(null)} />
         {tab === "public-content" && <AdminPublicContent />}
         {tab === "newsletter" && <AdminNewsletter canManageEmail={can('system.settings.manage')} />}
-        {tab === "departments" && <AdminDepartments canManageMedia={can("content.media.manage")} />}
+        {tab === "departments" && <AdminDepartments canManageMedia={can("content.media.manage")} onNotice={setNotice} />}
         {tab === "service-catalog" && <AdminEservices />}
         {(tab === "search" || tab === "website-analytics") && <WebsiteAnalytics canManageSearch={can('search.manage')} canViewAnalytics={can('analytics.view')} initialView={tab === 'search' ? 'search-topics' : undefined} />}
-        {tab === "discover" && <AdminDestinations canManageMedia={can("content.media.manage")} />}
+        {tab === "discover" && <AdminDestinations canManageMedia={can("content.media.manage")} onNotice={setNotice} />}
         {tab === "dashboard" && (
           <div className="cms-dashboard">
             <header className="cms-dashboard-heading">
               <div><p>{new Date().toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p><h1>Admin dashboard</h1></div>
-              {!readOnlyTester && hasModulePermission(resolveModule('admin','editor'), user) && <button type="button" className="citizen-primary" onClick={() => {
-                skipDraftRestoreRef.current = true; formRef.current = blank; setForm(blank);
-                editingRef.current = null; setEditing(null); setAutosaveState(''); selectTab('editor');
-              }}><Plus size={17}/> Add content</button>}
+              {!readOnlyTester && hasModulePermission(resolveModule('admin','editor'), user) && <button type="button" className="citizen-primary" onClick={() => addContent()}><Plus size={17}/> Add content</button>}
             </header>
             <section className="cms-dashboard-stats" aria-label="Content overview">
               {[
@@ -1189,20 +1244,7 @@ export default function Admin() {
               selected={selectedArticles}
               setSelected={setSelectedArticles}
               onBulkAction={bulkAction}
-              edit={(a) => {
-              setForm({
-                  ...a,
-                  gallery_images: a.gallery_images || [],
-                  featured_image: a.featured_image_path || a.featured_image,
-                  published_at: toLocalDateTimeInput(a.published_at),
-                  event_start_at: toLocalDateTimeInput(a.event_start_at),
-                  event_end_at: toLocalDateTimeInput(a.event_end_at),
-                });
-                editingRef.current = a.id;
-                editingRef.current = a.id;
-                setEditing(a.id);
-                navigate(ROUTES.admin.editor);
-              }}
+              edit={openEditor}
               remove={removeArticle}
               readOnly={readOnlyTester}
             />
@@ -1234,18 +1276,7 @@ export default function Admin() {
               selected={selectedArticles}
               setSelected={setSelectedArticles}
               onBulkAction={bulkAction}
-              edit={(a) => {
-                setForm({
-                  ...a,
-                  gallery_images: a.gallery_images || [],
-                  featured_image: a.featured_image_path || a.featured_image,
-                  published_at: toLocalDateTimeInput(a.published_at),
-                  event_start_at: toLocalDateTimeInput(a.event_start_at),
-                  event_end_at: toLocalDateTimeInput(a.event_end_at),
-                });
-                setEditing(a.id);
-                navigate(ROUTES.admin.editor);
-              }}
+              edit={openEditor}
               remove={removeArticle}
               readOnly={readOnlyTester}
             />
@@ -1263,7 +1294,7 @@ export default function Admin() {
               <h1>{form.content_type === 'resolution' ? (editing ? 'Edit SB resolution' : 'Add SB resolution') : (editing ? "Edit content" : "Add content")}</h1>
               {(can('ai.content.generate') || can('ai.content.translate')) && <AiContentStudio form={form} setForm={setForm} contentRef={newsContentRef} contentType={form.content_type || 'news'} canGenerate={can('ai.content.generate')} canTranslate={can('ai.content.translate')} />}
               {autosaveState && <span className={`cms-autosave-status cms-autosave-${autosaveState}`} role="status">
-                {autosaveState === 'saving' || autosaveState === 'unsaved' ? 'Saving draft…' : autosaveState === 'retrying' ? 'Not saved — retrying…' : autosaveState === 'saved' ? 'Draft saved' : autosaveState === 'recovered' ? 'Recovered local draft' : autosaveState === 'conflict' ? 'Draft changed elsewhere' : autosaveState === 'error' ? 'Not saved — edit or save again' : 'Draft needs attention'}
+                {autosaveState === 'published-changes' ? 'Changes not published yet' : autosaveState === 'saving' || autosaveState === 'unsaved' ? 'Saving draft…' : autosaveState === 'retrying' ? 'Not saved — retrying…' : autosaveState === 'saved' ? 'Draft saved' : autosaveState === 'recovered' ? 'Recovered local draft' : autosaveState === 'conflict' ? 'Draft changed elsewhere' : autosaveState === 'error' ? 'Not saved — edit or save again' : 'Draft needs attention'}
               </span>}
             </div>
             <fieldset className="cms-form-section">
@@ -1277,9 +1308,11 @@ export default function Admin() {
                   setForm({
                     ...form,
                     title: e.target.value,
-                    slug:
-                      form.slug ||
-                      e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+                    // Follow the title until someone sets their own address, and
+                    // never change the address of a story that is already public.
+                    slug: !editingPublishedRef.current && (!form.slug || form.slug === slugFromTitle(form.title))
+                      ? slugFromTitle(e.target.value)
+                      : form.slug,
                   })
                 }
               />
@@ -1555,7 +1588,8 @@ export default function Admin() {
             settings={settings}
             settingsLoading={settingsLoading}
             setSettings={setSettings}
-            onSaved={setNotice}
+            toastPosition={toastPosition}
+            toastDuration={toastDuration}
           />
         )}
         {tab === 'integrations' && <AdminIntegrations permissions={user.permissions || []} />}
@@ -1569,16 +1603,10 @@ export default function Admin() {
             onOpenReference={(reference) => {
               setConfirmDialog(null);
               if (reference.content_type === 'news') {
-                const article = articles.find(item => item.id === reference.content_id);
-                if (article) {
-                  skipDraftRestoreRef.current = true;
-                  formRef.current = editorFormFromArticle(article);
-                  setForm(formRef.current);
-                  editingRef.current = article.id;
-                  setEditing(article.id);
-                  setAutosaveState('');
-                  selectTab('editor');
-                }
+                // The Media Library does not load articles, so fetch this one.
+                api(`/api/admin/news/${encodeURIComponent(reference.content_id)}`, token, { force: true })
+                  .then(article => openEditor(article))
+                  .catch(error => setNotice(error.message || 'This content could not be opened.', 'error'));
               } else if (reference.content_type === 'destination') {
                 selectTab('discover');
               }
@@ -1769,7 +1797,8 @@ function ArticleTable({
     const setter = onFiltersChange || (() => {});
     setter({ ...(filters || {}), [key]: value });
   };
-  const displayDate = (value) => value ? new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value)) : '—';
+  const hasFilters = Object.values(filters || {}).some(Boolean);
+  const displayDate = (value) => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value)) : '—';
   const filteredArticles = articles.filter((article) => {
     const schedule = article.event_start_at ? new Date(article.event_end_at || article.event_start_at) : null;
     if (filters?.type && article.content_type !== filters.type) return false;
@@ -1778,7 +1807,7 @@ function ArticleTable({
     if (filters?.temporal === 'past' && (!schedule || schedule >= new Date())) return false;
     const locationField = { news: 'show_in_news', upcoming: 'show_in_upcoming', events: 'show_in_events', homepage: 'show_on_homepage' }[filters?.display] || filters?.display;
     if (filters?.display && (filters.display === 'resolutions' ? article.content_type !== 'resolution' : !article[locationField])) return false;
-    if (filters?.day && String(article.published_at || '').slice(0, 10) !== filters.day) return false;
+    if (filters?.day && manilaDay(article.published_at) !== filters.day) return false;
     return true;
   });
   const visibleIds = filteredArticles.map((a) => a.id);
@@ -1833,7 +1862,7 @@ function ArticleTable({
         <span role="columnheader">Last updated</span>
         <span role="columnheader">Actions</span>
       </div>
-      {!filteredArticles.length && <EmptyState title={articles.length ? "No content matches these filters" : "No content published yet"} description={articles.length ? "Adjust the filters to see other content." : "Use Add content to create news, an event or a meeting."}/>}
+      {!filteredArticles.length && <EmptyState title={hasFilters ? "No content matches these filters" : "No content published yet"} description={hasFilters ? "Adjust the filters to see other content." : "Use Add content to create news, an event or a meeting."}/>}
       {filteredArticles.map((a) => (
         <div className="cms-table-row" role="row" key={a.id}>
           <span role="cell">

@@ -4,12 +4,11 @@ import { destinationRequest } from '../services/destinations'
 import { departmentRequest } from '../services/departments'
 import { invalidateCachedPrefix } from '../services/requestCache'
 const blank = { name: '', slug: '', shortDescription: '', description: '', responsibilities: '', programs: '', officialSlug: '', phone: '', email: '', location: '', hours: '', featuredImage: '', imageAlt: '', icon: '', published: false, displayOrder: 0, serviceIds: [], newsIds: [], documentPaths: [] }
-export default function AdminDepartments({ canManageMedia }) {
+export default function AdminDepartments({ canManageMedia, onNotice }) {
   const [picker, setPicker] = useState(null)
   const [items, setItems] = useState([])
   const [options, setOptions] = useState({ services: [], officials: [], news: [] })
   const [form, setForm] = useState(null)
-  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -23,22 +22,22 @@ export default function AdminDepartments({ canManageMedia }) {
     const choices = await departmentRequest('/api/admin/departments/options')
     setOptions(choices)
   }
-  const create = async () => { setBusy(true); setNotice(''); try { await prepareEditor(); setForm({...blank}) } catch { setNotice('Editor options could not be loaded. Try again.') } finally { setBusy(false) } }
+  const create = async () => { setBusy(true); try { await prepareEditor(); setForm({...blank}) } catch { onNotice('Editor options could not be loaded. Try again.', 'error') } finally { setBusy(false) } }
   const field = key => ({ value: form[key] || '', onChange: event => setForm({ ...form, [key]: event.target.value }) })
   const toggle = (key, value) => setForm({ ...form, [key]: form[key].includes(value) ? form[key].filter(item => item !== value) : [...form[key], value] })
   const edit = async item => {
-    setBusy(true); setNotice('')
+    setBusy(true)
     try { const [record] = await Promise.all([departmentRequest(`/api/admin/departments/${encodeURIComponent(item.id)}`), prepareEditor()]); setForm({ ...blank, ...record }) }
-    catch { setNotice('Office information could not be loaded.') } finally { setBusy(false) }
+    catch { onNotice('Office information could not be loaded.', 'error') } finally { setBusy(false) }
   }
   const save = async event => {
-    event.preventDefault(); setBusy(true); setNotice('')
+    event.preventDefault(); setBusy(true)
     try {
       await destinationRequest(`/api/admin/departments${form.id ? `/${encodeURIComponent(form.id)}` : ''}`, { method: form.id ? 'PUT' : 'POST', body: JSON.stringify(form) })
-      invalidateCachedPrefix('/api/departments'); setForm(null); await load(); setNotice('Office saved. Published changes are available on the public page.')
-    } catch (error) { setNotice(error.status === 422 || error.status === 409 ? error.message : 'Office could not be saved. Please try again.') } finally { setBusy(false) }
+      invalidateCachedPrefix('/api/departments'); setForm(null); await load(); onNotice('Office saved. Published changes are available on the public page.')
+    } catch (error) { onNotice(error.status === 422 || error.status === 409 ? error.message : 'Office could not be saved. Please try again.', 'error') } finally { setBusy(false) }
   }
-  return <section><div className="cms-title"><h1>Departments &amp; offices</h1><button disabled={busy || loading || loadError} onClick={create}>Create office</button></div>{notice && <p role="status">{notice}</p>}{form ? <form className="cms-editor" onSubmit={save}><fieldset disabled={busy} style={{ border: 0, padding: 0 }}><h2>{form.id ? 'Edit office' : 'New office'}</h2>
+  return <section><div className="cms-title"><h1>Departments &amp; offices</h1><button disabled={busy || loading || loadError} onClick={create}>Create office</button></div>{form ? <form className="cms-editor" onSubmit={save}><fieldset disabled={busy} style={{ border: 0, padding: 0 }}><h2>{form.id ? 'Edit office' : 'New office'}</h2>
     <label>Office name<input required maxLength={200} {...field('name')} /></label><label>URL slug<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={120} {...field('slug')} /></label>
     <label>Short description<textarea maxLength={1200} {...field('shortDescription')} /></label>
     {[['description', 'About the Office'], ['responsibilities', 'Responsibilities & functions'], ['programs', 'Programs & initiatives']].map(([key, label]) => <label key={key}>{label}<textarea rows={6} maxLength={key === 'description' ? 30000 : key === 'programs' ? 15000 : 10000} {...field(key)} /></label>)}

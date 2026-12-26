@@ -61,7 +61,7 @@ export default function AdminDeveloperFeedback({ user, canManage }) {
     } catch (failure) { setError(failure.message || 'The triage update could not be saved.') }
   }
 
-  const visibleItems = canManage || view === 'team' ? items : items.filter(item => item.submitter_id === user.id)
+  const visibleItems = view === 'team' ? items : items.filter(item => item.submitter_id === user.id)
 
   return <section className="developer-feedback" aria-labelledby="developer-feedback-title">
     <header className="dev-feedback-heading">

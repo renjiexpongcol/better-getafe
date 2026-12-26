@@ -55,10 +55,10 @@ export default function WebsiteAnalytics({ canManageSearch = false, canViewAnaly
     <PageHeader title="Website Analytics" description="Anonymous site activity, search performance, and public service journeys." />
     {canViewAnalytics && activeView !== 'search-topics' && <div className="website-analytics-toolbar">
       <label htmlFor="analytics-range">Reporting period</label>
-      <select id="analytics-range" value={range} onChange={event => { setPage(0); setRange(event.target.value) }}>
+      <select id="analytics-range" value={range} onChange={event => { setPage(0); setDailyPage(0); setRange(event.target.value) }}>
         <option value="today">Today</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="custom">Custom range</option>
       </select>
-      {range === 'custom' && <div className="website-analytics-custom"><label>From <input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label><label>To <input type="date" value={to} onChange={event => setTo(event.target.value)} /></label></div>}
+      {range === 'custom' && <div className="website-analytics-custom"><label>From <input type="date" value={from} onChange={event => { setPage(0); setDailyPage(0); setFrom(event.target.value) }} /></label><label>To <input type="date" value={to} onChange={event => { setPage(0); setDailyPage(0); setTo(event.target.value) }} /></label></div>}
       <span>Dates use {report?.timezone || 'Asia/Manila'}.</span>
     </div>}
     {canViewAnalytics && activeView !== 'search-topics' && !report && loading && <p role="status">Loading website analytics…</p>}

@@ -319,13 +319,13 @@ function StaffEservicesPage() {
                                   className="es-secondary"
                                   key={status}
                                   disabled={busy}
-                                  onClick={() =>
-                                    act("documents", {
+                                  onClick={async () => {
+                                    if (await act("documents", {
                                       document_id: d.id,
                                       status,
                                       reason: documentMessage,
-                                    })
-                                  }
+                                    })) setDocumentMessage("");
+                                  }}
                                 >
                                   {label(status)}
                                 </button>
@@ -355,12 +355,12 @@ function StaffEservicesPage() {
                 </label>
                 <button
                   disabled={busy || !documentMessage.trim()}
-                  onClick={() =>
-                    act("request-information", {
+                  onClick={async () => {
+                    if (await act("request-information", {
                       message: documentMessage,
                       due_at: due ? `${due}+08:00` : null,
-                    })
-                  }
+                    })) { setDocumentMessage(""); setDue(""); }
+                  }}
                 >
                   Request information
                 </button></>}
@@ -398,13 +398,13 @@ function StaffEservicesPage() {
                   Internal note (staff only)
                 </label>
                 <button
-                  disabled={busy || !message}
-                  onClick={() =>
-                    act("notes", {
+                  disabled={busy || !message.trim()}
+                  onClick={async () => {
+                    if (await act("notes", {
                       message,
                       visibility: internal ? "INTERNAL" : "APPLICANT",
-                    })
-                  }
+                    })) setMessage("");
+                  }}
                 >
                   Add {internal ? "internal note" : "applicant message"}
                 </button></>}

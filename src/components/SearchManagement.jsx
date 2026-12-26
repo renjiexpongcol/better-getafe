@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCw, Search, X } from 'lucide-react'
 import { requestJson } from '../services/apiTransport.js'
 import { routeRequest } from '../services/routeRequests.js'
@@ -18,6 +18,7 @@ export default function SearchManagement({ embedded = false, showAnalytics = !em
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const labelRef = useRef(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -47,6 +48,8 @@ export default function SearchManagement({ embedded = false, showAnalytics = !em
     setEditingId(topic.id)
     setForm({ label: topic.label, canonicalQuery: topic.canonicalQuery, aliases: (topic.aliases || []).join('\n'), publicVisible: topic.publicVisible, pinOrder: topic.pinOrder ?? '' })
     setNotice('')
+    // The form is above the list, so bring it into view.
+    labelRef.current?.focus()
   }
   const save = async event => {
     event.preventDefault()
@@ -101,7 +104,7 @@ export default function SearchManagement({ embedded = false, showAnalytics = !em
     <section className="search-topic-editor citizen-panel" aria-labelledby="search-topic-editor-title">
       <header><div><h2 id="search-topic-editor-title">{editingId ? 'Edit search topic' : 'Add a search topic'}</h2><p>Aliases resolve to the canonical query and share its aggregate counts.</p></div>{editingId && <button type="button" className="citizen-secondary" onClick={resetForm}>Cancel edit</button>}</header>
       <form onSubmit={save}>
-        <label>Public label<input required maxLength="120" value={form.label} onChange={event => setForm(current => ({ ...current, label: event.target.value }))} placeholder="Business Permit"/></label>
+        <label>Public label<input ref={labelRef} required maxLength="120" value={form.label} onChange={event => setForm(current => ({ ...current, label: event.target.value }))} placeholder="Business Permit"/></label>
         <label>Canonical query<input required maxLength="160" value={form.canonicalQuery} onChange={event => setForm(current => ({ ...current, canonicalQuery: event.target.value }))} placeholder="Business Permit"/><small>Visitors searching this topic will see results for this query.</small></label>
         <label className="search-topic-aliases">Aliases<textarea rows="4" value={form.aliases} onChange={event => setForm(current => ({ ...current, aliases: event.target.value }))} placeholder={'business permits\nBPLO\npermit application'}/><small>Enter one synonym per line. Case and repeated spaces are normalized.</small></label>
         <label>Pin order<input type="number" min="1" max="1000" value={form.pinOrder} onChange={event => setForm(current => ({ ...current, pinOrder: event.target.value }))} placeholder="Optional"/><small>Pinned topics appear in Quick links.</small></label>

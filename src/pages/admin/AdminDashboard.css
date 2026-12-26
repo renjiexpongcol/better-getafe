@@ -427,7 +427,6 @@
 .admin-portal.portal-v2 .cms-editor textarea { min-height: 40px; border-color: #cbd9e5; border-radius: var(--radius-control); }
 .admin-portal.portal-v2 .cms button,
 .admin-portal.portal-v2 .upload-btn { min-height: 38px; border-radius: var(--radius-control); }
-.admin-portal.portal-v2 .cms-toast { border-radius: var(--radius-control); box-shadow: 0 12px 28px rgba(17, 49, 79, .14); }
 
 /* Barangay editor chooser: isolate these cards from the global primary-button treatment. */
 .admin-portal.portal-v2 .barangays-editor { display:block; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }

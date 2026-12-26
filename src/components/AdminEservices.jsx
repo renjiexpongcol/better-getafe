@@ -96,6 +96,21 @@ export default function AdminEservices() {
       collection,
       edit[collection].filter((_, i) => i !== index),
     );
+  // Other steps and fields point at these by name. Keep those links correct, or
+  // the server refuses the service because of a choice no longer on screen.
+  const renameStep = (index, status) => patch('steps', edit.steps.map((step, i) => ({
+    ...step,
+    ...(i === index ? { status } : {}),
+    next_statuses: step.next_statuses.map(item => item === edit.steps[index].status ? status : item),
+  })));
+  const removeStep = index => patch('steps', edit.steps.filter((_, i) => i !== index).map(step => ({
+    ...step,
+    next_statuses: step.next_statuses.filter(item => item !== edit.steps[index].status),
+  })));
+  const retargetFields = (fields, previous, next) => fields.some(field => field.key === previous) ? fields : fields.map(field =>
+    field.visibility?.field !== previous ? field : { ...field, visibility: next === null ? null : { ...field.visibility, field: next } });
+  const renameField = (index, key) => patch('fields', retargetFields(edit.fields.map((field, i) => i === index ? { ...field, key } : field), edit.fields[index].key, key));
+  const removeField = index => patch('fields', retargetFields(edit.fields.filter((_, i) => i !== index), edit.fields[index].key, null));
   const open = async (id) => {
     setBusy(true);
     try {
@@ -541,7 +556,7 @@ export default function AdminEservices() {
                     Field key
                     <input
                       value={f.key}
-                      onChange={(e) => row("fields", i, "key", e.target.value)}
+                      onChange={(e) => renameField(i, e.target.value)}
                     />
                   </label>
                   <label>
@@ -691,7 +706,7 @@ export default function AdminEservices() {
                   </label>
                   <button
                     className="es-secondary"
-                    onClick={() => remove("fields", i)}
+                    onClick={() => removeField(i)}
                   >
                     Remove field
                   </button>
@@ -776,11 +791,11 @@ export default function AdminEservices() {
                     <select
                       value={s.status}
                       onChange={(e) =>
-                        row("steps", i, "status", e.target.value)
+                        renameStep(i, e.target.value)
                       }
                     >
                       {statuses.map((status) => (
-                        <option key={status} value={status}>{label(status)}</option>
+                        <option key={status} value={status} disabled={status !== s.status && edit.steps.some(step => step.status === status)}>{label(status)}</option>
                       ))}
                     </select>
                   </label>
@@ -838,7 +853,7 @@ export default function AdminEservices() {
                   </fieldset>
                   <button
                     className="es-secondary"
-                    onClick={() => remove("steps", i)}
+                    onClick={() => removeStep(i)}
                   >
                     Remove step
                   </button>
