@@ -112,10 +112,7 @@ test('every Settings category has a canonical route and route-derived active sta
     ['integrations', 'integrations'],
     ['weather', 'weather'],
     ['public-data', 'publicData'],
-    ['feature-flags', 'features'],
-    ['maintenance', 'maintenance'],
     ['legal-policies', 'legal'],
-    ['advanced', 'advanced'],
     ['system-status', 'status'],
     ['audit-history', 'history'],
   ]

@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
 import { createContactMessage } from '../repositories/contactMessagesRepository.js';
@@ -75,7 +76,7 @@ export function installContactRoutes(app) {
     const subject = `Barangay data correction · ${barangay}`
     const message = `Data correction report\nBarangay: ${barangay}\nField: ${field}\nCurrent value: ${currentValue || '(not shown)'}\nSuggested value: ${correctedValue}\nDetails: ${details || '(none provided)'}\nPage: ${String(body.pageUrl || '').slice(0, 1000)}\nReference: ${reference}`
     try { await createContactMessage({ referenceNumber: reference, name, email, category: 'Website data correction', subject, message }) }
-    catch (error) { console.error('Unable to store barangay data correction:', error.safeMessage || error.message); return res.status(503).json({ error: 'We couldn’t store your report right now. Please try again.' }) }
+    catch (error) { noteCause(error); console.error('Unable to store barangay data correction:', error.safeMessage || error.message); return res.status(503).json({ error: 'We couldn’t store your report right now. Please try again.' }) }
     const recipient = config.get('general.supportEmail')
     if (recipient && config.get('email.enabled') === true) await sendEmail(recipient, `Website data correction · ${reference}`, `Name: ${name}\nEmail: ${email}\n${message}`, undefined, undefined, [], undefined, { submitter: email }).catch(error => console.error('Data correction notification failed:', error.message))
     let acknowledgementStatus = 'disabled'
@@ -95,6 +96,7 @@ export function installContactRoutes(app) {
     res.set('Cache-Control', 'no-store');
     try { return res.json(createContactChallenge()); }
     catch (error) {
+      noteCause(error);
       console.error('Contact number check unavailable:', error.message);
       return res.status(503).json({ error: 'The number check is not available right now.' });
     }
@@ -134,6 +136,7 @@ export function installContactRoutes(app) {
       const emailRate = await consumeContactRate('message-email', email);
       if (!emailRate.allowed) return tooMany(emailRate);
     } catch (error) {
+      noteCause(error);
       console.error('Contact protection unavailable:', error.message);
       return res.status(503).json({ error: 'We could not send your message right now. Please try again later.' });
     }
@@ -146,6 +149,7 @@ export function installContactRoutes(app) {
       if (config.get('email.enabled') !== true) throw new Error('Email is turned off.');
       await sendEmail(supportReplyAddress(config.values), `New contact message · ${reference}`, `Reference: ${reference}\nName: ${name}\nMobile: ${mobile}\nEmail: ${email}\nSent: ${submitted}\n\nMessage:\n${message}\n\nReply to this email to answer the sender.`, undefined, undefined, [], undefined, { submitter: email });
     } catch (error) {
+      noteCause(error);
       console.error(`[contact] delivery failed ref=${reference}:`, error.message);
       return res.status(503).json({ error: 'We could not send your message right now. Please try again later.' });
     }

@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import { endpointPolicies } from './apiEndpointPolicies.js';
 import { validateApiInput } from './apiInputValidation.js';
 import { checkRequestOrigin } from './requestOrigin.js';
@@ -201,6 +202,7 @@ export function createApiSecurityMiddleware({ authenticate, authenticateReadOnly
       try {
         if (await isRevoked(session, { touch: policy.path === '/api/auth/renew', requestId: req.requestId, proofJti: req.sessionProof?.jti })) return privateError(res, 401, 'Authentication required.');
       } catch (error) {
+        noteCause(error);
         console.error('API session registry lookup failed:', error.message);
         return privateError(res, 503, 'Authentication service is temporarily unavailable.');
       }

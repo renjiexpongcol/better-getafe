@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js'
 import { validatedStaffQuery } from './staffQueryScope.js'
 import express from 'express'
 import { id, now } from './identifiers.js'
@@ -94,7 +95,7 @@ export function installStaffRoutes(app, admin) {
       const item=await db.prepare('UPDATE staff_notifications SET read_at=COALESCE(read_at,now()) WHERE id::text=? AND user_id=? RETURNING id,read_at').get(req.params.id,req.admin.id)
       if (!item) return res.status(404).json({error:'Notification not found.'})
       res.json(item)
-    } catch(error) {res.status(error.status===403?403:503).json({error:safeStaffError(error,'Notification could not be updated.')})}
+    } catch(error) { noteCause(error); res.status(error.status===403?403:503).json({error:safeStaffError(error,'Notification could not be updated.')})}
   })
   const selfProfile = async user => {
     const profile=await getEmployeeProfile(user.id)
@@ -103,7 +104,7 @@ export function installStaffRoutes(app, admin) {
   }
   app.get('/api/staff/me',admin,async(req,res)=>{
     try {if(!staffRoles.includes(req.admin.role)) return res.status(403).json({error:'Staff access required.'});res.json(await selfProfile(req.admin))}
-    catch(error){res.status(error.status||503).json({error:safeStaffError(error,'Your employee profile is temporarily unavailable.')})}
+    catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'Your employee profile is temporarily unavailable.')})}
   })
   app.patch('/api/staff/me',admin,async(req,res)=>{
     try {
@@ -111,17 +112,18 @@ export function installStaffRoutes(app, admin) {
       if(Object.keys(req.body||{}).some(key=>key!=='phone') || typeof req.body?.phone!=='string' || req.body.phone.length>32 || /[\0\r\n]/.test(req.body.phone)) return res.status(422).json({error:'Only your contact phone number can be updated here.'})
       await updateEmployeePersonnel(req.admin.id,{phone:req.body.phone.trim()},req.admin)
       res.json(await selfProfile(req.admin))
-    } catch(error){res.status(error.status||503).json({error:safeStaffError(error,'Your contact details could not be saved.')})}
+    } catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'Your contact details could not be saved.')})}
   })
   app.get('/api/staff/applications',admin,async(req,res)=>{
     try {await ensureStaffPermission(req.admin);res.json(await staffApplicationList(req.admin,req.query))}
-    catch(error){res.status(error.status||503).json({error:safeStaffError(error,'Service requests are temporarily unavailable.')})}
+    catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'Service requests are temporarily unavailable.')})}
   })
   app.get('/api/staff/dashboard', admin, async (req, res) => {
     try { await withReadRetry(() => ensureStaffPermission(req.admin,'staff.dashboard.view')) } catch (error) { return res.status(403).json({ error: safeStaffError(error, 'Municipal staff access required.') }) }
     try {
       res.json(await withReadRetry(()=>staffDashboard(req.admin)))
     } catch (error) {
+      noteCause(error);
       console.error('Staff dashboard lookup failed:', error.message)
       res.status(error.status===403?403:503).json({ error: safeStaffError(error,'Staff service requests are temporarily unavailable.') })
     }
@@ -156,7 +158,7 @@ export function installStaffRoutes(app, admin) {
       if(!document?.storage_path) return res.status(404).json({error:'Document not found.'})
       const bytes=await readCitizenFile(document.storage_path)
       res.set({'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename="${String(document.name||'document').replace(/["\r\n]/g,'_')}"`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(bytes)
-    } catch(error){res.status(error.status||503).json({error:safeStaffError(error,'The document is temporarily unavailable.')})}
+    } catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'The document is temporarily unavailable.')})}
   })
   app.get('/api/staff/applications/:id/assignees',admin,async(req,res)=>{
     try {
@@ -168,7 +170,7 @@ export function installStaffRoutes(app, admin) {
       const items=[];
       for(const userId of [...new Set(ids)]){const account=await getCmsUserById(userId);if(!account||!staffRoles.includes(account.role))continue;if(!await hasAccess(account,'requests.view',authorizationResource(row)))continue;try{await requireLegacyDepartment(account,row)}catch{continue}items.push({id:account.id,name:account.name,eid:account.eid})}
       res.json({items});
-    }catch(error){res.status(error.status||503).json({error:safeStaffError(error,'Staff assignments are unavailable.')})}
+    }catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'Staff assignments are unavailable.')})}
   })
   app.post('/api/staff/applications/:id/assign' ,admin,async(req,res)=>{
     try {
@@ -193,7 +195,7 @@ export function installStaffRoutes(app, admin) {
         return (await db('UPDATE applications SET assigned_user_id=?,version=version+1,last_updated=now() WHERE id=? RETURNING *',[assignee.id,row.id]))[0]
       })
       res.json({application})
-    } catch(error){res.status(error.status||503).json({error:safeStaffError(error,'Assignment could not be saved.')})}
+    } catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'Assignment could not be saved.')})}
   })
 
   app.post('/api/staff/applications/:id/documents', admin, express.raw({ type: ['application/pdf', 'image/jpeg', 'image/png'], limit: '5mb' }), async (req, res) => {
@@ -217,6 +219,7 @@ export function installStaffRoutes(app, admin) {
       }, documentId)
       res.status(201).json({ id: documentId, name, status: document.verification_status, downloadable: true })
     } catch (error) {
+      noteCause(error);
       console.error(JSON.stringify({ event: 'staff_document_upload_failed', error: error?.name || 'Error' }))
       res.status(error.status||503).json({ error:safeStaffError(error,'The document could not be uploaded.') })
     }
@@ -296,6 +299,7 @@ export function installStaffRoutes(app, admin) {
       const updated = await db.prepare('SELECT * FROM applications WHERE id = ?').get(application.id)
       res.json({ saved: true, closed: Boolean(closedAt), application: await readApplication(db, updated) })
     } catch (error) {
+      noteCause(error);
       console.error('Staff request update failed:', error.message)
       res.status(error.status||503).json({ error:safeStaffError(error,'The service request could not be updated.') })
     }

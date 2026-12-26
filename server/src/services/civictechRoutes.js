@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 import { getPortalPool } from './database.js';
 import { stateKey, stateTransaction } from './authState.js';
@@ -136,7 +137,7 @@ export function registerCivicTechRoutes(app) {
 
     let pool;
     try { pool = await getPortalPool(); }
-    catch { return res.status(503).json({ error: 'Idea submissions are temporarily unavailable. Please try again later.' }); }
+    catch (error) { noteCause(error); return res.status(503).json({ error: 'Idea submissions are temporarily unavailable. Please try again later.' }); }
     let saved;
     try {
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -153,7 +154,7 @@ export function registerCivicTechRoutes(app) {
           if (error?.code !== '23505' || attempt === 2) throw error;
         }
       }
-    } catch {
+    } catch (error) { noteCause(error);
       return res.status(503).json({ error: 'Your idea could not be saved. Please try again.' });
     }
     if (!saved?.reference_number) return res.status(503).json({ error: 'Your idea could not be saved. Please try again.' });

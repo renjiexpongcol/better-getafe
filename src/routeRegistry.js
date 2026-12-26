@@ -144,10 +144,7 @@ const SETTINGS_SLUGS = freeze({
   integrations: 'integrations',
   weather: 'weather',
   publicData: 'public-data',
-  features: 'feature-flags',
-  maintenance: 'maintenance',
   legal: 'legal-policies',
-  advanced: 'advanced',
   ai: 'ai',
   status: 'system-status',
   history: 'audit-history',
@@ -158,7 +155,9 @@ const SETTINGS_KEYS_BY_SLUG = freeze(Object.fromEntries(
 ))
 
 export const settingsCategorySlug = category => SETTINGS_SLUGS[category] || String(category || '')
-export const settingsCategoryKey = slug => SETTINGS_KEYS_BY_SLUG[slug] || null
+// The Feature Flags section was removed; its bookmarked links open General settings.
+const REMOVED_SETTINGS_SLUGS = freeze({ 'feature-flags': 'general', features: 'general', maintenance: 'general', advanced: 'general' })
+export const settingsCategoryKey = slug => SETTINGS_KEYS_BY_SLUG[slug] || REMOVED_SETTINGS_SLUGS[slug] || null
 export const isSettingsCategorySlug = slug => Boolean(settingsCategoryKey(slug))
 
 export function canonicalSettingsTarget(search = '', hash = '') {

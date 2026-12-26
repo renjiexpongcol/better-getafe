@@ -12,7 +12,7 @@ import { drainStaffNotifications, markStaffEmailDelivery, validateStaffEmailDeli
 import { clearAnonymousCsrfCookie, createCsrfProtection, createCsrfTokenEndpoint } from './src/services/csrf.js';
 import { requirePermission as requireSettingsPermission } from './src/config/permissions.js';
 import { checkRequestOrigin } from './src/services/requestOrigin.js';
-import { authDiagnostics } from './src/services/authDiagnostics.js';
+import { applicationDiagnosticsOn, authDiagnosticsOn, authLog, noteCause, reportBrowserError, requestDiagnostics } from './src/services/diagnostics.js';
 import { httpsRejection } from './src/services/httpsEnforcement.js';
 import { registerManagedContentRoutes } from './src/services/managedContentRoutes.js';
 import { registerEmergencyRoutes } from './src/services/emergencyRoutes.js';
@@ -240,6 +240,14 @@ const readiness = (_req, res) => {
   });
 };
 app.get(['/ready', '/health/ready', '/api/ready'], readiness);
+// Flags are read before the readiness, rate-limit and sign-in gates below, so
+// diagnostics also explain the requests those gates refuse during an outage.
+app.use(async (_req, _res, next) => { await config.refreshFlags(); next(); });
+app.use(requestDiagnostics({
+  application: () => applicationDiagnosticsOn(config),
+  authentication: () => authDiagnosticsOn(config),
+  hasSessionCookie: req => Boolean(readCookies(req.headers.cookie)[SESSION_COOKIE]),
+}));
 // Public weather requests use an independent provider path and can respond
 // even while application database readiness is degraded or unavailable.
 app.use((req, res, next) => {
@@ -255,6 +263,7 @@ app.use((req, res, next) => {
   const policy = resolveApiRoutePolicy(req.method, req.path);
   const authenticationRoute = /^\/api\/(?:auth|portal-auth)(?:\/|$)/i.test(req.path);
   if (!authenticationRoute && (!policy || policy.access === 'PUBLIC')) return next();
+  req.diagnosticNote = { reason: 'auth_secret_missing_or_weak', hint: 'Set AUTH_SESSION_SECRET to a random value of at least 32 characters.' };
   return res.set('Cache-Control', 'no-store, private').status(503).json({
     code: 'AUTH_CONFIGURATION_REQUIRED',
     error: 'Authentication is temporarily unavailable.',
@@ -275,10 +284,15 @@ app.use(async (req, res, next) => {
     ? initialized&&lifecycle!=='SHUTTING_DOWN'&&Date.now()-lastCheckedAt<20000
     : publicRead||recoveryRequest?publicAvailable():available();
   if (initialized && ready) {
-    if(publicRead&&!externalPublicData&&(await missingEndpointTables(policy,databaseInspection)).length)return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
+    const missing=publicRead&&!externalPublicData?await missingEndpointTables(policy,databaseInspection):[];
+    if(missing.length){
+      req.diagnosticNote={reason:'database_schema_incomplete',missing_tables:missing};
+      return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
+    }
     return next();
   }
   const starting = lifecycle === 'STARTING';
+  req.diagnosticNote = { reason: 'application_not_ready', lifecycle, dependencies: dependencySnapshot.filter(item => item.status !== 'healthy').map(({ name, required, status, reason }) => ({ name, required, status, reason })) };
   res.set({ 'Retry-After': '2', 'Cache-Control': 'no-store' }).status(503);
   res.vary('Accept');
   res.vary('Sec-Fetch-Mode');
@@ -311,7 +325,6 @@ app.use((req, res, next) => {
   if (rejection) return res.status(rejection.status).json(rejection.body);
   next();
 });
-app.use(authDiagnostics({ hasSessionCookie: req => Boolean(readCookies(req.headers.cookie)[SESSION_COOKIE]) }));
 app.use((req, res, next) => {
   // Crawlers may load public API data to render a page, but the raw responses
   // are not pages. Article images stay eligible for image search.
@@ -323,7 +336,6 @@ app.use(trafficProtector.middleware());
 // parsing capacity after a client has already been rejected.
 app.use(async (req, res, next) => {
   try { await config.load(); } catch { /* Keep the last known working snapshot; status reports degraded. */ }
-  await config.refreshFlags();
   if (config.get('security.frameProtection')) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   if (config.get('security.contentTypeProtection')) res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -430,6 +442,7 @@ app.post('/api/client-errors', async (req, res) => {
   const error = new Error(message || 'Client rendering error');
   error.code = 'CLIENT_RENDER_ERROR';
   error.stack = [stack, componentStack].filter(Boolean).join('\n\n');
+  reportBrowserError({ enabled: () => applicationDiagnosticsOn(config), req, message, stack });
   await recordDiagnosticError({ req, error, status: 500, context: 'unknown', service: 'Frontend' });
   res.status(202).json({ ok: true });
 });
@@ -438,8 +451,7 @@ app.get('/api/public/exchange-rates', async (req, res) => {
   try {
     const rates = await getHeaderExchangeRates();
     res.set('Cache-Control', rates.stale ? 'public, max-age=300' : 'public, max-age=3600').json(rates);
-  } catch {
-    res.set('Cache-Control', 'no-store').status(503).json({ error: 'Exchange rates are temporarily unavailable.' });
+  } catch (error) { noteCause(error); res.set('Cache-Control', 'no-store').status(503).json({ error: 'Exchange rates are temporarily unavailable.' });
   }
 });
 
@@ -529,6 +541,7 @@ const admin = async (req, res, next) => {
     req.admin = safeUser(user);
     next();
   } catch (error) {
+    noteCause(error);
     console.error('Administrator authorization lookup failed:', error.message);
     res.status(503).json({ error: "Authentication service is temporarily unavailable." });
   }
@@ -538,6 +551,8 @@ const permission = permissionId => async (req, res, next) => {
   try { await requireAccess(req.admin, permissionId); next(); }
   catch (error) {
     const status = [400, 401, 403, 404, 409, 422].includes(Number(error?.status)) ? error.status : 503;
+    if (status === 403) req.diagnosticNote = { required_permissions: [permissionId] };
+    else noteCause(error, 'permission_check');
     res.status(status).json({ error: safeClientError(error, status === 503 ? 'Authorization service is temporarily unavailable.' : 'Access denied.') });
   }
 };
@@ -554,6 +569,7 @@ const permissionAny = permissionIds => async (req, res, next) => {
       return res.status(status).json({ error: safeClientError(error, status === 503 ? 'Authorization service is temporarily unavailable.' : 'Access denied.') });
     }
   }
+  req.diagnosticNote = { required_permissions: permissionIds };
   return res.status(403).json({ error: 'Access denied.' });
 };
 
@@ -582,6 +598,7 @@ const resident = async (req, res, next) => {
     if (onboarding.setupRequired && !req.path.startsWith('/api/citizen/onboarding/') && !req.path.startsWith('/api/citizen/mobile-verification/') && !onboardingAllowedPaths.includes(req.path)) return res.status(403).json({ error: 'Complete your account information before using the app.', setupRequired: true });
     next();
   } catch (error) {
+    noteCause(error);
     console.error('Resident authentication lookup failed:', error.message);
     res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
   }
@@ -971,6 +988,7 @@ app.get('/rss.xml', async (req, res) => {
     publicCacheHeaders(res, 'news-public', 300);
     res.type('application/rss+xml').send(feed);
   } catch (error) {
+    noteCause(error);
     console.error('RSS feed generation failed:', error);
     res.status(503).type('text/plain').send('RSS feed unavailable.');
   }
@@ -996,7 +1014,7 @@ app.post('/api/feedback/article', async (req, res) => {
     const configuredUrl = config.get('general.url');
     if (configuredUrl) {
       try { if (new URL(url).origin !== new URL(configuredUrl).origin) return res.status(422).json({ error: 'The article URL is not valid.' }); }
-      catch { return res.status(422).json({ error: 'The article URL is not valid.' }); }
+      catch (error) { noteCause(error); return res.status(422).json({ error: 'The article URL is not valid.' }); }
     }
     const attachments = [];
     if (includeScreenshot) {
@@ -1025,14 +1043,16 @@ app.post('/api/feedback/article', async (req, res) => {
       try {
         await sendEmail(reporterEmail, `We received your report · ${portalName}`, acknowledgement);
       } catch (error) {
+        noteCause(error);
         console.error('Article feedback acknowledgement email failed:', error.message);
       }
     }
     res.json({ message: '' });
-  } catch (error) { console.error('Article feedback email failed:', error.message); res.status(503).json({ error: 'The report could not be sent right now. Please try again later.' }); }
+  } catch (error) { noteCause(error); console.error('Article feedback email failed:', error.message); res.status(503).json({ error: 'The report could not be sent right now. Please try again later.' }); }
 });
 const visitorIdentity = req => resolveClient(req).value;
-const logAuthentication = (action, result, details = {}) => console.info(JSON.stringify({ event: 'authentication', action, result, ...details }));
+const authEnabled = () => authDiagnosticsOn(config);
+const logAuthentication = (action, result, details = {}) => authLog(authEnabled, 'authentication', { action, result, ...details }, result === 'success' ? 'info' : 'warn');
 const trustedMfaBrowser = createTrustedMfaBrowser(secret);
 const browserTrustToken = req => readCookies(req.headers.cookie)[trustedBrowserCookieName()] || '';
 const rotateTrustedMfaBrowser = async (req, user, kind, sessionId) => {
@@ -1063,7 +1083,7 @@ const residentSignInPausedBody = () => ({ code: 'RESIDENT_SIGN_IN_MAINTENANCE', 
 const loginUser = async (req, res) => {
   const loginDecision =(action, result, details = {}) => {
     if (req.authDiagnostic) { req.authDiagnostic.authentication = result; if (details.reason) req.authDiagnostic.rejection_reason = details.reason; }
-    logAuthentication(action, result, details);
+    logAuthentication(action, result, { request_id: req.requestId || null, ...details });
   };
   try {
     const proofKey = normalizeProofPublicKey(req.body?.proofKey);
@@ -1132,7 +1152,7 @@ const loginUser = async (req, res) => {
     }
     if (passwordCheck.needsRehash) {
       try { await replacePassword(user.id, kind, password, { touchUpdatedAt: false, expectedAccount: user, enforcePolicy: false }); }
-      catch (error) { console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
+      catch (error) { noteCause(error); console.warn(JSON.stringify({ event: 'password_hash_upgrade_failed', account_kind: kind, error: error?.name || 'Error' })); }
     }
     if (config.get('authentication.authenticatorMfaEnabled') !== false && (user.mfa_enabled === true || user.mfa_enabled === 1)) {
       if (!authenticatorEnrolled(user)) {
@@ -1163,6 +1183,7 @@ const loginUser = async (req, res) => {
         loginDecision('login', 'email_challenge', { kind, account_id: accountIdentity.slice(0, 12) });
         return res.json({ challengeId, verificationRequired: true, nextResendAt: challenge?.nextResendAt, retryAfter: Math.max(1, Math.ceil(((challenge?.nextResendAt || Date.now() + 30000) - Date.now()) / 1000)) });
       } catch (error) {
+        noteCause(error);
         console.error('Sign-in verification email failed:', error.message);
         return res.status(503).json({ error: 'We could not send the sign-in code. Please check the email service configuration and try again.' });
       }
@@ -1208,7 +1229,7 @@ app.post('/api/auth/mfa/enroll/setup', async (req, res) => {
     const issuer = config.get('general.name') || 'Municipality of Getafe';
     const uri = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(user.email)}?secret=${secretValue}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
     return res.json({ enrollmentId, secret: secretValue, qrCode: await QRCode.toDataURL(uri, { errorCorrectionLevel: 'M', margin: 1, width: 240 }), expiresIn: 600 });
-  } catch { return res.status(503).json({ error: 'Authenticator setup is temporarily unavailable.' }); }
+  } catch (error) { noteCause(error); return res.status(503).json({ error: 'Authenticator setup is temporarily unavailable.' }); }
 });
 
 app.post('/api/auth/mfa/enroll/activate', async (req, res) => {
@@ -1258,7 +1279,7 @@ app.post('/api/auth/mfa/enroll/activate', async (req, res) => {
     await setSessionCookie(res, makeToken(updated, kind, challenge.remember, sessionId, true, challenge.proofKey), challenge.remember, true);
     if (updated.role === 'qa_tester') await recordQaTesterAudit({ targetId: updated.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'authenticator_enrollment' } });
     return res.json({ user: safeUser(updated), admin: kind === 'cms', recoveryCodes });
-  } catch { return res.status(503).json({ error: 'Authenticator enrollment could not be completed.' }); }
+  } catch (error) { noteCause(error); return res.status(503).json({ error: 'Authenticator enrollment could not be completed.' }); }
 });
 
 app.post('/api/auth/mfa/verify', async (req, res) => {
@@ -1322,6 +1343,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
           browserOffer = await trustedMfaBrowser.offer({ ...browser, sessionId });
         }
       } catch (error) {
+        noteCause(error);
         console.warn('Trusted browser offer unavailable:', error.code || error.name || 'Error');
       }
     }
@@ -1329,6 +1351,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     if (sessionUser.role === 'qa_tester') await recordQaTesterAudit({ targetId: sessionUser.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: recoveryValid ? 'mfa_recovery_code' : 'authenticator' } });
     res.json({ user: safeUser(sessionUser), admin: kind === 'cms', recoveryCodeUsed: recoveryValid, browserOffer });
   } catch (error) {
+    noteCause(error);
     console.error('MFA verification failed:', error.code || error.name || 'Error');
     res.status(503).json({ error: 'MFA verification is temporarily unavailable.' });
   }
@@ -1356,6 +1379,7 @@ app.post('/api/auth/mfa/browser', async (req, res) => {
     if (result.token) res.append('Set-Cookie', trustedBrowserCookie(result.token));
     return res.json({ remembered: remember, promptSuppressed: suppressPrompt });
   } catch (error) {
+    noteCause(error);
     console.warn('Trusted browser choice unavailable:', error.code || error.name || 'Error');
     return res.status(503).json({ error: 'This browser could not be remembered.' });
   }
@@ -1372,7 +1396,10 @@ const googleCredentialsFor = () => ({
 
 // Every refused Google sign-in records its reason. Without this a refusal looks
 // the same in the logs as a successful redirect.
-const logGoogleRefusal = (req, reason, details = {}) => console.warn(JSON.stringify({ event: 'google_sign_in_refused', request_id: req.requestId || null, reason, ...details }));
+const logGoogleRefusal = (req, reason, details = {}) => {
+  req.diagnosticNote = { reason, ...details };
+  console.warn(JSON.stringify({ event: 'google_sign_in_refused', request_id: req.requestId || null, reason, ...details }));
+};
 
 app.get('/api/auth/google', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -1420,7 +1447,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const cookies = readCookies(req.headers.cookie);
     const [savedState, cookieIntent = 'signin'] = String(cookies.google_oauth_state || '').split('.');
     const expired = () => res.redirect(loginDestination(intended, { google: 'expired' }));
-    if (typeof req.query.state !== 'string' || !/^[a-f0-9]{48}$/.test(req.query.state) || savedState !== req.query.state) return expired();
+    if (typeof req.query.state !== 'string' || !/^[a-f0-9]{48}$/.test(req.query.state) || savedState !== req.query.state) { req.diagnosticNote = { reason: 'google_state_invalid' }; return expired(); }
     clearGoogleOAuthStateCookie(res, req.secure);
     const oauthState = await consumeState(stateKey('google-oauth-state', String(req.query.state)));
     if (!oauthState || oauthState.intent !== cookieIntent) return expired();
@@ -1451,11 +1478,16 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const token = await tokenResponse.json();
     if (!tokenResponse.ok || !token.access_token) {
       if (token.error === 'invalid_grant') return res.redirect(loginDestination(intended, { google: 'expired' }));
+      req.diagnosticNote = { reason: 'google_token_exchange', provider: 'google', provider_status: tokenResponse.status, provider_error: token.error || null };
       throw new Error('Token exchange failed');
     }
     stage = 'profile';
     const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(10_000) });
-    const profile = await profileResponse.json(); if (!profileResponse.ok) throw new Error('Profile lookup failed');
+    const profile = await profileResponse.json();
+    if (!profileResponse.ok) {
+      req.diagnosticNote = { reason: 'google_profile', provider: 'google', provider_status: profileResponse.status };
+      throw new Error('Profile lookup failed');
+    }
     if (profile.email_verified !== true || typeof profile.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email)) return res.redirect(loginDestination(intended, { google: 'verification' }));
     stage = 'account';
     const cmsUser = await getCmsUserByEmail(profile.email);
@@ -1493,7 +1525,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const onboarding = await googleOnboarding(user);
     await setSessionCookie(res, makeToken(user, kind, remember, undefined, false, oauthState.proofKey), remember);
     res.redirect(resolvePostAuthDestination({ ...user, ...onboarding }, intended));
-  } catch (error) { console.error('Google OAuth callback failed:', stage, error.code || error.name); res.redirect(loginDestination(intended, { google: stage === 'token_exchange' || stage === 'profile' ? 'provider' : 'unavailable' })); }
+  } catch (error) { noteCause(error, `google_${stage}`); console.error('Google OAuth callback failed:', stage, error.code || error.name); res.redirect(loginDestination(intended, { google: stage === 'token_exchange' || stage === 'profile' ? 'provider' : 'unavailable' })); }
 });
 
 // Google returns to this browser-facing callback. The exchange remains
@@ -1508,7 +1540,10 @@ app.get("/api/auth/me", createSessionEndpoint({ authenticated, readCookies, SESS
 
 app.post('/api/auth/renew', (req, res) => {
   const session = req.apiSession;
-  if (!session || session.exp <= Date.now() || (session.idleExpiresAt != null && session.idleExpiresAt <= Date.now())) return res.status(401).json({ error: 'Your session has expired. Sign in again.' });
+  if (!session || session.exp <= Date.now() || (session.idleExpiresAt != null && session.idleExpiresAt <= Date.now())) {
+    req.diagnosticNote = { reason: 'session_invalid_or_expired' };
+    return res.status(401).json({ error: 'Your session has expired. Sign in again.' });
+  }
   if (session.idleExpiresAt) res.setHeader('X-Session-Expires-At', String(session.idleExpiresAt));
   res.setHeader('X-Session-Absolute-Expires-At', String(session.exp));
   res.setHeader('Cache-Control', 'no-store, private');
@@ -1547,6 +1582,7 @@ app.patch('/api/account/password', admin, async (req, res) => {
     res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
   } catch (error) {
+    noteCause(error);
     console.error(JSON.stringify({ event: 'cms_password_change_failed', error: error?.name || 'Error' }));
     res.status(error.status || 503).json({ error: error.status ? error.message : 'Unable to change your password. Please try again.' });
   }
@@ -1575,6 +1611,7 @@ app.post('/api/account/avatar', admin, express.raw({ type: ['image/jpeg', 'image
     adminAvatarFailures.delete(account.id);
     res.status(201).json({ ok: true, avatar_url: `/api/account/avatar?v=${crypto.randomUUID()}` });
   } catch (error) {
+    noteCause(error);
     console.error('Admin avatar upload failed:', error?.message || error);
     res.status(503).json({ error: 'The profile image could not be uploaded right now.' });
   }
@@ -1623,7 +1660,7 @@ const cmsMfaAccount = async (req,res) => {
 app.get('/api/account/mfa',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   try {const account=await getCmsUserById(req.admin.id);res.json({enabled:Boolean(account.mfa_enabled),verifiedAt:account.mfa_verified_at||null});}
-  catch {res.status(503).json({error:'Security settings are unavailable.'});}
+  catch (error) { noteCause(error); res.status(503).json({error:'Security settings are unavailable.'});}
 });
 app.post('/api/account/mfa/setup',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
@@ -1636,7 +1673,7 @@ app.post('/api/account/mfa/setup',admin,async(req,res)=>{
     const issuer=config.get('general.name')||'Municipality of Getafe';
     const uri=`otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account.email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
     res.json({enrollmentId,qrCode:await QRCode.toDataURL(uri,{width:240,margin:1}),expiresIn:600});
-  } catch {res.status(503).json({error:'Authenticator setup is unavailable.'});}
+  } catch (error) { noteCause(error); res.status(503).json({error:'Authenticator setup is unavailable.'});}
 });
 app.post('/api/account/mfa/activate',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
@@ -1655,7 +1692,7 @@ app.post('/api/account/mfa/activate',admin,async(req,res)=>{
     const updated=await getCmsUserById(account.id),session=authenticated(req);
     await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
     res.json({enabled:true,recoveryCodes});
-  }catch{res.status(503).json({error:'Authenticator verification could not be enabled.'});}
+  }catch(error) { noteCause(error); res.status(503).json({error:'Authenticator verification could not be enabled.'});}
 });
 app.post('/api/account/mfa/disable',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
@@ -1669,7 +1706,7 @@ app.post('/api/account/mfa/disable',admin,async(req,res)=>{
     const updated=await getCmsUserById(account.id),session=authenticated(req);
     await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
     res.json({enabled:false});
-  }catch{res.status(503).json({error:'Authenticator verification could not be disabled.'});}
+  }catch(error) { noteCause(error); res.status(503).json({error:'Authenticator verification could not be disabled.'});}
 });
 
 app.get('/api/auth/mfa/status', resident, (req, res) => {
@@ -1698,7 +1735,7 @@ app.post('/api/auth/change-password', resident, async (req, res) => {
     await setSessionCookie(res, makeToken(updated, 'portal', remember, undefined, false, session.proofKey), remember);
     res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
-  } catch (error) { console.error(JSON.stringify({ event: 'password_change_failed', error: error?.name || 'Error' })); res.status(error.status || 503).json({ error: error.status ? error.message : 'Password could not be changed.' }); }
+  } catch (error) { noteCause(error); console.error(JSON.stringify({ event: 'password_change_failed', error: error?.name || 'Error' })); res.status(error.status || 503).json({ error: error.status ? error.message : 'Password could not be changed.' }); }
 });
 
 app.post('/api/auth/mfa/setup', resident, async (req, res) => {
@@ -1714,7 +1751,7 @@ app.post('/api/auth/mfa/setup', resident, async (req, res) => {
     const uri = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(req.resident.email)}?secret=${secretValue}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
     const qrCode = await QRCode.toDataURL(uri, { errorCorrectionLevel: 'M', margin: 1, width: 240 });
     res.json({ enrollmentId, qrCode, expiresIn: 600 });
-  } catch (error) { console.error('MFA setup failed:', error.message); res.status(503).json({ error: 'MFA setup is temporarily unavailable.' }); }
+  } catch (error) { noteCause(error); console.error('MFA setup failed:', error.message); res.status(503).json({ error: 'MFA setup is temporarily unavailable.' }); }
 });
 
 app.post('/api/auth/mfa/activate', resident, async (req, res) => {
@@ -1737,7 +1774,7 @@ app.post('/api/auth/mfa/activate', resident, async (req, res) => {
     const currentSession = authenticated(req);
     await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true, undefined, false, currentSession?.proofKey), currentSession?.remember === true);
     res.json({ enabled: true, recoveryCodes });
-  } catch (error) { console.error('MFA activation failed:', error.message); res.status(503).json({ error: 'MFA could not be activated.' }); }
+  } catch (error) { noteCause(error); console.error('MFA activation failed:', error.message); res.status(503).json({ error: 'MFA could not be activated.' }); }
 });
 
 app.post('/api/auth/mfa/disable/request', resident, async (req, res) => {
@@ -1747,7 +1784,7 @@ app.post('/api/auth/mfa/disable/request', resident, async (req, res) => {
     if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429).json({ error: 'Too many requests. Please try again later.', retryAfter: throttle.retryAfter }); }
     const challengeId = await issueCode(req.resident.email, 'mfa-disable', { userId: req.resident.id });
     res.json({ challengeId, message: 'A confirmation code has been sent to your email address.' });
-  } catch (error) { console.error('MFA disable code failed:', error.message); res.status(503).json({ error: 'We could not send the confirmation code.' }); }
+  } catch (error) { noteCause(error); console.error('MFA disable code failed:', error.message); res.status(503).json({ error: 'We could not send the confirmation code.' }); }
 });
 
 app.post('/api/auth/mfa/disable/confirm', resident, async (req, res) => {
@@ -1759,7 +1796,7 @@ app.post('/api/auth/mfa/disable/confirm', resident, async (req, res) => {
     const currentSession = authenticated(req);
     await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true, undefined, false, currentSession?.proofKey), currentSession?.remember === true);
     res.json({ enabled: false });
-  } catch (error) { console.error('MFA disable failed:', error.message); res.status(503).json({ error: 'MFA could not be disabled.' }); }
+  } catch (error) { noteCause(error); console.error('MFA disable failed:', error.message); res.status(503).json({ error: 'MFA could not be disabled.' }); }
 });
 
 app.post("/api/auth/logout", async (req, res) => {
@@ -1779,17 +1816,19 @@ app.post("/api/auth/logout", async (req, res) => {
           await redis.hDel(redisKeys.userSessionKeys(session.kind, session.id), session.sid);
         }
       }
-      console.info(JSON.stringify({ event: 'session_revoked', request_id: res.getHeader('X-Request-Id') || null, session_kind: session.kind, reason: 'explicit_logout' }));
+      authLog(authEnabled, 'session_revoked', { request_id: res.getHeader('X-Request-Id') || null, session_kind: session.kind, reason: 'explicit_logout' });
     }
     catch (error) {
+      noteCause(error);
       console.error('Session revocation failed:', error.message);
+      noteCause(error, 'session_revocation');
       return res.status(503).json({ error: 'Sign out could not be completed.' });
     }
   }
   clearSessionCookie(res);
   res.append('Set-Cookie', trustedBrowserCookie(''));
   res.append('Set-Cookie', `google_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${req.secure ? '; Secure' : ''}`);
-  console.info(JSON.stringify({ event: 'explicit_logout', request_id: res.getHeader('X-Request-Id') || null, session_kind: cookieSession?.kind || null }));
+  authLog(authEnabled, 'explicit_logout', { request_id: res.getHeader('X-Request-Id') || null, session_kind: cookieSession?.kind || null });
   res.status(200).json({ ok: true });
 });
 
@@ -1837,7 +1876,7 @@ app.get('/api/auth/sessions', async (req, res) => {
       sessions.push({ id, current: id === context.session.sid, createdAt: metadata.createdAt, lastActivityAt: metadata.lastActivityAt, expiresAt: metadata.expiresAt });
     }
     res.json({ sessions, rememberedBrowsers });
-  } catch { res.status(503).json({ error: 'Session management is temporarily unavailable.' }); }
+  } catch (error) { noteCause(error); res.status(503).json({ error: 'Session management is temporarily unavailable.' }); }
 });
 
 app.delete('/api/auth/remembered-browsers/:id', async (req, res) => {
@@ -1848,8 +1887,7 @@ app.delete('/api/auth/remembered-browsers/:id', async (req, res) => {
     if (!result) return res.status(404).json({ error: 'Remembered browser not found.' });
     if (result.current) res.append('Set-Cookie', trustedBrowserCookie(''));
     return res.json({ ok: true });
-  } catch {
-    return res.status(503).json({ error: 'The remembered browser could not be revoked.' });
+  } catch (error) { noteCause(error); return res.status(503).json({ error: 'The remembered browser could not be revoked.' });
   }
 });
 
@@ -1877,7 +1915,7 @@ app.delete('/api/auth/sessions/:sessionId', async (req, res) => {
       if (forgotten) res.append('Set-Cookie', trustedBrowserCookie(''));
     }
     res.json({ ok: true });
-  } catch { res.status(503).json({ error: 'Session could not be revoked.' }); }
+  } catch (error) { noteCause(error); res.status(503).json({ error: 'Session could not be revoked.' }); }
 });
 
 app.delete('/api/auth/sessions', async (req, res) => {
@@ -1909,7 +1947,7 @@ app.delete('/api/auth/sessions', async (req, res) => {
       res.append('Set-Cookie', trustedBrowserCookie(''));
     }
     res.json({ ok: true, revoked: ids.length - (keepCurrent && ids.includes(context.session.sid) ? 1 : 0) });
-  } catch { res.status(503).json({ error: 'Sessions could not be revoked.' }); }
+  } catch (error) { noteCause(error); res.status(503).json({ error: 'Sessions could not be revoked.' }); }
 });
 
 app.post('/api/portal-auth/login', loginUser);
@@ -1959,7 +1997,7 @@ app.post('/api/auth/verify-code', async (req, res) => {
     await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, undefined, false, payload.proofKey), payload.remember, true);
     if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'google' } });
     res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
-  } catch { res.status(503).json({ error: 'Verification is temporarily unavailable.' }); }
+  } catch (error) { noteCause(error); res.status(503).json({ error: 'Verification is temporarily unavailable.' }); }
 });
 app.post('/api/auth/resend-code', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
@@ -1987,6 +2025,7 @@ app.post('/api/auth/resend-code', async (req, res) => {
     }
     res.json({ ok: true, message: 'A new code has been sent to your email.', nextResendAt: result.nextResendAt, retryAfter: result.retryAfter });
   } catch (error) {
+    noteCause(error);
     console.error('Verification code resend failed:', error.message);
     res.status(503).json({ error: "We couldn't send a new code. Please try again." });
   }
@@ -2025,6 +2064,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     await putState(stateKey('challenge', challengeId), { digest, purpose: 'password-reset', payload: null, attempts: 0, expiresAt: Date.now() + 600000 }, 600000);
     res.json({ challengeId, retryAfter: throttle.retryAfter });
   } catch (error) {
+    noteCause(error);
     console.error('Password reset request failed:', error.message);
     res.status(503).json({ error: 'Password reset email could not be sent. Please try again later.' });
   }
@@ -2039,7 +2079,7 @@ app.post('/api/auth/forgot-password/verify', async (req, res) => {
     await putState(stateKey('passwordReset', token), payload, 600000);
     setPasswordResetCookie(res, token);
     res.json({ verified: true });
-  } catch { res.status(503).json({ error: 'Verification is temporarily unavailable.' }); }
+  } catch (error) { noteCause(error); res.status(503).json({ error: 'Verification is temporarily unavailable.' }); }
 });
 app.post('/api/auth/renew-password', async (req, res) => {
   try {
@@ -2061,7 +2101,7 @@ app.post('/api/auth/renew-password', async (req, res) => {
     await consumeState(stateKey('admin-password-reset', `${payload.kind}:${payload.id}`));
     await putState(stateKey('passwordAge', payload.id), Date.now(), 3153600000000);
     res.json({ ok: true });
-  } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Password renewal failed. Sign in and try again.' }); }
+  } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: error.status ? error.message : 'Password renewal failed. Sign in and try again.' }); }
 });
 app.post("/api/portal-auth/register", async (req, res) => {
   // Registration signs the new resident in immediately, so it is a resident sign-in.
@@ -2210,6 +2250,7 @@ app.get('/api/public/config', async (req, res) => {
     publicCacheHeaders(res, 'public-config', 5);
     res.json(body);
   } catch (error) {
+    noteCause(error);
     console.error('Public configuration unavailable:', error.message);
     // Keep the public site usable while the settings store is recovering.
     res.json({
@@ -2231,7 +2272,7 @@ app.get('/api/public/config', async (req, res) => {
 app.get('/api/admin/reports', admin, permission('reports.view'), async (req, res) => {
   if (!config.get('features.reports')) return res.status(403).json({ error: 'Reports are disabled.' });
   try { const articles = await getNewsArticles(); res.json({ generatedAt: new Date().toISOString(), total: articles.length, published: articles.filter(article => article.status === 'published').length }); }
-  catch { res.status(503).json({ error: 'Reports unavailable.' }); }
+  catch (error) { noteCause(error); res.status(503).json({ error: 'Reports unavailable.' }); }
 });
 // Privacy request administration is part of the CMS Administrator role. Keep
 // this check aligned with the navigation and the general admin middleware;
@@ -2257,12 +2298,12 @@ app.patch('/api/admin/privacy-requests/:id', admin, privacyAdmin, async (req, re
 });
 app.post('/api/admin/integrations/test', admin, permission('system.settings.manage'), async (req, res) => {
   try { await integrationRequest('health'); res.json({ ok: true }); }
-  catch { res.status(422).json({ error: 'Integration health check failed. Check configuration and credentials.' }); }
+  catch (error) { noteCause(error); res.status(422).json({ error: 'Integration health check failed. Check configuration and credentials.' }); }
 });
 app.post('/api/admin/notifications/test', admin, permission('system.settings.manage'), async (req, res) => {
   if (!config.get('notifications.enabled') || !config.get('notifications.emailEnabled')) return res.status(403).json({ error: 'Email notifications are disabled.' });
   try { await enqueueEmail({ to: req.admin.email, subject: 'Notification test', text: 'Email notifications are enabled.' }); res.status(202).json({ ok: true, queued: true }); }
-  catch { res.status(503).json({ error: 'Notification delivery failed.' }); }
+  catch (error) { noteCause(error); res.status(503).json({ error: 'Notification delivery failed.' }); }
 });
 app.get('/api/notifications', async (req, res) => {
   if (!config.get('notifications.enabled')) return res.status(403).json({ error: 'Notifications are disabled.' });
@@ -2274,7 +2315,7 @@ app.get('/api/notifications', async (req, res) => {
       .map(article => ({ id: article.id, title: article.title, slug: article.slug })), { ttlSeconds: 300, staleSeconds: 900 });
     res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400').json(notifications);
   }
-  catch { res.status(503).json({ error: 'Notifications unavailable.' }); }
+  catch (error) { noteCause(error); res.status(503).json({ error: 'Notifications unavailable.' }); }
 });
 
 // -- CMS News --
@@ -2390,6 +2431,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
     logPublicNews('response_ready', { cache_mode: cacheMode, total: result.total, returned: result.items.length });
     res.json(result);
   } catch (error) {
+    noteCause(error);
     console.error(JSON.stringify({ event: 'public_news', request_id: req.requestId || null, route: '/api/news', action: 'error', stage: failureStage, message: error?.message || 'unknown error' }));
     res.status(503).json({ error: 'News is temporarily unavailable.' });
   }
@@ -2566,6 +2608,7 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
     else res.set('Cache-Control', 'no-store, max-age=0');
     res.json(publicRequest ? article : await decorate(article));
   } catch (error) {
+    noteCause(error);
     console.error(JSON.stringify({ event: 'public_news_article', request_id: req.requestId || null, message: error?.message || 'unknown error' }));
     res.status(503).json({ error: 'News is temporarily unavailable.' });
   }
@@ -2668,6 +2711,7 @@ app.post("/api/news/bulk", admin, permission('content.news.manage'), async (req,
     await invalidatePublicNewsCaches();
     res.json({ count });
   } catch (e) {
+    noteCause(e);
     console.error('Bulk news update failed:', e.message);
     res.status(500).json({ error: 'The news update could not be completed.' });
   }
@@ -2759,7 +2803,7 @@ app.put(/^\/api\/storage\/local-upload\/(.+)$/, admin, permission('content.media
     await (await import('node:fs/promises')).mkdir(path.dirname(target), { recursive: true });
     await (await import('node:fs/promises')).writeFile(target, req.body);
     res.status(200).json({ ok: true });
-  } catch { res.status(503).json({ error: 'Local upload storage is unavailable.' }); }
+  } catch (error) { noteCause(error); res.status(503).json({ error: 'Local upload storage is unavailable.' }); }
 });
 app.use('/uploads', (req, res, next) => {
   const referer = req.get('referer') || req.get('origin');
@@ -2931,6 +2975,7 @@ app.use((req, res, next) => {
 // route registration so errors from every endpoint reach the same handler.
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
+  noteCause(error, 'unhandled');
   const apiRequest = /^\/api\//i.test(String(req.originalUrl || req.url || ''));
   if (error instanceof SyntaxError && error.status === 400 && Object.hasOwn(error, 'body')) {
     return res.status(400).json({ error: 'Request body must be valid JSON.' });

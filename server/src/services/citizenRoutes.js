@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js'
 import { googleOnboarding, completeGoogleOnboarding, validMobile, setGoogleInitialPassword, markGoogleIdentityVerified } from './googleOnboarding.js'
 import express from 'express'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
@@ -134,7 +135,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     try {
       const challengeId = await issueSmsCode(profile.mobile, 'mobile-verification', { userId: req.resident.id, mobile: profile.mobile })
       res.json({ challengeId, mobile: profile.mobile, expiresIn: 600, retryAfter: 30 })
-    } catch { res.status(503).json({ error: 'We could not send the SMS code. Try again later.' }) }
+    } catch (error) { noteCause(error); res.status(503).json({ error: 'We could not send the SMS code. Try again later.' }) }
   })
   app.post('/api/citizen/mobile-verification/confirm', resident, async (req, res) => {
     if (!mobileVerificationOptions().mobileVerificationEnabled) return res.status(403).json({ error: 'Mobile verification is currently disabled.' })
@@ -147,7 +148,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   })
   const notificationPreferences = async (req, res) => {
     try { res.json(await getNotificationPreferences(req.resident.id)) }
-    catch (error) { console.error('Notification preferences lookup failed:', error.message); res.status(503).json({ error: 'Notification preferences are temporarily unavailable.' }) }
+    catch (error) { noteCause(error); console.error('Notification preferences lookup failed:', error.message); res.status(503).json({ error: 'Notification preferences are temporarily unavailable.' }) }
   }
   const updateNotificationPreferences = async (req, res) => {
     try {
@@ -181,7 +182,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
           ON CONFLICT(user_id) DO UPDATE SET sms_notifications=excluded.sms_notifications, updated_at=excluded.updated_at`).run(req.resident.id, profile?.full_name || req.resident.name, profile?.mobile || '', smsNotifications ? 1 : 0, now())
       }
       res.json({ ok: true, ...preferences, emailNotifications: preferences.emailEnabled, ...(smsNotifications === undefined ? {} : { smsNotifications }) })
-    } catch (error) { console.error('Notification preferences update failed:', error.message); res.status(503).json({ error: 'Notification preferences could not be saved.' }) }
+    } catch (error) { noteCause(error); console.error('Notification preferences update failed:', error.message); res.status(503).json({ error: 'Notification preferences could not be saved.' }) }
   }
   // Keep notification preferences on the authenticated account resource so
   // the server derives the user from the session rather than a client ID.
@@ -189,7 +190,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   app.patch('/api/users/me/notification-preferences', resident, updateNotificationPreferences)
   app.get('/api/users/me/preferences', resident, async (req, res) => {
     try { res.json({ preferences: await getResidentPreferences(req.resident.id) }) }
-    catch (error) { console.error('Resident preferences lookup failed:', error.message); res.status(503).json({ error: 'Resident preferences are temporarily unavailable.' }) }
+    catch (error) { noteCause(error); console.error('Resident preferences lookup failed:', error.message); res.status(503).json({ error: 'Resident preferences are temporarily unavailable.' }) }
   })
   app.patch('/api/users/me/preferences', resident, async (req, res) => {
     try { res.json({ ok: true, preferences: await saveResidentPreferences(req.resident.id, req.body || {}) }) }
@@ -205,7 +206,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429).json({ error: 'Too many verification requests. Try again later.', retryAfter: throttle.retryAfter }) }
       const challengeId = await issueCode(req.resident.email, 'email-verification', { userId: req.resident.id })
       res.json({ challengeId })
-    } catch (error) { console.error('Email verification request failed:', error.message); res.status(503).json({ error: 'We could not send a verification code right now.' }) }
+    } catch (error) { noteCause(error); console.error('Email verification request failed:', error.message); res.status(503).json({ error: 'We could not send a verification code right now.' }) }
   })
   app.post('/api/citizen/email-verification/confirm', resident, async (req, res) => {
     try {
@@ -214,7 +215,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       await putState(stateKey('verified', req.resident.id), true, 3153600000000)
       await (await getPortalPool()).execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [req.resident.id])
       res.json({ ok: true, ...(await getNotificationPreferences(req.resident.id)) })
-    } catch (error) { console.error('Email verification confirmation failed:', error.message); res.status(503).json({ error: 'Email verification is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Email verification confirmation failed:', error.message); res.status(503).json({ error: 'Email verification is temporarily unavailable.' }) }
   })
   app.post('/api/citizen/onboarding/complete', resident, async (req, res) => {
     const onboarding = await googleOnboarding(req.resident)
@@ -359,7 +360,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     const selected = barangays.find(item => item.name.toLowerCase() === String(profile?.barangay || '').trim().toLowerCase())
     if (!selected?.coords) return res.status(404).json({ error: 'Add your barangay to your profile to see local weather.' })
     try { res.json({ barangay: selected.name, ...await getWeatherAt(selected.coords.lat, selected.coords.lng) }) }
-    catch { res.status(502).json({ error: 'Weather is temporarily unavailable.' }) }
+    catch (error) { noteCause(error); res.status(502).json({ error: 'Weather is temporarily unavailable.' }) }
   })
   app.get('/api/citizen/applications/:id', resident, async (req, res) => {
     const db = await database(), application = await ownedApplication(db, req, req.params.id)
@@ -425,7 +426,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       try {
         await enqueueEmail({ to: req.resident.email, subject: `We received your message – ${portalName}`, text: acknowledgement.text, html: acknowledgement.html })
         acknowledgementStatus = 'queued'
-      } catch (error) { console.error(`[email] report concern acknowledgement failed ref=${reference}:`, error.message) }
+      } catch (error) { noteCause(error); console.error(`[email] report concern acknowledgement failed ref=${reference}:`, error.message) }
     }
     res.status(201).json({ id: applicationId, reference_number: reference, ...(concern ? { acknowledgementStatus } : {}) })
   })
@@ -548,7 +549,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       queueNotification({ userId: req.resident.id, type: 'appointment.requested', eventId: appointmentId, notificationId: appointmentNotification.id, data: { name: req.resident.name, serviceName: service.name, status: 'Requested', appointmentAt: date.toLocaleString('en-PH', { timeZone: 'Asia/Manila' }), appointmentId } })
     } catch (error) { console.error('Appointment notification creation failed:', error.message) }
     const recipient = integration.notification_email || config.get('general.supportEmail')
-    if (recipient) try { await enqueueEmail({ to: recipient, subject: `Appointment request · ${reference}`, text: `A new appointment request was submitted.\n\nReference: ${reference}\nBarangay: ${barangay.name}\nService: ${service.name}\nTime: ${date.toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}\nResident: ${req.resident.name}\nContact: ${contact}\nReason: ${String(req.body?.reason || '').slice(0, 1000)}`, submitter: req.resident.email }) } catch (error) { console.error('Unable to queue barangay appointment email:', error.message) }
+    if (recipient) try { await enqueueEmail({ to: recipient, subject: `Appointment request · ${reference}`, text: `A new appointment request was submitted.\n\nReference: ${reference}\nBarangay: ${barangay.name}\nService: ${service.name}\nTime: ${date.toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}\nResident: ${req.resident.name}\nContact: ${contact}\nReason: ${String(req.body?.reason || '').slice(0, 1000)}`, submitter: req.resident.email }) } catch (error) { noteCause(error); console.error('Unable to queue barangay appointment email:', error.message) }
     res.status(201).json({ id: appointmentId, reference_number: reference, status: 'requested', barangay_portal_url: integration.portal_url || null })
   })
   app.get('/api/citizen/documents/:id/download', resident, async (req, res) => {

@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import express from 'express'
 import { getCmsPool } from './database.js'
@@ -168,7 +169,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
           if (type === 'city' && include.has('barangays')) entity.barangays = (await listGeography({ type: 'barangay', parentCode: entity.official_code, limit: 500, offset: 0 })).items
         }
         return sendPublic(res, `municipal-geography-${route}-${req.originalUrl}`, result)
-      } catch (error) { console.error('Public geography lookup failed:', error.message); return res.status(503).json({ error: 'Geographic information is temporarily unavailable.' }) }
+      } catch (error) { noteCause(error); console.error('Public geography lookup failed:', error.message); return res.status(503).json({ error: 'Geographic information is temporarily unavailable.' }) }
     })
   }
 
@@ -188,7 +189,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       const [aliases] = await pool.execute('SELECT alias,alias_type,source_key FROM geo_entity_aliases WHERE entity_id=? AND verified=TRUE ORDER BY alias', [rows[0].id])
       const [history] = await pool.execute('SELECT official_code,name,status,effective_from,effective_to,source_key,source_version,created_at FROM geo_entity_history WHERE entity_id=? ORDER BY created_at DESC LIMIT 50', [rows[0].id])
       return sendPublic(res, `municipal-entity-${code}`, { ...rows[0], aliases, history, observations })
-    } catch (error) { console.error('Public geographic record lookup failed:', error.message); return res.status(503).json({ error: 'Geographic information is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Public geographic record lookup failed:', error.message); return res.status(503).json({ error: 'Geographic information is temporarily unavailable.' }) }
   })
 
   app.get('/api/public/geography/search', async (req, res) => {
@@ -202,7 +203,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         results.push(...page.items.map(item => ({ ...item, resultType: item.entity_type })))
       }
       return sendPublic(res, 'municipal-geography-search', { query: q, items: results.slice(0, limit) })
-    } catch (error) { console.error('Public geographic search failed:', error.message); return res.status(503).json({ error: 'Geographic search is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Public geographic search failed:', error.message); return res.status(503).json({ error: 'Geographic search is temporarily unavailable.' }) }
   })
 
   app.get('/api/public/geography/sources', async (_req, res) => {
@@ -222,12 +223,12 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         ? { ...source, source_url: PHILATLAS_GETAFE_URL, license_name: 'Authorized data use', reuse_policy: 'Use within the rights-holder permission obtained by the Municipality; attribute PhilAtlas and honor its terms.', reference_only: false, fallbackForBarangays: psaUnavailable && philAtlasEnabled }
         : source)
       return sendPublic(res, 'municipal-geography-sources', sources)
-    } catch (error) { console.error('Geographic source directory failed:', error.message); return res.status(503).json({ error: 'Data source information is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Geographic source directory failed:', error.message); return res.status(503).json({ error: 'Data source information is temporarily unavailable.' }) }
   })
 
   app.get('/api/public/municipal-data/overview', async (_req, res) => {
     try { return sendPublic(res, 'municipal-data-overview', await publicOverview()) }
-    catch (error) { console.error('Municipal overview failed:', error.message); return res.status(503).json({ error: 'Municipal information is temporarily unavailable.' }) }
+    catch (error) { noteCause(error); console.error('Municipal overview failed:', error.message); return res.status(503).json({ error: 'Municipal information is temporarily unavailable.' }) }
   })
 
   app.get('/api/public/municipal-data/demographics', async (req, res) => {
@@ -250,7 +251,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         WHERE entity.entity_type='barangay' AND entity.status='active' AND entity.parent_id=(SELECT id FROM geo_entities WHERE official_code='0701226000' AND status='active' LIMIT 1) AND observation.field_key='population' AND observation.status='published'
           ${code ? 'AND entity.official_code=?' : ''} ORDER BY entity.name,observation.reference_period`, params)
       return sendPublic(res, `municipal-demographics-${code || 'all'}`, rows)
-    } catch (error) { console.error('Municipal demographics lookup failed:', error.message); return res.status(503).json({ error: 'Municipal statistics are temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Municipal demographics lookup failed:', error.message); return res.status(503).json({ error: 'Municipal statistics are temporarily unavailable.' }) }
   })
 
   for (const [name, entityTypes] of [['facilities',['facility','landmark']],['maps',['municipality','barangay','facility','landmark']]]) {
@@ -284,7 +285,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
           }).filter(Boolean)
         }
         return sendPublic(res, `municipal-data-${name}`, { items: rows, geometries, attribution: name === 'maps' ? { label: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', license: 'ODbL 1.0' } : undefined })
-      } catch (error) { console.error(`Municipal ${name} lookup failed:`, error.message); return res.status(503).json({ error: 'Municipal information is temporarily unavailable.' }) }
+      } catch (error) { noteCause(error); console.error(`Municipal ${name} lookup failed:`, error.message); return res.status(503).json({ error: 'Municipal information is temporarily unavailable.' }) }
     })
   }
 
@@ -304,7 +305,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         WHERE observation.status='published' AND entity.status='active' AND entity.id IN (SELECT id FROM getafe_scope) AND observation.field_key=ANY(?::text[])
         ORDER BY observation.field_key,observation.reference_period,entity.name LIMIT 500`, [field ? [field] : indicators])
       return sendPublic(res, `municipal-data-statistics-${field || 'all'}`, { items: rows })
-    } catch (error) { console.error('Municipal statistics query failed:', error.message); return res.status(503).json({ error: 'Municipal statistics are temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Municipal statistics query failed:', error.message); return res.status(503).json({ error: 'Municipal statistics are temporarily unavailable.' }) }
   })
 
   app.post('/api/public/municipal-data/contributions', async (req, res) => {
@@ -348,7 +349,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         await Promise.all(deliveries)
       }
       return res.status(201).json({ ...created[0], message: 'Your contribution has been received for municipal review.', acknowledgementStatus, notificationStatus })
-    } catch (error) { console.error('Municipal data contribution could not be saved:', error.message); return res.status(503).json({ error: 'Your contribution could not be saved right now. Please try again later.' }) }
+    } catch (error) { noteCause(error); console.error('Municipal data contribution could not be saved:', error.message); return res.status(503).json({ error: 'Your contribution could not be saved right now. Please try again later.' }) }
   })
 
   app.get('/api/admin/municipal-data/overview', admin, permission('municipal_data.view'), async (_req, res) => {
@@ -363,7 +364,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         (SELECT COUNT(*)::int FROM geo_community_submissions WHERE status IN ('submitted','pending_review','under_review','additional_information_required')) AS pending_contributions,
         (SELECT COUNT(*)::int FROM geo_data_observations WHERE status='published') AS published_observations`)
       return res.json({ entities, sources, jobs, ...counts[0], psgc: await getPsgcSyncState(), adapters: Object.values(geographicSourceAdapters).map(({ sourceKey, label, authorityRank, enabled, referenceOnly, reason }) => ({ sourceKey, label, authorityRank, enabled: enabled !== false, referenceOnly: Boolean(referenceOnly), limitation: reason || '' })) })
-    } catch (error) { console.error('Municipal data admin overview failed:', error.message); return res.status(503).json({ error: 'Municipal data administration is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Municipal data admin overview failed:', error.message); return res.status(503).json({ error: 'Municipal data administration is temporarily unavailable.' }) }
   })
 
   app.get('/api/admin/municipal-data/municipality-boundary', admin, permission('municipal_data.view'), async (_req, res) => {
@@ -374,14 +375,14 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         WHERE entity.entity_type='municipality' AND entity.official_code='0701226000'
         ORDER BY geometry.created_at DESC LIMIT 20`)
       return res.json({ items: rows })
-    } catch (error) { console.error('Municipal boundary lookup failed:', error.message); return res.status(503).json({ error: 'Municipal boundary records are unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Municipal boundary lookup failed:', error.message); return res.status(503).json({ error: 'Municipal boundary records are unavailable.' }) }
   })
 
   app.post('/api/admin/municipal-data/municipality-boundary', admin, permission('municipal_data.sources.manage'), express.raw({ type: 'application/geo+json', limit: '6mb' }), async (req, res) => {
     const fileContents = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : ''
     if (!fileContents || Buffer.byteLength(fileContents, 'utf8') > 6 * 1024 * 1024) return res.status(422).json({ error: 'Choose a non-empty GeoJSON file smaller than 6 MB.' })
     let parsedFile
-    try { parsedFile = JSON.parse(fileContents) } catch { return res.status(422).json({ error: 'The uploaded GeoJSON file is not valid JSON.' }) }
+    try { parsedFile = JSON.parse(fileContents) } catch (error) { noteCause(error); return res.status(422).json({ error: 'The uploaded GeoJSON file is not valid JSON.' }) }
     const features = parsedFile?.type === 'FeatureCollection' ? parsedFile.features : parsedFile?.type === 'Feature' ? [parsedFile] : []
     if (!Array.isArray(features) || features.length !== 1) return res.status(422).json({ error: 'The municipal boundary file must contain exactly one Getafe polygon feature.' })
     const rawGeoJson = features[0]
@@ -443,7 +444,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       if (!rows.length) return res.status(409).json({ error: 'Boundary not found or its review state has changed. Refresh and try again.' })
       await pool.execute('INSERT INTO geo_data_audit_logs(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?::jsonb)', [req.admin.id,`geometry.${status}`,'geo_place_geometry',rows[0].id,JSON.stringify({ status })])
       return res.json(rows[0])
-    } catch (error) { console.error('Municipal boundary review failed:', error.message); return res.status(503).json({ error: 'The municipal boundary review could not be saved.' }) }
+    } catch (error) { noteCause(error); console.error('Municipal boundary review failed:', error.message); return res.status(503).json({ error: 'The municipal boundary review could not be saved.' }) }
   })
 
   app.post('/api/admin/municipal-data/sync', admin, permission('municipal_data.sync'), async (req, res) => {
@@ -457,7 +458,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       // previously verified municipal snapshot is still available.
       if (result.error && !result.synced && !result.snapshotAvailable) return res.status(503).json(result)
       return res.json(result)
-    } catch (error) { console.error('Manual municipal data sync failed:', error.message); return res.status(503).json({ error: 'The official PSGC snapshot could not be synchronized.' }) }
+    } catch (error) { noteCause(error); console.error('Manual municipal data sync failed:', error.message); return res.status(503).json({ error: 'The official PSGC snapshot could not be synchronized.' }) }
   })
 
   app.patch('/api/admin/municipal-data/sources/:sourceKey', admin, permission('municipal_data.sources.manage'), async (req, res) => {
@@ -470,7 +471,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       if (!rows.length) return res.status(404).json({ error: 'Configured data source not found.' })
       await pool.execute('INSERT INTO geo_data_audit_logs(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?::jsonb)', [req.admin.id,'source.enabled.update','geo_data_source',sourceKey,JSON.stringify({enabled})])
       return res.json(rows[0])
-    } catch (error) { console.error('Municipal source update failed:',error.message); return res.status(503).json({error:'The data source could not be updated.'}) }
+    } catch (error) { noteCause(error); console.error('Municipal source update failed:',error.message); return res.status(503).json({error:'The data source could not be updated.'}) }
   })
 
   app.get('/api/admin/municipal-data/contributions', admin, permission('municipal_data.contributions.review'), async (req, res) => {
@@ -482,7 +483,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         FROM geo_community_submissions submission LEFT JOIN geo_entities entity ON entity.id=submission.entity_id
         WHERE submission.status=? ORDER BY submission.created_at ASC LIMIT ?`, [status, limit])
       return res.json({ items: rows })
-    } catch (error) { console.error('Contribution review queue unavailable:', error.message); return res.status(503).json({ error: 'Contribution review is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Contribution review queue unavailable:', error.message); return res.status(503).json({ error: 'Contribution review is temporarily unavailable.' }) }
   })
 
   app.patch('/api/admin/municipal-data/contributions/:id', admin, permission('municipal_data.contributions.review'), async (req, res) => {
@@ -493,7 +494,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     try {
       if (status === 'approved' && !await hasAccess(req.admin, 'municipal_data.contributions.approve')) return res.status(403).json({ error: 'Approval permission is required.' })
       if (status === 'published' && !await hasAccess(req.admin, 'municipal_data.publish')) return res.status(403).json({ error: 'Publication permission is required.' })
-    } catch (error) { console.error('Municipal contribution permission check failed:', error.message); return res.status(503).json({ error: 'Authorization is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Municipal contribution permission check failed:', error.message); return res.status(503).json({ error: 'Authorization is temporarily unavailable.' }) }
     let pool
     let connection
     try {
@@ -539,7 +540,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       const status = String(req.query.status || 'open')
       const [rows] = await pool.execute(`SELECT conflict.*,entity.name AS entity_name,entity.official_code,submission.reference_number,submission.category AS submission_category FROM geo_data_conflicts conflict JOIN geo_entities entity ON entity.id=conflict.entity_id LEFT JOIN geo_community_submissions submission ON submission.id=conflict.incoming_submission_id WHERE conflict.status=? ORDER BY conflict.created_at DESC LIMIT 100`, [status])
       return res.json({ items: rows })
-    } catch (error) { console.error('Geographic conflict list unavailable:', error.message); return res.status(503).json({ error: 'Data conflicts are temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Geographic conflict list unavailable:', error.message); return res.status(503).json({ error: 'Data conflicts are temporarily unavailable.' }) }
   })
 
   app.patch('/api/admin/municipal-data/conflicts/:id', admin, permission('municipal_data.conflicts.manage'), async (req, res) => {

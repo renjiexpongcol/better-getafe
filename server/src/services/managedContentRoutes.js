@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js'
 import { managedContentRepository } from '../repositories/managedContentRepository.js'
 import { getMediaById } from '../repositories/mediaRepository.js'
 import { sanitizeRichText } from './sanitizeHtml.js'
@@ -92,7 +93,7 @@ export function registerManagedContentRoutes(app, { admin, permission, repositor
     try {
       if (req.params.key && !keyPattern.test(req.params.key)) return res.status(400).json({ error: 'Invalid content identifier.' })
       await work(req, res)
-    } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Content is temporarily unavailable. Please try again.' }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: error.status ? error.message : 'Content is temporarily unavailable. Please try again.' }) }
   }
   app.get('/api/public/content/:key', handle(async (req, res) => {
     const handbook = req.params.key === handbookKey

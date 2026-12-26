@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 import { provisionEmployee, getEmployeeProfile, updateEmployeePersonnel, getEmployeeFieldOptions } from './employeeProvisioning.js';
 import { getCmsPool } from './database.js';
@@ -39,20 +40,20 @@ export function installAdminUsersRoutes(app, admin) {
       if (!req.is('application/json')) return res.status(415).json({ error: 'Use application/json.' });
     }
     try { await requireAccess(req.admin, ['GET', 'HEAD'].includes(req.method) ? 'users.view' : 'users.manage'); }
-    catch (error) { return res.status(error.status || 403).json({ error: safeAdminUserError(error, 'Access denied.') }); }
+    catch (error) { noteCause(error); return res.status(error.status || 403).json({ error: safeAdminUserError(error, 'Access denied.') }); }
     next();
   });
   app.get('/api/admin/users', async (req, res) => {
     try { res.json({ users: (await getCmsUsers()).map(user => ({ id: user.id, name: user.name, email: user.email, role: user.role, eid: user.eid, department: user.department, position: user.position, createdAt: user.created_at, permissions: permissionsFor(user) })), permissions: allPermissions, canGrantSuper: req.admin.role === 'super_admin' }); }
-    catch { res.status(503).json({ error: 'Accounts are currently unavailable.' }); }
+    catch (error) { noteCause(error); res.status(503).json({ error: 'Accounts are currently unavailable.' }); }
   });
   app.get('/api/admin/users/options', async (_req, res) => {
     try { res.set('Cache-Control', 'no-store'); res.json(await getEmployeeFieldOptions()); }
-    catch { res.status(503).json({ error: 'Employee choices are temporarily unavailable.' }); }
+    catch (error) { noteCause(error); res.status(503).json({ error: 'Employee choices are temporarily unavailable.' }); }
   });
   app.get('/api/admin/users/:id/profile', async (req,res) => {
     try { const profile = await getEmployeeProfile(req.params.id); if (!profile) return res.status(404).json({ error:'Employee not found.' }); res.json({ ...profile, globalAuthenticatorMfaEnabled: config.get('authentication.authenticatorMfaEnabled') !== false }); }
-    catch { res.status(503).json({ error:'Employee profile is unavailable.' }); }
+    catch (error) { noteCause(error); res.status(503).json({ error:'Employee profile is unavailable.' }); }
   });
   app.patch('/api/admin/users/:id/mfa', async (req, res) => {
     if (req.admin.role !== 'super_admin') return res.status(403).json({ error: 'Only a super administrator can manage an employee authenticator.' });
@@ -92,7 +93,7 @@ export function installAdminUsersRoutes(app, admin) {
       if (target.role === 'super_admin' && req.admin.role !== 'super_admin') return res.status(403).json({ error:'Only a super administrator can modify this employee.' });
       await updateEmployeePersonnel(req.params.id,req.body,req.admin); res.json({ saved:true });
     }
-    catch (error) { res.status(error.status || 503).json({ error:safeAdminUserError(error,'Employee profile could not be saved.') }); }
+    catch (error) { noteCause(error); res.status(error.status || 503).json({ error:safeAdminUserError(error,'Employee profile could not be saved.') }); }
   });
   const save = async (req, res) => {
     try {
@@ -138,7 +139,7 @@ export function installAdminUsersRoutes(app, admin) {
         }
       }
       res.status(200).json({ id, eid, saved: true });
-    } catch (error) { res.status(error.code === '23505' ? 409 : error.status || 503).json({ error:error.code === '23505' ? 'This email already has an account.' : safeAdminUserError(error,'Account could not be saved. Please try again.') }); }
+    } catch (error) { noteCause(error); res.status(error.code === '23505' ? 409 : error.status || 503).json({ error:error.code === '23505' ? 'This email already has an account.' : safeAdminUserError(error,'Account could not be saved. Please try again.') }); }
   };
   app.post('/api/admin/users', save);
   app.patch('/api/admin/users/:id', save);

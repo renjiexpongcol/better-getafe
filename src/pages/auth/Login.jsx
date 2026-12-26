@@ -604,9 +604,6 @@ export default function Login() {
             <div id="login-form-error" className="login-error" role="alert">{error}</div>
           )}
 
-          {mode === 'signin' && settings['maintenance.enabled'] === true && <div className="login-info login-maintenance-notice" role="status">
-            <strong>Scheduled maintenance:</strong> resident sign-in is temporarily unavailable. Administrators can still sign in.
-          </div>}
           {info && <div className="login-info" role="status">{info}</div>}
           {statusMessage && <div className="login-info" role="status">{statusMessage}</div>}
 

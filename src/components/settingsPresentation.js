@@ -1,7 +1,7 @@
-import { Settings, House, Building2, Globe2, Database, Folder, LockKeyhole, ShieldCheck, Mail, Bell, Plug, Cloud, CloudSun, Wrench, FileText, SlidersHorizontal, Activity, History, Users, Image, KeyRound } from 'lucide-react'
+import { Settings, House, Building2, Globe2, Database, Folder, LockKeyhole, ShieldCheck, Mail, Bell, Plug, Cloud, CloudSun, FileText, SlidersHorizontal, Activity, History, Users, Image, KeyRound } from 'lucide-react'
 
-export const categoryLabels = { general: 'General', homepage: 'Homepage', contact: 'Public contact & operations', database: 'Supabase Database', portalDatabase: 'Supabase Database Pool', google: 'Google Sign-in', storage: 'Storage', authentication: 'Authentication', email: 'Email', security: 'Security', notifications: 'Notifications', integrations: 'Integrations', weather: 'Weather', publicData: 'Public Data', ai: 'AI Management', maintenance: 'Maintenance', legal: 'Legal Policies', advanced: 'Advanced', status: 'System Status', history: 'Audit History' }
-const icons = { general: Settings, homepage: House, database: Database, portalDatabase: Database, storage: Folder, authentication: LockKeyhole, security: ShieldCheck, email: Mail, notifications: Bell, integrations: Plug, weather: CloudSun, ai: KeyRound, maintenance: Wrench, legal: FileText, advanced: SlidersHorizontal, status: Activity, history: History }
+export const categoryLabels = { general: 'General', homepage: 'Homepage', contact: 'Public contact & operations', database: 'Supabase Database', portalDatabase: 'Supabase Database Pool', google: 'Google Sign-in', storage: 'Storage', authentication: 'Authentication', email: 'Email', security: 'Security', notifications: 'Notifications', integrations: 'Integrations', weather: 'Weather', publicData: 'Public Data', ai: 'AI Management', legal: 'Legal Policies', status: 'System Status', history: 'Audit History' }
+const icons = { general: Settings, homepage: House, database: Database, portalDatabase: Database, storage: Folder, authentication: LockKeyhole, security: ShieldCheck, email: Mail, notifications: Bell, integrations: Plug, weather: CloudSun, ai: KeyRound, legal: FileText, status: Activity, history: History }
 export const sectionIcon = category => icons[category] || Settings
 const storageProviderFields = {
   azure: new Set(['azureAccount', 'azureContainer', 'azureAuthentication', 'azureConnectionString']),
@@ -31,9 +31,7 @@ export const categoryDescriptions = {
   weather: 'Configure weather service credentials.',
   publicData: 'Manage the public data catalog and its connections.',
   ai: 'Store AI provider keys and set the default model and monthly budget.',
-  maintenance: 'Control public access during maintenance.',
   legal: 'Edit the policies published on the website.',
-  advanced: 'Configure application diagnostics.',
   status: 'Review service health and connection status.',
   history: 'Review changes made to the portal configuration.',
 }
@@ -90,16 +88,11 @@ const layouts = {
   notifications: [['Notification preferences', 'Control application notifications and how updates appear.', Bell, ['enabled', 'emailEnabled', 'toastDuration', 'toastPosition']]],
   weather: [['Weather providers', 'Manage credentials for the portal’s weather services.', CloudSun, ['openWeatherApiKey', 'accuWeatherApiKey']]],
   publicData: [['Public data portal', 'Choose what the public data pages show and how often they refresh.', Globe2, ['enabled', 'disclaimer', 'featuredDatasets', 'featuredTopics', 'catalogCacheHours']]],
-  maintenance: [['Maintenance mode', 'Set the maintenance message shown to residents. Turn maintenance on in Vercel Flags.', Wrench, ['message', 'expectedCompletion', 'allowedAdminIps']]],
   legal: [['Public policies', 'Manage the policy content published on your portal.', FileText, ['privacy', 'terms', 'cookies']]],
-  advanced: [['Application diagnostics', 'Use additional authentication diagnostics when troubleshooting.', SlidersHorizontal, ['authDebug']]],
 }
 
-// These switches live in Vercel Flags, so the admin portal does not show them.
-const vercelFlagSettings = new Set(['maintenance.enabled', 'features.uploads', 'features.reports', 'features.ai', 'features.publicRegistration', 'homepage.showGreeting', 'homepage.showNextEvent', 'homepage.heroMotion', 'homepage.rotatePhotos', 'homepage.liveUpdates', 'homepage.animations'])
 
-export function categorySections(category, allFields) {
-  const fields = allFields.filter(([key]) => !vercelFlagSettings.has(key))
+export function categorySections(category, fields) {
   const database = ['database', 'portalDatabase'].includes(category)
   const layout = database ? [
     [category === 'database' ? 'Primary database' : 'Portal database connection', category === 'database' ? 'Configure the database used by Getafe CMS.' : 'Configure the database used by the public-facing portal.', Database, ['provider', 'engine', 'connectionMode', 'host', 'port', 'name', 'username', 'password']],
@@ -150,8 +143,6 @@ const descriptions = {
   'authentication.authenticatorMfaEnabled': 'When off, sign-in skips authenticator challenges for every account. Individual authenticator enrollment settings are preserved. Only a super administrator can change this switch.',
   'authentication.mobileVerificationEnabled': 'Allow residents to verify their saved mobile number by SMS.',
   'authentication.requireMobileVerification': 'Require a verified mobile number to finish Google account setup. Enable mobile verification and configure the Semaphore SMS API key first.',
-  'maintenance.message': 'Shown on the maintenance page. You can prepare it before maintenance starts.',
-  'advanced.authDebug': 'Enable authentication diagnostics without including credentials.',
   'legal.privacy': 'Replaces the built-in Privacy Policy. Leave blank to keep it. Separate paragraphs with a blank line.',
   'legal.terms': 'Replaces the built-in Terms of Use. Leave blank to keep them. Separate paragraphs with a blank line.',
   'legal.cookies': 'Replaces the built-in Cookie Policy. Leave blank to keep it. Separate paragraphs with a blank line.',

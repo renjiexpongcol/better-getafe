@@ -33,7 +33,9 @@ function loadAccessibilityPreferences() {
 
 // Global "Back to top" floating button shown on every page once the user
 // scrolls down far enough. Smoothly scrolls back to the top on click.
-export default function BackToTop() {
+// Preferences are applied on every page this renders on, including sign-in
+// pages, so only the accessibility control is switched off there.
+export default function BackToTop({ showAccessibilityTools = true }) {
   const [visible, setVisible] = useState(false)
   const [collapsed, setCollapsed] = useState(true)
   const triggerRef = useRef(null)
@@ -133,7 +135,7 @@ export default function BackToTop() {
   }
 
   return <div className={`floating-accessibility-tools${collapsed ? ' is-collapsed' : ''}${visible ? '' : ' is-at-top'}`} role="group" aria-label="Page accessibility tools">
-    <div className="accessibility-control" onBlur={closeWhenFocusLeaves}>
+    {showAccessibilityTools && <div className="accessibility-control" onBlur={closeWhenFocusLeaves}>
       {!collapsed && <div ref={panelRef} id="accessibility-options" className="accessibility-options" role="group" aria-label="Accessibility options" tabIndex={-1}>
         <div className="accessibility-options-header">
           <div className="accessibility-options-heading">Accessibility Tools</div>
@@ -183,7 +185,7 @@ export default function BackToTop() {
         <span className="sr-only" role="status">{notice}</span>
       </div>}
       <button ref={triggerRef} type="button" className="floating-action-button accessibility-trigger" aria-label="Accessibility options" aria-expanded={!collapsed} aria-controls={collapsed ? undefined : 'accessibility-options'} title={collapsed ? 'Show accessibility options' : 'Close accessibility options'} onClick={() => collapsed ? setCollapsed(false) : closeAccessibilityMenu()}><Accessibility size={21} aria-hidden="true" /></button>
-    </div>
+    </div>}
     <span className={`back-to-top-slot${visible ? ' is-visible' : ''}`} aria-hidden={!visible}>
       <button type="button" className={`floating-action-button back-to-top${visible ? ' is-visible' : ''}`} tabIndex={visible ? 0 : -1} aria-label="Back to top" title="Back to top" onClick={scrollPageToTop}><ArrowUp size={21} aria-hidden="true" /></button>
     </span>

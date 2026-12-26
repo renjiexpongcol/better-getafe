@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js'
 import { installPolicyWorkspace } from './policyWorkspace.js'
 import { getCmsPool, getPortalPool } from './database.js'
 import crypto from 'node:crypto'
@@ -43,7 +44,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
   installPolicyWorkspace(app, validatePolicyCondition)
   app.use('/api/admin/access', admin, async (req, res, next) => {
     try { if (req.method === 'GET') await requireAccess(req.admin, 'users.view'); next() }
-    catch (error) { res.status(error.status || 403).json({ error: safeAccessError(error, 'Access denied.') }) }
+    catch (error) { noteCause(error); res.status(error.status || 403).json({ error: safeAccessError(error, 'Access denied.') }) }
   })
 
   app.get('/api/admin/access/presence', async (req, res) => {
@@ -105,7 +106,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         mfaEnrolled: Boolean(account.mfa_secret_encrypted && account.mfa_verified_at),
         passwordResetRequired: resetRequired,
       })
-    } catch { res.status(503).json({ error: 'Account security information is unavailable.' }) }
+    } catch (error) { noteCause(error); res.status(503).json({ error: 'Account security information is unavailable.' }) }
   })
 
   app.patch('/api/admin/access/users/:id/actions', async (req, res) => {
@@ -203,8 +204,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         } catch { emailSent = false }
       }
       res.json({ saved: true, action, emailSent })
-    } catch (error) {
-      res.status(error.status || 503).json({ error: safeAccessError(error, 'The account action could not be completed.') })
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'The account action could not be completed.') })
     }
   })
 
@@ -233,7 +233,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const departmentMembers = await db.prepare('SELECT user_id,department_id FROM eservice_department_members').all()
       directory.forEach(user => { user.department_ids = departmentMembers.filter(member => member.user_id === user.id).map(member => member.department_id) })
       res.json({ users: directory, groups, permissions, policies, activity, departments })
-    } catch (error) { console.error('Access management load failed:', error.message); res.status(503).json({ error: 'Access management is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); console.error('Access management load failed:', error.message); res.status(503).json({ error: 'Access management is temporarily unavailable.' }) }
   })
 
   app.get('/api/admin/access/users/:id/effective', async (req, res) => {
@@ -241,7 +241,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const user = (await getCmsUsers()).find(item => item.id === req.params.id)
       if (!user) return res.status(404).json({ error: 'User not found.' })
       res.json(await effectiveAccessFor(user))
-    } catch { res.status(503).json({ error: 'Effective access is temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); res.status(503).json({ error: 'Effective access is temporarily unavailable.' }) }
   })
 
   app.get('/api/admin/access/groups/:id', async (req, res) => {
@@ -259,7 +259,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const directory = await getCmsUsers();
       const employeeLabel = userId => { const user = directory.find(user => user.id === userId); return user ? `${user.name} · EID ${user.eid}` : null; };
       res.json({ group, members, permissions, policies, activity:activity.map(entry => ({ ...entry,actor_label:employeeLabel(entry.actor_id) || 'System',target_label:employeeLabel(entry.target_id) || (entry.target_id === group.id ? group.name : entry.target_type) })) })
-    } catch { res.status(503).json({ error: 'Group details are temporarily unavailable.' }) }
+    } catch (error) { noteCause(error); res.status(503).json({ error: 'Group details are temporarily unavailable.' }) }
   })
 
   app.post('/api/admin/access/groups', async (req, res) => {
@@ -280,7 +280,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         await db.exec('COMMIT')
       } catch (error) { await db.exec('ROLLBACK'); throw error }
       res.status(201).json({ id: groupId })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be created.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be created.') }) }
   })
 
   app.patch('/api/admin/access/groups/:id', async (req, res) => {
@@ -293,7 +293,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       await db.prepare('UPDATE auth_groups SET name=?,description=?,enabled=?,updated_at=? WHERE id=?').run(name, description, enabled, now(), group.id)
       await audit(db, req.admin.id, enabled ? 'GROUP_UPDATED' : 'GROUP_DISABLED', 'group', group.id, group, { name, description, enabled: Boolean(enabled) })
       res.json({ saved: true })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be updated.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be updated.') }) }
   })
 
   app.delete('/api/admin/access/groups/:id', async (req, res) => {
@@ -308,7 +308,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       await db.prepare('UPDATE auth_groups SET enabled=FALSE,archived_at=?,updated_at=? WHERE id=?').run(archivedAt, archivedAt, group.id)
       await audit(db, req.admin.id, 'GROUP_ARCHIVED', 'group', group.id, group, { ...group, enabled: false, archived_at: archivedAt })
       res.json({ archived: true })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be archived.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be archived.') }) }
   })
 
   app.put('/api/admin/access/groups/:id/permissions', async (req, res) => {
@@ -331,7 +331,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         await db.exec('COMMIT')
       } catch (error) { await db.exec('ROLLBACK'); throw error }
       res.json({ saved: true })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Group permissions could not be updated.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group permissions could not be updated.') }) }
   })
 
   app.put('/api/admin/access/groups/:id/members', async (req, res) => {
@@ -361,7 +361,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         await db.exec('COMMIT')
       } catch (error) { await db.exec('ROLLBACK'); throw error }
       res.json({ saved: true })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Group members could not be updated.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group members could not be updated.') }) }
   })
 
   app.put('/api/admin/access/users/:id/groups', async (req, res) => {
@@ -402,7 +402,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         await db.exec('COMMIT')
       } catch (error) { await db.exec('ROLLBACK'); throw error }
       res.json({ saved: true })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'User group membership could not be updated.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'User group membership could not be updated.') }) }
   })
 
   app.post('/api/admin/access/policies', async (req, res) => {
@@ -415,14 +415,14 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       if (permissionId && !await db.prepare('SELECT 1 FROM auth_permissions WHERE id=?').get(permissionId)) return res.status(422).json({ error: 'Choose a valid permission.' })
       if (permissionId && !await hasAccess(req.admin, permissionId)) return res.status(403).json({ error: 'You cannot create a policy for a permission that you do not hold.' })
       const policyId = id(), timestamp = now(); await db.prepare('INSERT INTO auth_policies (id,name,description,effect,permission_id,condition_json,enabled,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(policyId, name, description, effect, permissionId, JSON.stringify(condition), 1, timestamp, timestamp); await audit(db, req.admin.id, 'POLICY_CREATED', 'policy', policyId, null, { name, description, effect, permissionId, condition }); res.status(201).json({ id: policyId })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Policy could not be created.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Policy could not be created.') }) }
   })
 
   app.patch('/api/admin/access/policies/:id', async (req, res) => {
     try {
       await requireAccess(req.admin, 'policies.manage')
       res.status(409).json({ error: 'Submit a revision in the policy workspace for independent review.' })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Policy unavailable.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Policy unavailable.') }) }
   })
 
   app.put('/api/admin/access/groups/:id/policies', async (req, res) => {
@@ -437,6 +437,6 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const previous = (await db.prepare('SELECT policy_id FROM auth_group_policies WHERE group_id=?').all(req.params.id)).map(item => item.policy_id)
       await db.exec('BEGIN IMMEDIATE'); try { await db.prepare('DELETE FROM auth_group_policies WHERE group_id=?').run(req.params.id); const insert = await db.prepare('INSERT INTO auth_group_policies (group_id,policy_id,created_at,created_by) VALUES (?,?,?,?)'); for (const policyId of policyIds) await insert.run(req.params.id, policyId, now(), req.admin.id); await audit(db, req.admin.id, 'GROUP_POLICIES_UPDATED', 'group', req.params.id, previous, policyIds); await db.exec('COMMIT') } catch (error) { await db.exec('ROLLBACK'); throw error }
       res.json({ saved: true })
-    } catch (error) { res.status(error.status || 503).json({ error: safeAccessError(error, 'Group policies could not be updated.') }) }
+    } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group policies could not be updated.') }) }
   })
 }

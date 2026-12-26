@@ -284,7 +284,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
             <Route path="*" element={<NotFoundPage />} />
           </Routes>}
         </RouteLayout>
-        {(!isAuthPage || location.pathname.startsWith('/auth')) && !isCitizenDashboard && <BackToTop />}
+        {(!isAuthPage || location.pathname.startsWith('/auth')) && !isCitizenDashboard && <BackToTop showAccessibilityTools={!location.pathname.startsWith('/auth')} />}
         {isPublicPage && !location.pathname.startsWith('/errors') && <Suspense fallback={null}><ResidentAiAssistant /></Suspense>}
         {isPublicPage && <Suspense fallback={null}><Footer /></Suspense>}
         </>

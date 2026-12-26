@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import express from 'express';
 import crypto from 'crypto';
 import { config } from '../config/index.js';
@@ -20,7 +21,7 @@ export function registerMediaLibraryRoutes(app, { admin, permission }) {
     try {
       await createAzureMediaFolder(key);
       res.status(201).json({ folder: key });
-    } catch {
+    } catch (error) { noteCause(error);
       res.status(503).json({ error: 'Could not create this folder. Try again.' });
     }
   }));
@@ -78,7 +79,7 @@ export function registerMediaLibraryRoutes(app, { admin, permission }) {
         next = offset + 40 < entries.length ? String(offset + 40) : null;
       }
       res.json({ root, folder, provider: location.provider, folders, rootFiles, items: items.filter(Boolean), next });
-    } catch {
+    } catch (error) { noteCause(error);
       res.status(503).json({ error: 'Could not load this media folder. Try again.' });
     }
   });
@@ -106,7 +107,7 @@ export function registerMediaLibraryRoutes(app, { admin, permission }) {
       const item = await registerAzureMedia({ key, bucket: location.bucket, contentType: type, size, uploadedBy: req.admin.id });
       if (!item || item.status !== 'active') return res.status(409).json({ error: 'This key conflicts with another media record. Verify its migration before registering it.' });
       res.json({ ...item, preview_url: await createDownloadUrl(key, location.bucket) });
-    } catch {
+    } catch (error) { noteCause(error);
       res.status(503).json({ error: 'Could not register this media file. Try again.' });
     }
   });
@@ -158,6 +159,7 @@ export function registerMediaLibraryRoutes(app, { admin, permission }) {
       }));
       res.json({ items: decoratedMedia, pagination: page.pagination });
     } catch (error) {
+      noteCause(error);
       console.error('Media lookup failed:', error.message);
       res.status(503).json({ error: 'Media library is temporarily unavailable.' });
     }
@@ -284,6 +286,7 @@ export function registerMediaLibraryRoutes(app, { admin, permission }) {
         await uploadObject(storagePath, req.body, contentType);
         res.sendStatus(200);
       } catch (retryError) {
+        noteCause(retryError);
         console.error('Proxy upload failed:', retryError.message);
         res.status(502).json({ error: 'Remote storage upload failed.' });
       }

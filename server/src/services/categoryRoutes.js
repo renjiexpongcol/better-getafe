@@ -1,3 +1,4 @@
+import { noteCause } from './diagnostics.js';
 import { getActiveDatabaseConnectionOptions } from './database.js';
 import { getDataApiCategories } from './supabaseDataApi.js';
 import { cacheService } from './cacheService.js';
@@ -45,6 +46,7 @@ export function registerCategoryRoutes(app, { admin, permission }) {
       publicCacheHeaders(res, 'popular-services-public', 300);
       res.json(services);
     } catch (error) {
+      noteCause(error);
       console.error('Popular services lookup failed:', error.message);
       res.status(503).json({ error: 'Popular services are temporarily unavailable.' });
     }

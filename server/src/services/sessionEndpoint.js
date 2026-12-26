@@ -9,9 +9,6 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
     try {
       const session = authenticated(req);
       const cookies = readCookies(req.headers.cookie);
-      if (config.get('advanced.authDebug')) {
-        console.info('Auth session check:', { cookiePresent: Boolean(cookies[SESSION_COOKIE]), sessionValid: Boolean(session) });
-      }
       if (!session) {
         const hasSessionCookie = Object.hasOwn(cookies, SESSION_COOKIE);
         if (!hasSessionCookie && req.headers.authorization === undefined) return res.json({ user: null });
@@ -27,6 +24,7 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
       }
       stage = 'check_revocation';
       if (!req.sessionProof || await tokenIsRevoked(session, { touch: false, requestId: req.requestId, proofJti: req.sessionProof.jti })) {
+        req.diagnosticNote = { reason: 'session_revoked_or_account_changed', detail: 'session revoked' };
         clearSessionCookie(res);
         return res.status(401).json({ user: null, error: 'Authentication required.' });
       }
@@ -36,6 +34,7 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
         || (session.kind === 'cms' && !['admin', 'super_admin', 'staff', 'it_support', 'content_manager', 'qa_tester'].includes(user.role))
         || (user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || (user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now())))
         || (session.kind === 'portal' && user.role !== 'resident')) {
+        req.diagnosticNote = { reason: 'session_revoked_or_account_changed', detail: 'account missing, disabled or changed' };
         clearSessionCookie(res);
         return res.status(401).json({ user: null, error: 'Authentication required.' });
       }

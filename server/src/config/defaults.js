@@ -132,13 +132,13 @@ export const definitions = {
   'publicData.featuredTopics': text('Featured topics (comma separated)', '', ''),
   'publicData.catalogCacheHours': number('Dataset catalog cache hours', '', 2, 1, 6),
   'maintenance.enabled': bool('Maintenance mode', ''),
-  'maintenance.message': text('Maintenance message', '', 'The portal is undergoing maintenance. Please try again later.'),
-  'maintenance.expectedCompletion': text('Expected completion (ISO date/time)', ''),
-  'maintenance.allowedAdminIps': text('Allowed administrator IPs (comma separated; empty allows all)', ''),
   'legal.privacy': text('Privacy Policy content', '', '', { multiline: true, description: 'Editable content for the public Privacy Policy page. Separate paragraphs with a blank line.' }),
   'legal.terms': text('Terms of Use content', '', '', { multiline: true, description: 'Editable content for the public Terms of Use page. Separate paragraphs with a blank line.' }),
   'legal.cookies': text('Cookies and cache notice', '', '', { multiline: true, description: 'Editable content for the public Cookies and Cache page. Separate paragraphs with a blank line.' }),
-  'advanced.authDebug': bool('Authentication diagnostics (no credentials)', 'AUTH_DEBUG'),
+  // Controlled by Vercel Feature Flags (app_diagnostics_enabled and
+  // auth_diagnostics_enabled); never stored in the database or the admin portal.
+  'diagnostics.application': bool('Application diagnostics', ''),
+  'diagnostics.authentication': bool('Authentication diagnostics', ''),
 };
 for (const [category, prefix] of [['database', 'CMS'], ['portalDatabase', 'PORTAL']]) {
   Object.assign(definitions, {
@@ -208,7 +208,7 @@ for (const [key, visibleWhen] of Object.entries(conditionalSettings)) {
   if (definitions[key]) definitions[key].visibleWhen = visibleWhen;
 }
 
-export const categories = ['general', 'homepage', 'contact', 'database', 'portalDatabase', 'google', 'storage', 'authentication', 'email', 'security', 'notifications', 'integrations', 'weather', 'publicData', 'ai', 'maintenance', 'legal', 'advanced'];
+export const categories = ['general', 'homepage', 'contact', 'database', 'portalDatabase', 'google', 'storage', 'authentication', 'email', 'security', 'notifications', 'integrations', 'weather', 'publicData', 'ai', 'legal'];
 definitions['authentication.sessionWarningMinutes'].description = 'Show the sign-out warning before the idle timeout. Must be shorter than the timeout and cannot exceed 30 minutes.';
 
 function conditionMatches(condition, values) {
@@ -267,7 +267,6 @@ export function validate(values, { visiblePatch = false } = {}) {
     if (key === 'storage.azureAccount' && !/^[a-z0-9]{3,24}$/.test(value)) throw new Error('Invalid Azure storage account.');
     if (key === 'storage.azureContainer' && !/^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){1,61}[a-z0-9]$/.test(value)) throw new Error('Invalid Azure container.');
     if (key === 'storage.allowedTypes' && (!value || value.split(',').some(type => !MEDIA_TYPES.includes(type.trim())))) throw new Error('Choose supported image, video, audio, PDF, Office, or text MIME types.');
-    if (key === 'maintenance.expectedCompletion' && value && Number.isNaN(Date.parse(value))) throw new Error('Invalid expected completion time.');
     if (key === 'security.permissionGrants') {
       const grants = JSON.parse(value);
       const allowed = ['settings.view', 'settings.edit', 'settings.secrets.edit', 'settings.database.edit', 'settings.storage.edit', 'settings.security.edit', 'settings.audit.view'];
