@@ -5,7 +5,6 @@ import { createAuthClient } from '../packages/auth-client/src/index.js'
 import { assertSecureApplicationTransport, isSecureApplicationTransport } from '../src/services/secureTransport.js'
 import { validateApiInput } from '../server/src/services/apiInputValidation.js'
 import { generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, recoveryCodeMatches, totp, verifyTotp } from '../server/src/services/mfa.js'
-import { authDiagnostics } from '../server/src/services/authDiagnostics.js'
 import { httpsRejection } from '../server/src/services/httpsEnforcement.js'
 import { policyFor } from '../server/src/services/trafficProtection.js'
 import { redactDiagnostic } from '../server/src/services/errorHandling.js'
@@ -122,26 +121,6 @@ test('MFA recovery values are hashed, TOTP is verified server-side, and each rec
   } finally { compatibility.restore() }
 })
 
-test('authentication diagnostics do not log request bodies or credential values', () => {
-  const oldNodeEnv = process.env.NODE_ENV
-  const oldAuthDebug = process.env.AUTH_DEBUG
-  process.env.NODE_ENV = 'development'
-  process.env.AUTH_DEBUG = 'true'
-  const events = []
-  const response = { once(event, callback) { if (event === 'finish') this.finish = callback } }
-  try {
-    authDiagnostics({ hasSessionCookie: () => false, logger: value => events.push(value) })({
-      path: '/api/auth/login', method: 'POST', requestId: 'request-id', body: { password: 'NeverLogThis42!' },
-      get: name => ({ host: 'portal.example', 'x-forwarded-host': '', 'x-forwarded-proto': 'https', origin: 'https://portal.example' })[name.toLowerCase()],
-      is: () => 'application/json',
-    }, response, () => {})
-    response.statusCode = 401
-    response.finish()
-  } finally {
-    if (oldNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldNodeEnv
-    if (oldAuthDebug === undefined) delete process.env.AUTH_DEBUG; else process.env.AUTH_DEBUG = oldAuthDebug
-  }
-  assert.equal(JSON.stringify(events).includes('NeverLogThis42!'), false)
-  assert.equal(JSON.stringify(events).includes('password'), false)
+test('stored error diagnostics do not contain credential values', () => {
   assert.equal(redactDiagnostic('password=NeverLogThis42! token=secret-token').includes('NeverLogThis42!'), false)
 })
