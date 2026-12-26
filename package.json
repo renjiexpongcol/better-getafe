@@ -127,6 +127,7 @@
     "@turf/boolean-valid": "7.5.1",
     "@turf/boolean-within": "7.5.1",
     "@turf/kinks": "7.5.1",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "3.12.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
