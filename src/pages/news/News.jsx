@@ -17,7 +17,6 @@ export default function News() {
   const live = useLiveRevision()
   const shownLive = useRef(live)
   const settings = usePublicConfig()
-  const maintenance = settings['maintenance.enabled'] === true
   const [data, setData] = useState({ items: [], pages: 1, page: 1, total: 0 })
   const [categories, setCategories] = useState([])
   const [query, setQuery] = useState('')
@@ -29,21 +28,12 @@ export default function News() {
   const [retry, setRetry] = useState(0)
 
   useEffect(() => {
-    if (maintenance) {
-      setCategories([])
-      return undefined
-    }
     publicApi('/categories')
       .then(setCategories)
       .catch(() => setCategories([]))
-  }, [dataRevision, maintenance])
+  }, [dataRevision])
 
   useEffect(() => {
-    if (maintenance) {
-      setLoading(false)
-      setError('')
-      return undefined
-    }
     let active = true
     // A live refresh keeps the current list on screen until the new one arrives.
     const quiet = shownLive.current !== live
@@ -64,7 +54,7 @@ export default function News() {
         .finally(() => { if (active) setLoading(false) })
     }, 250)
     return () => { active = false; clearTimeout(timer) }
-  }, [query, category, page, pageSize, retry, dataRevision, live, maintenance])
+  }, [query, category, page, pageSize, retry, dataRevision, live])
 
   const important = page === 1 && !query && !category ? data.items.find(item => item.is_important) : null
   const cards = data.items

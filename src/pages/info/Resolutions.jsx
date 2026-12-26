@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SearchInput, LoadingState, ErrorState, EmptyState } from '../../components/ui/Primitives'
 import { publicApi } from '../../services/apiClient'
-import { usePublicConfig } from '../../context/PublicConfig'
 import './Resolutions.css'
 
 const monthFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit' })
@@ -24,9 +23,6 @@ export default function Resolutions() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const settings = usePublicConfig()
-  const maintenance = settings['maintenance.enabled'] === true
-
   useEffect(() => { setSearchText(search) }, [search])
   const update = changes => {
     const next = new URLSearchParams(params)
@@ -35,7 +31,6 @@ export default function Resolutions() {
     setParams(next)
   }
   useEffect(() => {
-    if (maintenance) { setLoading(false); return undefined }
     let active = true
     setLoading(true)
     setError('')
@@ -47,7 +42,7 @@ export default function Resolutions() {
       .catch(() => { if (active) { setData(emptyPage); setError('We could not load the resolutions. Please try again.') } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [archive, search, page, retry, maintenance])
+  }, [archive, search, page, retry])
 
   const groups = new Map()
   for (const item of data.items) {
