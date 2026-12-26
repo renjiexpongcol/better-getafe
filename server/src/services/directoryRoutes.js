@@ -48,12 +48,12 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
           const marker = '/media/';
           const index = url.pathname.indexOf(marker);
           if (index < 0) return person;
-          return { ...person, photo: await createDownloadUrl(url.pathname.slice(index + 1)) };
+          return { ...person, photo: await createDownloadUrl(url.pathname.slice(index + 1), undefined, undefined, { publicImage: true }) };
         } catch { return person; }
       };
       const refreshStoredPhoto = async (person) => {
         if (!person?.photo || !/^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(person.photo)) return refreshPhoto(person);
-        try { return { ...person, photo: await createDownloadUrl(person.photo) }; }
+        try { return { ...person, photo: await createDownloadUrl(person.photo, undefined, undefined, { publicImage: true }) }; }
         catch { return { ...person, photo: '' }; }
       };
       for (const group of groups) {
@@ -160,10 +160,10 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
         longitude: item.coords?.lng ?? null,
         punong_barangay: item.captain || '',
         cover_image: /^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(item.cover_image || '')
-          ? await createDownloadUrl(item.cover_image)
+          ? await createDownloadUrl(item.cover_image, undefined, undefined, { publicImage: true })
           : item.cover_image || '',
         captainPhoto: /^media\/[a-zA-Z0-9_\/-]+\.(?:jpg|png|webp)$/i.test(item.captainPhoto || '')
-          ? await createDownloadUrl(item.captainPhoto)
+          ? await createDownloadUrl(item.captainPhoto, undefined, undefined, { publicImage: true })
           : item.captainPhoto || '',
       })}));
       return toPublicBarangays(publicRecords);

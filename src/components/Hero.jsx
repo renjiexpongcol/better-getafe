@@ -94,7 +94,8 @@ export default function Hero() {
               <Link className="hero-cta hero-cta-secondary" to="/contact" data-analytics-placement="home.hero-cta" data-analytics-destination="/contact" onClick={() => trackPublicAction('report_concern_click')}><Info size={17} aria-hidden="true" /> Report a Concern</Link>
             </div>
           </div>
-          {settings['homepage.showNextEvent'] !== false && <HeroNextEvent />}
+          {/* Waits for the settings, so a card that staff turned off never flashes in and moves the page. */}
+          {settings.ready && settings['homepage.showNextEvent'] !== false && <HeroNextEvent />}
         </div>
       </section>
     </>

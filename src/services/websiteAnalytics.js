@@ -6,6 +6,8 @@ const MAX_BATCH = 20
 const MAX_ATTEMPTS = 3
 const FLUSH_INTERVAL = 5000
 const MAX_BACKOFF = 60000
+const SETTLE_WAIT = 10000
+const MAX_SETTLE_WAIT = 30000
 const MAX_BATCH_BYTES = 8192
 const encoder = new TextEncoder()
 const queue = []
@@ -16,6 +18,7 @@ let collectionEnabled = false
 let consecutiveFailures = 0
 let retryAt = 0
 let installed = false
+let pageSettled = false
 let entrySourceCaptured = false
 let pendingPageView = null
 let lastPageVisitId = null
@@ -57,7 +60,7 @@ function cancelFlush() {
   timer = null
 }
 function scheduleFlush(delay = FLUSH_INTERVAL) {
-  if (timer !== null || flushing || !queue.length || !mayCollect()) return
+  if (!pageSettled || timer !== null || flushing || !queue.length || !mayCollect()) return
   const wait = Math.max(delay, retryAt - Date.now())
   timer = window.setTimeout(() => { timer = null; void flush() }, Math.min(wait, 2147483647))
 }
@@ -77,11 +80,22 @@ export function configureWebsiteAnalytics(serverEnabled) {
   if (collectionEnabled) recordPendingPageView()
   else discardQueuedEvents()
 }
+// Counting a visit must not compete with showing the page, so nothing is sent
+// until ten seconds after the page has loaded, or when the visitor leaves.
+function settlePage() {
+  if (pageSettled) return
+  pageSettled = true
+  scheduleFlush(0)
+}
 function installListeners() {
   if (!installed) {
     installed = true
-    window.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void flush(true) })
-    window.addEventListener('pagehide', () => { void flush(true) })
+    const settleSoon = () => window.setTimeout(settlePage, SETTLE_WAIT)
+    if (document.readyState === 'complete') settleSoon()
+    else window.addEventListener('load', settleSoon, { once: true })
+    window.setTimeout(settlePage, MAX_SETTLE_WAIT)
+    window.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushOnExit() })
+    window.addEventListener('pagehide', flushOnExit)
     window.addEventListener('website-analytics-consent-changed', () => {
       if (!(readPreferences()?.analytics ?? true)) {
         pendingPageView = null
@@ -99,7 +113,7 @@ function enqueue(event) {
   const eventId = randomId()
   if (!eventId) return false
   queue.push({ ...event, eventId, attempts: 0 })
-  if (queue.length >= MAX_BATCH) void flush()
+  if (pageSettled && queue.length >= MAX_BATCH) void flush()
   else scheduleFlush()
   return true
 }
@@ -111,18 +125,54 @@ function retryAfterMs(response) {
   return Number.isFinite(delay) ? Math.max(0, delay) : 0
 }
 
-async function flush(keepalive = false) {
-  if (flushing || !queue.length || !mayCollect()) return flushing
-  if (Date.now() < retryAt) { scheduleFlush(0); return }
-  cancelFlush()
-
-  const batch = queue.slice(0, MAX_BATCH)
+function takeBatch(events) {
+  const batch = events.slice(0, MAX_BATCH)
   const serialize = () => JSON.stringify({ version: 1, events: batch.map(({ attempts, ...event }) => event) })
   let body = serialize()
   while (batch.length > 1 && encoder.encode(body).length > MAX_BATCH_BYTES) {
     batch.pop()
     body = serialize()
   }
+  return { batch, body }
+}
+const sendBatch = (body, options) => fetch('/api/analytics/events', {
+  method: 'POST', credentials: 'omit', cache: 'no-store', priority: 'low',
+  headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' },
+  body, ...options,
+})
+function removeFromQueue(ids) {
+  for (let index = queue.length - 1; index >= 0; index--) {
+    if (ids.has(queue[index].eventId)) queue.splice(index, 1)
+  }
+}
+const isAcknowledged = (response, result, size) => response.ok && (result?.committed === true || result?.excluded === size)
+
+// The page may close at any moment, so everything still waiting goes out at
+// once. The server ignores an event it already has, so resending is safe.
+const leaving = new Set()
+function flushOnExit() {
+  if (!mayCollect() || Date.now() < retryAt) return
+  // An announcement's opening needs its display recorded first, so they travel together.
+  const rank = event => event.type === 'page_view' ? 0 : event.type === 'announcement' ? 1 : 2
+  let waiting = queue.filter(event => !leaving.has(event.eventId)).sort((a, b) => rank(a) - rank(b))
+  while (waiting.length) {
+    const { batch, body } = takeBatch(waiting)
+    const ids = new Set(batch.map(event => event.eventId))
+    waiting = waiting.slice(batch.length)
+    ids.forEach(id => leaving.add(id))
+    sendBatch(body, { keepalive: true })
+      .then(async response => { if (isAcknowledged(response, await response.json().catch(() => null), batch.length)) removeFromQueue(ids) })
+      .catch(() => { /* A visitor who comes back sends these again. */ })
+      .finally(() => { ids.forEach(id => leaving.delete(id)); scheduleFlush() })
+  }
+}
+
+async function flush() {
+  if (flushing || !queue.length || !mayCollect()) return flushing
+  if (Date.now() < retryAt) { scheduleFlush(0); return }
+  cancelFlush()
+
+  const { batch, body } = takeBatch(queue)
   const ids = new Set(batch.map(event => event.eventId))
   const controller = new AbortController()
   activeRequest = controller
@@ -130,22 +180,16 @@ async function flush(keepalive = false) {
   let response
   flushing = (async () => {
     try {
-      response = await fetch('/api/analytics/events', {
-        method: 'POST', credentials: 'omit', cache: 'no-store', keepalive,
-        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'GetafeCitizenPortal' },
-        body, signal: controller.signal,
-      })
+      response = await sendBatch(body, { signal: controller.signal })
       const result = await response.json().catch(() => null)
       if (result?.code === 'ANALYTICS_DISABLED') {
         configureWebsiteAnalytics(false)
         return
       }
-      const acknowledged = response.ok && (result?.committed === true || result?.excluded === batch.length)
+      const acknowledged = isAcknowledged(response, result, batch.length)
       const permanentFailure = response.status >= 400 && response.status < 500 && ![408, 425, 429].includes(response.status)
       if (!acknowledged && !permanentFailure) throw new Error('Analytics batch not acknowledged.')
-      for (let index = queue.length - 1; index >= 0; index--) {
-        if (ids.has(queue[index].eventId)) queue.splice(index, 1)
-      }
+      removeFromQueue(ids)
       consecutiveFailures = 0
       retryAt = 0
     } catch {

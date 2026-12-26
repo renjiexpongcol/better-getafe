@@ -8,6 +8,15 @@ export const ORGANIZATION_NAME = 'Municipality of Getafe, Bohol'
 const DEFAULT_IMAGE = '/assets/Getafe_Bohol_1.jpg'
 const IMAGE_ALT = 'Getafe, Bohol - Municipality of Getafe'
 
+// The welcome area's still pictures are CSS backgrounds, which a browser only
+// finds after the styles and scripts have run. Announcing them in the document
+// lets the largest item on the homepage start loading straight away. The files
+// and the 760px switch must match .hero and .hero-motion-still in src/index.css.
+const HERO_PRELOADS = [
+  { href: '/assets/hero/getafe-shoreline-wide-v1.webp', media: '(min-width: 761px)' },
+  { href: '/assets/hero/getafe-shoreline-tall-v1.webp', media: '(max-width: 760px)' },
+].map(({ href, media }) => `<link rel="preload" as="image" type="image/webp" href="${href}" media="${media}" fetchpriority="high" data-seo>`)
+
 // Titles and descriptions are unique per route: duplicates across pages make
 // Google pick its own snippet and suppress the branded site name.
 const HOME_TITLE = `${SITE_NAME} | Municipality of Getafe, Bohol, Philippines`
@@ -155,7 +164,9 @@ export function homepageMetadata(html, siteUrl, settings = {}, pathname = '/', n
   }
   const structuredData = { '@context': 'https://schema.org', '@graph': graph }
 
+  const showsShoreline = pathname === '/' && settings['homepage.heroMotion'] !== false
   const tags = [
+    ...(showsShoreline ? HERO_PRELOADS : []),
     `<title data-seo>${escape(title)}</title>`,
     `<meta name="description" content="${escape(description)}" data-seo>`,
     // A page that is not indexable must not claim a canonical URL.
@@ -185,6 +196,10 @@ export function homepageMetadata(html, siteUrl, settings = {}, pathname = '/', n
     .replace(/<script(?![^>]*\bsrc=)(?![^>]*\bnonce=)([^>]*)>/gi, safeNonce ? `<script nonce="${safeNonce}"$1>` : '<script$1>')
     // The build already rendered homepage values into the static document.
     .replace(/<(title|script)\b[^>]*\sdata-seo>[\s\S]*?<\/\1>\n?|<(?:meta|link)\b[^>]*\sdata-seo>\n?/gi, '')
+    // The build draws the homepage's welcome picture into the document.
+    .replace(/<!--first-paint-->[\s\S]*?<!--\/first-paint-->/, block => showsShoreline ? block : '')
+    // The build gives the homepage a short stylesheet. Other pages need all of it.
+    .replace(/<link\b[^>]*\sdata-full-style="([^"]+)"[^>]*>/g, (tag, full) => pathname === '/' ? tag : tag.replace(/\shref="[^"]*"/, ` href="${full}"`).replace(/\sdata-full-style="[^"]*"/, ''))
     .replace(/<title>[\s\S]*?<\/title>/i, '')
     .replace(/<meta\s+name="description"[\s\S]*?>/i, '')
     .replace(/<link\s+rel="canonical"[^>]*>/i, '')

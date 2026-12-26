@@ -1,3 +1,5 @@
+import { onNarrationStop } from './narrationStop'
+
 const VOICE_PREFERENCE_KEY = 'getafe-portal:narration-voice'
 const RATE_PREFERENCE_KEY = 'getafe-portal:narration-rate'
 const PITCH_PREFERENCE_KEY = 'getafe-portal:narration-pitch'
@@ -271,5 +273,7 @@ export const speechNarrationService = {
     setState({ status: 'idle', error: '' })
   },
 }
+
+onNarrationStop(() => speechNarrationService.stop())
 
 export default speechNarrationService

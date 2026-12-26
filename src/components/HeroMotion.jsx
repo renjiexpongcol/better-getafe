@@ -40,12 +40,16 @@ function LoopingVideo() {
   </div>
 }
 
+export function HeroStill() {
+  return <div className="hero-motion hero-motion-still" aria-hidden="true" />
+}
+
 // Everyone sees the shoreline. It only moves for visitors who allow motion and have data to spare.
 export default function HeroMotion() {
   const motion = useMotionAllowed()
   const highContrast = document.documentElement.dataset.highContrast === 'true'
   return <>
-    <div className="hero-motion hero-motion-still" aria-hidden="true" />
+    <HeroStill />
     {motion && !highContrast && !navigator.connection?.saveData && <LoopingVideo />}
   </>
 }

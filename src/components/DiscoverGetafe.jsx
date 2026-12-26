@@ -6,7 +6,7 @@ export function DestinationCard({ destination, headingLevel = 3 }) {
   const Heading = `h${headingLevel}`
   return <article className="discover-card">
     {destination.imageUrl && <div className="discover-image"><img src={destination.imageUrl} alt={destination.imageAlt} loading="lazy" decoding="async" width="800" height="450" /></div>}
-    <div className="discover-card-content"><Heading>{destination.title}</Heading><p>{destination.shortDescription}</p><Link className="read-more discover-action" to={`/discover/${encodeURIComponent(destination.slug)}`} aria-label={`Learn more about ${destination.title}`}>Learn More <ArrowRight size={16} aria-hidden="true" /></Link></div>
+    <div className="discover-card-content"><Heading>{destination.title}</Heading><p>{destination.shortDescription}</p><Link className="read-more discover-action" to={`/discover/${encodeURIComponent(destination.slug)}`}>Learn More <ArrowRight size={16} aria-hidden="true" /><span className="sr-only"> about {destination.title}</span></Link></div>
   </article>
 }
 export function DestinationSkeleton() {

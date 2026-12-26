@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import { buildPageRouteManifest } from './routeConfig'
 import { registerAuthDestinationRoutes } from './authNavigation'
+import { fullStyles } from './fullStyles'
 
 // ============================================================
 // Single source of truth for the app's routes.
@@ -75,9 +76,12 @@ const pageModules = surface === 'public'
 // hashed route chunks. Recover once by reloading the current document so it
 // receives the latest asset manifest instead of crashing on a stale import.
 const CHUNK_RECOVERY_KEY = 'getafe-portal:chunk-recovery'
-const loadPageModule = (loader) => async () => {
+const HOMEPAGE = './pages/home/Home.jsx'
+const loadPageModule = (loader, file) => async () => {
   try {
-    const module = await loader()
+    // Started first, so the page's own styles land after the shared ones.
+    const styles = file === HOMEPAGE ? null : fullStyles()
+    const [module] = await Promise.all([loader(), styles])
     try { window.sessionStorage.removeItem(CHUNK_RECOVERY_KEY) } catch { /* storage may be unavailable */ }
     return module
   } catch (error) {
@@ -227,10 +231,12 @@ const routeManifest = buildPageRouteManifest(Object.keys(pageModules))
 registerAuthDestinationRoutes(routeManifest)
 export const pageRoutes = routeManifest.map(({ file, path }) => {
   const loader = pageModules[file]
-  const Component = lazy(loadPageModule(loader))
+  const load = loadPageModule(loader, file)
+  const Component = lazy(load)
   const [folder, name] = file.replace('./pages/', '').replace(/\.jsx$/, '').split('/')
   return {
     path,
+    load,
     Component,
     folder,
     name,
