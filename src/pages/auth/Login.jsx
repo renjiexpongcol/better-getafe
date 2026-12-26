@@ -55,7 +55,7 @@ export default function Login() {
   const [statusMessage, setStatusMessage] = useState('')
   const settings = usePublicConfig()
   const minimumPasswordLength = Math.max(12, Math.min(128, Number(settings['authentication.passwordMinLength'] || 12)))
-  const registrationAllowed = settings['authentication.registrationEnabled'] === true && settings['features.publicRegistration'] === true
+  const registrationAllowed = settings['features.publicRegistration'] === true
   const storedChallenge = readStoredLoginChallenge()
   const [challenge, setChallenge] = useState(storedChallenge?.challengeId || null)
   const [mfaChallenge, setMfaChallenge] = useState(null)

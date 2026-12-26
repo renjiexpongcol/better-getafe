@@ -84,7 +84,6 @@ export const definitions = {
   'authentication.failedLoginLimit': number('Failed login limit', '', 5, 1, 100),
   'authentication.lockoutMinutes': number('Lockout duration (minutes)', '', 15, 1, 1440),
   'authentication.authenticatorMfaEnabled': bool('Authenticator MFA global switch', '', true, { superAdminOnly: true }),
-  'authentication.registrationEnabled': bool('Allow registration', '', true),
   'authentication.requireEmailVerification': bool('Require email verification', ''),
   'authentication.mobileVerificationEnabled': bool('Enable mobile number verification', 'MOBILE_VERIFICATION_ENABLED', true),
   'authentication.requireMobileVerification': bool('Require mobile verification during Google account setup', 'REQUIRE_MOBILE_VERIFICATION', false),
@@ -125,7 +124,7 @@ export const definitions = {
   'ai.monthlyBudgetUsd': number('Monthly AI budget (USD)', '', 0, 0, 1000000),
   'features.uploads': bool('File uploads', '', true),
   'features.reports': bool('Reports', '', true),
-  'features.ai': bool('AI features', ''),
+  'features.ai': bool('AI features', '', true),
   'features.publicRegistration': bool('Public registration', '', true),
   'publicData.enabled': bool('Enable public data portal', '', true),
   'publicData.disclaimer': text('Public data disclaimer', '', 'Statistical information displayed on this portal is retrieved from public datasets and saved releases provided by external statistical sources. Dataset availability and release dates may differ from the latest publication of the originating agency. Refer to the cited source for official definitions and methodology.', { multiline: true }),
@@ -169,10 +168,7 @@ const conditionalSettings = {
   'authentication.requireMobileVerification': whenTrue('authentication.mobileVerificationEnabled'),
   'authentication.smsApiKey': whenTrue('authentication.mobileVerificationEnabled'),
   'authentication.smsSenderName': whenTrue('authentication.mobileVerificationEnabled'),
-  'security.registrationRateLimit': { all: [
-    { key: 'authentication.registrationEnabled', equals: true },
-    { key: 'features.publicRegistration', equals: true },
-  ] },
+  'security.registrationRateLimit': whenTrue('features.publicRegistration'),
   'security.recaptchaProvider': whenAnyTrue('security.registrationCaptcha', 'security.contactCaptcha'),
   'security.recaptchaVersion': whenAnyTrue('security.registrationCaptcha', 'security.contactCaptcha'),
   'security.recaptchaProjectId': { all: [
@@ -196,9 +192,6 @@ const conditionalSettings = {
   'publicData.featuredDatasets': whenTrue('publicData.enabled'),
   'publicData.featuredTopics': whenTrue('publicData.enabled'),
   'publicData.catalogCacheHours': whenTrue('publicData.enabled'),
-  'maintenance.message': whenTrue('maintenance.enabled'),
-  'maintenance.expectedCompletion': whenTrue('maintenance.enabled'),
-  'maintenance.allowedAdminIps': whenTrue('maintenance.enabled'),
 };
 const storageEditProvider = key => whenValue('storage.configuredProvider', key);
 const storageEditConditions = {

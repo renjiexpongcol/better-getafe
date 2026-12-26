@@ -5,7 +5,7 @@ import { sanitizeRichText } from './sanitizeHtml.js';
 import { cacheService } from './cacheService.js';
 import { DEFAULT_OPENAI_MODEL, NO_SITE_LIST_MODEL_PREFIX, PROVIDERS, PROVIDER_KEYS, WEB_SEARCH_PROVIDERS, catalogPrice, generate, isProviderKey, listModels, maskedKey, modelAvailable, normalizeProviderError, providerApiKey, retiringModel, verifyCredential } from './aiProviders.js';
 import { DEFAULT_DAILY_LIMIT, DEFAULT_SITE_KEYS, GOVERNMENT_SITES } from './governmentSites.js';
-import { estimateCost, markProviderHealth, parseJson, providerRows, recordUsage, runAi } from './aiExecution.js';
+import { aiFeaturesOn, estimateCost, markProviderHealth, parseJson, providerRows, recordUsage, runAi } from './aiExecution.js';
 
 export const AI_MODULE_KEYS = [
   'resident_assistant',
@@ -97,6 +97,7 @@ export async function aiOverview() {
   ].flatMap(item => { const retiring = retiringModel(item.model); return retiring ? [{ ...item, ...retiring }] : []; });
   return {
     enabled: Boolean(settings.enabled),
+    turnedOffByFlag: !aiFeaturesOn(),
     defaultProvider,
     defaultModel: settings.default_model,
     monthlyBudgetUsd: Number(settings.monthly_budget_usd || 0),
@@ -292,7 +293,7 @@ export async function testProvider(providerKey, { model, generation = false } = 
     }
     if (generation) {
       const [settingsRows] = await pool.execute('SELECT enabled FROM ai_settings WHERE id = 1');
-      if (!settingsRows[0]?.enabled) throw fail('Enable Artificial Intelligence to run a test request. The credential check above does not use tokens.', 403);
+      if (!aiFeaturesOn() || !settingsRows[0]?.enabled) throw fail('Enable Artificial Intelligence to run a test request. The credential check above does not use tokens.', 403);
       if (!chosen) throw fail('Choose a model for the test request.');
       const reply = await generate(providerKey, { model: chosen, input: 'Reply with the single word "Connected".', maxOutputTokens: providerKey === 'anthropic' ? 1024 : 32, timeout: 20000, maxRetries: 0 });
       result.response = String(reply.text || '').trim().slice(0, 40);
@@ -416,6 +417,7 @@ export async function generateCmsContent({ action, tone, facts, selectedText, ti
 }
 
 export async function isAiOperationEnabled(moduleKey) {
+  if (!aiFeaturesOn()) return false;
   const pool = await getCmsPool();
   const [settingsRows] = await pool.execute('SELECT enabled FROM ai_settings WHERE id = 1');
   if (!settingsRows[0]?.enabled) return false;

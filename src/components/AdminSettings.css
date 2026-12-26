@@ -224,6 +224,7 @@
 .settings-badge[data-tone="info"] { background: #e0edfb; color: #174b85; }
 .settings-status .settings-badge { flex: none; text-transform: capitalize; }
 .settings-field-help { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--color-text-secondary); }
+.settings-field-help a { color: var(--color-link, #1d5fa8); text-decoration: underline; }
 .settings-field-control { min-width: 0; }
 .settings-field-control input:not([type="checkbox"]), .settings-field-control select, .settings-field-control textarea { display: block; width: 100%; min-width: 0; height: 40px; border: 1px solid #e2e8f0; border-radius: var(--radius-control); padding: 8px 11px; color: var(--color-text); background: var(--color-surface); font: inherit; font-size: 14px; line-height: 22px; }
 .settings-field-control textarea { height: auto; min-height: 180px; resize: vertical; }

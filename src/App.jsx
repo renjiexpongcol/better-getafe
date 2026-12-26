@@ -191,6 +191,8 @@ function AppContent({ auth = { user: null, loading: false } }) {
   const settings = usePublicConfig()
   const { user, loading } = auth
   const appSignIn = isCitizenDashboard && !loading && !user
+  const maintenanceEnd = new Date(settings['maintenance.expectedCompletion'] || NaN)
+  const maintenanceMessage = `${settings['maintenance.message'] || 'The portal is undergoing maintenance. Please try again later.'}${Number.isNaN(maintenanceEnd.getTime()) ? '' : ` We expect to be back on ${maintenanceEnd.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' })}.`}`
   const maintenance = !isAuthPage && !appSignIn && !loading && settings['maintenance.enabled'] === true && !(user && ['admin', 'super_admin', 'staff', 'it_support', 'content_manager'].includes(user.role))
   useEffect(() => {
     if (isPublicPage) import('./public-pages.css')
@@ -233,7 +235,7 @@ function AppContent({ auth = { user: null, loading: false } }) {
 
   return (
       <div className="page-shell" onContextMenu={event => { if (event.target instanceof HTMLImageElement || event.target instanceof HTMLAudioElement) event.preventDefault(); }}>
-        {maintenance && <ErrorPage code="503" title="Municipality of Getafe is temporarily unavailable" message="The portal is undergoing maintenance. Please try again later." showContact={false} />}
+        {maintenance && <ErrorPage code="503" title="Municipality of Getafe is temporarily unavailable" message={maintenanceMessage} showContact={false} />}
         {!maintenance && <>
         <ScrollToTop />
         <PageTitleManager />

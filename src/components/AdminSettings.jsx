@@ -15,6 +15,8 @@ import { normalizePublicError } from '../services/publicError'
 import AdminToast from './AdminToast.jsx'
 import './AdminSettings.css'
 
+// Vercel opens the right team and project for the person who is signed in.
+const VERCEL_FLAGS_URL = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%5Bproject%5D%2Fflags&title=Go+to+feature+flags'
 const sources = { database: 'Saved', 'secret-manager': 'Secure storage', environment: 'Managed by environment', 'unavailable-secret':'Original encryption key required' }
 const storageLabels = { azure: 'Microsoft Azure Blob Storage', local: 'Local storage' }
 const serviceLabels = { resources: 'Resource monitoring', application: 'Application runtime', redis: 'Redis', authentication: 'Authentication', backgroundJobs: 'Background jobs', scheduledTasks: 'Scheduled tasks', ai: 'AI services' }
@@ -306,7 +308,7 @@ export default function AdminSettings({ category = 'general', settings, settings
             diagnostic={databaseTest?.connection?.target === 'active' && key === `${activeTab}.${databaseTest.field}` ? databaseTest.message : null}
             value={Object.hasOwn(patch, key) && patch[key] !== null ? patch[key] : settings.values[key]}
             secretValue={patch[key] || ''} reset={Object.hasOwn(patch, key) && patch[key] === null}
-            edited={Object.hasOwn(patch, key)} disabled={busy || definition.managedByEnvironment || !writable(key, definition) ||
+            edited={Object.hasOwn(patch, key)} disabled={busy || definition.managedByEnvironment || Boolean(definition.managedByFlag) || !writable(key, definition) ||
               (key === 'authentication.requireMobileVerification' && !smsConfigured && !effectiveSettingsValues[key])} canEdit={writable(key, definition)}
             onChange={value => { setConnectionState('idle'); change(key, value) }} onUndo={() => undo(key)} />)}</div>}
           {section.fields.some(([key, definition]) => key === 'storage.azureAccount' && writable(key, definition)) &&
@@ -493,13 +495,13 @@ function SettingsField({ settingKey: key, definition, value, secretValue, reset,
   const row = definition.type === 'boolean' || definition.type === 'number' || Boolean(definition.options)
   const description = fieldDescription(key, definition)
   const inputProps = { id: key, disabled: disabled || reset, 'aria-describedby': [description && `${key}-help`, diagnostic && `${key}-diagnostic`].filter(Boolean).join(' ') || undefined }
-  const badge = definition.managedByEnvironment ? 'Managed by environment' : reset ? 'Not saved yet' : edited ? 'Edited'
+  const badge = definition.managedByFlag ? 'Vercel Flags' : definition.managedByEnvironment ? 'Managed by environment' : reset ? 'Not saved yet' : edited ? 'Edited'
     : definition.secret ? (definition.configured ? 'Configured' : 'Not configured')
       : definition.source === 'database' ? null : sources[definition.source]
   // A pending reset shows what will apply after saving, not the value being replaced.
   if (reset) value = definition.resetValue ?? ''
   const placeholder = reset ? definition.type === 'number' ? 'Default' : 'The default will be used' : undefined
-  const action = !canEdit || definition.managedByEnvironment ? null
+  const action = !canEdit || definition.managedByEnvironment || definition.managedByFlag ? null
     : reset ? { label: 'Undo restore', run: onUndo }
       : edited ? { label: 'Undo change', run: onUndo }
         : definition.overridden ? { label: definition.secret ? 'Remove saved value' : 'Restore default', run: () => onChange(null) } : null
@@ -519,6 +521,7 @@ function SettingsField({ settingKey: key, definition, value, secretValue, reset,
       {definition.requiresRestart && <StatusBadge>Restart required</StatusBadge>}
     </div></div>{definition.managedByEnvironment
       ? <p id={`${key}-help`} className="settings-field-help">Controlled by <code>{definition.environmentVariable || 'deployment environment'}</code>. Change it in the deployment environment and restart the backend.</p>
+      : definition.managedByFlag ? <p id={`${key}-help`} className="settings-field-help">{description} Change <code>{definition.managedByFlag}</code> in <a href={VERCEL_FLAGS_URL} target="_blank" rel="noopener noreferrer">Vercel Flags</a>.</p>
       : description && <p id={`${key}-help`} className="settings-field-help">{description}{definition.environmentVariable && definition.source === 'environment' ? <> Source: <code>{definition.environmentVariable}</code>.</> : null}</p>}
       {action && <button className="settings-reset" type="button" disabled={disabled} aria-label={`${action.label}: ${definition.label}`} onClick={action.run}>{action.label}</button>}</div>
     <div className="settings-field-control">{control}{diagnostic && <p className="settings-field-help" id={`${key}-diagnostic`}>{diagnostic}</p>}</div>

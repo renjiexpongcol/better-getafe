@@ -172,6 +172,7 @@ export default function AdminAiManagement({ canManage = false, canManageKnowledg
 
       <nav className="ai-section-nav" aria-label="AI Management sections">{sections.map(item => <button type="button" key={item} className={section === item ? 'active' : ''} aria-current={section === item ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}</nav>
 
+      {data?.turnedOffByFlag && <div className="ai-notice error" role="status"><strong>Every AI feature is off.</strong> The AI features flag is off, so the switches on this page have no effect. See Settings, then Feature Flags.</div>}
       <RetiringModelNotice items={data?.retiringModels} providerLabel={providerLabel}/>
       {message && <div className={message.error ? 'ai-notice error' : 'ai-notice'} role={message.error ? 'alert' : 'status'}>{message.text}</div>}
 
