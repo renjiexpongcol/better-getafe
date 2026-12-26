@@ -2759,13 +2759,6 @@
     "guards": ", async (req, res) => {\r\n    const started = Date.now()\r\n    const synthetic = req.get?.('x-analytics-synthetic') === 'true'\r\n    try {\r\n      const result = await publicSuggestions()\r\n      void recordServerOperation({ operation: 'search',"
   },
   {
-    "method": "POST",
-    "path": "/api/search/complete",
-    "file": "server/src/services/searchRoutes.js",
-    "line": 253,
-    "guards": ", async (req, res) => {\r\n    const started = Date.now()\r\n    const synthetic = req.get?.('x-analytics-synthetic') === 'true'\r\n    // Public analytics submissions remain anonymous even if a caller happens\r\n    // to attach a CMS cookie. The "
-  },
-  {
     "method": "GET",
     "path": "/api/admin/search/topics",
     "file": "server/src/services/searchRoutes.js",
@@ -2785,13 +2778,6 @@
     "file": "server/src/services/searchRoutes.js",
     "line": 287,
     "guards": ", admin, permission('search.manage'), async (req, res) => {\r\n    try { res.set('Cache-Control', 'no-store, private').json({ item: await saveTopic(req.params.id, req.body) }) }\r\n    catch (error) {\r\n      const status = [400, 404, 409].inclu"
-  },
-  {
-    "method": "GET",
-    "path": "/api/admin/search/analytics",
-    "file": "server/src/services/searchRoutes.js",
-    "line": 295,
-    "guards": ", admin, permissionAny(['analytics.view', 'search.manage']), async (req, res) => {\r\n    const days = Number(req.query.days || 7)\r\n    if (![7, 30].includes(days)) return res.status(400).json({ error: 'Choose a 7-day or 30-day reporting peri"
   },
   {
     "method": "GET",
@@ -3037,20 +3023,6 @@
     "file": "server/src/services/streamingRoutes.js",
     "line": 604,
     "guards": ",admin,async(req,res)=>{try{const db=await getCmsPool();const result=await action(db,req.params.resource,req.params.id,req.params.action,req);if(['credentials','config'].includes(req.params.resource)){res.set('Cache-Control','no-store, priv"
-  },
-  {
-    "method": "POST",
-    "path": "/api/analytics/events",
-    "file": "server/src/services/websiteAnalyticsRoutes.js",
-    "line": 692,
-    "guards": ", async (req, res) => {\n    // Public analytics events are anonymous even when a caller manually adds\n    // an administrator cookie; API audit logs must not attach that identity.\n    req.apiSession = { kind: 'anonymous-analytics' }\n    if "
-  },
-  {
-    "method": "GET",
-    "path": "/api/admin/analytics/website",
-    "file": "server/src/services/websiteAnalyticsRoutes.js",
-    "line": 711,
-    "guards": ", admin, permission('analytics.view'), async (req, res) => {\n    try {\n      const range = validateReportRange(req.query || {})\n      const report = await getReport(range)\n      return res.set('Cache-Control', 'no-store, private').json({ en"
   },
   {
     "method": "GET",
@@ -6118,14 +6090,6 @@
     "aliasOf": "/api/search/suggestions"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/search/complete",
-    "file": "server/src/services/searchRoutes.js",
-    "line": 253,
-    "guards": ", async (req, res) => {\r\n    const started = Date.now()\r\n    const synthetic = req.get?.('x-analytics-synthetic') === 'true'\r\n    // Public analytics submissions remain anonymous even if a caller happens\r\n    // to attach a CMS cookie. The ",
-    "aliasOf": "/api/search/complete"
-  },
-  {
     "method": "GET",
     "path": "/api/v1/admin/search/topics",
     "file": "server/src/services/searchRoutes.js",
@@ -6148,14 +6112,6 @@
     "line": 287,
     "guards": ", admin, permission('search.manage'), async (req, res) => {\r\n    try { res.set('Cache-Control', 'no-store, private').json({ item: await saveTopic(req.params.id, req.body) }) }\r\n    catch (error) {\r\n      const status = [400, 404, 409].inclu",
     "aliasOf": "/api/admin/search/topics/:id"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/search/analytics",
-    "file": "server/src/services/searchRoutes.js",
-    "line": 295,
-    "guards": ", admin, permissionAny(['analytics.view', 'search.manage']), async (req, res) => {\r\n    const days = Number(req.query.days || 7)\r\n    if (![7, 30].includes(days)) return res.status(400).json({ error: 'Choose a 7-day or 30-day reporting peri",
-    "aliasOf": "/api/admin/search/analytics"
   },
   {
     "method": "GET",
@@ -6436,21 +6392,5 @@
     "line": 604,
     "guards": ",admin,async(req,res)=>{try{const db=await getCmsPool();const result=await action(db,req.params.resource,req.params.id,req.params.action,req);if(['credentials','config'].includes(req.params.resource)){res.set('Cache-Control','no-store, priv",
     "aliasOf": "/api/admin/streaming/:resource/:id/:action"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/analytics/events",
-    "file": "server/src/services/websiteAnalyticsRoutes.js",
-    "line": 692,
-    "guards": ", async (req, res) => {\n    // Public analytics events are anonymous even when a caller manually adds\n    // an administrator cookie; API audit logs must not attach that identity.\n    req.apiSession = { kind: 'anonymous-analytics' }\n    if ",
-    "aliasOf": "/api/analytics/events"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/analytics/website",
-    "file": "server/src/services/websiteAnalyticsRoutes.js",
-    "line": 711,
-    "guards": ", admin, permission('analytics.view'), async (req, res) => {\n    try {\n      const range = validateReportRange(req.query || {})\n      const report = await getReport(range)\n      return res.set('Cache-Control', 'no-store, private').json({ en",
-    "aliasOf": "/api/admin/analytics/website"
   }
 ]

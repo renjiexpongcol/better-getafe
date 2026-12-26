@@ -134,11 +134,11 @@ The following inventory includes retained compatibility, local/test and operatio
 | `PORTAL_DB_CONNECTION_LIMIT` | `setting: portalDatabase.connectionLimit` |
 | `PORTAL_DB_IDLE_TIMEOUT_MS` | `setting: portalDatabase.idleTimeout` |
 | `PORTAL_DB_QUEUE_LIMIT` | `setting: portalDatabase.queueLimit` |
-| `PORTAL_SERVERLESS` | `server/src/config/deployment.js`, `server/src/services/websiteAnalyticsRoutes.js` |
+| `PORTAL_SERVERLESS` | `server/src/config/deployment.js` |
 | `PORTAL_STARTUP_ATTEMPT_ID` | `server.js` |
 | `PORTAL_UNIFIED_DEV_SERVER` | `server/index.js`, `vite.config.js` |
 | `PREVIEW_DATA_ISOLATED` | `server/src/config/deployment.js` |
-| `PROD` | `src/services/websiteAnalytics.js` |
+| `PROD` | `src/components/VisitorStatistics.jsx` |
 | `PSGC_API_TOKEN` | `setting: integrations.psgcApiToken` |
 | `PSGC_API_VERSION` | `setting: integrations.psgcApiVersion` |
 | `PUBLIC_CONTENT_DEBUG` | `server/index.js` |
@@ -241,9 +241,3 @@ The following inventory includes retained compatibility, local/test and operatio
 | `VITE_PORT` | `server/index.js`, `scripts/dev-runner.mjs` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | `src/utils/supabase.js` |
 | `VITE_SUPABASE_URL` | `src/utils/supabase.js` |
-| `VITE_WEBSITE_ANALYTICS_ENABLED` | `src/services/websiteAnalytics.js` |
-| `WEBSITE_ANALYTICS_CLEANUP_BATCH_SIZE` | `server/scripts/cleanupWebsiteAnalytics.js` |
-| `WEBSITE_ANALYTICS_CLEANUP_MAX_BATCHES` | `server/scripts/cleanupWebsiteAnalytics.js` |
-| `WEBSITE_ANALYTICS_ENABLED` | `server/src/services/websiteAnalyticsRoutes.js` |
-| `WEBSITE_ANALYTICS_RECEIPT_DAYS` | `server/src/services/searchRoutes.js`, `server/src/services/websiteAnalyticsRoutes.js` |
-| `WEBSITE_ANALYTICS_ROLLUP_MONTHS` | `server/scripts/cleanupWebsiteAnalytics.js`, `server/src/services/websiteAnalyticsRoutes.js` |

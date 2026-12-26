@@ -122,23 +122,5 @@ export function resolveResourceResponse(status) {
   return 'error'
 }
 
-export const LEGACY_REDIRECTS = [
-  ['/login', '/auth/login'],
-  ['/dashboard', '/app'],
-  ['/dashboard/profile', '/app/profile'],
-  ['/dashboard/request-document', '/app/requests/new'],
-  ['/account', '/app/profile'],
-  ['/settings', '/app/settings'],
-  ['/app/dashboard', '/app'],
-  ['/app/staff-syparm', '/app/staff'],
-  ['/hotlines', '/emergency-hotlines'],
-  ['/services/hotlines', '/emergency-hotlines'],
-  ['/info/accessibility', '/accessibility'],
-  ['/info/officials', '/officials'],
-  ['/faq', '/help'],
-  ['/faqs', '/help'],
-  ['/services/barangays', '/barangays'],
-  ['/services/barangay-services', '/barangays'],
-  ['/tourism', '/discover'],
-]
+export { LEGACY_REDIRECTS } from './legacyRedirects.js'
 

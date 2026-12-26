@@ -1,6 +1,5 @@
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
-import { isAnalyticsCollectionEnabled, recordServerOperation, rejectDisabledAnalytics } from './websiteAnalyticsRoutes.js'
 
 export function normalizeSearchTerm(value) {
   return String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-US')
@@ -46,101 +45,12 @@ async function publicSuggestions() {
       WHERE public_visible = TRUE AND pin_order IS NOT NULL
       ORDER BY pin_order ASC, normalized_query ASC, id ASC`,
   )
-  const popular = await queryRows(
-    `SELECT t.id, t.label, t.canonical_query AS "canonicalQuery", SUM(d.typed_submissions)::bigint AS "typedSubmissions"
-       FROM search_topics t
-       JOIN search_topic_daily d ON d.topic_id = t.id
-      WHERE t.public_visible = TRUE AND t.pin_order IS NULL
-        AND d.search_date >= (SELECT date_value FROM website_analytics_settings WHERE setting_key = 'search_analytics_consent_start')
-        AND d.search_date BETWEEN ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date - 29) AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date
-        AND d.typed_submissions > 0
-      GROUP BY t.id, t.label, t.canonical_query, t.normalized_query
-      ORDER BY SUM(d.typed_submissions) DESC, t.normalized_query ASC, t.id ASC
-      LIMIT 5`,
-  )
   const terms = await queryRows(
     `SELECT st.topic_id AS "topicId", st.term, st.normalized_term AS "normalizedTerm", t.canonical_query AS "canonicalQuery"
        FROM search_topic_terms st JOIN search_topics t ON t.id = st.topic_id
       ORDER BY st.normalized_term ASC`,
   )
-  const pinnedIds = new Set(pinned.map(topic => topic.id))
-  return {
-    pinned,
-    popular: popular.filter(topic => !pinnedIds.has(topic.id)).slice(0, 5),
-    terms,
-  }
-}
-
-export async function completeSearch(payload = {}, getPool = getCmsPool) {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).some(key => !['submissionId', 'topicId', 'source', 'zeroResults', 'searchMode'].includes(key))) {
-    throw Object.assign(new Error('Search completion contains unsupported fields.'), { status: 400 })
-  }
-  const { submissionId, topicId, source, zeroResults } = payload
-  const searchMode = payload.searchMode || 'traditional'
-  if (typeof submissionId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)) {
-    throw Object.assign(new Error('A valid search submission ID is required.'), { status: 400 })
-  }
-  if (!['typed', 'chip', 'suggested'].includes(source) || !['traditional', 'ai_assisted', 'semantic'].includes(searchMode) || typeof zeroResults !== 'boolean') throw Object.assign(new Error('Invalid search completion.'), { status: 400 })
-  if (topicId !== null && (typeof topicId !== 'string' || topicId.length > 160)) throw Object.assign(new Error('Invalid search topic.'), { status: 400 })
-
-  const pool = await getPool()
-  const connection = await pool.getConnection()
-  try {
-    await connection.beginTransaction()
-    let resolvedTopicId = topicId
-    if (resolvedTopicId) {
-      const [topics] = await connection.execute('SELECT id FROM search_topics WHERE id = ?', [resolvedTopicId])
-      if (!topics.length) throw Object.assign(new Error('Search topic was not found.'), { status: 400 })
-    }
-    const [dates] = await connection.execute("SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date AS search_date")
-    const searchDate = dates[0].search_date
-    const receiptDays = Math.max(1, Math.min(30, Number(process.env.WEBSITE_ANALYTICS_RECEIPT_DAYS) || 7))
-    const [, insertResult] = await connection.execute(
-      `INSERT INTO search_submission_receipts (submission_id, search_date, topic_id, source, search_mode, zero_results, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP + (?::integer * INTERVAL '1 day'))
-       ON CONFLICT (submission_id) DO NOTHING RETURNING submission_id`,
-      [submissionId, searchDate, resolvedTopicId, source, searchMode, zeroResults, receiptDays],
-    )
-    if (!insertResult.rowCount) {
-      await connection.commit()
-      return { accepted: true, duplicate: true }
-    }
-    if (resolvedTopicId) {
-      const column = source === 'typed' ? 'typed_submissions' : 'chip_clicks'
-      const zeroColumn = source === 'typed' ? 'typed_zero_results' : 'chip_zero_results'
-      await connection.execute(
-        `INSERT INTO search_topic_daily (search_date, topic_id, ${column}, ${zeroColumn})
-         VALUES (?, ?, 1, ?)
-         ON CONFLICT (search_date, topic_id) DO UPDATE
-         SET ${column} = search_topic_daily.${column} + 1,
-             ${zeroColumn} = search_topic_daily.${zeroColumn} + EXCLUDED.${zeroColumn}`,
-        [searchDate, resolvedTopicId, zeroResults ? 1 : 0],
-      )
-    } else if (source === 'typed') {
-      await connection.execute(
-        `INSERT INTO search_daily_unmatched (search_date, unmatched_typed_submissions, unmatched_zero_results)
-         VALUES (?, 1, ?)
-         ON CONFLICT (search_date) DO UPDATE
-         SET unmatched_typed_submissions = search_daily_unmatched.unmatched_typed_submissions + 1,
-             unmatched_zero_results = search_daily_unmatched.unmatched_zero_results + EXCLUDED.unmatched_zero_results`,
-        [searchDate, zeroResults ? 1 : 0],
-      )
-    }
-    await connection.execute(
-      `INSERT INTO website_search_engagement_daily (report_date, topic_ref, source, search_mode, completed_submissions)
-       VALUES (?, ?, ?, ?, 1)
-       ON CONFLICT (report_date, topic_ref, source, search_mode) DO UPDATE
-       SET completed_submissions = website_search_engagement_daily.completed_submissions + 1`,
-      [searchDate, resolvedTopicId || 'unmatched', source, searchMode],
-    )
-    await connection.commit()
-    return { accepted: true, duplicate: false }
-  } catch (error) {
-    await connection.rollback().catch(() => {})
-    throw error
-  } finally {
-    connection.release()
-  }
+  return { pinned, terms }
 }
 
 async function getAdminTopics() {
@@ -198,78 +108,14 @@ async function saveTopic(topicId, payload) {
   }
 }
 
-async function getAnalytics(days) {
-  const [topics, unmatched] = await Promise.all([
-    queryRows(
-      `SELECT t.id, t.label, t.canonical_query AS "canonicalQuery",
-              COALESCE(SUM(d.typed_submissions), 0)::bigint AS "typedSubmissions",
-              COALESCE(SUM(d.chip_clicks), 0)::bigint AS "chipClicks",
-              COALESCE(SUM(d.typed_zero_results), 0)::bigint AS "typedZeroResults",
-              COALESCE(SUM(d.chip_zero_results), 0)::bigint AS "chipZeroResults"
-         FROM search_topics t LEFT JOIN search_topic_daily d ON d.topic_id = t.id
-          AND d.search_date >= (SELECT date_value FROM website_analytics_settings WHERE setting_key = 'search_analytics_consent_start')
-          AND d.search_date BETWEEN ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date - (?::integer - 1))
-                                AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date
-        GROUP BY t.id, t.label, t.canonical_query, t.normalized_query
-        ORDER BY t.normalized_query ASC`,
-      [days],
-    ),
-    queryRows(
-      `SELECT COALESCE(SUM(unmatched_typed_submissions), 0)::bigint AS "typedSubmissions",
-              COALESCE(SUM(unmatched_zero_results), 0)::bigint AS "zeroResultCount"
-         FROM search_daily_unmatched
-        WHERE search_date >= (SELECT date_value FROM website_analytics_settings WHERE setting_key = 'search_analytics_consent_start')
-          AND search_date BETWEEN ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date - (?::integer - 1))
-                              AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date`,
-      [days],
-    ),
-  ])
-  return {
-    days,
-    topics: topics.map(topic => {
-      const typed = Number(topic.typedSubmissions) || 0
-      const clicks = Number(topic.chipClicks) || 0
-      const zero = (Number(topic.typedZeroResults) || 0) + (Number(topic.chipZeroResults) || 0)
-      return { ...topic, typedSubmissions: typed, chipClicks: clicks, typedZeroResults: Number(topic.typedZeroResults) || 0, chipZeroResults: Number(topic.chipZeroResults) || 0, zeroResultCount: zero, zeroResultRate: typed + clicks ? zero / (typed + clicks) : 0 }
-    }),
-    unmatched: { typedSubmissions: Number(unmatched[0]?.typedSubmissions) || 0, zeroResultCount: Number(unmatched[0]?.zeroResultCount) || 0 },
-  }
-}
-
-export function registerSearchRoutes(app, { admin, permission, permissionAny = permissions => permission(permissions[0]) }) {
-  app.get('/api/search/suggestions', async (req, res) => {
-    const started = Date.now()
-    const synthetic = req.get?.('x-analytics-synthetic') === 'true'
+export function registerSearchRoutes(app, { admin, permission }) {
+  app.get('/api/search/suggestions', async (_req, res) => {
     try {
       const result = await publicSuggestions()
-      void recordServerOperation({ operation: 'search', outcome: 'success', category: 'none', cacheStatus: 'unknown', durationMs: Date.now() - started, synthetic })
       res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300').json(result)
     } catch (error) {
-      void recordServerOperation({ operation: 'search', outcome: 'failure', category: 'server_error', cacheStatus: 'unknown', durationMs: Date.now() - started, synthetic })
       reportDatabaseError(error, 'suggestions')
       res.set('Cache-Control', 'no-store').status(503).json({ error: 'Search suggestions are temporarily unavailable.' })
-    }
-  })
-  app.post('/api/search/complete', async (req, res) => {
-    const started = Date.now()
-    const synthetic = req.get?.('x-analytics-synthetic') === 'true'
-    // Public analytics submissions remain anonymous even if a caller happens
-    // to attach a CMS cookie. The security audit logs the endpoint outcome only.
-    req.apiSession = { kind: 'anonymous-search' }
-    if (!isAnalyticsCollectionEnabled()) return rejectDisabledAnalytics(req, res)
-    if (req.get?.('x-analytics-synthetic') === 'true') return res.set('Cache-Control', 'no-store').status(202).json({ accepted: true, excluded: true, committed: true })
-    try {
-      // 202 is retained for API compatibility. completeSearch commits the
-      // idempotent receipt and daily increment before this response is sent.
-      const completion = await completeSearch(req.body || {})
-      void recordServerOperation({ operation: 'search', outcome: 'success', category: 'none', cacheStatus: 'none', durationMs: Date.now() - started, synthetic })
-      res.set('Cache-Control', 'no-store').status(202).json({ ...completion, committed: true })
-    } catch (error) {
-      const failureStatus = Number(error?.status)
-      void recordServerOperation({ operation: 'search', outcome: 'failure', category: failureStatus === 400 ? 'invalid_request' : failureStatus === 503 ? 'upstream_error' : 'server_error', cacheStatus: 'none', durationMs: Date.now() - started, synthetic })
-      const status = [400, 404].includes(Number(error?.status)) ? Number(error.status) : 503
-      if (status === 503) reportDatabaseError(error, 'complete')
-      res.set('Cache-Control', 'no-store').status(status).json({ error: status === 503 ? 'Search analytics are temporarily unavailable.' : error.message })
     }
   })
   app.get('/api/admin/search/topics', admin, permission('search.manage'), async (_req, res) => {
@@ -291,11 +137,5 @@ export function registerSearchRoutes(app, { admin, permission, permissionAny = p
       if (status === 503) reportDatabaseError(error, 'save_topic')
       res.set('Cache-Control', 'no-store, private').status(status).json({ error: error.message || 'Search topic could not be saved.' })
     }
-  })
-  app.get('/api/admin/search/analytics', admin, permissionAny(['analytics.view', 'search.manage']), async (req, res) => {
-    const days = Number(req.query.days || 7)
-    if (![7, 30].includes(days)) return res.status(400).json({ error: 'Choose a 7-day or 30-day reporting period.' })
-    try { res.set('Cache-Control', 'no-store, private').json(await getAnalytics(days)) }
-    catch (error) { reportDatabaseError(error, 'analytics'); res.status(503).json({ error: 'Search analytics are temporarily unavailable.' }) }
   })
 }

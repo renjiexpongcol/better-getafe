@@ -5,7 +5,6 @@ import { Accessibility, ArrowRight, BookOpen, Building2, CalendarDays, ChevronDo
 import HeaderInfoWidget from './HeaderInfoWidget'
 import { buildPublicHeaderMenus, groupPublicHeaderMenuItems } from './headerNavigation'
 import { communityBannerLink } from '../services/homepagePresentation'
-import { navigationDestinationId } from '../services/websiteAnalytics.js'
 import { PUBLIC_SERVICE_DIRECTORY_HREF } from '../data/publicServiceRegistry.js'
 
 const menuIcons = { Accessibility, BookOpen, Building2, CalendarDays, ClipboardCheck, CloudSun, Compass, FileCheck2, HeartHandshake, Info, Landmark, Mail, Map: MapIcon, Newspaper, PhoneCall, Radio, Siren, Users, WalletCards, ChartNoAxesCombined }
@@ -232,8 +231,8 @@ export default function Header({ featuresEnabled = true }) {
                         {section.items.map(({ name, url, description, Icon }) => {
                           const content = <><span className="nav-dropdown-icon"><Icon size={18} aria-hidden="true" /></span><span className="nav-dropdown-copy"><strong>{name}</strong>{description && <small>{description}</small>}</span></>
                           return url.startsWith('https://')
-                            ? <a href={url} target="_blank" rel="noopener noreferrer" data-analytics-placement={`header.${menu.key}`} data-analytics-destination={navigationDestinationId(url)} onClick={() => setOpenMenu(null)} key={url}>{content}</a>
-                            : <NavLink to={url} className={({ isActive }) => isActive ? 'active' : undefined} data-analytics-placement={`header.${menu.key}`} data-analytics-destination={navigationDestinationId(url)} onClick={() => setOpenMenu(null)} key={url}>{content}</NavLink>
+                            ? <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => setOpenMenu(null)} key={url}>{content}</a>
+                            : <NavLink to={url} className={({ isActive }) => isActive ? 'active' : undefined} onClick={() => setOpenMenu(null)} key={url}>{content}</NavLink>
                         })}
                     </MenuSection>
                   ))}

@@ -2,7 +2,7 @@
 
 Historical database restores now persist a queue hold. Email delivery, integration claims, AI indexing and resident/staff outbox consumption remain paused until an operator reviews restored providers, identities and delivery records and runs `db:approve-restored-jobs` with explicit confirmation. See [DATABASE_RECOVERY.md](DATABASE_RECOVERY.md). A fresh installation without a restore does not have this hold.
 
-Vercel function imports do not start the HTTP listener, PSGC schedule, AI timer, email timer, e-service polling or analytics cleanup timer. Updating PSGC configuration also does not start a timer in function mode. Long media migrations are rejected from the function-hosted admin mutation route.
+Vercel function imports do not start the HTTP listener, PSGC schedule, AI timer, email timer or e-service polling. Updating PSGC configuration also does not start a timer in function mode. Long media migrations are rejected from the function-hosted admin mutation route.
 
 ## Scheduled functions
 
@@ -26,8 +26,6 @@ Run `server/managed-worker.js` outside Vercel. It acquires a dedicated PostgreSQ
 Email failure transitions atomically remove a processing item and add its retry/dead-letter state in one Redis Lua operation. Retries use bounded exponential backoff, at most five delivery attempts, and persistent dead-letter records. Successful external SMTP delivery followed by a crash before acknowledgement can still duplicate an email; SMTP does not provide exactly-once delivery. Track the application delivery ID and use a provider with idempotency support if strict deduplication is required.
 
 AI rebuilds can exceed a function's duration, so they remain on this external worker. Its existing claim uses row locks/SKIP LOCKED, persisted attempts and recovery of interrupted jobs. Full-source rebuild memory/time budgets and embedding costs still require load testing; do not claim them verified from unit tests. Outbox and AI schemas remain unchanged.
-
-Analytics cleanup is available as an explicit external maintenance command: `npm run analytics:cleanup`. Schedule it on the worker host under the municipality's retention policy. No automatic production data cleanup was executed during this work.
 
 Admin Settings > System status includes the actual worker heartbeat and latest persisted scheduled status. A stopped/unprovisioned worker is unavailable, not operational merely because the code exists. Verify a disposable email, integration job, AI indexing job and a successful cron run before release.
 

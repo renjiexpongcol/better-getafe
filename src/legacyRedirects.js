@@ -1,0 +1,25 @@
+// Addresses that moved. The browser app and the server both read this list, so
+// a visitor and a search engine are sent to the same page.
+export const LEGACY_REDIRECTS = [
+  ['/login', '/auth/login'],
+  ['/dashboard', '/app'],
+  ['/dashboard/profile', '/app/profile'],
+  ['/dashboard/request-document', '/app/requests/new'],
+  ['/account', '/app/profile'],
+  ['/settings', '/app/settings'],
+  ['/app/dashboard', '/app'],
+  ['/app/staff-syparm', '/app/staff'],
+  ['/hotlines', '/emergency-hotlines'],
+  ['/services/hotlines', '/emergency-hotlines'],
+  ['/info/accessibility', '/accessibility'],
+  ['/info/officials', '/officials'],
+  ['/info/contact', '/contact'],
+  ['/about', '/info/about'],
+  ['/faq', '/help'],
+  ['/faqs', '/help'],
+  ['/privacy', '/legal/privacy'],
+  ['/terms', '/legal/terms'],
+  ['/services/barangays', '/barangays'],
+  ['/services/barangay-services', '/barangays'],
+  ['/tourism', '/discover'],
+]

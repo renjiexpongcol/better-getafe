@@ -13,6 +13,9 @@ import { sanitizeOfficials, sanitizeBarangays } from './sanitizeHtml.js';
 import { toPublicBarangays, toPublicOfficials, toPublicOfficialsDirectory } from './publicApiDtos.js';
 import { safeClientError } from './routeHelpers.js';
 
+// The same published list the officials pages read.
+export const getPublicOfficials = async (status = 'all', barangayId = null) => cacheService.getOrSetStale('officials-directory-public', JSON.stringify({ status, barangayId }), async () => toPublicOfficialsDirectory(await getOfficialDirectory(sanitizeOfficials(await getOfficials()) || {}, { status, barangayId })), { ttlSeconds: 300, staleSeconds: 900 });
+
 // Municipal officials and barangays, including boundaries.
 export function registerDirectoryRoutes(app, { admin, permission }) {
   const auditDirectoryAction = async (req, action, targetId, previousValue, nextValue) => {
@@ -29,8 +32,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
     try {
       const status = ['all', 'current', 'previous', 'future', 'unknown'].includes(req.query.status) ? req.query.status : 'all';
       const barangayId = typeof req.query.barangay === 'string' && /^[a-z0-9-]{1,120}$/i.test(req.query.barangay) ? req.query.barangay : null;
-      const cacheKey = JSON.stringify({ status, barangayId });
-      const directory = await cacheService.getOrSetStale('officials-directory-public', cacheKey, async () => toPublicOfficialsDirectory(await getOfficialDirectory(sanitizeOfficials(await getOfficials()) || {}, { status, barangayId })), { ttlSeconds: 300, staleSeconds: 900 });
+      const directory = await getPublicOfficials(status, barangayId);
       publicCacheHeaders(res, 'officials-directory-public', 300);
       res.json(directory);
     } catch (error) { console.error('Official directory lookup failed:', error.message); res.status(503).json({ error: 'Officials are temporarily unavailable.' }); }

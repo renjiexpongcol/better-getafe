@@ -237,7 +237,7 @@
   .discover-hero-overlay { background: linear-gradient(180deg, rgb(4 27 50 / 78%) 0%, rgb(5 39 67 / 78%) 47%, rgb(5 38 64 / 88%) 100%); }
   .discover-hero-inner { grid-template-columns: minmax(0, 1fr); gap: 2.75rem; width: calc(100% - 2rem); padding: 4.25rem 0 4.75rem; }
   .discover-intro { max-width: 520px; padding: 0; }
-  .discover-landing .discover-intro h1 { font-size: clamp(3.8rem, 15vw, 6rem); }
+  .discover-landing .discover-intro h1 { font-size: clamp(min(3.8rem, 19vw), 15vw, 6rem); }
   .discover-subtitle { margin-top: 1.3rem; }
   .discover-description { max-width: 480px; font-size: 0.95rem; }
   .discover-more { margin-top: 1.3rem; }
@@ -293,7 +293,6 @@
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.12;
-  text-transform: uppercase;
 }
 .discover-feature-text {
   margin: 1.15rem 0 0;
@@ -329,6 +328,63 @@
   color: #6b7280;
   font-size: 0.82rem;
 }
+/* Getafe at a glance: the facts beside a large island photo and two small ones. */
+.discover-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 1.25rem;
+  margin: 1.75rem 0 0;
+  padding: 1.25rem 0;
+  border-block: 1px solid #dbe2ea;
+}
+.discover-facts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 0.2rem; min-width: 0; }
+.discover-facts dt { color: #4b5563; font-size: 0.8rem; line-height: 1.4; }
+.discover-facts dd { margin: 0; color: #123b68; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+.discover-overview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin-top: 1.5rem; }
+.discover-overview-actions .discover-feature-link { margin-top: 0; }
+.discover-overview-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0 1.2rem;
+  border-radius: var(--radius-control, 6px);
+  background: #123b68;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 180ms ease;
+}
+.discover-overview-primary:hover { background: #1e5a91; color: #fff; }
+.discover-overview-primary:focus-visible { outline: 3px solid #8fd3ff; outline-offset: 3px; }
+.discover-islands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.discover-islands > li { min-width: 0; }
+.discover-islands > li:first-child,
+.discover-islands > li:last-child:nth-child(2) { grid-column: 1 / -1; }
+.discover-island { position: relative; display: block; overflow: hidden; border-radius: 14px; background: #dbe5ee; color: #fff; text-decoration: none; }
+.discover-island img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; transition: transform 400ms ease; }
+.discover-islands > li:first-child img { aspect-ratio: 16 / 10; }
+.discover-islands > li:last-child:nth-child(2) img { aspect-ratio: 21 / 9; }
+.discover-island-name {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 2.75rem 1rem 0.85rem;
+  background: linear-gradient(180deg, rgb(4 22 38 / 0%), rgb(4 22 38 / 82%));
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.discover-island-name svg { flex: none; transition: transform 180ms ease; }
+a.discover-island:hover img { transform: scale(1.035); }
+a.discover-island:hover svg { transform: translateX(4px); }
+a.discover-island:focus-visible { outline: 3px solid #1e67a8; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .discover-island img, .discover-island-name svg, .discover-overview-primary { transition: none; } }
+
 .discover-feature-media .article-video-frame { position: relative; width: 100%; }
 .discover-feature-media .article-video-sound-toggle {
   position: absolute;
@@ -355,4 +411,9 @@
   .discover-feature { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-bottom: 2.5rem; }
   .discover-feature-media { order: -1; }
   .discover-feature-text { max-width: none; font-size: 0.97rem; }
+}
+@media (max-width: 480px) {
+  .discover-facts { column-gap: 0.75rem; }
+  .discover-facts dd { font-size: 1.2rem; }
+  .discover-island-name { padding: 2rem 0.75rem 0.7rem; font-size: 0.85rem; }
 }

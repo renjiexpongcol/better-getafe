@@ -160,7 +160,7 @@ export default function Discover() {
         </div>
       </section>
 
-      <DiscoverSpotlight />
+      <DiscoverSpotlight destinations={destinations} />
 
       {!loading && !error && destinations.length > 0 && (offset > 0 || offset + destinations.length < (data?.total || 0)) && <nav className="discover-pagination" aria-label="Destination pages">
         {offset > 0 && <button className="btn btn-primary" onClick={() => { setOffset(offset - 100); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Previous destinations</button>}

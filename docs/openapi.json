@@ -3507,68 +3507,6 @@
         }
       }
     },
-    "/admin/analytics/website": {
-      "get": {
-        "operationId": "get_admin_analytics_website",
-        "tags": [
-          "admin: analytics"
-        ],
-        "description": "Signed-in administrator or content manager. Returns or changes: Aggregated first-party website analytics and search rollups only. Checks: Today, 7-day, 30-day, or custom range capped at 366 days.",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-required-permissions": [
-          "analytics.view"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success."
-          },
-          "401": {
-            "description": "Sign-in or an API key is required.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The account is not allowed to do this.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Wait for the time in Retry-After.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable. Try again shortly.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/admin/api-keys": {
       "get": {
         "operationId": "get_admin_api_keys",
@@ -13837,69 +13775,6 @@
         }
       }
     },
-    "/admin/search/analytics": {
-      "get": {
-        "operationId": "get_admin_search_analytics",
-        "tags": [
-          "admin: search"
-        ],
-        "description": "Signed-in administrator or content manager. Returns or changes: Aggregate search analytics only. Checks: 7- or 30-day period.",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-required-permissions": [
-          "analytics.view",
-          "search.manage"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success."
-          },
-          "401": {
-            "description": "Sign-in or an API key is required.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The account is not allowed to do this.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Wait for the time in Retry-After.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable. Try again shortly.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/admin/search/topics": {
       "get": {
         "operationId": "get_admin_search_topics",
@@ -17550,60 +17425,6 @@
         "responses": {
           "200": {
             "description": "Success."
-          },
-          "429": {
-            "description": "Too many requests. Wait for the time in Retry-After.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable. Try again shortly.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/analytics/events": {
-      "post": {
-        "operationId": "post_analytics_events",
-        "tags": [
-          "analytics"
-        ],
-        "description": "Public. No account is needed. Returns or changes: Consent-gated allowlisted public page, content, popup, navigation placement, service journey, search result engagement, and Open Data events only; no raw query, form fields, filter, full URL, result URL, IP, or identity fields. Checks: Versioned batch of at most 20 strict events; 8 KiB body limit and server rate limiter.",
-        "security": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success."
-          },
-          "422": {
-            "description": "The submitted values are not valid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           },
           "429": {
             "description": "Too many requests. Wait for the time in Retry-After.",
@@ -28184,60 +28005,6 @@
                 }
               }
             }
-          },
-          "422": {
-            "description": "The submitted values are not valid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Wait for the time in Retry-After.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable. Try again shortly.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/search/complete": {
-      "post": {
-        "operationId": "post_search_complete",
-        "tags": [
-          "search"
-        ],
-        "description": "Public. No account is needed. Returns or changes: Consent-gated opaque submission ID and topic aggregate only; no submitted text, IP, or identity. Checks: Strict UUID/topic/source/result fields; 8 KiB body limit.",
-        "security": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success."
           },
           "422": {
             "description": "The submitted values are not valid.",

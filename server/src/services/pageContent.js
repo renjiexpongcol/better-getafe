@@ -138,16 +138,54 @@ function destinationPage(item, origin) {
   };
 }
 
+const slugOf = value => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+function officialPage(item, origin, path, parentPath, parent, place) {
+  const name = item.name;
+  const role = item.role || 'Official';
+  return {
+    path, heading: name, title: `${name}, ${role}`,
+    description: `${name} is ${role} of ${place}. View the official profile.`,
+    text: [`Office: ${role}, ${place}.`, ...paragraphs(item.biography)],
+    links: [[parentPath, parent]],
+    graph: [breadcrumb(origin, parentPath, parent, path, name)],
+  };
+}
+
+// The pages kept under one barangay: its officials, services and statistics.
+function barangaySectionPage(item, origin, path, title, description) {
+  const parentPath = `/barangays/${encodeURIComponent(item.id)}`;
+  return {
+    path, heading: title, description, text: [description],
+    links: [[parentPath, `Barangay ${item.name}`], ['/barangays', 'All barangays of Getafe']],
+    graph: [breadcrumb(origin, parentPath, `Barangay ${item.name}`, path, title)],
+  };
+}
+
+function broadcastPage(item, origin) {
+  const path = `/live/${encodeURIComponent(item.slug)}`;
+  const date = day(item.scheduled_at || item.started_at || item.created_at);
+  return {
+    path, heading: item.title, unlisted: item.visibility !== 'public',
+    description: summary(item.description) || `${item.title}, a public broadcast from the Municipality of Getafe, Bohol.`,
+    text: [...(date ? [`Broadcast date: ${date}.`] : []), ...paragraphs(item.description)],
+    links: [['/live', 'All live broadcasts from Getafe']],
+    graph: [breadcrumb(origin, '/live', 'Live Streaming', path, item.title)],
+  };
+}
+
 const MISSING = Object.freeze({ missing: true });
 
 // Lists are shared for a short time so a crawl does not query the database for
 // each page. A record missing from a shared list is looked up again before the
 // page is reported as not found, so something just published is never a 404.
-export function createPageContent({ getNewsArticles, getBarangays, listDepartments, listDestinations, findLegacyDestination, ttlMs = 60_000, timeoutMs = 3_000 }) {
+export function createPageContent({ getNewsArticles, getBarangays, listDepartments, listDestinations, findLegacyDestination, getOfficials, listBroadcasts, ttlMs = 60_000, timeoutMs = 3_000 }) {
   const loaders = {
     news: async () => (await getNewsArticles()).filter(article => isPublished(article)).sort(newest),
     barangays: getBarangays,
     departments: () => listDepartments(),
+    officials: async () => (await getOfficials()).items,
+    broadcasts: () => listBroadcasts(),
     destinations: async () => (await listDestinations({ limit: 1000 })).items,
   };
   const saved = new Map();
@@ -161,19 +199,56 @@ export function createPageContent({ getNewsArticles, getBarangays, listDepartmen
   };
   const find = async (name, matches) => (await load(name)).find(matches) || (await load(name, true)).find(matches);
 
+  const findBarangay = key => find('barangays', entry => [entry.id, entry.slug].some(value => value && String(value).toLowerCase() === key.toLowerCase()));
+
+  async function barangaySection(pathname, origin) {
+    const [, section, encoded, page, encodedOfficial] = pathname.match(/^\/(barangays|services\/barangay|data\/barangays)\/([^/]+)(?:\/(officials?)(?:\/([^/]+))?)?$/) || [];
+    if (!section || (section === 'barangays') !== Boolean(page)) return null;
+    let key, officialSlug;
+    try { key = decodeURIComponent(encoded); officialSlug = encodedOfficial && decodeURIComponent(encodedOfficial); } catch { return MISSING; }
+    const item = await findBarangay(key);
+    if (!item) return MISSING;
+    const name = `Barangay ${item.name}`;
+    const place = `${name}, Getafe, Bohol`;
+    const base = `/${section}/${encodeURIComponent(item.id)}`;
+    if (section === 'services/barangay') return barangaySectionPage(item, origin, base, `${name} Services`, `Services published for ${place}, and how to reach the barangay office.`);
+    if (section === 'data/barangays') return barangaySectionPage(item, origin, base, `${name} Statistics`, `Population and other published statistics for ${place}.`);
+    if (!officialSlug) {
+      return page === 'official'
+        ? barangaySectionPage(item, origin, `${base}/official`, `Punong Barangay of ${item.name}`, `Profile and term of the Punong Barangay of ${place}.`)
+        : barangaySectionPage(item, origin, `${base}/officials`, `${name} Officials`, `Directory of the barangay officials of ${place}.`);
+    }
+    if (page !== 'officials') return MISSING;
+    const official = await find('officials', entry => entry.slug === officialSlug && entry.jurisdiction?.type === 'barangay' && [item.id, item.name].map(slugOf).includes(slugOf(entry.jurisdiction.id)))
+      || (item.captain && slugOf(item.captain) === officialSlug ? { name: item.captain, role: 'Punong Barangay' } : null);
+    return official ? officialPage(official, origin, `${base}/officials/${encodeURIComponent(officialSlug)}`, `${base}/officials`, `${name} Officials`, place) : MISSING;
+  }
+
   async function record(pathname, origin) {
-    const match = pathname.match(/^\/(news|events|resolutions|barangays|departments|discover|tourism)\/([^/]+)$/);
+    // Fixed pages such as /live/schedule are not records.
+    if (metadataForPath(pathname)) return null;
+    const underBarangay = await barangaySection(pathname, origin);
+    if (underBarangay) return underBarangay;
+    const match = pathname.match(/^\/(news|events|resolutions|barangays|departments|discover|tourism|officials|live)\/([^/]+)$/);
     if (!match) return null;
     const section = match[1];
     let key;
     try { key = decodeURIComponent(match[2]); } catch { return MISSING; }
     if (section === 'barangays') {
-      const item = await find('barangays', entry => String(entry.id) === key || entry.slug === key);
+      const item = await findBarangay(key);
       return item ? barangayPage(item, origin) : MISSING;
     }
     if (section === 'departments') {
       const item = await find('departments', entry => entry.slug === key || entry.id === key);
       return item ? departmentPage(item, origin) : MISSING;
+    }
+    if (section === 'officials') {
+      const item = await find('officials', entry => entry.slug === key);
+      return item ? officialPage(item, origin, `/officials/${encodeURIComponent(item.slug)}`, '/officials', 'Municipal Officials', item.jurisdiction?.type === 'barangay' ? 'a barangay of Getafe, Bohol' : 'the Municipality of Getafe, Bohol') : MISSING;
+    }
+    if (section === 'live') {
+      const item = await find('broadcasts', entry => entry.slug === key);
+      return item ? broadcastPage(item, origin) : MISSING;
     }
     if (section === 'tourism') {
       const item = await findLegacyDestination(key);
@@ -220,7 +295,8 @@ export function applyPageContent(html, { pathname, origin, settings = {}, page =
   }
   const route = metadataForPath(pathname, settings);
   if (!route && !page) return html;
-  let result = html;
+  // A broadcast shared by link only opens for its visitors but stays out of search.
+  let result = page?.unlisted ? setTag(html, 'name', 'robots', 'noindex, nofollow') : html;
   if (page?.heading) {
     const title = `${page.title || page.heading} | ${settings['general.name'] || 'Getafe'}, Bohol`;
     // data-seo-record tells the client this title belongs to the loaded record.

@@ -41,7 +41,7 @@ The branch manifest now includes the migration's seven schema objects, verified 
 | Queries and connections | `server/src/repositories/newsPage.js`, `contentMediaRepository.js`, `server/src/services/postgres.js`, `postgresPool.js`, `authorizationService.js`, `requestScope.js` |
 | Cache correctness and CDN | `cacheService.js`, `publicCache.js`, `backgroundTask.js`, `managedContentRoutes.js`, `settingsRoutes.js`, `server/src/infrastructure/redis/redisClient.js`, `redisKeys.js` |
 | AI and jobs | `aiBudget.js`, `openAiClient.js`, `optionalWork.js`, `aiManagement.js`, `aiKnowledgeBase.js`, `aiResidentAssistant.js`, `aiSmartSearch.js`, `aiRoutes.js`, `knowledgeRebuild.js`, `serverlessJobs.js`, `scheduledJobs.js`, `redisInfrastructure.js`, `eserviceRoutes.js`, `staffNotifications.js` |
-| Statistics and weather | `publicDataHandler.js`, `publicDataRoutes.js`, `statisticsService.js`, `publicWeather.js`, `websiteAnalyticsRoutes.js` |
+| Statistics and weather | `publicDataHandler.js`, `publicDataRoutes.js`, `statisticsService.js`, `publicWeather.js` |
 | Browser and monitoring | `src/context/PublicConfig.jsx`, `src/services/publicDataApi.js`, `statisticsBatches.js`, `requestCache.js`, `securityFetch.js`, `securitySurfaces.js`, `src/components/AdminSettings.jsx`, `infrastructureHealth.js`, `resourceStatus.js` |
 | Reproducible checks | `scripts/audit-resources.mjs`, `measure-public-api.mjs`, `test-resource-efficiency.mjs`, `test-authorization-efficiency.mjs`, `test-bounded-jobs.mjs`, `test-public-data-runtime.mjs`, `verify-email-leases.mjs` |
 

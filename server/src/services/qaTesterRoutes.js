@@ -19,7 +19,7 @@ const parseExpiry = value => {
 }
 const accountView = row => ({
   id: row.id, name: row.name, email: row.email, active: row.qa_active !== false && row.qa_active !== 0,
-  modules: Array.isArray(row.qa_modules) ? row.qa_modules : [],
+  modules: Array.isArray(row.qa_modules) ? row.qa_modules.filter(module => qaTesterModules.includes(module)) : [],
   expiresAt: row.qa_expires_at || null, createdAt: row.created_at || null,
   updatedAt: row.updated_at || null, lastLoginAt: row.last_login_at || null,
   mfaEnabled: row.mfa_enabled === true || row.mfa_enabled === 1,

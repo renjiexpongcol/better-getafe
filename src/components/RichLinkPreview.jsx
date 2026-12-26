@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import ImageLightbox from './ImageLightbox'
+import { loadPagePreview, portalPath } from './linkPreviewPage'
 import './RichLinkPreview.css'
 
 function stripMarkup(value) {
@@ -12,16 +13,15 @@ function mentionsArea(value, area) {
   return Boolean(name && ` ${text} `.includes(` ${name} `))
 }
 
-function resolvePortalPreview(url, barangays, destinations) {
-  if (url.origin !== window.location.origin) return null
-  const parts = url.pathname.split('/').filter(Boolean).map(part => decodeURIComponent(part))
+function resolvePortalPreview(path, barangays, destinations) {
+  const parts = path.split('/').filter(Boolean).map(part => decodeURIComponent(part))
   const barangayId = parts[0] === 'barangays' ? parts[1] : parts[0] === 'services' && parts[1] === 'barangays' ? parts[2] : ''
   if (barangayId) {
     const item = barangays.find(record => record.slug === barangayId || record.id === barangayId)
     if (item) {
       const relatedDestination = destinations.find(destination => mentionsArea(`${destination.title} ${destination.location}`, item.name))
       return {
-        kind: 'BARANGAY PROFILE',
+        kind: 'Barangay',
         title: `Barangay ${item.name}`,
         summary: item.description || stripMarkup(item.more_information) || relatedDestination?.shortDescription || '',
         image: item.cover_image || relatedDestination?.imageUrl || '',
@@ -31,38 +31,39 @@ function resolvePortalPreview(url, barangays, destinations) {
   }
   if (parts[0] === 'discover' && parts[1]) {
     const item = destinations.find(record => record.slug === parts[1])
-    if (item) return { kind: 'TOURISM GUIDE', title: item.title, summary: item.shortDescription || '', image: item.imageUrl || '', imageAlt: item.imageAlt || item.title }
+    if (item) return { kind: 'Tourism guide', title: item.title, summary: item.shortDescription || '', image: item.imageUrl || '', imageAlt: item.imageAlt || item.title }
   }
   return null
 }
 
+// What is known before the linked page is read: a published record already on
+// this page, or for another website, its name.
 function linkDetails(anchor, barangays, destinations) {
   try {
     const url = new URL(anchor.href, window.location.origin)
     if (!['http:', 'https:'].includes(url.protocol)) return null
-    const portalPreview = resolvePortalPreview(url, barangays, destinations)
-    return {
-      ...portalPreview,
-      title: portalPreview?.title || anchor.textContent?.trim() || url.hostname,
-      summary: anchor.getAttribute('data-link-preview') || anchor.getAttribute('title') || portalPreview?.summary || '',
-      image: portalPreview?.image || '',
-      imageAlt: portalPreview?.imageAlt || '',
-      kind: portalPreview?.kind || 'LINK PREVIEW',
-    }
+    const label = anchor.textContent?.trim()
+    const note = anchor.getAttribute('data-link-preview') || anchor.getAttribute('title') || ''
+    const target = anchor.target || undefined
+    const path = portalPath(url)
+    if (!path) return { href: url.href, target, kind: url.hostname.replace(/^www\./, ''), title: label || url.hostname, summary: note || 'This link opens another website.' }
+    if (path === window.location.pathname) return null
+    const record = resolvePortalPreview(path, barangays, destinations)
+    return { image: '', kind: 'Better Getafe', title: label, summary: '', ...record, ...(note ? { summary: note } : {}), href: path + url.search + url.hash, target, path }
   } catch {
     return null
   }
 }
 
-function previewFor(anchor, barangays, destinations) {
-  const details = linkDetails(anchor, barangays, destinations)
-  if (!details) return null
-  const rect = anchor.getBoundingClientRect()
-  const width = Math.min(details.image ? 460 : 340, window.innerWidth - 32)
+// The card opens beside the link, on the side with more room.
+function placeFor(anchor, wide) {
+  const rect = anchor.getClientRects()[0] || anchor.getBoundingClientRect()
+  const width = Math.min(wide ? 460 : 340, window.innerWidth - 32)
   const left = Math.max(16, Math.min(rect.left, window.innerWidth - width - 16))
-  const below = rect.bottom + 12
-  const top = below + 230 < window.innerHeight ? below : Math.max(16, rect.top - 242)
-  return { ...details, left, top, width }
+  const roomBelow = window.innerHeight - rect.bottom
+  return roomBelow >= 260 || roomBelow >= rect.top
+    ? { left, width, top: rect.bottom + 8 }
+    : { left, width, bottom: window.innerHeight - rect.top + 8 }
 }
 
 export default function RichLinkPreview({ html, className = '', barangays = [], destinations = [], articleTitle = '' }) {
@@ -102,12 +103,20 @@ export default function RichLinkPreview({ html, className = '', barangays = [], 
   const showFor = anchor => {
     if (!anchor || !rootRef.current?.contains(anchor)) return
     window.clearTimeout(closeTimerRef.current)
-    const details = previewFor(anchor, barangays, destinations)
+    if (activeAnchorRef.current === anchor) return
+    const details = linkDetails(anchor, barangays, destinations)
     if (!details) { closeNow(); return }
-    if (activeAnchorRef.current !== anchor) activeAnchorRef.current?.removeAttribute('aria-describedby')
+    activeAnchorRef.current?.removeAttribute('aria-describedby')
     activeAnchorRef.current = anchor
     anchor.setAttribute('aria-describedby', 'rich-link-preview-tooltip')
-    setPreview(details)
+    const show = value => {
+      if (activeAnchorRef.current === anchor) setPreview({ ...value, place: placeFor(anchor, Boolean(value.image)) })
+    }
+    if (!details.path) { show(details); return }
+    show({ ...details, loading: true })
+    loadPagePreview(details.path).catch(() => null).then(page => show(page
+      ? { ...details, ...page, summary: page.summary || details.summary, image: page.image || details.image }
+      : { ...details, summary: details.summary || 'A preview is not available for this page.' }))
   }
 
   const closeNow = () => {
@@ -122,21 +131,37 @@ export default function RichLinkPreview({ html, className = '', barangays = [], 
     closeTimerRef.current = window.setTimeout(closeNow, 140)
   }
 
+  // The card is placed on the screen, so it would drift from its link.
+  const open = Boolean(preview)
+  useEffect(() => {
+    if (!open) return undefined
+    const close = () => { activeAnchorRef.current?.removeAttribute('aria-describedby'); activeAnchorRef.current = null; setPreview(null) }
+    const onKey = event => { if (event.key === 'Escape') close() }
+    window.addEventListener('scroll', close, { passive: true })
+    window.addEventListener('resize', close)
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('scroll', close); window.removeEventListener('resize', close); window.removeEventListener('keydown', onKey) }
+  }, [open])
+  useEffect(() => () => window.clearTimeout(closeTimerRef.current), [])
+
   return <div
     ref={rootRef}
     className={`rich-link-preview-root ${className}`}
     onPointerOver={event => {
+      // A tap opens the link itself.
+      if (event.pointerType === 'touch') return
       if (event.target.closest?.('.rich-link-preview')) { window.clearTimeout(closeTimerRef.current); return }
       const anchor = event.target.closest?.('a[href]')
       if (anchor) showFor(anchor)
     }}
     onPointerOut={event => {
+      if (event.target.closest?.('.rich-link-preview')) { closeSoon(); return }
       const anchor = event.target.closest?.('a[href]')
       if (anchor && !anchor.contains(event.relatedTarget)) closeSoon()
     }}
-    onFocusCapture={event => showFor(event.target.closest?.('a[href]'))}
+    onFocusCapture={event => { if (event.target.matches?.('a[href]:focus-visible') && !event.target.closest('.rich-link-preview')) showFor(event.target) }}
     onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeSoon() }}
-    onPointerLeave={closeNow}
+    onPointerLeave={closeSoon}
   >
     <div
       className="destination-wiki-rich-text"
@@ -151,16 +176,17 @@ export default function RichLinkPreview({ html, className = '', barangays = [], 
         openFigure(event.target)
       }}
     />
-    {preview && <aside id="rich-link-preview-tooltip" className="rich-link-preview" role="tooltip" style={{ left: preview.left, top: preview.top, width: preview.width }}>
-      <div className="rich-link-preview-content">
-        <div className="rich-link-preview-copy">
-          <div className="rich-link-preview-heading">
-            <div>{preview.kind !== 'BARANGAY PROFILE' && <span>{preview.kind}</span>}<strong>{preview.title}</strong></div>
-          </div>
-          <p>{preview.summary || 'Open this reference to read the full page.'}</p>
-        </div>
-        {preview.image && <img className="rich-link-preview-image" src={preview.image} alt={preview.imageAlt} loading="lazy" />}
-      </div>
+    {preview && <aside id="rich-link-preview-tooltip" className="rich-link-preview" role="tooltip" style={preview.place}>
+      <a className="rich-link-preview-content" href={preview.href} target={preview.target} rel={preview.target ? 'noopener noreferrer' : undefined} tabIndex={-1}>
+        <span className="rich-link-preview-copy">
+          <span className="rich-link-preview-kind">{preview.kind}</span>
+          <strong>{preview.title}</strong>
+          {preview.loading && !preview.summary
+            ? <span className="rich-link-preview-loading"><span className="sr-only">Loading preview…</span><i /><i /><i /></span>
+            : <span className="rich-link-preview-summary">{preview.summary}</span>}
+        </span>
+        {preview.image && <img className="rich-link-preview-image" src={preview.image} alt="" onError={() => setPreview(current => current && { ...current, image: '' })} />}
+      </a>
     </aside>}
     {lightbox && <ImageLightbox
       images={lightbox.images}

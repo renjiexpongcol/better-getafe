@@ -23,6 +23,9 @@ import { rememberGoogleProfile, googleOnboarding } from './src/services/googleOn
 import { installCitizenRoutes } from './src/services/citizenRoutes.js';
 import { homepageMetadata, isKnownRoute } from './src/services/homepageMetadata.js';
 import { applyPageContent, createPageContent } from './src/services/pageContent.js';
+import { preferredPath, samePath } from './src/services/pageRedirects.js';
+import { getPublicOfficials } from './src/services/directoryRoutes.js';
+import { listPublicBroadcasts } from './src/services/streamingRoutes.js';
 import { articlePath } from '../src/seo/siteMetadata.js';
 import { safeReturnPath, loginDestination, resolvePostAuthDestination } from '../src/authNavigation.js';
 // Continuing to serve requests after an uncaught exception or unhandled
@@ -127,7 +130,6 @@ import { installResponseSanitizer, sendPublicError, recordDiagnosticError, redac
 import { installErrorCenterRoutes } from './src/services/errorCenterRoutes.js';
 import { installApiVersionAliases } from './src/services/apiVersioning.js';
 import { registerSearchRoutes } from './src/services/searchRoutes.js';
-import { registerWebsiteAnalyticsRoutes, recordPublicNotFound, recordServerOperation, isAnalyticsCollectionEnabled, rejectDisabledAnalytics } from './src/services/websiteAnalyticsRoutes.js';
 import { registerCivicTechRoutes } from './src/services/civictechRoutes.js';
 import { registerCalendarRoutes } from './src/services/calendarRoutes.js';
 import { logApiFailure, queryValue, safeClientError } from './src/services/routeHelpers.js';
@@ -157,31 +159,6 @@ const publicAvailable = () => coreReady && config.available && lifecycle !== 'SH
 const available = () => publicAvailable() && (databaseInspection.state==='healthy' || databaseInspection.runtimeCompatible === true);
 let dependencySnapshot = [];
 app.disable('x-powered-by');
-app.use((req, res, next) => {
-  const started = Date.now()
-  res.once('finish', () => {
-    if (res.statusCode !== 404) return
-    const pathname = String(req.path || '').split('?')[0]
-    if (/^\/(?:admin|app|auth|portal-auth)(?:\/|$)/i.test(pathname)) return
-    const first = pathname.split('/').filter(Boolean)[0] || ''
-    const sections = { services: 'services', data: 'data', news: 'news', events: 'events', barangays: 'barangays' }
-    const referringSections = { services: 'services', data: 'data', news: 'news', events: 'events', barangays: 'barangays' }
-    const root = sections[first] || 'other'
-    const routeFamily = /^\/api(?:\/|$)/i.test(pathname) ? 'api' : /\.[A-Za-z0-9]{1,12}$/.test(pathname) ? 'asset' : root
-    let referringSection = 'unknown'
-    try {
-      const referer = req.get('referer')
-      if (referer) {
-        const refRoot = new URL(referer).pathname.split('/').filter(Boolean)[0] || 'home'
-        referringSection = refRoot === 'home' || refRoot === '' ? 'home' : referringSections[refRoot] || 'other'
-      }
-    } catch { /* Store only the allowlisted section bucket. */ }
-    const synthetic = req.get?.('x-analytics-synthetic') === 'true'
-    void recordPublicNotFound(routeFamily, referringSection, synthetic)
-    void recordServerOperation({ operation: 'public_404', datasetId: 'none', outcome: 'failure', category: 'not_found', cacheStatus: 'none', durationMs: Date.now() - started, synthetic })
-  })
-  next()
-})
 const adminAvatarFailures = new Map();
 // Vercel terminates TLS before forwarding to the function. Trust that one
 // platform hop; other deployments retain their configured proxy CIDRs.
@@ -288,22 +265,18 @@ app.use((req, res, next) => {
 app.use(async (req, res, next) => {
   const policy=resolveApiRoutePolicy(req.method,req.path);
   const publicRead=['GET','HEAD'].includes(req.method)&&req.publicSurface;
-  const publicAnalyticsIngest=req.method==='POST'&&/^\/api\/analytics\/events\/?$/i.test(req.path);
   // Open Data is served by the external statistics provider. It must not be
   // coupled to CMS/user database readiness or require database-backed tables.
   const externalPublicData=policy?.access==='PUBLIC'&&policy.path.startsWith('/api/public-data/');
   // Diagnostics and signed requests remain reachable when unrelated schema
   // objects need repair; all downstream authentication/MFA/CSRF checks apply.
   const recoveryRequest=/^\/api\/(?:v1\/)?admin\/settings\/database-management\/?$/.test(req.path);
-  const ready=externalPublicData||publicAnalyticsIngest
+  const ready=externalPublicData
     ? initialized&&lifecycle!=='SHUTTING_DOWN'&&Date.now()-lastCheckedAt<20000
     : publicRead||recoveryRequest?publicAvailable():available();
   if (initialized && ready) {
-    if((publicRead||publicAnalyticsIngest)&&!externalPublicData&&(await missingEndpointTables(policy,databaseInspection)).length)return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
+    if(publicRead&&!externalPublicData&&(await missingEndpointTables(policy,databaseInspection)).length)return res.status(503).json({code:'DATABASE_SCHEMA_INCOMPLETE',error:'This service requires database maintenance.'});
     return next();
-  }
-  if (req.method === 'POST' && /^\/api\/analytics\/events\/?$/i.test(req.path)) {
-    console.warn(JSON.stringify({ event: 'website_analytics_ingest_failed', request_id: req.requestId, reason: 'application_not_ready' }));
   }
   const starting = lifecycle === 'STARTING';
   res.set({ 'Retry-After': '2', 'Cache-Control': 'no-store' }).status(503);
@@ -375,9 +348,6 @@ app.use(async (req, res, next) => {
     if (blocked) return res.status(403).json({ error: 'Cross-site request blocked.' });
   }
   if (config.get('maintenance.enabled') && !req.path.startsWith('/admin') && !req.path.startsWith('/api/auth/') && !req.path.startsWith('/api/portal-auth/') && req.path !== '/api/public/config' && !['/health', '/healthz', '/ready', '/api/health', '/api/health/storage'].includes(req.path)) {
-    if (req.method === 'POST' && /^\/api\/(?:analytics\/events|search\/complete)\/?$/i.test(req.path)) {
-      return rejectDisabledAnalytics(req, res, 'maintenance');
-    }
     const session = authenticated(req);
     if (session?.kind === 'cms') {
       try {
@@ -409,8 +379,6 @@ app.use('/api/contact', (req, res, next) => {
   next();
 });
 app.use('/api/contact', express.json({ limit: '16kb' }));
-app.use('/api/analytics/events', express.json({ limit: '8kb' }));
-app.use('/api/search/complete', express.json({ limit: '8kb' }));
 app.use(['/api/auth', '/api/portal-auth'], express.json({ limit: '32kb' }));
 app.use('/api/eservices/payment-webhooks', express.json({ limit: '64kb', verify: (req, _res, bytes) => { req.rawBody = Buffer.from(bytes); } }));
 app.use('/api/integrations/webhooks', express.json({ limit: '64kb', verify: (req, _res, bytes) => { req.rawBody = Buffer.from(bytes); } }));
@@ -923,27 +891,6 @@ const NEWS_PAGE_MAX = 10_000;
 const NEWS_DISPLAYS = new Set(['news', 'upcoming', 'events', 'homepage', 'resolutions']);
 const NEWS_TYPES = new Set(['news', 'event', 'meeting', 'resolution']);
 const NEWS_TEMPORAL = new Set(['upcoming', 'past']);
-
-async function getNewsViewCounts(articles) {
-  const ids = [...new Set(articles.map(article => String(article?.id || '')).filter(id => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(id)))];
-  if (!ids.length) return new Map();
-  try {
-    const pool = await getCmsPool();
-    const placeholders = ids.map(() => '?').join(',');
-    const [rows] = await pool.execute(
-      `SELECT content_id AS "contentId", SUM(views)::text AS views
-         FROM website_content_view_daily
-        WHERE content_type IN ('news','announcement','event','meeting')
-          AND content_id IN (${placeholders})
-          AND report_date >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date - 29)
-        GROUP BY content_id`, ids,
-    );
-    return new Map(rows.map(row => [String(row.contentId), Number(row.views) || 0]));
-  } catch {
-    // Keep public content available if analytics storage is not installed or reachable.
-    return new Map();
-  }
-}
 
 const strictPositiveInteger = (value, fallback, max) => {
   if (value === undefined || value === '') return fallback;
@@ -2260,7 +2207,6 @@ app.get('/api/public/config', async (req, res) => {
       const publicKeys = publicConfigKeys.filter(key => Object.hasOwn(config.values, key));
       return {
         ...Object.fromEntries(publicKeys.map(key => [key, config.get(key)])),
-        'analytics.collectionEnabled': isAnalyticsCollectionEnabled() && !config.get('maintenance.enabled'),
       };
     }, 5);
     publicCacheHeaders(res, 'public-config', 5);
@@ -2279,7 +2225,6 @@ app.get('/api/public/config', async (req, res) => {
       'notifications.enabled': false,
       'features.uploads': false,
       'features.publicRegistration': false,
-      'analytics.collectionEnabled': false,
       // A fallback may restrict access, never disable authoritative maintenance.
       'maintenance.enabled': config.values?.['maintenance.enabled'] === true,
     });
@@ -2425,10 +2370,6 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
       const paginated = items.slice((page - 1) * query.limit, page * query.limit);
       failureStage = 'content_decoration';
       const decorated = await Promise.all(paginated.map(n => decorate(n, { categories, users }, publicRequest)));
-      if (publicRequest) {
-        const viewCounts = await getNewsViewCounts(decorated);
-        for (const item of decorated) item.views_last_30_days = viewCounts.get(String(item.id)) ?? null;
-      }
       const responseItems = publicRequest ? decorated.map(toPublicNews).filter(Boolean) : decorated;
       return {
         items: responseItems,
@@ -2583,8 +2524,6 @@ const getPublicNewsArticle = identifier => cacheService.getOrSetNegative('news-a
   if (!found || found.status !== 'published' || !found.published_at || new Date(found.published_at) > new Date()) return null;
   const [categories, author] = await Promise.all([getCategories(), found.author_id ? getCmsUserById(found.author_id) : null]);
   const decorated = await decorate(found, { categories, users: author ? [author] : [] }, true);
-  const viewCounts = await getNewsViewCounts([found]);
-  decorated.views_last_30_days = viewCounts.get(String(found.id)) ?? null;
   return toPublicNews(decorated);
 }, 600, 45);
 
@@ -2743,8 +2682,7 @@ registerDestinationRoutes(app, { admin, permission });
 registerDepartmentRoutes(app, { admin, permission });
 registerManagedContentRoutes(app, { admin, permission });
 registerEmergencyRoutes(app, { admin, permission });
-registerSearchRoutes(app, { admin, permission, permissionAny });
-registerWebsiteAnalyticsRoutes(app, { admin, permission });
+registerSearchRoutes(app, { admin, permission });
 registerCivicTechRoutes(app);
 registerCalendarRoutes(app, { admin });
 registerIntegrationHubRoutes(app, { admin, permission });
@@ -2941,7 +2879,10 @@ app.use('/assets', express.static(path.join(distDirectory, 'assets'), {
 }));
 // Crawlers index the HTML they are served without executing the SPA, so every
 // document response carries the metadata and structured data for its own route.
-const pageContent = createPageContent({ getNewsArticles, getBarangays: async () => sanitizeBarangays(await getBarangays()), listDepartments, listDestinations, findLegacyDestination });
+const pageContent = createPageContent({ getNewsArticles, getBarangays: async () => sanitizeBarangays(await getBarangays()), listDepartments, listDestinations, findLegacyDestination, getOfficials: () => getPublicOfficials(), listBroadcasts: listPublicBroadcasts });
+// Permanent for search engines, but never stored by a browser: a post can move
+// between News and Events, and a stored redirect could then loop.
+const redirectPage = (req, res, target) => res.set('Cache-Control', 'no-store').redirect(308, target + (req.originalUrl.match(/\?.*$/)?.[0] || ''));
 const renderDocument = async (req, res, next, pathname, status = 200) => {
   try {
     const html = await (await import('node:fs/promises')).readFile(path.join(distDirectory, 'index.html'), 'utf8');
@@ -2949,6 +2890,7 @@ const renderDocument = async (req, res, next, pathname, status = 200) => {
     const rendered = homepageMetadata(html, siteUrl(req), settings, pathname, res.locals.cspNonce);
     const page = status === 200 ? await pageContent(pathname, siteUrl(req)) : null;
     if (page?.missing) status = 404;
+    else if (page?.path && !samePath(page.path, pathname)) return redirectPage(req, res, page.path);
     res.status(status).set('Cache-Control', 'no-store').type('html').send(applyPageContent(rendered, { pathname, origin: siteUrl(req), settings, page }));
   } catch (error) { next(error); }
 };
@@ -2977,6 +2919,8 @@ app.use((req, res, next) => {
   if (!['GET', 'HEAD'].includes(req.method) || !req.accepts('html')) {
     return res.status(404).type('text/plain').send('Not found');
   }
+  const preferred = preferredPath(req.path);
+  if (preferred) return redirectPage(req, res, preferred);
   // An unknown path is a real 404: returning 200 would let search engines
   // index unlimited soft-404 duplicates of the portal. The SPA still receives
   // the document and renders its "page not found" view.

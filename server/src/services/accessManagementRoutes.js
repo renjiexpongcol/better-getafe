@@ -219,7 +219,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const groups = await db.prepare(`SELECT g.*, COUNT(DISTINCT ug.user_id) AS member_count, COUNT(DISTINCT gp.permission_id) AS permission_count
         FROM auth_groups g LEFT JOIN auth_user_groups ug ON ug.group_id=g.id LEFT JOIN auth_group_permissions gp ON gp.group_id=g.id
         GROUP BY g.id ORDER BY g.system_group DESC,g.name`).all()
-      const permissions = await db.prepare('SELECT * FROM auth_permissions ORDER BY category,label').all()
+      const permissions = await db.prepare("SELECT * FROM auth_permissions WHERE id<>'analytics.view' ORDER BY category,label").all()
       const policies = (await db.prepare('SELECT * FROM auth_policies ORDER BY name').all()).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
       const memberships = await db.prepare('SELECT ug.user_id,g.id,g.name FROM auth_user_groups ug JOIN auth_groups g ON g.id=ug.group_id WHERE g.archived_at IS NULL ORDER BY g.name').all()
       const directory = [
@@ -249,7 +249,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const db = await ensureAuthorizationData(), group = await db.prepare('SELECT * FROM auth_groups WHERE id=?').get(req.params.id)
       if (!group) return res.status(404).json({ error: 'Group not found.' })
       const members = await db.prepare('SELECT user_id,created_at,created_by FROM auth_user_groups WHERE group_id=? ORDER BY created_at').all(group.id)
-      const permissions = await db.prepare('SELECT p.* FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id=? ORDER BY p.category,p.label').all(group.id)
+      const permissions = await db.prepare('SELECT p.* FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id=? AND p.id<>\'analytics.view\' ORDER BY p.category,p.label').all(group.id)
       const policies = (await db.prepare('SELECT p.* FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id=? ORDER BY p.name').all(group.id)).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
       // `new_value` is JSONB in PostgreSQL. Comparing it with LIKE makes
       // PostgreSQL try to apply the text operator to JSONB and breaks the

@@ -7584,7 +7584,7 @@ body.has-open-modal .floating-accessibility-tools { visibility:hidden; pointer-e
 .article-actions-modal .app-modal-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 26px; }
 .article-actions-modal .app-modal-actions button { min-width: 88px; }
 .row-actions{position:relative}.article-actions-dropdown{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:130px;padding:5px;border:1px solid #d9e3ed;border-radius:var(--radius-control);background:var(--color-surface);box-shadow:0 10px 24px rgba(20,54,95,.16)}.article-actions-dropdown button{display:block;width:100%;padding:9px 11px;border:0;border-radius:var(--radius-control);background:var(--color-surface);color:#294b6c;text-align:left;font-size:12px}.article-actions-dropdown button:hover,.article-actions-dropdown button:focus-visible{background:#eef5fb}.article-actions-dropdown button+button{color:#b33b3b}.article-actions-dropdown button+button:hover,.article-actions-dropdown button+button:focus-visible{background:#fff1f0}
-@media print { .hotline-header, header, footer, .site-footer, .article-actions, .article-related, .article-back, .article-date, .article-image { display: none !important; } body, .article-page, .article-content { background: var(--color-surface) !important; color: #000 !important; } .article-page { padding: 0 !important; } .article-layout { display: block !important; max-width: 760px !important; padding: 0 !important; margin: 0 auto !important; } .article-content { max-width: none !important; padding: 0 !important; box-shadow: none !important; } .article-content h1 { margin: 0 0 18px !important; color: #000 !important; font-size: 30pt !important; } .article-body { max-width: none !important; color: #000 !important; font-size: 12pt !important; line-height: 1.65 !important; } .article-action-notice { display: none !important; } }
+@media print { .hotline-header, header, footer, .site-footer, .article-actions, .article-related, .article-back, .article-image { display: none !important; } body, .article-page, .article-content { background: var(--color-surface) !important; color: #000 !important; } .article-page { padding: 0 !important; } .article-layout { display: block !important; max-width: 760px !important; padding: 0 !important; margin: 0 auto !important; } .article-content { max-width: none !important; padding: 0 !important; box-shadow: none !important; } .article-content h1 { margin: 0 0 18px !important; color: #000 !important; font-size: 30pt !important; } .article-body { max-width: none !important; color: #000 !important; font-size: 12pt !important; line-height: 1.65 !important; } .article-action-notice { display: none !important; } }
 .article-layout > .article-related-right {
   grid-column: 2;
   grid-row: 2;
@@ -8377,7 +8377,7 @@ html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-opt
 html.high-contrast .floating-accessibility-tools .accessibility-trigger,
 html.high-contrast .floating-accessibility-tools .back-to-top,
 html.high-contrast .floating-accessibility-tools .accessibility-options,
-html.high-contrast .floating-accessibility-tools .accessibility-option { background: #000; border: 2px solid var(--color-surface); color: #ffff00; box-shadow: none; }
+html.high-contrast .floating-accessibility-tools .accessibility-option { background: #000; border: 2px solid #fff; color: #ffff00; box-shadow: none; }
 html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-trigger:hover, html[data-high-contrast="true"] .floating-accessibility-tools .back-to-top:hover, html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-option:hover, html.high-contrast .floating-accessibility-tools .accessibility-trigger:hover, html.high-contrast .floating-accessibility-tools .back-to-top:hover, html.high-contrast .floating-accessibility-tools .accessibility-option:hover { background: #ffff00; color: #000; border-color: #ffff00; }
 html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-trigger:focus-visible, html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-option:focus-visible, html.high-contrast .floating-accessibility-tools .accessibility-trigger:focus-visible, html.high-contrast .floating-accessibility-tools .accessibility-option:focus-visible { background: #ffff00; color: #000; }
 html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-option[aria-pressed="true"],
@@ -8519,7 +8519,7 @@ html.high-contrast img { filter: none !important; }
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  width: 258px;
+  width: max(258px, 17rem);
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 112px);
   max-height: calc(100dvh - 112px);
@@ -8568,7 +8568,7 @@ html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-opt
   min-height: 42px;
   flex: 0 0 auto;
   box-sizing: border-box;
-  padding: 0 14px;
+  padding: 8px 14px;
   border: 1px solid #c7d8eb;
   border-radius: var(--radius-panel);
   background: var(--color-surface);
@@ -8592,7 +8592,9 @@ html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-opt
   height: 22px;
   color: #0878d1;
 }
-.accessibility-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accessibility-option-label { min-width: 0; overflow-wrap: anywhere; }
+.accessibility-text-size { margin: 2px 6px; color: var(--color-text); font-size: .82rem; font-weight: 600; }
+html[data-high-contrast="true"] .accessibility-text-size { color: #fff; }
 .accessibility-option:nth-child(1) { animation-delay: 0ms; }
 .accessibility-option:nth-child(2) { animation-delay: 35ms; }
 .accessibility-option:nth-child(3) { animation-delay: 70ms; }
@@ -8610,29 +8612,55 @@ html[data-high-contrast="true"] .floating-accessibility-tools .accessibility-opt
   transform: translateY(-1px);
 }
 .accessibility-option[aria-pressed="true"] { border-color: #8eb9e5; background: #e5f2ff; color: #075fa7; }
-.accessibility-option:disabled { cursor: not-allowed; opacity: .55; box-shadow: none; }
+.accessibility-option[aria-disabled="true"] { cursor: not-allowed; opacity: .55; box-shadow: none; }
 .floating-accessibility-tools .back-to-top { width: 48px; height: 48px; }
 @media (max-width: 480px) {
-  .accessibility-options { width: 258px; max-width: calc(100vw - 20px); max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); }
-  .accessibility-option { min-height: 44px; padding-inline: 12px; }
+  .accessibility-options { max-width: calc(100vw - 24px); max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); }
+  .accessibility-option { min-height: 44px; padding: 8px 12px; }
   .floating-accessibility-tools { right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 
 /* User-selected accessibility adjustments from the floating accessibility menu. */
 html { font-size: calc(16px * var(--accessibility-text-scale, 1)); }
-html.accessibility-grayscale body { filter: grayscale(1); }
-html.accessibility-negative-contrast body { filter: invert(1) hue-rotate(180deg); }
-html.accessibility-negative-contrast body img,
-html.accessibility-negative-contrast body video,
-html.accessibility-negative-contrast body canvas { filter: invert(1) hue-rotate(180deg); }
+.floating-accessibility-tools .accessibility-options-list > .accessibility-option { font-size: .9375rem; }
+/* The colour filters belong on <html>. On <body> they make every fixed control,
+   this menu's button included, scroll away with the page. Open dialogs are drawn
+   outside <html>, so they need the filter themselves. */
+@media not print {
+  html.accessibility-grayscale { --accessibility-grayscale: grayscale(1); }
+  html.accessibility-negative-contrast { --accessibility-negative: invert(1) hue-rotate(180deg); background-color: #fff; }
+  html:is(.accessibility-grayscale, .accessibility-negative-contrast),
+  html:is(.accessibility-grayscale, .accessibility-negative-contrast) dialog:modal { filter: var(--accessibility-negative, invert(0)) var(--accessibility-grayscale, grayscale(0)); }
+  /* Photos and videos are turned back to their own colours. */
+  html.accessibility-negative-contrast :is(img, video, canvas, .hero-motion-still, .hero-photos span) { filter: invert(1) hue-rotate(180deg); }
+}
+/* On paper only the page itself matters, not the controls around it. */
+@media print {
+  .public-skip-link, .floating-accessibility-tools, .resident-ai-launcher, .resident-ai-panel, .cookie-cache-backdrop, .important-announcement-backdrop { display: none !important; }
+  .article-page :is(.article-gallery-arrow, .article-gallery-count, .article-gallery-dots, .article-gallery-thumbnails, .article-video-sound-toggle, video, iframe),
+  .page-shell:not(#_) .article-page .article-back { display: none !important; }
+  /* High Contrast is for screens. Browsers print its light words as pale grey. :not(#_) outranks its own rules. */
+  html:is([data-high-contrast="true"], .high-contrast) .page-shell:not(#_) main :not(img, svg, svg *) { background-color: transparent !important; color: #000 !important; }
+  .article-page .article-content::after { content: none !important; }
+  .article-page .article-gallery-open { border: 0; box-shadow: none; }
+  .article-page .article-gallery-open img { max-height: 110mm; box-shadow: none; }
+  .article-page :is(img, video, figure) { break-inside: avoid; }
+  .article-page :is(h1, h2, h3) { break-after: avoid; }
+}
+/* Light background: the page turns white, and the dark bands turn light with
+   dark words. Buttons and highlights keep their own colours. */
 html.accessibility-light-background,
-html.accessibility-light-background body { background-color: var(--color-surface) !important; color: #111 !important; }
-html.accessibility-light-background body,
-html.accessibility-light-background main,
-html.accessibility-light-background section,
-html.accessibility-light-background article,
-html.accessibility-light-background aside { background-color: var(--color-surface) !important; color: #111 !important; }
-html.accessibility-light-background :where(p, span, li, label, h1, h2, h3, h4, h5, h6) { color: #111 !important; }
+html.accessibility-light-background :is(body, .page-shell, .main-content-target, main, .section, .getafe-section-alt, .department-hero, .education-scholarships, .faq-contact) { background: #fff !important; color: #111; }
+html.accessibility-light-background :is(.hero, .page-header, .about-hero, .about-hero-card, .events-hero, .discover-hero, .community-hero, .education-hero, .education-handbook, .emergency-directory-hero, .civic-community-banner, .site-footer, .contact-panel > h2) { border-bottom: 1px solid #b9c7d6; background: #fff !important; color: #111 !important; }
+html.accessibility-light-background :is(.hero, .page-header, .about-hero, .about-hero-card, .events-hero, .discover-hero, .community-hero, .education-hero, .education-handbook, .emergency-directory-hero, .civic-community-banner, .site-footer)::before,
+html.accessibility-light-background :is(.hero, .page-header, .about-hero, .about-hero-card, .events-hero, .discover-hero, .community-hero, .education-hero, .education-handbook, .emergency-directory-hero, .civic-community-banner, .site-footer)::after { content: none !important; }
+html.accessibility-light-background :is(.hero, .page-header, .about-hero, .about-hero-card, .events-hero, .discover-hero, .community-hero, .education-hero, .education-handbook, .emergency-directory-hero, .civic-community-banner, .site-footer) :is(h1, h2, h3, h4, p, span, li, dt, dd, em, strong, b, small, a, time, address, svg):not(:is(button, button *, .discover-destination, .discover-destination *, .hero-cta-primary, .hero-cta-primary *, .footer-data-button, .footer-data-button *)) { color: #111 !important; text-shadow: none !important; }
+html.accessibility-light-background :is(.hero-motion, .hero-photos, .about-hero-bg, .about-hero-overlay, .discover-hero-image, .discover-hero-overlay, .education-hero-media) { display: none; }
+html.accessibility-light-background .page-shell .hero.has-shoreline { padding-bottom: 0; }
+html.accessibility-light-background .discover-carousel-buttons button { border-color: #123b68; background: #123b68; color: #fff; }
+html.accessibility-light-background :is(.hero-cta-secondary, .civic-community-link, .service-finder-search) { border: 1px solid #123b68 !important; }
+/* Large text needs the room that the weather and the clock take in the header. */
+@media (min-width: 1024px) { html.accessibility-large-text .page-shell .nav-actions .header-status { display: none; } }
 html.accessibility-links-underlined a { text-decoration: underline !important; text-underline-offset: .16em; }
 html.accessibility-readable-font body,
 html.accessibility-readable-font body * { font-family: Arial, Helvetica, sans-serif !important; letter-spacing: .025em; }

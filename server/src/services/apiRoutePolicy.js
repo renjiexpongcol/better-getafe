@@ -28,7 +28,7 @@ export function resolveApiRoutePolicy(method, pathname) {
 // Checking the template (not a sample URL) prevents a broad parameter route
 // from silently classifying a newly added, literal endpoint.
 export function installApiRegistrationGuard(app) {
-  const middlewareMounts = new Set(['/api', '/api/auth', '/api/portal-auth', '/api/contact', '/api/analytics/events', '/api/search/complete', '/api/citizen', '/api/admin/news', '/api/admin/settings', '/api/admin/ai', '/api/admin/access', '/api/admin/users', '/api/admin/qa-testers', '/api/admin/developer-feedback', '/api/admin/system/errors', '/api/public-data/datasets', '/api/eservices/payment-webhooks', '/api/integrations/webhooks']);
+  const middlewareMounts = new Set(['/api', '/api/auth', '/api/portal-auth', '/api/contact', '/api/citizen', '/api/admin/news', '/api/admin/settings', '/api/admin/ai', '/api/admin/access', '/api/admin/users', '/api/admin/qa-testers', '/api/admin/developer-feedback', '/api/admin/system/errors', '/api/public-data/datasets', '/api/eservices/payment-webhooks', '/api/integrations/webhooks']);
   const originalUse = app.use;
   app.use = function (...args) {
     const prefixes = typeof args[0] === 'string' || Array.isArray(args[0]) ? args[0] : '';

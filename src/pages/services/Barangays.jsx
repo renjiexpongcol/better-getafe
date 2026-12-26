@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
-import { Building2, Compass, Map as MapIcon, MapPin, Maximize2, Search, X } from 'lucide-react'
-import { LoadingState, ErrorState, EmptyState } from '../../components/ui/Primitives'
+import { Building2, Compass, Map as MapIcon, MapPin, Maximize2, Search, SearchX, X } from 'lucide-react'
+import { Button, LoadingState, ErrorState, EmptyState } from '../../components/ui/Primitives'
 import { useBarangays } from '../../hooks/usePublicResource'
 import { publicApi } from '../../services/apiClient'
 import './Barangays.css'
@@ -28,6 +28,7 @@ export default function Barangays() {
   const [officials, setOfficials] = useState([])
   const [municipalBoundary, setMunicipalBoundary] = useState(null)
   const selectedRow = useRef(null)
+  const searchInput = useRef(null)
   const records = useMemo(() => [...items].sort((a, b) => a.name.localeCompare(b.name)), [items])
   const matches = useMemo(() => {
     const term = norm(searchTerm.trim())
@@ -62,6 +63,7 @@ export default function Barangays() {
   }, [])
   useEffect(() => { selectedRow.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [selected])
 
+  const clearSearch = () => { setQuery(''); setSearchTerm(''); searchInput.current?.focus() }
   const choose = record => { setSelected(record.id || record.slug); setActiveView('map') }
   const filters = <div className="barangay-map-layers" aria-label="Map layers">
     <span className="barangay-layers-label">Show on map</span>
@@ -97,10 +99,12 @@ export default function Barangays() {
         <section className={`barangay-directory-panel ${activeView === 'directory' ? 'is-active' : ''}`} aria-labelledby="barangay-directory-title">
           <header className="barangay-directory-header">
             <h2 id="barangay-directory-title">Barangay Directory</h2>
-            <label className="barangay-directory-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search barangays, officials, or locations</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search barangays, officials, or locations" />{query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><X size={16} /></button>}</label>
+            <label className="barangay-directory-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search barangays, officials, or locations</span><input ref={searchInput} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search barangays, officials, or locations" />{query && <button type="button" onClick={clearSearch} aria-label="Clear search"><X size={16} /></button>}</label>
             <p className="barangay-directory-count" aria-live="polite">{matches.length} {matches.length === 1 ? 'barangay' : 'barangays'}</p>
           </header>
-          {loading ? <div className="barangay-directory-state"><LoadingState label="Loading barangays…" /></div> : error ? <div className="barangay-directory-state"><ErrorState message={error} onRetry={reload} /></div> : <div className="barangay-directory-results" role="list" aria-label="Barangay results">
+          {loading ? <div className="barangay-directory-state"><LoadingState label="Loading barangays…" /></div> : error ? <div className="barangay-directory-state"><ErrorState message={error} onRetry={reload} /></div> : !matches.length ? <div className="barangay-directory-empty">{searchTerm.trim()
+            ? <EmptyState icon={SearchX} title={`No results for “${searchTerm.trim()}”`} description="Check the spelling, or try a barangay name, official, PSGC code, or postal code." action={<Button variant="outline" onClick={clearSearch}>Clear search</Button>} />
+            : <EmptyState title="No barangays listed yet" description="Barangay profiles will appear here once they are published." />}</div> : <div className="barangay-directory-results" role="list" aria-label="Barangay results">
             {matches.map(item => {
               const active = selected === (item.id || item.slug)
               const geo = item.researchData?.geographic || {}
@@ -117,7 +121,6 @@ export default function Barangays() {
                 <div className="barangay-entry-actions"><Link to={`/barangays/${item.slug || item.id}`}>View profile</Link><button type="button" onClick={() => choose(item)} aria-label={`Locate ${item.name} on map`}><MapPin size={14} aria-hidden="true" />Locate</button></div>
               </article>
             })}
-            {!matches.length && <div className="barangay-directory-empty"><EmptyState title="No barangays found" description="Try another name, official, PSGC code, or postal code." /><button type="button" onClick={() => setQuery('')}>Clear search</button></div>}
           </div>}
         </section>
       </div>

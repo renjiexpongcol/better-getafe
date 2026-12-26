@@ -3,15 +3,16 @@ import { SlidersHorizontal } from 'lucide-react'
 import LegalDocumentPage from '../../components/LegalDocumentPage'
 import { POLICY_UPDATED } from './legalPolicyContent'
 import { defaultPreferences, readPreferences } from '../../services/cookiePreferences'
+import { PREFERENCES_CHANGED } from '../../services/visitorStatistics'
 
 function CookieChoices() {
   const [preferences, setPreferences] = useState(() => readPreferences() || defaultPreferences)
   useEffect(() => {
     const refresh = () => setPreferences(readPreferences() || defaultPreferences)
-    window.addEventListener('website-analytics-consent-changed', refresh)
+    window.addEventListener(PREFERENCES_CHANGED, refresh)
     window.addEventListener('storage', refresh)
     return () => {
-      window.removeEventListener('website-analytics-consent-changed', refresh)
+      window.removeEventListener(PREFERENCES_CHANGED, refresh)
       window.removeEventListener('storage', refresh)
     }
   }, [])
@@ -51,7 +52,7 @@ We use them to keep you signed in, protect your account and remember your settin
   },
   {
     title: 'Visitor statistics',
-    text: `We count visits and the use of our services so that we can improve them. These counts do not use a cookie and do not identify you. They are on unless you turn them off under “Your choices”.
+    text: `We count visits to our public pages so that we can improve them. These counts do not use a cookie and do not identify you. They are on unless you turn them off under “Your choices”.
 
 Our [Privacy Policy](/legal/privacy) has more details.`,
   },

@@ -36,6 +36,11 @@ body{margin:0}
 @media(max-width:371px){.fp-hero{height:625px}}
 @media(max-width:323px){.fp-hero{height:660px}}
 html[data-high-contrast=true] :is(.fp-head,.fp-band,.fp-hero){background:#000}
+html.accessibility-light-background :is(.fp-band,.fp-hero){background:#fff}
+html.accessibility-light-background .fp-hero img,html.accessibility-light-background .fp-hero::after{display:none}
+html.accessibility-grayscale{filter:grayscale(1)}
+html.accessibility-negative-contrast{background:#fff;filter:invert(1) hue-rotate(180deg)}
+html.accessibility-negative-contrast .fp-hero img{filter:invert(1) hue-rotate(180deg)}
 html[data-high-contrast=true] .fp-hero img,html[data-high-contrast=true] .fp-hero::after{display:none}
 `.replaceAll('\n', '')
 

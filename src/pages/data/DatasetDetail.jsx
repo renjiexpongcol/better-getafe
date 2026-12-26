@@ -3,7 +3,6 @@ import { ExternalLink } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import StatisticalReportTable from '../../components/StatisticalReportTable'
 import { publicData, apiData, collection, label } from '../../services/publicDataApi'
-import { trackOpenDataActivity } from '../../services/websiteAnalytics.js'
 import './publicData.css'
 import './publicDataPalette.css'
 
@@ -42,7 +41,6 @@ export default function DatasetDetail() {
   const dataset = apiData(apiData(record))
   const currentRecord = Boolean(record && dataset.id && String(dataset.id) === String(id))
   const dimensions = dimensionsOf(dataset)
-  useEffect(() => { if (currentRecord) trackOpenDataActivity(String(dataset.id), 'dataset_view') }, [currentRecord, dataset.id])
 
   useEffect(() => {
     const sampleQuery = dataset.sampleQuery || dataset.sample_query
@@ -114,7 +112,6 @@ export default function DatasetDetail() {
       if (Object.values(selectionPayload).some(selectedValues => !selectedValues.length)) {
         throw new Error('Dimension values are still loading. Please wait, then generate the report again.')
       }
-      trackOpenDataActivity(String(id), 'query_request')
       const result = await publicData(`/datasets/${encodeURIComponent(id)}/query`, {
         method: 'POST',
         signal: controller.signal,

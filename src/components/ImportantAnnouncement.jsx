@@ -1,5 +1,5 @@
 import { useDataRevision } from '../hooks/usePublicResource'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, CalendarDays } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ModalDialog from './ModalDialog'
@@ -7,7 +7,6 @@ import './ImportantAnnouncement.css'
 import { clearExpiredAnnouncementDismissals, dismissAnnouncement, isAnnouncementDismissed } from '../services/announcementDismissals'
 import { publicApi } from '../services/apiClient'
 import { eventHasEnded, eventSchedule, noticeSummary } from '../services/homepagePresentation'
-import { trackAnnouncementInteraction } from '../services/websiteAnalytics.js'
 
 const dateFormatter = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' })
 
@@ -73,27 +72,15 @@ export default function ImportantAnnouncement() {
 }
 
 function AnnouncementDialog({ notice, onDismiss }) {
-  const impressionIdRef = useRef(null)
   const type = String(notice.content_type || 'news').toLowerCase()
   const details = announcementDetails(notice, type)
   const section = ['event', 'meeting'].includes(type) ? 'events' : 'news'
   const articlePath = `/${section}/${encodeURIComponent(notice.slug || notice.id)}`
 
-  useEffect(() => { impressionIdRef.current = trackAnnouncementInteraction('impression', notice.id) }, [notice.id])
-
-  function trackOpen() {
-    trackAnnouncementInteraction('open', notice.id, impressionIdRef.current)
-  }
-
-  function close() {
-    trackAnnouncementInteraction('dismiss', notice.id, impressionIdRef.current)
-    onDismiss()
-  }
-
   const image = notice.featured_image || notice.featured_image_path
   const description = noticeSummary(notice, 600)
 
-  return <ModalDialog backdropClass="important-announcement-backdrop" labelledBy="important-announcement-title" describedBy={description ? 'important-announcement-summary' : undefined} onClose={close}>
+  return <ModalDialog backdropClass="important-announcement-backdrop" labelledBy="important-announcement-title" describedBy={description ? 'important-announcement-summary' : undefined} onClose={onDismiss}>
     <section className="important-announcement">
       <div className={`important-announcement-body${image ? ' has-image' : ' no-image'}`}>
         {image && (
@@ -119,7 +106,7 @@ function AnnouncementDialog({ notice, onDismiss }) {
 
           {description && <p id="important-announcement-summary">{description}</p>}
           <div className="important-announcement-actions">
-            <Link className="important-announcement-primary" to={articlePath} onClick={trackOpen}>
+            <Link className="important-announcement-primary" to={articlePath}>
               Read full announcement <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>

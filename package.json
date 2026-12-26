@@ -45,7 +45,6 @@
     "provision:qa-tester": "node --env-file-if-exists=.env scripts/provision-qa-tester.mjs",
     "db:check-schema": "node scripts/database.mjs validate",
     "db:check-security": "node scripts/database.mjs security",
-    "analytics:cleanup": "node --env-file-if-exists=.env server/scripts/cleanupWebsiteAnalytics.js",
     "test:config": "node --test scripts/test-config-service.mjs",
     "test:supabase-setup": "node --test scripts/test-supabase-setup.mjs",
     "test:appointments": "node --test scripts/test-appointment-scheduling.mjs",

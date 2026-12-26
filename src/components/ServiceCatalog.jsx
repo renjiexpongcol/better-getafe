@@ -27,7 +27,7 @@ function ServiceCard({ service, serviceBase }) {
         <section><h4>Fees</h4>{fees.length ? <dl>{fees.map((fee, index) => <div key={fee.code || index}><dt>{fee.description}</dt><dd>{money(fee.fee_type === 'CREDIT' ? -Number(fee.amount) : fee.amount)}</dd></div>)}</dl> : <p>{service.payment_required ? 'The office will confirm applicable fees after assessment.' : 'No fees are currently listed. Contact the office for fee information.'}</p>}</section>
       </div>
     </div>
-    <div className="mc-card-action"><Button to={`${serviceBase}/${service.slug}`} data-analytics-placement="services.catalog" data-analytics-destination={`service:${service.id}`}>{service.online_available ? 'View and apply' : 'View details'}<ArrowUpRight size={16} aria-hidden="true"/></Button></div>
+    <div className="mc-card-action"><Button to={`${serviceBase}/${service.slug}`}>{service.online_available ? 'View and apply' : 'View details'}<ArrowUpRight size={16} aria-hidden="true"/></Button></div>
   </li>
 }
 
