@@ -8,8 +8,10 @@ import { assistSiteSearch } from './aiSmartSearch.js';
 import { withOptionalWork } from './optionalWork.js';
 import { cacheService } from './cacheService.js';
 import { publicCacheHeaders } from './publicCache.js';
+import { articleTranslationConfig, translateArticle } from './articleTranslation.js';
+import { resolveClient } from './trafficProtection.js';
 
-export function installAiRoutes(app, admin) {
+export function installAiRoutes(app, admin, { loadPublicArticle } = {}) {
   app.get('/api/ai/assistant/config', async (_req, res) => {
     try {
       const body = await cacheService.getOrSet('ai-public-config', 'assistant', residentAssistantPublicConfig, 30);
@@ -33,6 +35,24 @@ export function installAiRoutes(app, admin) {
     res.set('Cache-Control', 'no-store');
     try { res.json(await withOptionalWork(() => assistSiteSearch(req))); }
     catch (error) { res.status(error.status || 503).json({ enabled: false, mode: 'traditional', expandedQueries: [], suggestions: [], answerSummary: '', citations: [], ...(error.status ? { error: error.message } : {}) }); }
+  });
+  app.get('/api/ai/translation/config', async (_req, res) => {
+    try {
+      const body = await cacheService.getOrSet('ai-public-config', 'translation', articleTranslationConfig, 30);
+      publicCacheHeaders(res, 'ai-public-config', 30);
+      res.json(body);
+    }
+    catch { res.set('Cache-Control', 'no-store').status(503).json({ error: 'Translation settings are unavailable.' }); }
+  });
+  app.post('/api/ai/translation/article', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json(await translateArticle(req.body || {}, { loadArticle: loadPublicArticle, client: resolveClient(req).value })); }
+    catch (error) {
+      if (error.retryAfter) res.set('Retry-After', String(error.retryAfter));
+      if (!error.public) console.warn(JSON.stringify({ event: 'article_translation_failed', code: error?.code || 'unknown', request_id: req.requestId || null }));
+      const busy = error.code === 'OPTIONAL_WORK_BUSY' || error.status === 429;
+      res.status(error.public ? error.status : 503).json({ error: error.public ? error.message : busy ? 'Translation is busy right now. Please try again later.' : 'The article could not be translated. Please try again.' });
+    }
   });
   app.use('/api/admin/ai', admin, (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');

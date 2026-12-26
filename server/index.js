@@ -2183,7 +2183,7 @@ app.get('/api/internal/jobs/:name', async (req, res) => {
     return res.status(error.status || 503).json({ error: 'Scheduled execution is unavailable.', code });
   }
 });
-installAiRoutes(app, admin);
+installAiRoutes(app, admin, { loadPublicArticle: slug => getPublicNewsArticle(slug) });
 installAdminUsersRoutes(app, admin);
 installQaTesterRoutes(app, admin);
 installStaffRoutes(app, admin);
@@ -2577,6 +2577,17 @@ async function sendPublishedArticleAttachment(req, res, article, mediaId) {
   } finally { clearTimeout(deadline); }
 }
 
+// The visitor copy of one published article, by slug or older UUID link.
+const getPublicNewsArticle = identifier => cacheService.getOrSetNegative('news-article-public', `portal-media:${identifier}`, async () => {
+  const found = await getNewsArticleBySlug(identifier) || (await getNewsArticles()).find(entry => entry.id === identifier);
+  if (!found || found.status !== 'published' || !found.published_at || new Date(found.published_at) > new Date()) return null;
+  const [categories, author] = await Promise.all([getCategories(), found.author_id ? getCmsUserById(found.author_id) : null]);
+  const decorated = await decorate(found, { categories, users: author ? [author] : [] }, true);
+  const viewCounts = await getNewsViewCounts([found]);
+  decorated.views_last_30_days = viewCounts.get(String(found.id)) ?? null;
+  return toPublicNews(decorated);
+}, 600, 45);
+
 app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
   const identifier = queryValue(req.params.slug).trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(identifier)) return res.status(404).json({ error: 'Article not found.' });
@@ -2601,15 +2612,6 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
       const isVisible = found.status === 'published' && found.published_at && new Date(found.published_at) <= new Date();
       return publicRequest && !isVisible ? null : found;
     };
-    const loadPublicArticle = async () => {
-      const found = await loadArticle();
-      if (!found) return null;
-      const [categories, author] = await Promise.all([getCategories(), found.author_id ? getCmsUserById(found.author_id) : null]);
-      const decorated = await decorate(found, { categories, users: author ? [author] : [] }, true);
-      const viewCounts = await getNewsViewCounts([found]);
-      decorated.views_last_30_days = viewCounts.get(String(found.id)) ?? null;
-      return toPublicNews(decorated);
-    };
     if (imageRequested) {
       const found = await loadArticle();
       if (!found) return res.sendStatus(404);
@@ -2621,7 +2623,7 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
       return await sendPublishedArticleAttachment(req, res, found, queryValue(req.query.attachment));
     }
     const article = publicRequest
-      ? await cacheService.getOrSetNegative('news-article-public', `portal-media:${identifier}`, loadPublicArticle, 600, 45)
+      ? await getPublicNewsArticle(identifier)
       : await loadArticle();
     if (!article) return res.status(404).json({ error: 'Article not found.' });
     if (publicRequest && requestedPublic) publicCacheHeaders(res, 'news-article-public', 30);
