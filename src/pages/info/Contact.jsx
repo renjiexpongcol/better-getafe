@@ -1,19 +1,43 @@
-import { Clock, ExternalLink, Landmark, Mail, MapPin, MessageSquare, Phone } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowRight, Building2, Check, CircleHelp, Clock, Copy, ExternalLink, FileText, Mail, MapPin, MessageSquare, Phone, Siren } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { usePublicConfig } from '../../context/PublicConfig'
+import { OFFICE_ADDRESS, SUPPORT_EMAIL, SUPPORT_TICKET_URL, phoneNumbers } from '../../services/contactDetails'
+import './Contact.css'
 
-const SUPPORT_TICKET_URL = 'https://better-getafe.raiseaticket.com/support/#/newticket'
-const SUPPORT_EMAIL = 'support@better-getafe.raiseaticket.com'
+const HELPFUL_PAGES = [
+  { to: '/departments', icon: Building2, title: 'Departments and offices', text: 'See which office handles your concern.' },
+  { to: '/services', icon: FileText, title: 'Municipal services', text: 'Find permits, certificates and online requests.' },
+  { to: '/help', icon: CircleHelp, title: 'Frequently asked questions', text: 'Read quick answers about services and this website.' },
+]
+
+function EmailAddress({ email }) {
+  const [result, setResult] = useState('')
+  useEffect(() => {
+    if (!result) return undefined
+    const timer = setTimeout(() => setResult(''), 4000)
+    return () => clearTimeout(timer)
+  }, [result])
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(email); setResult('copied') }
+    catch { setResult('failed') }
+  }
+  return <div className="contact-page-email">
+    <a href={`mailto:${email}`}>{email}</a>
+    <button type="button" onClick={copy} aria-label={`Copy ${email}`}>
+      {result === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />} {result === 'copied' ? 'Copied' : 'Copy'}
+    </button>
+    <span role="status">{result === 'copied' ? <span className="sr-only">Email address copied.</span> : result === 'failed' ? 'Could not copy. Select the address and copy it.' : ''}</span>
+  </div>
+}
 
 export default function Contact() {
   const settings = usePublicConfig() || {}
-  const contactEmails = [...new Set([SUPPORT_EMAIL, settings['contact.email'], settings['general.supportEmail']].filter(Boolean))]
-  const contactPhone = settings['contact.phone'] || ''
-  const contactCards = [
-    { icon: MapPin, title: 'Visit us', lines: [settings['contact.address']] },
-    { icon: Mail, title: 'Support e-mail', lines: contactEmails },
-    { icon: Phone, title: 'Call us', lines: [contactPhone] },
-    { icon: Clock, title: 'Office hours', lines: [settings['contact.hours']] },
-  ].map(card => ({ ...card, lines: card.lines.filter(Boolean) }))
+  const address = String(settings['contact.address'] || '').trim() || OFFICE_ADDRESS
+  const hours = String(settings['contact.hours'] || '').trim()
+  const phones = phoneNumbers(settings['contact.phone'])
+  const emails = [...new Map([settings['contact.email'], settings['general.supportEmail'] || SUPPORT_EMAIL].map(value => String(value || '').trim()).filter(Boolean).map(value => [value.toLowerCase(), value])).values()]
+  const missing = [!phones.length && 'phone number', !hours && 'office hours'].filter(Boolean)
 
   return (
     <main id="contact">
@@ -21,62 +45,76 @@ export default function Contact() {
         <div className="container page-header-inner">
           <div>
             <h1 className="page-title">Contact Us</h1>
-            <p className="page-subtitle">Reach the municipal offices of Getafe, Bohol.</p>
+            <p className="page-subtitle">Ask a question, report a concern or visit the municipal offices.</p>
           </div>
         </div>
       </div>
 
-      <div className="content-page container">
-        <div className="contact-cards">
-          {contactCards.map(({ icon: Icon, title, lines }) => (
-            <div className="contact-card" key={title}>
-              <span className="contact-card-icon"><Icon size={20} aria-hidden="true" /></span>
-              <h3>{title}</h3>
-              {!lines.length && <p>Not published</p>}
-              {lines.map(line => (
-                title === 'Support e-mail'
-                  ? <a key={line} href={`mailto:${line}`}>{line}</a>
-                  : line === contactPhone
-                    ? <a key={line} href={`tel:${line.replace(/[^0-9+]/g, '')}`}>{line}</a>
-                    : <p key={line}>{line}</p>
-              ))}
-            </div>
-          ))}
-        </div>
+      <div className="content-page container contact-page">
+        <section className="contact-page-emergency" aria-labelledby="contact-emergency-title">
+          <Siren size={24} aria-hidden="true" />
+          <div>
+            <h2 id="contact-emergency-title">Is this an emergency?</h2>
+            <p>Call for help now. Do not use a ticket or email for emergencies.</p>
+          </div>
+          <div className="contact-page-emergency-actions">
+            <a href="tel:911"><Phone size={18} aria-hidden="true" /> Call 911</a>
+            <Link to="/emergency-hotlines">All hotlines</Link>
+          </div>
+        </section>
 
-        <div className="contact-main">
-          <section className="contact-form-card" id="contact-message" aria-labelledby="contact-ticket-title">
-            <div className="contact-form-heading">
-              <div>
-                <p className="contact-section-kicker">Support requests</p>
-                <h2 id="contact-ticket-title"><MessageSquare size={18} aria-hidden="true" /> Create a support ticket</h2>
-              </div>
-              <span className="contact-form-badge">Ticket tracking included</span>
-            </div>
-            <p className="contact-form-intro">Send your question or concern through the municipal support portal. You can follow up using your ticket reference.</p>
-            <a className="contact-submit contact-ticket-link" href={SUPPORT_TICKET_URL} target="_blank" rel="noopener noreferrer">
-              Open support ticket form <ExternalLink size={16} aria-hidden="true" />
+        <div className="contact-page-main">
+          <section className="contact-page-card" id="contact-message" aria-labelledby="contact-ticket-title">
+            <h2 id="contact-ticket-title"><MessageSquare size={22} aria-hidden="true" /> Send a question or concern</h2>
+            <p>Use the support ticket form. Your ticket gets a reference that you can use to follow up.</p>
+            <h3>What to include</h3>
+            <ul>
+              <li>What you need or what happened</li>
+              <li>The office, service or barangay involved</li>
+              <li>Your reference number, if you already have a request</li>
+            </ul>
+            <p className="contact-page-caution">Do not send passwords, verification codes or bank details.</p>
+            <a className="contact-page-ticket" href={SUPPORT_TICKET_URL} target="_blank" rel="noopener noreferrer">
+              Open the ticket form <ExternalLink size={18} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
             </a>
-            <p className="contact-ticket-note">The support form opens in a new tab.</p>
+            <p className="contact-page-note">The form opens in a new tab. If it does not load, email us instead.</p>
           </section>
 
-          <aside className="contact-aside">
-            <div className="contact-aside-card">
-              <span className="contact-aside-icon"><Landmark size={20} aria-hidden="true" /></span>
-              <h3>Municipal Hall</h3>
-              <p>{settings['contact.address'] || 'Address not published'}</p>
-            </div>
-            <div className="contact-aside-card">
-              <span className="contact-aside-icon"><Clock size={20} aria-hidden="true" /></span>
-              <h3>Office hours</h3>
-              <p>{settings['contact.hours'] || 'Office hours not published'}</p>
-            </div>
-            <p className="contact-aside-note">
-              For emergencies, please call <strong>911</strong> or visit the{' '}
-              <a href="/services/hotlines">Emergency Hotlines</a> page.
-            </p>
-          </aside>
+          <section className="contact-page-card" aria-labelledby="contact-details-title">
+            <h2 id="contact-details-title">Contact details</h2>
+            <dl>
+              <div>
+                <dt><Mail size={20} aria-hidden="true" /> Email</dt>
+                {emails.map(email => <dd key={email}><EmailAddress email={email} /></dd>)}
+              </div>
+              {phones.length > 0 && <div>
+                <dt><Phone size={20} aria-hidden="true" /> Phone</dt>
+                {phones.map(phone => <dd key={phone.label}>{phone.href ? <a href={phone.href}>{phone.label}</a> : phone.label}</dd>)}
+              </div>}
+              <div>
+                <dt><MapPin size={20} aria-hidden="true" /> Address</dt>
+                <dd>{address}</dd>
+                <dd><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer">Open in Google Maps <ExternalLink size={15} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></dd>
+              </div>
+              {hours && <div>
+                <dt><Clock size={20} aria-hidden="true" /> Office hours</dt>
+                <dd className="contact-page-hours">{hours}</dd>
+              </div>}
+            </dl>
+            {settings.ready && missing.length > 0 && <p className="contact-page-note">{settings.unavailable
+              ? 'Some contact details could not be loaded. Reload the page to try again.'
+              : `The ${missing.join(' and ')} ${missing.length > 1 || !hours ? 'have' : 'has'} not been posted yet. Please ask before you visit.`}</p>}
+          </section>
         </div>
+
+        <section aria-labelledby="contact-help-title">
+          <h2 className="contact-page-help-title" id="contact-help-title">You may find it faster here</h2>
+          <ul className="contact-page-links">
+            {HELPFUL_PAGES.map(({ to, icon: Icon, title, text }) => <li key={to}>
+              <Link to={to}><Icon size={22} aria-hidden="true" /><span><strong>{title}</strong>{text}</span><ArrowRight size={18} aria-hidden="true" /></Link>
+            </li>)}
+          </ul>
+        </section>
       </div>
     </main>
   )

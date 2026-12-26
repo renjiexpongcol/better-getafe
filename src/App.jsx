@@ -28,11 +28,27 @@ import { trackPublicPageView, observeNavigationPlacements } from './services/web
 // ScrollToTop: whenever the route changes, instantly jump back to
 // the top of the page so navigation always shows the page header
 // (fixes the browser retaining scroll position between routes).
+// A link to a section, such as /contact#contact-message, waits for that
+// section because pages load after the route changes.
 // ============================================================
 function ScrollToTop() {
   const { pathname } = useLocation()
   useEffect(() => {
     window.scrollTo(0, 0)
+    let id = ''
+    try { id = decodeURIComponent(window.location.hash.slice(1)) } catch { /* A malformed hash names no section. */ }
+    if (!id) return undefined
+    const started = Date.now()
+    const stop = () => { window.clearInterval(timer); window.removeEventListener('wheel', stop); window.removeEventListener('touchstart', stop); window.removeEventListener('keydown', stop) }
+    const timer = window.setInterval(() => {
+      const section = document.getElementById(id)
+      section?.scrollIntoView({ behavior: 'instant' })
+      if (section || Date.now() - started > 8000) stop()
+    }, 100)
+    window.addEventListener('wheel', stop, { passive: true })
+    window.addEventListener('touchstart', stop, { passive: true })
+    window.addEventListener('keydown', stop)
+    return stop
   }, [pathname])
   return null
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Languages, LoaderCircle } from 'lucide-react'
+import { Languages, LoaderCircle } from 'lucide-react'
 import { apiJson, requestJson } from '../services/apiClient'
 
 const ERRORS = {
@@ -66,12 +66,10 @@ export default function ArticleTranslate({ slug, translation, onChange }) {
     }
   }
 
-  return <div className="article-translate" ref={root}>
-    <div className="article-translate-menu">
-      <button ref={trigger} type="button" className="article-translate-button" aria-expanded={open} aria-controls="article-translate-languages" aria-disabled={Boolean(busy)} onClick={() => { if (!busy) setOpen(value => !value) }}>
+  return <>
+    <div className="article-translate-menu" ref={root}>
+      <button ref={trigger} type="button" className={`article-translate-button${translation ? ' active' : ''}`} data-icon-button="ghost" aria-label="Translate article" title="Translate article" aria-expanded={open} aria-controls="article-translate-languages" aria-disabled={Boolean(busy)} onClick={() => { if (!busy) setOpen(value => !value) }}>
         {busy ? <LoaderCircle className="article-translate-spinner" size={18} aria-hidden="true" /> : <Languages size={18} aria-hidden="true" />}
-        <span>{busy ? 'Translating…' : 'Translate'}</span>
-        {!busy && <ChevronDown size={16} aria-hidden="true" />}
       </button>
       {open && <ul id="article-translate-languages" aria-label="Translate this article to">
         {languages.map(language => <li key={language.code}><button type="button" aria-current={translation?.language === language.code ? 'true' : undefined} onClick={() => choose(language)}>{language.label}</button></li>)}
@@ -82,5 +80,5 @@ export default function ArticleTranslate({ slug, translation, onChange }) {
         : message ? <>{message.text}{message.retry && <button type="button" onClick={() => choose(message.retry)}>Try again</button>}{message.error && translation && <button type="button" onClick={showOriginal}>Show original</button>}</>
           : translation ? <><span>Translated to {translation.label} by AI. It may contain mistakes{translation.complete ? '' : ', and some parts are still in the original language'}. The original article is the official version.</span><button type="button" onClick={showOriginal}>Show original</button></> : null}
     </div>
-  </div>
+  </>
 }
