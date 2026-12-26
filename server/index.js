@@ -131,6 +131,7 @@ import { registerWebsiteAnalyticsRoutes, recordPublicNotFound, recordServerOpera
 import { registerCivicTechRoutes } from './src/services/civictechRoutes.js';
 import { registerCalendarRoutes } from './src/services/calendarRoutes.js';
 import { logApiFailure, queryValue, safeClientError } from './src/services/routeHelpers.js';
+import { hasVisitorMedia, isMediaReference } from './src/services/newsMedia.js';
 import { registerCategoryRoutes } from './src/services/categoryRoutes.js';
 import { registerDirectoryRoutes } from './src/services/directoryRoutes.js';
 import { registerMediaLibraryRoutes } from './src/services/mediaLibraryRoutes.js';
@@ -704,6 +705,10 @@ function validateNewsPayload(body, res, { allowEmpty = false } = {}) {
     res.status(422).json({ error: 'Gallery images must contain no more than 50 valid image records.' });
     return false;
   }
+  if (hasVisitorMedia(body)) {
+    res.status(422).json({ error: 'Some photos in this editor are not linked to the media library. Nothing was saved. Reload the page, then remove and add those photos again.' });
+    return false;
+  }
   for (const field of ['published_at', 'event_start_at', 'event_end_at']) {
     if (body[field] !== undefined && body[field] !== null && body[field] !== '' && (typeof body[field] !== 'string' || Number.isNaN(new Date(body[field]).getTime()))) {
       res.status(422).json({ error: `${field} must be a valid date.` });
@@ -846,6 +851,8 @@ const siteUrl = (req) => {
 
 const articleImageUrl = async (fallback, relationship) => {
   if (relationship && relationship.media_status !== 'active') return null;
+  // One unusable reference must not make every article unavailable.
+  if (!relationship && !isMediaReference(fallback)) return null;
   return relationship
     ? createDownloadUrl(relationship.storage_path, relationship.storage_bucket, relationship.storage_provider)
     : createDownloadUrl(fallback);
@@ -2341,8 +2348,11 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
     const session = authenticated(req);
     const requestedPublic = (req.query.public !== undefined && queryValue(req.query.public).toLowerCase() === 'true')
       || queryValue(req.query.media).toLowerCase() === 'portal';
-    const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) ? await getCmsUserById(session.id) : null;
-    const isAdmin = Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
+    // The /api/admin route has already checked this account and permission. It
+    // must never fall back to the visitor copy, which the editor could save.
+    const adminRoute = Boolean(req.admin) && req.path.startsWith('/api/admin/');
+    const cmsUser = !adminRoute && !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) ? await getCmsUserById(session.id) : null;
+    const isAdmin = adminRoute || Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
     const parsed = parseNewsQuery(req.query, { admin: isAdmin });
     if (parsed.error) return res.status(400).json({ error: parsed.error, request_id: req.requestId });
     const query = parsed.value;
@@ -2578,8 +2588,11 @@ app.get(['/api/news/:slug', '/api/admin/news/:slug'], async (req, res) => {
     const attachmentRequested = !req.path.startsWith('/api/admin/') && Object.hasOwn(req.query, 'attachment');
     const requestedPublic = imageRequested || attachmentRequested || queryValue(req.query.public).toLowerCase() === 'true'
       || queryValue(req.query.media).toLowerCase() === 'portal';
-    const cmsUser = !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) ? await getCmsUserById(session.id) : null;
-    const isAdmin = Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
+    // The /api/admin route has already checked this account and permission. It
+    // must never fall back to the visitor copy, which the editor could save.
+    const adminRoute = Boolean(req.admin) && req.path.startsWith('/api/admin/');
+    const cmsUser = !adminRoute && !requestedPublic && session?.kind === 'cms' && !(await tokenIsRevoked(session, { proofJti: req.sessionProof?.jti, requestId: req.requestId })) ? await getCmsUserById(session.id) : null;
+    const isAdmin = adminRoute || Boolean(cmsUser && await hasAccess(cmsUser, 'content.news.manage'));
     const publicRequest = !isAdmin;
     const loadArticle = async () => {
       const item = await getNewsArticleBySlug(identifier);

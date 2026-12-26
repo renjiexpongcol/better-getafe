@@ -529,7 +529,8 @@ export default function Admin() {
     if (tab === 'news') { setNewsLoading(true); setNewsError(''); }
     const setters = [
       (news) => {
-        if (!Array.isArray(news?.items)) throw new Error('News could not be loaded. Try again.')
+        // The visitor copy has no status and no photo links, so it must never be edited.
+        if (!Array.isArray(news?.items) || news.items.some(item => !item?.status)) throw new Error('News could not be loaded. Try again.')
         setArticles(news.items)
         setNewsPagination({ page: news.page || 1, pages: news.pages || 1, total: news.total || 0 })
         setArticleCounts(news.statusCounts || { published: news.items.filter(item => item.status === 'published').length, draft: news.items.filter(item => item.status === 'draft').length })
