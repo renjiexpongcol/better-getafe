@@ -1,0 +1,5 @@
+.admin-section-tabs{display:flex;gap:4px;margin:0 0 20px;border-bottom:1px solid var(--color-border,#d9e4ee);overflow-x:auto;scrollbar-width:thin}
+.admin-section-tabs a{flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-bottom:3px solid transparent;color:var(--color-text-secondary,#41566d);font-size:.875rem;font-weight:600;text-decoration:none;white-space:nowrap}
+.admin-section-tabs a:hover{background:var(--color-surface-muted,#f3f7fb);color:var(--color-brand-primary)}
+.admin-section-tabs a[aria-current=page]{border-bottom-color:#0d74c8;color:var(--color-brand-primary)}
+.admin-section-tabs a:focus-visible{outline:2px solid var(--color-focus,#0d74c8);outline-offset:-3px}

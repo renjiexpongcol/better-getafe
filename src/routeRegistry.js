@@ -103,6 +103,75 @@ export const ADMIN_MODULE_PATHS = freeze({
   streaming: ROUTES.admin.streaming,
 })
 
+// One sidebar entry for admin pages that serve the same purpose. Every page
+// keeps its own address and permission. "find" holds other words people may
+// type in the admin search.
+export const ADMIN_NAVIGATION = freeze([
+  { group: 'Main', sections: [
+    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'news', label: 'Content', tabs: [
+      { module: 'news', label: 'News & announcements', find: 'content articles resolutions' },
+      { module: 'public-content', label: 'Website pages', find: 'public content handbook help legal' },
+      { module: 'discover', label: 'Discover Getafe', find: 'destinations tourism places' },
+      { module: 'categories', label: 'Categories' },
+      { module: 'media', label: 'Media library', find: 'photos files images videos' },
+    ] },
+    { id: 'calendar', label: 'Calendar Management', find: 'events' },
+    { id: 'newsletter', label: 'Newsletter Management', find: 'subscribers email' },
+    { id: 'streaming', label: 'Live Streaming Management' },
+    { id: 'search', label: 'Search Management' },
+  ] },
+  { group: 'Public services', sections: [
+    { id: 'service-catalog', label: 'Service Catalog', find: 'e-services' },
+    { id: 'departments', label: 'Offices & directory', tabs: [
+      { module: 'departments', label: 'Departments & offices' },
+      { module: 'officials', label: 'Officials' },
+      { module: 'barangays', label: 'Barangays' },
+    ] },
+    { id: 'municipal-data', label: 'Municipal Data Hub', find: 'open data' },
+    { id: 'emergency', label: 'Emergency Management', find: 'hotlines banner' },
+  ] },
+  { group: 'Administration', sections: [
+    // This page draws its own tabs.
+    { id: 'access', label: 'Users & access', ownTabs: true, tabs: [
+      { module: 'users', label: 'Users', find: 'employees residents accounts' },
+      { module: 'groups', label: 'Groups' },
+      { module: 'permissions', label: 'Permissions' },
+      { module: 'policies', label: 'Policies' },
+      { module: 'audit', label: 'Audit log' },
+      // For people who may only manage QA testers.
+      { module: 'access', label: 'QA testers', fallback: true },
+    ] },
+    { id: 'privacy', label: 'Privacy Requests' },
+  ] },
+  { group: 'System', sections: [
+    { id: 'settings', label: 'Settings', tabs: [
+      { module: 'settings', label: 'Settings', find: 'database email security maintenance' },
+      { module: 'integrations', label: 'Connections & API keys', find: 'integrations connectors' },
+    ] },
+    { id: 'ai', label: 'AI Management', find: 'assistant' },
+    { id: 'errors', label: 'Issues & feedback', tabs: [
+      { module: 'errors', label: 'Error Center', find: 'logs' },
+      { module: 'developer-feedback', label: 'QA & feedback', find: 'developer bugs improvements' },
+    ] },
+  ] },
+])
+
+// The sidebar for one person: only pages they may open, and each entry leads to
+// the first of them.
+export const adminNavigationFor = allowed => ADMIN_NAVIGATION.map(({ group, sections }) => ({
+  group,
+  sections: sections.map(section => {
+    const open = (section.tabs || [{ module: section.id, label: section.label, find: section.find }]).filter(tab => allowed(tab.module))
+    const tabs = open.some(tab => !tab.fallback) ? open.filter(tab => !tab.fallback) : open
+    return { ...section, tabs, target: tabs[0]?.module }
+  }).filter(section => section.target),
+})).filter(({ sections }) => sections.length)
+
+export const adminSectionOf = module => ADMIN_NAVIGATION.flatMap(({ sections }) => sections)
+  .find(section => section.id === module || section.tabs?.some(tab => tab.module === module)
+    || module === 'editor' && section.id === 'news')?.id || null
+
 export const STAFF_MODULE_PATHS = freeze({
   profile: ROUTES.staff.profile,
   security: ROUTES.staff.security,

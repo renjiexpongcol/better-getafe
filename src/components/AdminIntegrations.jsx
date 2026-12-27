@@ -71,7 +71,7 @@ export default function AdminIntegrations({ permissions = [] }) {
   const viewHistory = installation => run(async () => { const result = await requestJson(`${base}/installations/${installation.id}/history`); setHistory(result); setDialog({ kind: 'history', installation }); });
   if (!canViewHub) return <section className="integration-hub"><AdminApiKeys permissions={permissions} /></section>;
   return <section className="integration-hub" aria-busy={loading || busy}>
-    <header className="hub-heading"><div><h1><Plug size={24} aria-hidden="true" />Integrations</h1><p>Connections and recent activity</p></div><button type="button" onClick={load} disabled={busy || loading}><RefreshCw size={16} aria-hidden="true" />Refresh</button></header>
+    <header className="hub-heading"><div><h1><Plug size={24} aria-hidden="true" />Connections &amp; API keys</h1><p>Connections and recent activity</p></div><button type="button" onClick={load} disabled={busy || loading}><RefreshCw size={16} aria-hidden="true" />Refresh</button></header>
     {!dialog && error && <p className="hub-error" role="alert">{error}</p>}
     <p role="status" className="hub-notice">{notice}</p>
     {loading && <p role="status">Loading integrations…</p>}

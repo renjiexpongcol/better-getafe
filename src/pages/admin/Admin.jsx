@@ -10,7 +10,7 @@ const AdminDepartments = lazy(() => import('../../components/AdminDepartments'))
 const AdminEservices = lazy(() => import('../../components/AdminEservices'));
 const AdminDestinations = lazy(() => import('../../components/AdminDestinations'));
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 const Settings = lazy(() => import('../../components/AdminSettings'));
 const AdminPrivacyRequests = lazy(() => import('../../components/AdminPrivacyRequests'));
@@ -28,6 +28,7 @@ const AdminLiveStreaming = lazy(() => import('../../components/AdminLiveStreamin
 const AdminDeveloperFeedback = lazy(() => import('../../components/AdminDeveloperFeedback'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import AuthenticatorSettings from "../../components/AuthenticatorSettings";
+import AdminSectionTabs from "../../components/AdminSectionTabs";
 import DatabaseUpdateNotice from "../../components/DatabaseUpdateNotice";
 import "../../citizen.css";
 import ArticleMediaField from "../../components/ArticleMediaField.jsx";
@@ -40,7 +41,7 @@ import { ModuleAccessDeniedPage, ModuleNotFoundPage } from "../../components/Rou
 import StableAvatar from "../../components/StableAvatar";
 import SecureAdminAvatar from "../../components/SecureAdminAvatar";
 import { invalidateCachedPrefix } from "../../services/requestCache";
-import { adminLocation, ADMIN_MODULE_PATHS, getAdminActiveModule, ROUTES } from "../../routeRegistry";
+import { adminLocation, adminNavigationFor, adminSectionOf, ADMIN_MODULE_PATHS, getAdminActiveModule, ROUTES } from "../../routeRegistry";
 import { normalizePublicError } from "../../services/publicError";
 import { routeRequest } from '../../services/routeRequests';
 import { hasPermission, privilegedRoles } from '@getafe/auth-client';
@@ -1155,20 +1156,15 @@ export default function Admin() {
   if (!requestedModuleAccess) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleNotFoundPage home={location.pathname.startsWith(`${ROUTES.admin.settings}/`) ? ROUTES.admin.setting('general') : undefined} /></main>;
   if (!routeAuthorized) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleAccessDeniedPage /></main>;
   const published = articleCounts.published;
-  const navigationGroups = [
-    ["Main", [["dashboard", "Dashboard"], ["news", "Content"], ["public-content", "Public content"], ["search", "Search Management"], ["newsletter", "Newsletter Management"], ["discover", "Discover Getafe"], ["departments", "Departments & Offices"], ["media", "Media Library"]]],
-    ["Community", [["calendar", "Calendar Management"]]],
-    ["Broadcasting", [["streaming", "Live Streaming Management"]]],
-    ["E-Services", [["service-catalog", "Service Catalog"]]],
-    ["Engineering", [["developer-feedback", "Developer QA & feedback"]]],
-    ["Management", [["users", "Users"], ["officials", "Officials"], ["barangays", "Barangays"], ["municipal-data", "Municipal Data Hub"], ["emergency", "Emergency Management"]]],
-    ["Access & security", [["groups", "Groups"], ["permissions", "Permissions"], ["policies", "Policies"], ["audit", "Audit log"]]],
-    ["Governance", [["privacy", "Privacy Requests"]]],
-    ["System", [["ai", "AI Management"], ["settings", "Settings"], ["integrations", "Integrations"], ["errors", "Error Center"]]],
-  ].map(([group, items]) => [group, items.filter(([key]) =>
-    hasModulePermission(resolveModule('admin', key), user)
-    && getProtectedRouteState({ user, requiredRole: 'admin', pathname: ADMIN_MODULE_PATHS[key] }) === 'allowed'
-  )]).filter(([, items]) => items.length);
+  const navigationGroups = adminNavigationFor(key => hasModulePermission(resolveModule('admin', key), user)
+    && getProtectedRouteState({ user, requiredRole: 'admin', pathname: ADMIN_MODULE_PATHS[key] }) === 'allowed');
+  const activeSectionId = adminSectionOf(activeAdminModule);
+  const activeSection = navigationGroups.flatMap(({ sections }) => sections).find(({ id }) => id === activeSectionId);
+  const adminTools = navigationGroups.flatMap(({ sections }) => sections).flatMap(section => section.tabs.map(tool => ({
+    ...tool, name: section.tabs.length > 1 && tool.label !== section.label ? `${section.label}: ${tool.label}` : tool.label,
+  })));
+  const adminToolQuery = adminSearch.trim().toLowerCase();
+  const matchingTools = adminToolQuery ? adminTools.filter(({ name, find = '' }) => `${name} ${find}`.toLowerCase().includes(adminToolQuery)) : [];
 
   const selectTab = (key) => {
     setProfileMenuOpen(false);
@@ -1180,18 +1176,19 @@ export default function Admin() {
       {mobileSidebarOpen && <button className="portal-scrim" aria-label="Close navigation" onClick={() => setMobileSidebarOpen(false)}/>}
       <aside ref={navigationRef} role={mobileSidebarOpen ? 'dialog' : undefined} aria-modal={mobileSidebarOpen || undefined} className={`citizen-sidebar ${mobileSidebarOpen ? 'open' : ''}`} aria-label="Admin navigation" id="cms-navigation">
         <div className="citizen-sidebar-brand"><img src="/assets/getafe-seal.png" alt="Municipality of Getafe seal"/><span>ADMIN PORTAL<small>Municipality of Getafe</small></span></div>
-        <nav className="portal-nav">{navigationGroups.map(([group, items]) => <div key={group}><small>{group}</small>{items.map(([key, label]) => { const Icon = navigationIcons[key] || FileText; const active = activeAdminModule === key; return <NavLink to={ADMIN_MODULE_PATHS[key]} end={key === 'dashboard'} className={() => active ? 'portal-nav-item active' : 'portal-nav-item'} aria-current={active ? 'page' : undefined} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }} key={key}><Icon size={17}/>{label}</NavLink>; })}</div>)}{readOnlyTester && <div><small>Public website</small>{[['content','/news','Browse news'],['services','/services','Municipal services'],['directory','/barangays','Barangay directory'],['public_data','/data','Open data']].filter(([module]) => user.qaModules?.includes(module)).map(([module,path,label]) => <NavLink key={module} to={path} className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}>{label}</NavLink>)}</div>}{!readOnlyTester && <div><small>Staff workspace</small><NavLink to="/app/staff/e-requests" className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}><ClipboardList size={17}/>E-service requests</NavLink></div>}</nav>
+        <nav className="portal-nav">{navigationGroups.map(({ group, sections }) => <div key={group}><small>{group}</small>{sections.map(({ id: key, label, target }) => { const Icon = navigationIcons[key] || FileText; const active = activeSectionId === key; return <Link to={ADMIN_MODULE_PATHS[target]} className={active ? 'portal-nav-item active' : 'portal-nav-item'} aria-current={active ? 'page' : undefined} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }} key={key}><Icon size={17}/>{label}</Link>; })}</div>)}{readOnlyTester && <div><small>Public website</small>{[['content','/news','Browse news'],['services','/services','Municipal services'],['directory','/barangays','Barangay directory'],['public_data','/data','Open data']].filter(([module]) => user.qaModules?.includes(module)).map(([module,path,label]) => <NavLink key={module} to={path} className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}>{label}</NavLink>)}</div>}{!readOnlyTester && <div><small>Staff workspace</small><NavLink to="/app/staff/e-requests" className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}><ClipboardList size={17}/>E-service requests</NavLink></div>}</nav>
       </aside>
       <section ref={mainRef} className="citizen-main">
         <header className="citizen-topbar"><div className="portal-breadcrumb"><button ref={navigationTriggerRef} className="citizen-menu-toggle" onClick={() => setMobileSidebarOpen(true)} aria-label="Open navigation" aria-expanded={mobileSidebarOpen} data-icon-button="ghost"><Menu size={21}/></button></div>
           <div className="citizen-top-actions">
-            <div className="portal-service-search-compact admin-toolbar-search"><label htmlFor="admin-search">Search admin tools</label><div className="portal-search-input"><Search size={18} aria-hidden="true"/><input id="admin-search" type="search" placeholder="Search admin tools…" value={adminSearch} onChange={event => setAdminSearch(event.target.value)}/></div>{adminSearch.trim() && <div className="portal-popover">{navigationGroups.flatMap(([, items]) => items).filter(([, label]) => label.toLowerCase().includes(adminSearch.toLowerCase())).map(([key, label]) => <button type="button" key={key} onClick={() => { selectTab(key); setAdminSearch(''); }}>{label}</button>)}{!navigationGroups.flatMap(([, items]) => items).some(([, label]) => label.toLowerCase().includes(adminSearch.toLowerCase())) && <p>No matching tools.</p>}</div>}</div>
+            <div className="portal-service-search-compact admin-toolbar-search"><label htmlFor="admin-search">Search admin tools</label><div className="portal-search-input"><Search size={18} aria-hidden="true"/><input id="admin-search" type="search" placeholder="Search admin tools…" value={adminSearch} onChange={event => setAdminSearch(event.target.value)}/></div>{adminSearch.trim() && <div className="portal-popover">{matchingTools.map(({ module, name }) => <button type="button" key={module} onClick={() => { selectTab(module); setAdminSearch(''); }}>{name}</button>)}{!matchingTools.length && <p>No matching tools.</p>}</div>}</div>
             {readOnlyTester && <span className="qa-role-badge"><ShieldCheck size={14}/>QA Tester</span>}
             <div className="portal-popover-anchor" ref={accountMenuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileMenuOpen(false); }}><button ref={accountButtonRef} type="button" className="citizen-profile-button" aria-label="Open account menu" aria-expanded={profileMenuOpen} aria-haspopup="menu" aria-controls={profileMenuOpen ? 'admin-account-menu' : undefined} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setProfileMenuOpen(true); requestAnimationFrame(() => accountMenuRef.current?.querySelector('[role="menuitem"]')?.focus()); } }} onClick={() => setProfileMenuOpen(value => !value)}><SecureAdminAvatar className="citizen-avatar" src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} onFailure={() => setAvatarBroken(true)} /><b>{user.name}</b><ChevronDown size={15}/></button>{profileMenuOpen && <div id="admin-account-menu" className="portal-popover portal-profile-menu" role="menu" aria-label="Account" onKeyDown={event => { const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')]; const index = items.indexOf(document.activeElement); let next; if (event.key === 'ArrowDown') next = (index + 1) % items.length; else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = items.length - 1; if (next !== undefined) { event.preventDefault(); items[next].focus(); } }}>{!readOnlyTester && <><button role="menuitem" onClick={() => { setProfileMenuOpen(false); setAccountOpen(true); }}><UserRound size={15}/>My Account</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); selectTab('settings'); }}><SettingsIcon size={15}/>Settings</button></>}<button role="menuitem" onClick={async () => { setProfileMenuOpen(false); const result = await logout(); if (result.ok) navigate('/auth/login', { replace: true }); else setNotice(result.error); }}><LogOut size={15}/>Sign out</button></div>}</div>
           </div>
         </header>
         <div className="cms-main citizen-content" id="admin-content">
         {can('settings.database.edit') && !(tab === 'settings' && routeState?.category === 'database') && <DatabaseUpdateNotice />}
+        {activeSection && !activeSection.ownTabs && tab !== 'editor' && <AdminSectionTabs label={activeSection.label} tabs={activeSection.tabs} active={activeAdminModule} />}
         {accountOpen && !readOnlyTester && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} themeClass="cms admin-portal" onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
           <header className="admin-account-header">
             <div className="profile-photo"><SecureAdminAvatar src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} alt={`${user.name || 'Administrator'} profile`} onFailure={() => setAvatarBroken(true)} /></div>
@@ -1226,7 +1223,7 @@ export default function Admin() {
           </section>
         </section></section></ModalDialog>}
         {passwordOpen && !readOnlyTester && <PasswordChangeModal onClose={() => setPasswordOpen(false)} returnFocusRef={changePasswordButtonRef} />}
-        {['users', 'groups', 'permissions', 'policies', 'audit', 'access'].includes(tab) && <AdminAccessManagement key={tab} currentUser={user} initialTab={tab === 'access' ? (user.permissions?.includes('users.view') ? 'users' : 'testers') : tab}/>}
+        {['users', 'groups', 'permissions', 'policies', 'audit', 'access'].includes(tab) && <AdminAccessManagement currentUser={user} onOpen={key => navigate(ADMIN_MODULE_PATHS[key])} initialTab={tab === 'access' ? (user.permissions?.includes('users.view') ? 'users' : 'testers') : tab}/>}
         {tab === 'errors' && <AdminErrorLogs canManage={can('system.errors.manage')} />}
         {tab === 'developer-feedback' && <AdminDeveloperFeedback user={user} canManage={can('developer.feedback.manage')} />}
         {tab === 'emergency' && <AdminEmergencyManagement user={user} />}
@@ -1284,7 +1281,7 @@ export default function Admin() {
         )}
         {tab === "news" && (
           <>
-            <PageHeader title="Content" actions={<><NavLink to="/resolutions">View SB Resolutions</NavLink>{!readOnlyTester && <><Button onClick={() => addContent('resolution')}>Add resolution</Button><Button onClick={() => addContent()}>Add content</Button></>}</>}/>
+            <PageHeader title="News & announcements" actions={<><NavLink to="/resolutions">View SB Resolutions</NavLink>{!readOnlyTester && <><Button onClick={() => addContent('resolution')}>Add resolution</Button><Button onClick={() => addContent()}>Add content</Button></>}</>}/>
             {newsLoading && <p role="status">Loading news and events.</p>}
             {newsError && <div role="alert"><p>{newsError}</p><button type="button" onClick={() => setNewsReloadRevision(value => value + 1)}>Try again</button></div>}
             <ArticleTable
