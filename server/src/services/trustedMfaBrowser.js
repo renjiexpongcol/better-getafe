@@ -17,6 +17,16 @@ export function trustedBrowserCookie(token, secure = process.env.NODE_ENV === 'p
   return `${trustedBrowserCookieName(secure)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 }
 
+// "Don't show this again" outlives the 24-hour trust and signing out. The
+// cookie only records the answer; it never replaces an authenticator code.
+export const BROWSER_PREFERENCE_DURATION = 180 * 24 * 60 * 60 * 1000;
+export function browserPreferenceCookieName(secure = process.env.NODE_ENV === 'production') {
+  return secure ? '__Host-getafe_mfa_prompt' : 'getafe_mfa_prompt_dev';
+}
+export function browserPreferenceCookie(value, secure = process.env.NODE_ENV === 'production') {
+  return `${browserPreferenceCookieName(secure)}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${value ? BROWSER_PREFERENCE_DURATION / 1000 : 0}${secure ? '; Secure' : ''}`;
+}
+
 export function createTrustedMfaBrowser(secret, { read = readState, transact = stateTransaction, now = Date.now } = {}) {
   const proof = parts => crypto.createHmac('sha256', secret).update(JSON.stringify(parts)).digest('hex');
   const fingerprint = userAgent => proof(['mfa-browser-agent', String(userAgent || '').trim().slice(0, 512)]);
@@ -36,6 +46,18 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
   const update = (value, result) => {
     const expires = [...value.offers, ...value.grants].reduce((latest, entry) => Math.max(latest, entry.expires), 0);
     return { value: expires ? value : null, expires, result };
+  };
+
+  // One entry per account, so two people sharing a browser keep their own answer.
+  // A changed password or authenticator makes the entry invalid.
+  const preferenceEntry = (user, kind, choice) => `${choice}-${proof(['mfa-browser-preference', choice, accountProof(user, kind)])}`;
+  const preferenceEntries = value => String(value || '').split('.').filter(entry => /^(yes|no)-[a-f0-9]{64}$/.test(entry));
+  const readPreference = ({ user, kind, value }) => enabled(user)
+    ? ['yes', 'no'].find(choice => preferenceEntries(value).includes(preferenceEntry(user, kind, choice))) || null : null;
+  const writePreference = ({ user, kind, value, choice = null }) => {
+    const own = ['yes', 'no'].map(option => preferenceEntry(user, kind, option));
+    const others = preferenceEntries(value).filter(entry => !own.includes(entry));
+    return [...(choice ? [preferenceEntry(user, kind, choice)] : []), ...others].slice(0, 5).join('.');
   };
 
   async function offer({ user, kind, sessionId, userAgent }) {
@@ -144,5 +166,5 @@ export function createTrustedMfaBrowser(secret, { read = readState, transact = s
     });
   }
 
-  return { offer, choose, matches, isPromptSuppressed, rotate, list, forget, revoke };
+  return { readPreference, writePreference, offer, choose, matches, isPromptSuppressed, rotate, list, forget, revoke };
 }

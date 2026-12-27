@@ -116,7 +116,7 @@ import { cleanupExpiredPendingUploads } from './src/services/mediaService.js';
 import { getCmsUsers, getCmsUserById, getCmsUserByEmail, saveCmsAvatar } from "./src/repositories/cmsUserRepository.js";
 import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUserMfa, consumePortalRecoveryCode } from "./src/repositories/portalUserRepository.js";
 import { generateTotpSecret, verifyTotp, encryptMfaSecret, decryptMfaSecret, readableMfaSecret, generateRecoveryCodes, hashRecoveryCode, recoveryCodeMatches } from './src/services/mfa.js';
-import { createTrustedMfaBrowser, trustedBrowserCookie, trustedBrowserCookieName } from './src/services/trustedMfaBrowser.js';
+import { browserPreferenceCookie, browserPreferenceCookieName, createTrustedMfaBrowser, trustedBrowserCookie, trustedBrowserCookieName } from './src/services/trustedMfaBrowser.js';
 import { listDepartments } from "./src/repositories/departmentsRepository.js";
 import { findLegacyDestination, listDestinations } from "./src/repositories/destinationsRepository.js";
 import { getBarangays } from './src/repositories/barangaysRepository.js';
@@ -613,6 +613,10 @@ const resident = async (req, res, next) => {
   }
 };
 
+// A 24-hour "Stay signed in" session must not turn into a "Remember me" one
+// when its token is replaced.
+const rememberedSignIn = session => session?.remember === true && session.persistence !== 'mfa-24h';
+
 const setSessionCookie = async (res, token, remember, recordLogin = false) => {
   const [encodedPayload] = token.split('.');
   const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString());
@@ -620,7 +624,7 @@ const setSessionCookie = async (res, token, remember, recordLogin = false) => {
   const metadata = { userId: payload.id, kind: payload.kind, role: payload.role, updatedAt: payload.updatedAt, createdAt: payload.iat, lastActivityAt: payload.iat, expiresAt: payload.exp, idleTimeoutEnabled: config.get('authentication.sessionIdleEnabled') !== false };
   await registerSession(payload, metadata, res.getHeader('X-Request-Id'));
   if (recordLogin && payload.kind === 'cms') await (await getCmsPool()).execute('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?', [payload.id]);
-  writeSessionCookie(res, token, remember ? config.get('authentication.rememberDays') * 86400 : undefined);
+  writeSessionCookie(res, token, remember ? Math.max(1, Math.ceil((payload.exp - Date.now()) / 1000)) : undefined);
   console.info(JSON.stringify({ event: 'session_created', request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind }));
 };
 
@@ -1064,6 +1068,11 @@ const authEnabled = () => authDiagnosticsOn(config);
 const logAuthentication = (action, result, details = {}) => authLog(authEnabled, 'authentication', { action, result, ...details }, result === 'success' ? 'info' : 'warn');
 const trustedMfaBrowser = createTrustedMfaBrowser(secret);
 const browserTrustToken = req => readCookies(req.headers.cookie)[trustedBrowserCookieName()] || '';
+const browserPreference = req => readCookies(req.headers.cookie)[browserPreferenceCookieName()] || '';
+const forgetBrowserPreference = (req, res, user, kind) => {
+  const value = browserPreference(req);
+  if (value) res.append('Set-Cookie', browserPreferenceCookie(trustedMfaBrowser.writePreference({ user, kind, value })));
+};
 const rotateTrustedMfaBrowser = async (req, user, kind, sessionId) => {
   try {
     return await trustedMfaBrowser.rotate({ user, kind, userAgent: req.get('User-Agent'), token: browserTrustToken(req), sessionId });
@@ -1348,10 +1357,23 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     if (!sessionUser) return res.status(503).json({ error: 'MFA verification is temporarily unavailable.' });
     const sessionId = crypto.randomUUID();
     let browserOffer = null;
+    let sessionToken = makeToken(sessionUser, kind, completedChallenge.remember, sessionId, true, completedChallenge.proofKey);
+    let rememberSession = completedChallenge.remember;
+    let trustedToken = null;
     if (!recoveryValid && req.body.offerTrustedBrowser === true) {
       try {
         const browser = { user: sessionUser, kind, userAgent: req.get('User-Agent') };
-        if (!await trustedMfaBrowser.isPromptSuppressed({ ...browser, token: browserTrustToken(req) })) {
+        const preference = trustedMfaBrowser.readPreference({ user: sessionUser, kind, value: browserPreference(req) });
+        if (preference === 'yes') {
+          // The person asked not to be shown the question again, so apply the
+          // same answer after each new authenticator check.
+          const session = verifySessionToken(sessionToken, secret, { sessionMinutes: config.get('authentication.sessionMinutes'), rememberDays: config.get('authentication.rememberDays') });
+          const offerId = await trustedMfaBrowser.offer({ ...browser, sessionId });
+          trustedToken = (await trustedMfaBrowser.choose({ ...browser, session: { ...session, kind }, offerId, remember: true, previousToken: browserTrustToken(req) }))?.token || null;
+          const persistent = persistentMfaSession(session);
+          if (persistent.exp > session.exp) sessionToken = signSessionToken(persistent, secret);
+          rememberSession = true;
+        } else if (!preference && !await trustedMfaBrowser.isPromptSuppressed({ ...browser, token: browserTrustToken(req) })) {
           browserOffer = await trustedMfaBrowser.offer({ ...browser, sessionId });
         }
       } catch (error) {
@@ -1359,7 +1381,8 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
         console.warn('Trusted browser offer unavailable:', error.code || error.name || 'Error');
       }
     }
-    await setSessionCookie(res, makeToken(sessionUser, kind, completedChallenge.remember, sessionId, true, completedChallenge.proofKey), completedChallenge.remember, true);
+    await setSessionCookie(res, sessionToken, rememberSession, true);
+    if (trustedToken) res.append('Set-Cookie', trustedBrowserCookie(trustedToken));
     if (sessionUser.role === 'qa_tester') await recordQaTesterAudit({ targetId: sessionUser.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: recoveryValid ? 'mfa_recovery_code' : 'authenticator' } });
     res.json({ user: safeUser(sessionUser), admin: kind === 'cms', recoveryCodeUsed: recoveryValid, browserOffer });
   } catch (error) {
@@ -1382,11 +1405,24 @@ app.post('/api/auth/mfa/browser', async (req, res) => {
     if (!result) return res.status(409).json({ error: 'This browser trust prompt has expired.' });
     if (remember) {
       const persistent = persistentMfaSession(req.apiSession);
-      if (!await persistSession(req.apiSession, persistent.exp)) {
-        return res.status(409).json({ error: 'This session could not be extended.' });
+      if (persistent.exp > req.apiSession.exp) {
+        if (!await persistSession(req.apiSession, persistent.exp)) {
+          await trustedMfaBrowser.forget({ user: req.apiAccount, kind: req.apiSession.kind, token: result.token });
+          return res.status(409).json({ error: 'This session could not be extended.' });
+        }
+        // The earlier token belongs to the same session and ends sooner. Leave it
+        // valid: requests already on their way with it must not sign the person out.
+        writeSessionCookie(res, signSessionToken(persistent, secret), Math.max(1, Math.ceil((persistent.exp - Date.now()) / 1000)));
+      } else {
+        // "Remember me" already lasts longer than a day. Never shorten it.
+        const current = readCookies(req.headers.cookie)[SESSION_COOKIE];
+        if (current) writeSessionCookie(res, current, Math.max(1, Math.ceil((req.apiSession.exp - Date.now()) / 1000)));
       }
-      await putState(stateKey('revoked-token', req.apiSession.signature), true, Math.max(1, req.apiSession.exp - Date.now()));
-      writeSessionCookie(res, signSessionToken(persistent, secret), Math.max(1, Math.ceil((persistent.exp - Date.now()) / 1000)));
+    }
+    if (suppressPrompt) {
+      res.append('Set-Cookie', browserPreferenceCookie(trustedMfaBrowser.writePreference({
+        user: req.apiAccount, kind: req.apiSession.kind, value: browserPreference(req), choice: remember ? 'yes' : 'no',
+      })));
     }
     if (result.token) res.append('Set-Cookie', trustedBrowserCookie(result.token));
     return res.json({ remembered: remember, promptSuppressed: suppressPrompt });
@@ -1589,7 +1625,7 @@ app.patch('/api/account/password', admin, async (req, res) => {
     // replacePassword updates updated_at, so rotate the current cookie after a
     // successful change. Other sessions carrying the previous timestamp stop
     // authenticating while this session stays active.
-    const remember = session.remember === true && session.persistence !== 'mfa-24h';
+    const remember = rememberedSignIn(session);
     await setSessionCookie(res, makeToken(updatedAccount, 'cms', remember, undefined, false, session.proofKey), remember);
     res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
@@ -1702,7 +1738,7 @@ app.post('/api/account/mfa/activate',admin,async(req,res)=>{
     const recoveryCodes=generateRecoveryCodes();
     await saveCmsMfa(account.id,{enabled:true,secret:result.secret,recoveryCodes:recoveryCodes.map(code=>hashRecoveryCode(code)),verifiedAt:new Date().toISOString(),expectedUpdatedAt:account.updated_at,expectedEnabled:Boolean(account.mfa_enabled)});
     const updated=await getCmsUserById(account.id),session=authenticated(req);
-    await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
+    await setSessionCookie(res,makeToken(updated,'cms',rememberedSignIn(session),undefined,false,session?.proofKey),rememberedSignIn(session));
     res.json({enabled:true,recoveryCodes});
   }catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'Authenticator verification could not be enabled.'});}
 });
@@ -1717,7 +1753,7 @@ app.post('/api/account/mfa/disable',admin,async(req,res)=>{
     if(!(authenticatorSecret&&verifyTotp(authenticatorSecret,code))&&!await consumeCmsRecoveryCode(account.id,code,recoveryCodeMatches))return res.status(401).json({error:'Invalid authenticator or recovery code.'});
     await saveCmsMfa(account.id,{enabled:false,secret:null,recoveryCodes:[],verifiedAt:null,expectedUpdatedAt:account.updated_at});
     const updated=await getCmsUserById(account.id),session=authenticated(req);
-    await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
+    await setSessionCookie(res,makeToken(updated,'cms',rememberedSignIn(session),undefined,false,session?.proofKey),rememberedSignIn(session));
     res.json({enabled:false});
   }catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'Authenticator verification could not be disabled.'});}
 });
@@ -1744,7 +1780,7 @@ app.post('/api/auth/change-password', resident, async (req, res) => {
     }
     const updated = await getPortalUserById(req.resident.id);
     if (!updated) return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
-    const remember = session.remember === true && session.persistence !== 'mfa-24h';
+    const remember = rememberedSignIn(session);
     await setSessionCookie(res, makeToken(updated, 'portal', remember, undefined, false, session.proofKey), remember);
     res.append('Set-Cookie', trustedBrowserCookie(''));
     res.json({ ok: true });
@@ -1785,7 +1821,7 @@ app.post('/api/auth/mfa/activate', resident, async (req, res) => {
     await consumeState(key);
     const updated = await getPortalUserById(req.resident.id);
     const currentSession = authenticated(req);
-    await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true, undefined, false, currentSession?.proofKey), currentSession?.remember === true);
+    await setSessionCookie(res, makeToken(updated, 'portal', rememberedSignIn(currentSession), undefined, false, currentSession?.proofKey), rememberedSignIn(currentSession));
     res.json({ enabled: true, recoveryCodes });
   } catch (error) { noteCause(error); console.error('MFA activation failed:', error.message); res.status(503).json({ error: 'MFA could not be activated.' }); }
 });
@@ -1807,7 +1843,8 @@ app.post('/api/auth/mfa/disable/confirm', resident, async (req, res) => {
     await savePortalUserMfa(req.resident.id, { enabled: false, secret: null, recoveryCodes: [], verifiedAt: null });
     const updated = await getPortalUserById(req.resident.id);
     const currentSession = authenticated(req);
-    await setSessionCookie(res, makeToken(updated, 'portal', currentSession?.remember === true, undefined, false, currentSession?.proofKey), currentSession?.remember === true);
+    const remember = rememberedSignIn(currentSession);
+    await setSessionCookie(res, makeToken(updated, 'portal', remember, undefined, false, currentSession?.proofKey), remember);
     res.json({ enabled: false });
   } catch (error) { noteCause(error); console.error('MFA disable failed:', error.message); res.status(503).json({ error: 'MFA could not be disabled.' }); }
 });
@@ -1898,7 +1935,10 @@ app.delete('/api/auth/remembered-browsers/:id', async (req, res) => {
       user: req.apiAccount, kind: req.apiSession.kind, id: req.params.id, token: browserTrustToken(req),
     });
     if (!result) return res.status(404).json({ error: 'Remembered browser not found.' });
-    if (result.current) res.append('Set-Cookie', trustedBrowserCookie(''));
+    if (result.current) {
+      res.append('Set-Cookie', trustedBrowserCookie(''));
+      forgetBrowserPreference(req, res, req.apiAccount, req.apiSession.kind);
+    }
     return res.json({ ok: true });
   } catch (error) { noteCause(error); return res.status(503).json({ error: 'The remembered browser could not be revoked.' });
   }
@@ -1958,6 +1998,7 @@ app.delete('/api/auth/sessions', async (req, res) => {
     if (!keepCurrent) {
       clearSessionCookie(res);
       res.append('Set-Cookie', trustedBrowserCookie(''));
+      forgetBrowserPreference(req, res, context.user, context.session.kind);
     }
     res.json({ ok: true, revoked: ids.length - (keepCurrent && ids.includes(context.session.sid) ? 1 : 0) });
   } catch (error) { noteCause(error); res.status(503).json({ error: 'Sessions could not be revoked.' }); }
@@ -2192,7 +2233,7 @@ installSchoolRoutes(app, getCmsPool);
 installErrorCenterRoutes(app, admin);
 installCitizenRoutes(app, resident, safeUser, { rotateSession: async (req, res) => {
   const updated = await getPortalUserById(req.resident.id), session = authenticated(req);
-  await setSessionCookie(res, makeToken(updated, 'portal', session?.remember === true, undefined, false, session?.proofKey), session?.remember === true);
+  await setSessionCookie(res, makeToken(updated, 'portal', rememberedSignIn(session), undefined, false, session?.proofKey), rememberedSignIn(session));
 } });
 installEserviceRoutes(app, { resident, admin, permission });
 let eserviceWorkerBusy = false;
