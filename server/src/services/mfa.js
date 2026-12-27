@@ -59,6 +59,11 @@ export function decryptMfaSecret(value) {
   return Buffer.concat([decipher.update(Buffer.from(encrypted, 'base64url')), decipher.final()]).toString('utf8');
 }
 
+// Null when the secret was protected with another key or is damaged.
+export function readableMfaSecret(value) {
+  try { return decryptMfaSecret(value); } catch { return null; }
+}
+
 export function generateRecoveryCodes(count = 10) {
   return Array.from({ length: count }, () => `${crypto.randomBytes(4).toString('hex')}-${crypto.randomBytes(4).toString('hex')}`.toUpperCase());
 }

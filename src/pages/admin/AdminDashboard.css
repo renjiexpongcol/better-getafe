@@ -108,6 +108,8 @@
 .admin-portal .admin-account-grid dd small { display:block; margin-top:5px; color:var(--color-text-muted); font-size:11px; font-weight:400; line-height:1.45; }
 .admin-portal .admin-account-grid-wide { grid-column:1/-1; }
 .admin-portal .admin-account-security { border-bottom:0; padding-bottom:0; }
+.admin-portal .admin-authenticator { margin-top:20px; padding-top:20px; border-top:1px solid var(--color-border); font-size:13px; }
+.admin-portal .admin-authenticator > h4 { margin:0 0 8px; color:var(--color-text-secondary); font-size:13px; }
 .admin-portal .admin-security-row { display:flex; align-items:center; justify-content:space-between; gap:20px; }
 .admin-portal .admin-security-row h4 { margin:0 0 4px; color:var(--color-text-secondary); font-size:13px; }
 .admin-portal .admin-security-row p { max-width:500px; margin:0; color:var(--color-text-muted); font-size:12px; line-height:1.5; }

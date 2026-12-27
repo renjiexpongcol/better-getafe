@@ -27,6 +27,8 @@ const AdminAccessManagement = lazy(() => import('../../components/AdminAccessMan
 const AdminLiveStreaming = lazy(() => import('../../components/AdminLiveStreaming'));
 const AdminDeveloperFeedback = lazy(() => import('../../components/AdminDeveloperFeedback'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
+import AuthenticatorSettings from "../../components/AuthenticatorSettings";
+import DatabaseUpdateNotice from "../../components/DatabaseUpdateNotice";
 import "../../citizen.css";
 import ArticleMediaField from "../../components/ArticleMediaField.jsx";
 import "./AdminDashboard.css";
@@ -1189,6 +1191,7 @@ export default function Admin() {
           </div>
         </header>
         <div className="cms-main citizen-content" id="admin-content">
+        {can('settings.database.edit') && !(tab === 'settings' && routeState?.category === 'database') && <DatabaseUpdateNotice />}
         {accountOpen && !readOnlyTester && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} themeClass="cms admin-portal" onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
           <header className="admin-account-header">
             <div className="profile-photo"><SecureAdminAvatar src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} alt={`${user.name || 'Administrator'} profile`} onFailure={() => setAvatarBroken(true)} /></div>
@@ -1219,6 +1222,7 @@ export default function Admin() {
               <div><h4>Password</h4><p>Keep your administrator account secure by updating your password regularly.</p></div>
               <button ref={changePasswordButtonRef} type="button" className="citizen-secondary" onClick={() => setPasswordOpen(true)}>Change password</button>
             </div>
+            <div className="admin-authenticator"><h4>Authenticator</h4><AuthenticatorSettings /></div>
           </section>
         </section></section></ModalDialog>}
         {passwordOpen && !readOnlyTester && <PasswordChangeModal onClose={() => setPasswordOpen(false)} returnFocusRef={changePasswordButtonRef} />}
