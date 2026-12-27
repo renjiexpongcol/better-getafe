@@ -6,6 +6,7 @@ import { storageHealth } from './storage.js';
 import { emailHealth } from './email.js';
 import { systemStatus } from './runtimeConfiguration.js';
 import { resourceStatus } from './resourceStatus.js';
+import { indexNow } from './indexNow.js';
 import { getPoolStatistics } from './postgresPool.js';
 
 // Status comes from actual checks or persisted heartbeats, never credential
@@ -39,5 +40,6 @@ export async function infrastructureStatus() {
     email: { ...systemStatus.email, ...emailHealth() },
     ai: { provider: 'OpenAI', status: config.get('features.ai') ? 'unconfigured' : 'disabled', reason: 'Use AI Management for provider verification.' },
     backgroundJobs: workers, scheduledTasks,
+    searchUpdates: await indexNow.status(),
   };
 }

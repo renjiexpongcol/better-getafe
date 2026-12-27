@@ -26,6 +26,7 @@ Vercel injects infrastructure values directly; production does not load a .env f
 | GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI | Optional sign-in tuple; exact APP_URL/auth/callback, separately registered per environment. |
 | MFA_ENCRYPTION_KEY | Optional dedicated stable MFA key; existing signing key fallback retained. |
 | SMTP_ENABLED / SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD / SMTP_FROM | Optional SMTP; all needed for enabled delivery. Missing SMTP must not authorize sign-in or bypass required verification. |
+| INDEXNOW_KEY | Optional, Production only. Turns on page submissions to Bing and other search engines; 8 to 128 letters, numbers or hyphens. See [BING_SEO.md](BING_SEO.md). |
 | OPENAI_API_KEY | Optional, server-only. AI flags and budgets remain controlled by AI Management. Also used for Knowledge Base embeddings. |
 | ANTHROPIC_API_KEY | Optional, server-only Anthropic API key (Claude Console). Overrides the key saved in AI Management. Subscriptions and sign-in sessions are not supported. |
 | AI_GATEWAY_API_KEY | Optional, server-only Vercel AI Gateway API key. Overrides the key saved in AI Management; usage bills that team's AI Gateway credits. |

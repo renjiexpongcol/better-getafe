@@ -1,0 +1,161 @@
+/* About Getafe: history, symbols, location and statistics on one page. */
+#about-us { background: var(--color-surface, #fff); color: #14213d; }
+#about-us h1, #about-us h2, #about-us h3, #about-us h4, #about-us p, #about-us dl, #about-us dd, #about-us ul, #about-us ol { margin: 0; }
+#about-us ul, #about-us ol { padding: 0; list-style: none; }
+
+.town-hero { position: relative; display: flex; align-items: flex-end; min-height: 360px; overflow: hidden; background: #0f2f55; }
+.town-hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.town-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9, 30, 58, .92) 0%, rgba(9, 30, 58, .78) 55%, rgba(9, 30, 58, .45) 100%); }
+.town-hero > .container { position: relative; z-index: 1; padding-top: 110px; padding-bottom: 56px; }
+#about-us .town-hero h1 { color: #fff; font-size: clamp(2.1rem, 5vw, 3.2rem); line-height: 1.1; letter-spacing: -.03em; }
+#about-us .town-hero p { max-width: 62ch; margin-top: 14px; color: #e3edf8; font-size: clamp(1.02rem, 2vw, 1.15rem); line-height: 1.65; }
+
+.town-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid #d5dfeb; }
+.town-facts > div { padding: 28px 24px; border-left: 1px solid #d5dfeb; }
+.town-facts > div:first-child { padding-left: 0; border-left: 0; }
+.town-facts dt { color: #4a5872; font-size: .92rem; }
+.town-facts dd { color: #0b3f7d; font-size: clamp(1.6rem, 3vw, 2.1rem); font-weight: 700; line-height: 1.25; letter-spacing: -.02em; }
+.town-facts small { display: block; margin-top: 4px; color: #4a5872; font-size: .88rem; font-weight: 400; letter-spacing: 0; }
+
+.town-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 64px; align-items: start; padding-bottom: 80px; }
+.town-menu { position: sticky; top: 96px; padding-top: 48px; }
+.town-menu p { color: #4a5872; font-size: .88rem; font-weight: 600; }
+#about-us .town-menu ul { margin-top: 10px; border-left: 2px solid #d5dfeb; }
+.town-menu a { display: flex; align-items: center; min-height: 38px; margin-left: -2px; padding: 4px 0 4px 16px; border-left: 2px solid transparent; color: #33405a; font-size: .95rem; text-decoration: none; }
+.town-menu a:hover { color: #0b4c9c; border-left-color: #8fb1d8; }
+.town-menu a[aria-current] { color: #0b4c9c; border-left-color: #0b4c9c; font-weight: 700; }
+
+.town-content { min-width: 0; }
+.town-section { padding: 48px 0; border-top: 1px solid #d5dfeb; scroll-margin-top: 72px; }
+.town-section:first-child { border-top: 0; }
+#about-us .town-section h2 { color: #14213d; font-size: clamp(1.55rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -.02em; }
+#about-us .town-section h3 { margin: 36px 0 14px; color: #14213d; font-size: 1.2rem; line-height: 1.3; }
+#about-us .town-lead { max-width: 68ch; margin: 8px 0 24px; color: #4a5872; font-size: 1.05rem; line-height: 1.6; }
+.town-prose { max-width: 68ch; color: #33405a; line-height: 1.75; }
+#about-us .town-prose p + p { margin-top: 14px; }
+
+.town-history { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 48px; }
+.town-timeline li { position: relative; padding: 0 0 22px 24px; border-left: 2px solid #c3d3e6; }
+.town-timeline li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.town-timeline li::before { content: ''; position: absolute; top: 5px; left: -7px; width: 12px; height: 12px; border-radius: 50%; background: #0b4c9c; }
+.town-timeline strong { color: #0b3f7d; }
+.town-timeline p { color: #33405a; font-size: .95rem; line-height: 1.6; }
+
+.town-seal { display: block; width: 100%; max-width: 598px; height: auto; margin: 0 0 28px; }
+.town-meanings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 40px; }
+.town-meanings dt { color: #14213d; font-weight: 700; line-height: 1.4; }
+.town-meanings dt small, .town-symbols h4 small { display: block; color: #4a5872; font-size: .86rem; font-weight: 400; }
+.town-meanings dd { margin-top: 4px; color: #33405a; line-height: 1.6; }
+.town-symbols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; }
+.town-symbols li { display: flex; gap: 14px; }
+.town-symbols svg { flex: none; margin-top: 2px; color: #0b4c9c; }
+#about-us .town-symbols h4 { color: #14213d; font-size: 1rem; line-height: 1.4; }
+#about-us .town-symbols p { margin-top: 4px; color: #33405a; line-height: 1.6; }
+
+.town-hymn audio { display: block; width: 100%; }
+.town-hymn-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 20px; padding: 26px 28px; border-radius: 12px; background: #0f2f55; }
+#about-us .town-hymn-words p { padding: 5px 0; color: #c9d9eb; font-size: 1.05rem; line-height: 1.5; }
+#about-us .town-hymn-words p.is-active { color: #fff; font-weight: 700; }
+
+#about-us .town-mission { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 20px; }
+.town-mission dt { color: #0b3f7d; font-weight: 700; }
+.town-mission dd { margin-top: 6px; color: #33405a; font-size: 1.05rem; line-height: 1.7; }
+#about-us .town-goals { columns: 2; column-gap: 40px; padding-left: 28px; list-style: decimal; color: #33405a; }
+.town-goals li { padding: 0 0 10px 6px; line-height: 1.55; break-inside: avoid; }
+.town-goals li::marker { color: #0b4c9c; font-weight: 700; }
+
+.town-photo { display: block; width: 100%; height: auto; margin: 0 0 24px; border-radius: 12px; aspect-ratio: 21 / 9; object-fit: cover; object-position: bottom; } /* The top of the photo has lettering on it. */
+#about-us .town-profile { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; margin: 24px 0; }
+.town-profile > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; padding: 11px 0; border-bottom: 1px solid #e1e8f0; line-height: 1.5; }
+.town-profile dt { color: #4a5872; }
+.town-profile dd { color: #14213d; font-weight: 600; }
+.town-links, .town-link-list { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.town-links a, .town-link-list a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: #0b4c9c; font-weight: 700; }
+
+.town-more { border-bottom: 1px solid #d5dfeb; }
+.town-more:first-of-type { margin-top: 24px; border-top: 1px solid #d5dfeb; }
+.town-more summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 8px 4px; color: #14213d; font-weight: 700; cursor: pointer; list-style: none; }
+.town-more summary::-webkit-details-marker { display: none; }
+.town-more summary:hover { color: #0b4c9c; }
+.town-more summary svg { flex: none; color: #0b4c9c; }
+.town-more[open] summary svg { transform: rotate(180deg); }
+.town-more > div { padding: 4px 4px 26px; }
+#about-us .town-more p { max-width: 72ch; color: #33405a; line-height: 1.65; }
+#about-us .town-more > div > * + * { margin-top: 16px; }
+#about-us .town-more .town-profile { margin: 0; }
+.town-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; align-items: start; }
+.town-columns.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; }
+
+.town-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.town-table th, .town-table td { padding: 10px 12px 10px 0; border-bottom: 1px solid #e1e8f0; color: #33405a; text-align: left; vertical-align: top; line-height: 1.45; }
+.town-table thead th { border-bottom: 2px solid #b9c8da; color: #14213d; font-weight: 700; vertical-align: bottom; }
+.town-table tbody th { color: #14213d; font-weight: 600; }
+.town-table .is-number { padding-right: 0; padding-left: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.town-table td small { display: block; color: #4a5872; font-size: .84rem; }
+.town-table tfoot th, .town-table tfoot td { border-top: 2px solid #b9c8da; border-bottom: 0; color: #14213d; font-weight: 700; }
+.town-scroll { overflow-x: auto; }
+.town-barangays a { color: #0b4c9c; }
+.town-barangays thead button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.town-barangays thead button span { color: #5b6b82; }
+.town-barangays thead [aria-sort] button, .town-barangays thead [aria-sort] span, .town-barangays thead button:hover { color: #0b4c9c; }
+
+.town-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 16px; }
+.town-search label { font-weight: 700; }
+.town-search > div { position: relative; flex: 0 1 280px; }
+.town-search svg { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); color: #5b6b82; pointer-events: none; }
+.town-search input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px 8px 38px; border: 1px solid #8a9bb0; border-radius: 8px; background: var(--color-surface, #fff); color: #14213d; font: inherit; }
+.town-search p { color: #4a5872; font-size: .92rem; }
+
+.town-bars { width: 100%; border-collapse: collapse; }
+.town-bars caption { padding-bottom: 10px; color: #14213d; font-weight: 700; text-align: left; }
+.town-bars tbody th { width: 92px; padding: 5px 12px 5px 0; color: #4a5872; font-size: .92rem; font-weight: 400; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.town-bars td { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 16px; align-items: center; padding: 5px 0; }
+.town-bar { display: block; }
+.town-bar > span { display: block; height: 14px; border-radius: 0 4px 4px 0; background: #2268b2; }
+.town-bar-value { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: #14213d; font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.town-bar-value small { color: #4a5872; font-size: .86rem; font-weight: 400; }
+
+.town-split { display: flex; gap: 2px; height: 18px; border-radius: 4px; overflow: hidden; }
+.town-split span { flex-basis: 0; background: #2268b2; }
+.town-split span:nth-child(1) { background: #7fb0e3; }
+.town-split span:nth-child(3) { background: #0f2f55; }
+#about-us .town-ages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 14px; }
+.town-ages dt { display: flex; align-items: center; gap: 8px; color: #4a5872; }
+.town-ages dt::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 3px; background: #2268b2; }
+.town-ages > div:nth-child(1) dt::before { background: #7fb0e3; }
+.town-ages > div:nth-child(3) dt::before { background: #0f2f55; }
+.town-ages dd { color: #14213d; font-size: 1.35rem; font-weight: 700; }
+.town-ages small { display: block; color: #4a5872; font-size: .9rem; font-weight: 400; }
+#about-us .town-note { max-width: 68ch; margin-top: 14px; color: #33405a; line-height: 1.65; }
+
+.town-sources { padding: 24px 28px; border-radius: 12px; background: #eef4fa; }
+#about-us .town-sources h2 { font-size: 1.05rem; }
+#about-us .town-sources ul { margin-top: 10px; padding-left: 20px; list-style: disc; color: #33405a; font-size: .92rem; line-height: 1.6; }
+
+@media (max-width: 960px) {
+  .town-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .town-menu { position: static; padding-top: 28px; }
+  #about-us .town-menu ul { display: flex; flex-wrap: wrap; gap: 8px; border-left: 0; }
+  .town-menu a { min-height: 44px; margin: 0; padding: 0 15px; border: 1px solid #b9c8da; border-radius: 999px; }
+  .town-menu a[aria-current] { color: #33405a; border-color: #b9c8da; font-weight: 400; }
+  .town-history { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@media (max-width: 640px) {
+  .town-hero { min-height: 300px; }
+  .town-hero > .container { padding-top: 84px; padding-bottom: 36px; }
+  .town-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .town-facts > div { padding: 18px 0 18px 16px; }
+  .town-facts > div:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .town-facts > div:nth-child(n + 3) { border-top: 1px solid #d5dfeb; }
+  .town-section { padding: 36px 0; }
+  .town-meanings, .town-symbols, .town-hymn-words, #about-us .town-mission, #about-us .town-profile, .town-columns, .town-columns.is-three { grid-template-columns: minmax(0, 1fr); }
+  .town-hymn-words { max-height: 340px; padding: 20px; overflow-y: auto; }
+  #about-us .town-goals { columns: 1; }
+  .town-bars tbody th { width: 62px; padding-right: 8px; vertical-align: top; }
+  .town-bars td { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 5px 0 10px; }
+  .town-bar > span { height: 10px; }
+  #about-us .town-ages { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .town-table { font-size: .88rem; }
+  .town-table .is-number { padding-left: 6px; }
+}
+@media print { .town-menu, .town-search, .town-hymn audio { display: none; } .town-layout { display: block; } }

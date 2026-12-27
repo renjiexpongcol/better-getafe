@@ -15,6 +15,8 @@ export const LEGACY_REDIRECTS = [
   ['/info/officials', '/officials'],
   ['/info/contact', '/contact'],
   ['/about', '/info/about'],
+  ['/info/history', '/info/about#history'],
+  ['/history', '/info/about#history'],
   ['/faq', '/help'],
   ['/faqs', '/help'],
   ['/privacy', '/legal/privacy'],

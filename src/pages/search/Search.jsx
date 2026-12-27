@@ -10,8 +10,7 @@ import { canonicalSearchQuery, resolveSearchTopic, searchResultsPath } from '../
 import { PUBLIC_SERVICE_REGISTRY } from '../../data/publicServiceRegistry.js'
 
 const pageKeywords = {
-  '/info/about': 'municipality town local government profile',
-  '/info/history': 'municipality town seal hymn heritage',
+  '/info/about': 'municipality town local government profile history seal symbols hymn heritage mission vision goals population income location',
   '/officials': 'mayor vice mayor councilors elected government',
   '/contact': 'phone email address feedback concern report',
   '/departments': 'offices municipal hall staff government',

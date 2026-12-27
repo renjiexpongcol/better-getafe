@@ -6,6 +6,14 @@ const cacheKey = 'public-config'
 const cacheOptions = { ttl: 300000, persist: true }
 const publicCacheEnabled = () => document.cookie.split(';').some(item => item.trim() === 'getafe_cache=on')
 const initialConfig = () => publicCacheEnabled() ? readCached(cacheKey, cacheOptions) : undefined
+// index.html asks for the settings before this code has loaded. The answer is
+// used once; without one, the settings are requested as usual.
+const loadConfig = async () => {
+ const early = window.earlyPublicConfig
+ delete window.earlyPublicConfig
+ const body = await early
+ return body && typeof body === 'object' ? body : requestJson('/api/public/config', { cache: 'default', timeoutMs: 3000, signal: AbortSignal.timeout(5000) })
+}
 const PublicConfig = createContext({ values: {}, ready: false })
 export function PublicConfigProvider({ children, enabled = true }) {
  const [values, setValues] = useState(() => initialConfig() || {})
@@ -19,7 +27,7 @@ export function PublicConfigProvider({ children, enabled = true }) {
    const requestId = ++latestRequest
    // Bound the entire initial load, including retries and response parsing.
    // A stalled request must reach the recovery screen rather than block routing.
-   return cachedRequest(cacheKey, () => requestJson('/api/public/config', { cache: 'default', timeoutMs: 3000, signal: AbortSignal.timeout(5000) }), { ...cacheOptions, persist: publicCacheEnabled(), force: force || !publicCacheEnabled(), coalesce: true })
+   return cachedRequest(cacheKey, loadConfig, { ...cacheOptions, persist: publicCacheEnabled(), force: force || !publicCacheEnabled(), coalesce: true })
     .then(body => {
       if (!active || requestId !== latestRequest) return
       setUnavailable(false)
@@ -39,7 +47,7 @@ export function PublicConfigProvider({ children, enabled = true }) {
  useEffect(() => {
   if (values['homepage.animations'] === false) document.documentElement.dataset.motion = 'off'; else delete document.documentElement.dataset.motion
   if (values['general.language']) document.documentElement.lang = values['general.language']
-  if (values['general.favicon']) { let icon = document.querySelector('link[rel="icon"]'); if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.appendChild(icon) } icon.href = values['general.favicon'] }
+  if (values['general.favicon']) { let icon = document.querySelector('link[rel="icon"]'); if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.appendChild(icon) } icon.href = values['general.favicon']; document.querySelectorAll('link[rel="icon"]').forEach(link => { if (link !== icon) link.remove() }) }
  }, [values])
  return <PublicConfig.Provider value={{ ...values, ready: !enabled || ready, unavailable: enabled && unavailable }}>{children}</PublicConfig.Provider>
 }

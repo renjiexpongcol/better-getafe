@@ -27,14 +27,13 @@ export const DEFAULT_PUBLIC_MENUS = [
     key: 'municipality',
     label: 'Municipality',
     items: [
-      { name: 'About Getafe', url: '/info/about', description: 'Learn about the Municipality', icon: 'Info' },
+      { name: 'About Getafe', url: '/info/about', description: 'History, symbols, location and people', icon: 'Info' },
       { name: 'Municipal officials', url: '/officials', description: 'Meet elected officials and local leaders', icon: 'Users' },
       { name: 'Resolution', url: '/resolutions', description: 'Read Sangguniang Bayan resolutions and archives', icon: 'FileText' },
       { name: 'Live broadcasts', url: '/live', description: 'Watch municipal sessions and events live', icon: 'Radio' },
       { name: 'Barangays', url: '/barangays', description: 'Explore Getafe’s barangays', icon: 'Map' },
       { name: 'Contact the Municipality', url: '/contact', description: 'Get in touch with the LGU', icon: 'Mail' },
       { name: 'Frequently Asked Questions', url: '/help', description: 'Find quick answers to common questions', icon: 'Info' },
-      { name: 'History, Seal & Hymn', url: '/info/history', description: 'Explore Getafe’s history and symbols', icon: 'BookOpen' },
       { name: 'Departments & Offices', url: '/departments', description: 'Find municipal offices and responsibilities', icon: 'Building2' },
       { name: 'Accessibility', url: '/accessibility', description: 'Learn about accessibility support', icon: 'Accessibility' },
       { name: 'Legal and policies', url: '/legal', description: 'View privacy, terms, and cookie notices', icon: 'FileCheck2' },
@@ -48,6 +47,7 @@ const ROUTE_GROUP = new Map([
   ['/events', 'discover'],
   ['/resolutions', 'municipality'],
   ['/live', 'municipality'],
+  ['/info/history', 'omit'], // Part of About Getafe since the two pages were combined.
   ['/news', 'omit'], // News already has a direct top-level link.
   ['/services/hotlines', 'services'], ['/emergency-hotlines', 'services'],
 ])

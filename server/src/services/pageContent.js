@@ -1,5 +1,5 @@
-import { articlePath } from '../../../src/seo/siteMetadata.js';
-import { overview } from '../../../src/data/getafe.js';
+import { articlePath, breadcrumbList } from '../../../src/seo/siteMetadata.js';
+import { historyTimeline, overview } from '../../../src/data/getafe.js';
 import { HELP_GROUPS } from '../../../src/data/helpQuestions.js';
 import { SITE_NAME, metadataForPath } from './homepageMetadata.js';
 
@@ -48,11 +48,16 @@ const FACTS = [
   'Getafe is known for the man-made mangrove forest on Banacon Island.',
 ];
 
+const HISTORY = [
+  'Getafe began as a small fishing village by the sea called Ambacon. The town was named after the hometown in Spain of its parish priests, Fray Valentin Garcia and Fray Lino Mateo.',
+  ...historyTimeline.map(item => `${item.date}: ${item.text}`),
+];
+
 const SITE_LINKS = [
   ['/services', 'Municipal services'], ['/departments', 'Departments and offices'], ['/officials', 'Municipal officials'],
   ['/barangays', 'Barangays of Getafe'], ['/news', 'News and announcements'], ['/events', 'Events'],
   ['/discover', 'Discover Getafe: islands and destinations'], ['/emergency-hotlines', 'Emergency hotlines'],
-  ['/weather', 'Weather in Getafe, Bohol'], ['/info/about', 'About Getafe, Bohol'], ['/info/history', 'History of Getafe'],
+  ['/weather', 'Weather in Getafe, Bohol'], ['/info/about', 'About Getafe, Bohol'],
   ['/help', 'Frequently asked questions'], ['/contact', 'Contact the municipality'],
 ];
 
@@ -60,10 +65,7 @@ const isPublished = (article, now = Date.now()) => article.status === 'published
 const newest = (a, b) => new Date(b.published_at) - new Date(a.published_at);
 const flagged = value => value === true || value === 1;
 
-const breadcrumb = (origin, parentPath, parent, path, name) => ({
-  '@type': 'BreadcrumbList',
-  itemListElement: [[SITE_NAME, '/'], [parent, parentPath], [name, path]].map(([label, href], index) => ({ '@type': 'ListItem', position: index + 1, name: label, item: origin + href })),
-});
+const breadcrumb = (origin, parentPath, parent, path, name) => breadcrumbList(origin, [[SITE_NAME, '/'], [parent, parentPath], [name, path]]);
 
 function articlePage(article, origin) {
   const path = articlePath(article);
@@ -265,7 +267,7 @@ export function createPageContent({ getNewsArticles, getBarangays, listDepartmen
   const articleLinks = async filter => (await load('news')).filter(filter).slice(0, 20).map(article => [articlePath(article), article.title, summary(article.excerpt)]);
   const lists = {
     '/': async () => ({ text: FACTS, links: await articleLinks(article => flagged(article.show_in_news)).then(items => items.slice(0, 6)).catch(() => []) }),
-    '/info/about': async () => ({ text: FACTS }),
+    '/info/about': async () => ({ text: FACTS, sections: [['History of Getafe', HISTORY]] }),
     '/help': async () => ({ sections: HELP_GROUPS.flatMap(group => group.items).map(item => [item.question, [...(item.answer || []), ...(item.steps || []), item.note].filter(Boolean)]) }),
     '/news': async () => ({ links: await articleLinks(article => flagged(article.show_in_news)) }),
     '/events': async () => ({ links: await articleLinks(article => flagged(article.show_in_events)) }),

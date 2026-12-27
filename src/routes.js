@@ -101,9 +101,8 @@ const loadPageModule = (loader, file) => async () => {
 export const routeTitles = {
   '/': 'Home',
   '/search': 'Search the Getafe website',
-  '/info/about': 'About Us',
+  '/info/about': 'About Getafe',
   '/accessibility': 'Accessibility Statement',
-  '/info/history': 'History, Seal & Hymn',
   '/officials': 'Municipal Officials',
   '/officials/:id': 'Official Profile',
   '/info/sitemap': 'Sitemap',

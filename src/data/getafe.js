@@ -168,3 +168,12 @@ export const notes = [
   'Data on annual regular income is from the Bureau of Local Government Finance, Department of Finance.',
   'Postal code information is from the Philippine Postal Corporation.',
 ];
+
+// Dates in the town's history. The About page and the text sent to search
+// engines both read this list.
+export const historyTimeline = [
+  { date: '1850', text: 'The name Ambacon appears in a rare Spanish geographic dictionary.' },
+  { date: 'October 12, 1874', text: 'A Royal Decree makes Ambacon an independent town with a new name, Getafe.' },
+  { date: 'April 26, 1877', text: 'Governor Joaquin Benguechea meets the heads of Talibon, Inabanga and Getafe to set the town’s boundaries.' },
+  { date: '1960', text: 'Buenavista, once part of Getafe, becomes a separate town.' },
+];

@@ -135,6 +135,9 @@ export default function BackToTop({ showAccessibilityTools = true }) {
   }
 
   return <div className={`floating-accessibility-tools${collapsed ? ' is-collapsed' : ''}${visible ? '' : ' is-at-top'}`} role="group" aria-label="Page accessibility tools">
+    <span className={`back-to-top-slot${visible ? ' is-visible' : ''}`} aria-hidden={!visible}>
+      <button type="button" className={`floating-action-button back-to-top${visible ? ' is-visible' : ''}`} tabIndex={visible ? 0 : -1} aria-label="Back to top" title="Back to top" onClick={scrollPageToTop}><ArrowUp size={21} aria-hidden="true" /></button>
+    </span>
     {showAccessibilityTools && <div className="accessibility-control" onBlur={closeWhenFocusLeaves}>
       {!collapsed && <div ref={panelRef} id="accessibility-options" className="accessibility-options" role="group" aria-label="Accessibility options" tabIndex={-1}>
         <div className="accessibility-options-header">
@@ -186,8 +189,5 @@ export default function BackToTop({ showAccessibilityTools = true }) {
       </div>}
       <button ref={triggerRef} type="button" className="floating-action-button accessibility-trigger" aria-label="Accessibility options" aria-expanded={!collapsed} aria-controls={collapsed ? undefined : 'accessibility-options'} title={collapsed ? 'Show accessibility options' : 'Close accessibility options'} onClick={() => collapsed ? setCollapsed(false) : closeAccessibilityMenu()}><Accessibility size={21} aria-hidden="true" /></button>
     </div>}
-    <span className={`back-to-top-slot${visible ? ' is-visible' : ''}`} aria-hidden={!visible}>
-      <button type="button" className={`floating-action-button back-to-top${visible ? ' is-visible' : ''}`} tabIndex={visible ? 0 : -1} aria-label="Back to top" title="Back to top" onClick={scrollPageToTop}><ArrowUp size={21} aria-hidden="true" /></button>
-    </span>
   </div>
 }

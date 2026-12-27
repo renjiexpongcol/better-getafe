@@ -6,6 +6,9 @@ import { getCmsPool } from './database.js';
 import { sanitizeDestinationDescription, validateDestination } from './destinationValidation.js';
 import { inlineNewsMediaIds } from './sanitizeHtml.js';
 import { getContentMedia, getContentMediaBatch, syncContentMedia } from '../repositories/contentMediaRepository.js';
+import { indexNow, sectionPages } from './indexNow.js';
+const publicPages = async () => (await listDestinations({ limit: 1000 })).items.filter(item => item.slug)
+  .map(item => ({ path: `/discover/${encodeURIComponent(item.slug)}`, content: [item.title, item.shortDescription, item.fullDescription, item.location, item.featuredImage] }));
 const decorate = async (item, { publicImage = false } = {}) => {
   const { galleryRelationships = [], ...destination } = item;
   const media = item.featuredImage ? await getMediaByStoragePath(item.featuredImage) : null;
@@ -96,17 +99,21 @@ export function registerDestinationRoutes(app, { admin, permission }) {
       const media = await getMediaByStoragePath(storagePath);
       if (!media || !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(media.content_type)) return res.status(422).json({ error: 'Choose existing image files from the Media Library.' });
     }
+    const before = await indexNow.snapshot(publicPages);
     const item = await saveDestination(data, req.params.id);
     if (!item) return res.status(404).json({ error: 'Destination not found.' });
     await syncContentMedia('destination', item.id, { featuredImage: item.featuredImage, galleryImages: data.galleryImages, inlineIds: inlineNewsMediaIds(data.fullDescription) });
+    indexNow.announce(before, publicPages, sectionPages);
     res.status(req.params.id ? 200 : 201).json(item);
   });
   app.post('/api/admin/destinations', ...guard, save);
   app.put('/api/admin/destinations/:id', ...guard, save);
   app.delete('/api/admin/destinations/:id', ...guard, handle(async (req, res) => {
+    const before = await indexNow.snapshot(publicPages);
     if (!(await deleteDestination(req.params.id))) return res.status(404).json({ error: 'Destination not found.' });
     const pool = await getCmsPool();
     await pool.execute('DELETE FROM content_media WHERE content_type = ? AND content_id = ?', ['destination', req.params.id]);
+    indexNow.announce(before, publicPages, sectionPages);
     res.status(204).end();
   }));
 }

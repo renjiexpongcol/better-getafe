@@ -269,6 +269,14 @@
 .settings-status article { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 18px 0; border-bottom: 1px solid #e2e8f0; }
 .settings-status h3 { margin: 0; font-size: 14px; font-weight: 500; text-transform: capitalize; }
 .settings-status p { margin: 4px 0 0; font-size: 12px; color: var(--color-text-secondary); }
+.settings-submissions { margin-top: 10px; font-size: 12px; }
+.settings-submissions summary { width: fit-content; min-height: 24px; color: var(--primary, #0d6efd); font-weight: 600; cursor: pointer; }
+.settings-submissions > div { max-width: 100%; margin-top: 8px; overflow-x: auto; contain: inline-size; }
+.settings-submissions table { width: 100%; min-width: 560px; border-collapse: collapse; }
+.settings-submissions th, .settings-submissions td { padding: 8px 12px 8px 0; font-size: 12px; line-height: 1.45; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+.settings-submissions td:first-child { max-width: 260px; overflow-wrap: anywhere; }
+.settings-status article:has(.settings-submissions) { align-items: flex-start; }
+.settings-status article:has(.settings-submissions) > div { min-width: 0; flex: 1; }
 .settings-audit-search { width: min(100%, 400px); margin-bottom: 16px; }
 .settings-history-row { display: grid; gap: 5px; padding: 18px 0; border-bottom: 1px solid #e2e8f0; overflow-wrap: anywhere; }
 .settings-history-row:last-child, .settings-status article:last-child { padding-bottom: 0; border-bottom: 0; }
