@@ -233,10 +233,9 @@ export default function Login() {
         setError('This browser could not be verified. Your cookies or site data may have been cleared. Please sign in again.')
         return
       }
-      if (!saved.ok && (remember || hideBrowserPrompt)) {
-        setError(hideBrowserPrompt
-          ? 'Your choice couldn’t be saved. Clear the checkbox and select No to continue.'
-          : 'This browser couldn’t be remembered. Select No to continue.')
+      // The person is already signed in, so No always continues.
+      if (!saved.ok && remember) {
+        setError('This browser couldn’t be remembered. Select No to continue.')
         return
       }
       setBrowserOffer(null)
@@ -468,11 +467,12 @@ export default function Login() {
           <div className="remember-browser-brand">
             <img className="remember-browser-logo" src={settings['general.logo'] || '/assets/getafe-seal.png'}
               alt="" width="48" height="48" />
-            <strong>Municipality of Getafe</strong>
+            <strong>{settings['general.company'] || settings['general.name'] || 'Municipality of Getafe'}</strong>
           </div>
           {user?.email && <div className="remember-browser-account">{user.email}</div>}
           <h1 id="remember-browser-title">Stay signed in?</h1>
-          <p>Do this to reduce the number of times you are asked to sign in.</p>
+          <p>For the next 24 hours, this browser won&apos;t ask for your authenticator code unless you sign out. You may still need your password after a long break.</p>
+          <p>Choose Yes only on a device you trust.</p>
           {error && <p className="login-error" role="alert">{error}</p>}
           <div className="remember-browser-actions">
             <button className="ui-button ui-button--outline" type="button" disabled={loading} onClick={() => void finishBrowserChoice(false)}>
