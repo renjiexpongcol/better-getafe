@@ -1,4 +1,5 @@
 import { sanitizeRichText } from './sanitizeHtml.js'
+import { eventPrice } from '../../../src/seo/articleStructuredData.js'
 
 // New settings require deliberate publication; a category prefix cannot expose
 // a future credential or internal configuration field automatically.
@@ -225,7 +226,11 @@ export function toPublicNews(article) {
     content_type: ['news', 'event', 'meeting', 'resolution'].includes(article.content_type) ? article.content_type : 'news',
     event_start_at: article.event_start_at || null,
     event_end_at: article.event_end_at || null,
+    event_location: text(article.event_location, 300),
+    event_performer: text(article.event_performer, 300),
+    event_price: eventPrice(article.event_price),
     published_at: article.published_at || null,
+    updated_at: article.updated_at || null,
     is_important: Boolean(article.is_important),
   }
 }

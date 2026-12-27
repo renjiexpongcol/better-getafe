@@ -1,13 +1,9 @@
 import { useEffect } from 'react'
 import { usePublicConfig } from '../context/PublicConfig'
 import { ORGANIZATION_NAME, SITE_NAME, articlePath } from '../seo/siteMetadata'
+import { articleNode } from '../seo/articleStructuredData'
 
 const plainText = html => String(html || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-const isoDate = value => {
-  if (!value) return undefined
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
-}
 
 // Detail pages are rendered from API data the server document cannot know, so
 // their title, description, and Article/Event schema are set once the article
@@ -28,8 +24,6 @@ export default function ArticleSeo({ article, resourceType = 'article' }) {
     const title = `${article.title} | ${brand}, Bohol`
     const description = (article.excerpt && plainText(article.excerpt)) || plainText(article.content).slice(0, 300) || `Published by the ${ORGANIZATION_NAME}.`
     const image = article.featured_image ? new URL(article.featured_image, origin).href : `${origin}/assets/Getafe_Bohol_1.jpg`
-    const published = isoDate(article.published_at)
-    const modified = isoDate(article.updated_at) || published
 
     const created = []
     const setMeta = (attribute, key, value) => {
@@ -57,41 +51,11 @@ export default function ArticleSeo({ article, resourceType = 'article' }) {
     if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical) }
     canonical.href = canonicalHref
 
-    const organizationRef = { '@id': `${origin}/#organization` }
     const isEvent = resourceType === 'event'
-    // An event without a stored date is described as an article, never dated by its publication.
-    const startDate = isEvent && ['event', 'meeting'].includes(article.content_type) ? isoDate(article.event_start_at) : undefined
-    const node = startDate
-      ? {
-        '@type': 'Event',
-        '@id': `${canonicalHref}#event`,
-        name: article.title,
-        description,
-        image,
-        url: canonicalHref,
-        eventStatus: `https://schema.org/Event${article.cancelled ? 'Cancelled' : 'Scheduled'}`,
-        eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-        organizer: organizationRef,
-        // Only publish a location when the record actually carries one.
-        ...(article.location ? { location: { '@type': 'Place', name: article.location, address: { '@type': 'PostalAddress', addressLocality: 'Getafe', addressRegion: 'Bohol', addressCountry: 'PH' } } } : {}),
-        startDate,
-        ...(isoDate(article.event_end_at) ? { endDate: isoDate(article.event_end_at) } : {}),
-      }
-      : {
-        '@type': article.content_type === 'resolution' ? 'Article' : 'NewsArticle',
-        '@id': `${canonicalHref}#article`,
-        headline: article.title.slice(0, 110),
-        description,
-        image,
-        url: canonicalHref,
-        ...(published ? { datePublished: published } : {}),
-        ...(modified ? { dateModified: modified } : {}),
-        author: article.author?.name ? { '@type': 'Person', name: article.author.name } : organizationRef,
-        publisher: organizationRef,
-        isPartOf: { '@id': `${origin}/#website` },
-        mainEntityOfPage: { '@type': 'WebPage', '@id': `${canonicalHref}#webpage` },
-        inLanguage: settings['general.locale'] || 'en-PH',
-      }
+    const node = articleNode(article, {
+      origin, description, image, language: settings['general.locale'] || 'en-PH',
+      organizationName: settings['general.company'] || settings['general.name'] || ORGANIZATION_NAME,
+    })
 
     const breadcrumb = {
       '@type': 'BreadcrumbList',

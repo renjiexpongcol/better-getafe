@@ -27,6 +27,7 @@ import { preferredPath, samePath } from './src/services/pageRedirects.js';
 import { getPublicOfficials, municipalOfficials } from './src/services/directoryRoutes.js';
 import { listPublicBroadcasts } from './src/services/streamingRoutes.js';
 import { articlePath } from '../src/seo/siteMetadata.js';
+import { eventPrice } from '../src/seo/articleStructuredData.js';
 import { safeReturnPath, loginDestination, resolvePostAuthDestination } from '../src/authNavigation.js';
 // Continuing to serve requests after an uncaught exception or unhandled
 // rejection can leave shared state partially updated. Log the fatal error and
@@ -700,6 +701,16 @@ function validateNewsPayload(body, res, { allowEmpty = false } = {}) {
   }
   if (body.event_start_at && body.event_end_at && new Date(body.event_end_at) < new Date(body.event_start_at)) {
     res.status(422).json({ error: 'Event end date cannot be earlier than its start date.' });
+    return false;
+  }
+  for (const [field, label] of [['event_location', 'Place'], ['event_performer', 'Performers or speakers']]) {
+    if (body[field] !== undefined && body[field] !== null && (typeof body[field] !== 'string' || body[field].length > 300)) {
+      res.status(422).json({ error: `${label} must be text and no longer than 300 characters.` });
+      return false;
+    }
+  }
+  if (body.event_price !== undefined && body.event_price !== null && body.event_price !== '' && (!['string', 'number'].includes(typeof body.event_price) || eventPrice(body.event_price) === null || eventPrice(body.event_price) >= 1e8)) {
+    res.status(422).json({ error: 'Ticket price must be 0 or more. Leave it blank if it is not known.' });
     return false;
   }
   if (body.status !== undefined && !['draft', 'published'].includes(body.status)) {
@@ -3012,7 +3023,7 @@ const renderDocument = async (req, res, next, pathname, status = 200) => {
     const html = await (await import('node:fs/promises')).readFile(path.join(distDirectory, 'index.html'), 'utf8');
     const settings = Object.fromEntries(publicConfigKeys.map(key => [key, config.get(key)]));
     const rendered = homepageMetadata(html, siteUrl(req), settings, pathname, res.locals.cspNonce);
-    const page = status === 200 ? await pageContent(pathname, siteUrl(req)) : null;
+    const page = status === 200 ? await pageContent(pathname, siteUrl(req), settings) : null;
     if (page?.missing) status = 404;
     else if (page?.path && !samePath(page.path, pathname)) return redirectPage(req, res, page.path);
     res.status(status).set('Cache-Control', 'no-store').type('html').send(applyPageContent(rendered, { pathname, origin: siteUrl(req), settings, page }));

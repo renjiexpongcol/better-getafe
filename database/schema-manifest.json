@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "f481d46e6db6be9144f18acb55508c6322021ead0866ed62dd1f1c3a7030f3c6",
+  "migrationDigest": "ec8ccdd610289f6c731694c95f7da96f55d57c9582711fb8685d9a7ec4c4582b",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -321,6 +321,10 @@
     {
       "version": "078_indexnow_submissions_compat.sql",
       "checksum": "86eade91db2f7a0a8ec22cd8a74a0e52180812d455a5eea514fa482df1908195"
+    },
+    {
+      "version": "079_news_event_details_compat.sql",
+      "checksum": "b7806efa3ab8fd21789176c751e836a764876d106feb2a7d419e3f6d127625d9"
     }
   ],
   "catalog": {
@@ -14052,6 +14056,39 @@
         "identity": "",
         "generated": "",
         "ordinal": 26
+      },
+      {
+        "schema": "public",
+        "table": "news",
+        "name": "event_location",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 27
+      },
+      {
+        "schema": "public",
+        "table": "news",
+        "name": "event_performer",
+        "type": "text",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 28
+      },
+      {
+        "schema": "public",
+        "table": "news",
+        "name": "event_price",
+        "type": "numeric(10,2)",
+        "not_null": false,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 29
       },
       {
         "schema": "public",
