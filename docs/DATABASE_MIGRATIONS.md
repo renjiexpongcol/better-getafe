@@ -8,7 +8,7 @@ Before applying a migration:
 2. Capture schema/grants and an appropriate managed backup or logical backup. Test restore separately for any data-changing/destructive operation.
 3. Review locks, data changes, runtime compatibility and rollback. Test in an isolated branch/database first. An access-control-only change can additionally be tested within a transaction that is rolled back.
 4. Obtain explicit approval before any destructive change. Do not infer approval for drops, truncation or overwriting records.
-5. Set `CMS_SUPABASE_MIGRATION_DATABASE_URL` only in a trusted operator/CI environment, never the Vercel Function runtime. Use the authorized direct or Session pooler connection. The legacy `DIRECT_DATABASE_URL` is supported only as an explicitly supplied migration credential; the operator never falls back to runtime `DATABASE_URL`. Use port 5432; transaction pooling is rejected because migration locks require session semantics.
+5. Set `CMS_SUPABASE_MIGRATION_DATABASE_URL` only in a trusted operator/CI environment. The one exception is the optional portal updates described below. Use the authorized direct or Session pooler connection. The legacy `DIRECT_DATABASE_URL` is supported only as an explicitly supplied migration credential; the operator never falls back to runtime `DATABASE_URL`. Use port 5432; transaction pooling is rejected because migration locks require session semantics.
 6. Run `npm run migrate:postgres:dry-run` to inspect, then use `npm run migrate:postgres -- --apply --confirm-ref YOUR_PROJECT_REFERENCE --allow-reviewed-migrations` intentionally from a trusted host for reviewed pending changes to an existing database. The runner acquires the shared application migration freeze lock exclusively, runs each unapplied SQL file in a transaction and journals the file only after success. It prints concise progress by default; add `--verbose` to include the catalog.
 7. Verify schema readiness, privileges, data counts and an application request before release.
 
@@ -23,6 +23,21 @@ On 2026-11-29, the first migration connection attempt returned SQLSTATE `XX000` 
 Do not automatically roll back 056: restoring broad anonymous grants would reopen the security exposure. If a legitimate public client needs data, create a reviewed, field-limited projection rather than restoring account access. The existing public categories view intentionally uses owner execution over a fixed three-column projection; broad public backing-table grants are unnecessary.
 
 Default privileges are repaired for the executing migration owner (`postgres`). Other privileged database owners can still create new grants; enforce the same standard in future migrations and rerun the security advisors. The replacement installation now uses a tested restricted runtime role; see [DATABASE_RECOVERY_REPORT.md](DATABASE_RECOVERY_REPORT.md). Migration 058 adds durable installation identity, signed maintenance journals and first-admin setup control. The separate migration credential remains operator-only.
+
+## Applying updates from the admin portal
+
+Admin shows a notice when a release brings migrations that are not applied. A super administrator can apply them in Settings → Database with an authenticator code and a confirmation.
+
+This is off by default. It works only when `CMS_SUPABASE_MIGRATION_DATABASE_URL` is set in the Vercel production environment. That is a trade-off: the website then holds the owner credential of its database, so someone who takes over the server could change any table. Leave it unset to keep the owner credential on operator computers; the portal then records a signed request and shows the command to run.
+
+When it is on, the server:
+
+- refuses a connection that belongs to another Supabase project or database identity;
+- runs only the migrations and default records in the deployed release, and only when they match its manifest;
+- refuses any pending migration that is not a compatible migration;
+- uses each authenticator code once, limits attempts, holds the migration lock, and writes the request and its result to the audit log.
+
+It does not take a backup. Take one first with `node scripts/database.mjs backup`.
 
 ## Compatible migrations
 

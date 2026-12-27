@@ -8,7 +8,7 @@ Vercel injects infrastructure values directly; production does not load a .env f
 | AUTH_SESSION_SECRET | Required stable signing key, at least 32 random characters; CMS_SESSION_SECRET and SESSION_SECRET are retained aliases. |
 | SETTINGS_ENCRYPTION_KEY | Required existing 32-byte base64 key for encrypted settings. A new random value cannot decrypt saved configuration. |
 | DATABASE_URL | Preferred runtime URL. Supabase Session pooler, 5432, required by session advisory locks. |
-| CMS_SUPABASE_MIGRATION_DATABASE_URL | Operator-only migration credential. Direct PostgreSQL or Session Pooler on port 5432. Inject only into a trusted migration CLI/CI job; do not add it to the Vercel Function runtime. |
+| CMS_SUPABASE_MIGRATION_DATABASE_URL | Operator-only migration credential. Direct PostgreSQL or Session Pooler on port 5432. Inject into a trusted migration CLI/CI job. Adding it to the Vercel production environment turns on updates from the admin portal; see the trade-off in DATABASE_MIGRATIONS.md. |
 | MY_PREFIX_POSTGRES_URL_NON_POOLING | Existing Marketplace-generated runtime alias, used if DATABASE_URL is absent. |
 | POSTGRES_URL_NON_POOLING | Standard Supabase Marketplace session/direct alias, used after the prefixed alias and before legacy CMS aliases. Transaction-pooler URLs remain rejected. |
 | CMS_SUPABASE_DATABASE_URL / SUPABASE_DATABASE_URL | Retained server-side aliases, lower precedence than the integration URL. |

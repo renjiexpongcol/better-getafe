@@ -115,7 +115,7 @@ import { publicationMonth, resolutionArchives } from './src/services/resolutionA
 import { cleanupExpiredPendingUploads } from './src/services/mediaService.js';
 import { getCmsUsers, getCmsUserById, getCmsUserByEmail, saveCmsAvatar } from "./src/repositories/cmsUserRepository.js";
 import { getPortalUserByEmail, getPortalUserById, createPortalUser, savePortalUserMfa, consumePortalRecoveryCode } from "./src/repositories/portalUserRepository.js";
-import { generateTotpSecret, verifyTotp, encryptMfaSecret, decryptMfaSecret, generateRecoveryCodes, hashRecoveryCode, recoveryCodeMatches } from './src/services/mfa.js';
+import { generateTotpSecret, verifyTotp, encryptMfaSecret, decryptMfaSecret, readableMfaSecret, generateRecoveryCodes, hashRecoveryCode, recoveryCodeMatches } from './src/services/mfa.js';
 import { createTrustedMfaBrowser, trustedBrowserCookie, trustedBrowserCookieName } from './src/services/trustedMfaBrowser.js';
 import { listDepartments } from "./src/repositories/departmentsRepository.js";
 import { findLegacyDestination, listDestinations } from "./src/repositories/destinationsRepository.js";
@@ -286,7 +286,9 @@ app.use(async (req, res, next) => {
   const externalPublicData=policy?.access==='PUBLIC'&&policy.path.startsWith('/api/public-data/');
   // Diagnostics and signed requests remain reachable when unrelated schema
   // objects need repair; all downstream authentication/MFA/CSRF checks apply.
-  const recoveryRequest=/^\/api\/(?:v1\/)?admin\/settings\/database-management\/?$/.test(req.path);
+  // The two session reads are what the maintenance form needs before sending.
+  const recoveryRequest=/^\/api\/(?:v1\/)?admin\/settings\/database-management(?:\/pending)?\/?$/.test(req.path)
+    ||req.method==='GET'&&/^\/api\/auth\/(?:csrf|me)$/.test(req.path);
   const ready=externalPublicData
     ? initialized&&lifecycle!=='SHUTTING_DOWN'&&Date.now()-lastCheckedAt<20000
     : publicRead||recoveryRequest?publicAvailable():available();
@@ -1273,11 +1275,11 @@ app.post('/api/auth/mfa/enroll/activate', async (req, res) => {
     const verifiedAt = new Date().toISOString();
     if (kind === 'cms') {
       await saveCmsMfa(user.id, {
-        enabled: true, secret: enrollment.secret, recoveryCodes: recoveryCodes.map(hashRecoveryCode), verifiedAt,
+        enabled: true, secret: enrollment.secret, recoveryCodes: recoveryCodes.map(code => hashRecoveryCode(code)), verifiedAt,
         expectedUpdatedAt: user.updated_at, expectedEnabled: Boolean(user.mfa_enabled),
       });
     } else {
-      await savePortalUserMfa(user.id, { enabled: true, secret: enrollment.secret, recoveryCodes: recoveryCodes.map(hashRecoveryCode), verifiedAt });
+      await savePortalUserMfa(user.id, { enabled: true, secret: enrollment.secret, recoveryCodes: recoveryCodes.map(code => hashRecoveryCode(code)), verifiedAt });
     }
     await consumeState(challengeKey);
     const updated = kind === 'cms' ? await getCmsUserById(user.id) : await getPortalUserById(user.id);
@@ -1286,7 +1288,7 @@ app.post('/api/auth/mfa/enroll/activate', async (req, res) => {
     await setSessionCookie(res, makeToken(updated, kind, challenge.remember, sessionId, true, challenge.proofKey), challenge.remember, true);
     if (updated.role === 'qa_tester') await recordQaTesterAudit({ targetId: updated.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'authenticator_enrollment' } });
     return res.json({ user: safeUser(updated), admin: kind === 'cms', recoveryCodes });
-  } catch (error) { noteCause(error); return res.status(503).json({ error: 'Authenticator enrollment could not be completed.' }); }
+  } catch (error) { noteCause(error); return res.status(error.status || 503).json({ error: error.status ? error.message : 'Authenticator enrollment could not be completed.' }); }
 });
 
 app.post('/api/auth/mfa/verify', async (req, res) => {
@@ -1303,10 +1305,12 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
     const kind = challenge.kind === 'cms' ? 'cms' : 'portal';
     const user = kind === 'cms' ? await getCmsUserById(challenge.id) : await getPortalUserById(challenge.id);
     if (config.get('authentication.authenticatorMfaEnabled') === false || !user || kind === 'cms' && user.role === 'qa_tester' && (user.qa_active === false || user.qa_active === 0 || user.qa_expires_at && Date.parse(user.qa_expires_at) <= Date.now()) || (kind === 'portal' ? user.role !== 'resident' : !['staff','it_support','content_manager','admin','super_admin','qa_tester'].includes(user.role)) || (challenge.updatedAt && challenge.updatedAt !== sessionUpdatedAt(user)) || !(user.mfa_enabled === true || user.mfa_enabled === 1) || !user.mfa_secret_encrypted) return restart('MFA is unavailable for this account.');
-    const secretValue = decryptMfaSecret(user.mfa_secret_encrypted);
+    // Recovery codes must keep working when the authenticator cannot be read.
+    const secretValue = readableMfaSecret(user.mfa_secret_encrypted);
+    if (!secretValue) req.diagnosticNote = { reason: 'mfa_secret_unreadable', hint: 'MFA_ENCRYPTION_KEY differs from the key used when this authenticator was set up.' };
     let completedChallenge = null;
     let recoveryValid = false;
-    if (verifyTotp(secretValue, code)) {
+    if (secretValue && verifyTotp(secretValue, code)) {
       // Verify and consume TOTP challenge state in one serialized transition.
       // Two concurrent submissions can no longer both mint a session.
       const result = await stateTransaction(key, async current => {
@@ -1335,6 +1339,7 @@ app.post('/api/auth/mfa/verify', async (req, res) => {
         return { value: current.attempts >= 5 ? null : current, expires: current.expiresAt || Date.now() + 5 * 60 * 1000, result: current.attempts };
       });
       if (attempts >= 5) return restart('Too many attempts. Sign in again.');
+      if (!secretValue) return res.status(401).json({ error: 'Your authenticator needs to be set up again. Use a recovery code to sign in, or ask an administrator to reset it.' });
       if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_FAILED', details: { reason: 'invalid_authenticator_code' } });
       return res.status(401).json({ error: 'Invalid authenticator or recovery code.' });
     }
@@ -1666,27 +1671,27 @@ const cmsMfaAccount = async (req,res) => {
 };
 app.get('/api/account/mfa',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
-  try {const account=await getCmsUserById(req.admin.id);res.json({enabled:Boolean(account.mfa_enabled),verifiedAt:account.mfa_verified_at||null});}
+  try {const account=await getCmsUserById(req.admin.id);res.json({enabled:Boolean(account.mfa_enabled),verifiedAt:account.mfa_verified_at||null,requiredAtSignIn:config.get('authentication.authenticatorMfaEnabled')!==false,readable:!account.mfa_enabled||Boolean(readableMfaSecret(account.mfa_secret_encrypted))});}
   catch (error) { noteCause(error); res.status(503).json({error:'Security settings are unavailable.'});}
 });
 app.post('/api/account/mfa/setup',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   try {
     const account=await cmsMfaAccount(req,res);if(!account)return;
-    if(account.mfa_enabled)return res.status(409).json({error:'Authenticator verification is already enabled.'});
+    if(account.mfa_enabled&&authenticatorEnrolled(account))return res.status(409).json({error:'Authenticator verification is already enabled.'});
     if(!(await verifyPassword(String(req.body.password||''),account.password,await DUMMY_LOGIN_PASSWORD_HASH)).valid)return res.status(401).json({error:'Current password is incorrect.'});
     const secret=generateTotpSecret(),enrollmentId=crypto.randomBytes(32).toString('hex');
     await putState(stateKey('cms-mfa-enrollment',enrollmentId),{userId:account.id,updatedAt:sessionUpdatedAt(account),secret:encryptMfaSecret(secret),attempts:0,expiresAt:Date.now()+600000},600000);
     const issuer=config.get('general.name')||'Municipality of Getafe';
     const uri=`otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account.email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
-    res.json({enrollmentId,qrCode:await QRCode.toDataURL(uri,{width:240,margin:1}),expiresIn:600});
+    res.json({enrollmentId,secret,qrCode:await QRCode.toDataURL(uri,{width:240,margin:1}),expiresIn:600});
   } catch (error) { noteCause(error); res.status(503).json({error:'Authenticator setup is unavailable.'});}
 });
 app.post('/api/account/mfa/activate',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   try {
     const account=await cmsMfaAccount(req,res);if(!account)return;
-    if(account.mfa_enabled)return res.status(409).json({error:'Authenticator verification is already enabled.'});
+    if(account.mfa_enabled&&authenticatorEnrolled(account))return res.status(409).json({error:'Authenticator verification is already enabled.'});
     const key=stateKey('cms-mfa-enrollment',String(req.body.enrollmentId||''));
     const result=await stateTransaction(key,async current=>{
       if(!current||current.userId!==account.id||current.updatedAt!==sessionUpdatedAt(account))return{value:null,result:null};
@@ -1695,11 +1700,11 @@ app.post('/api/account/mfa/activate',admin,async(req,res)=>{
     });
     if(!result)return res.status(401).json({error:'Invalid or expired code. Start setup again after five attempts.'});
     const recoveryCodes=generateRecoveryCodes();
-    await saveCmsMfa(account.id,{enabled:true,secret:result.secret,recoveryCodes:recoveryCodes.map(code=>hashRecoveryCode(code)),verifiedAt:new Date().toISOString(),expectedUpdatedAt:account.updated_at});
+    await saveCmsMfa(account.id,{enabled:true,secret:result.secret,recoveryCodes:recoveryCodes.map(code=>hashRecoveryCode(code)),verifiedAt:new Date().toISOString(),expectedUpdatedAt:account.updated_at,expectedEnabled:Boolean(account.mfa_enabled)});
     const updated=await getCmsUserById(account.id),session=authenticated(req);
     await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
     res.json({enabled:true,recoveryCodes});
-  }catch(error) { noteCause(error); res.status(503).json({error:'Authenticator verification could not be enabled.'});}
+  }catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'Authenticator verification could not be enabled.'});}
 });
 app.post('/api/account/mfa/disable',admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
@@ -1708,12 +1713,13 @@ app.post('/api/account/mfa/disable',admin,async(req,res)=>{
     if(!account.mfa_enabled)return res.status(409).json({error:'Authenticator verification is already disabled.'});
     if(!(await verifyPassword(String(req.body.password||''),account.password,await DUMMY_LOGIN_PASSWORD_HASH)).valid)return res.status(401).json({error:'Current password is incorrect.'});
     const code=String(req.body.code||'');
-    if(!verifyTotp(decryptMfaSecret(account.mfa_secret_encrypted),code)&&!await consumeCmsRecoveryCode(account.id,code,recoveryCodeMatches))return res.status(401).json({error:'Invalid authenticator or recovery code.'});
+    const authenticatorSecret=readableMfaSecret(account.mfa_secret_encrypted);
+    if(!(authenticatorSecret&&verifyTotp(authenticatorSecret,code))&&!await consumeCmsRecoveryCode(account.id,code,recoveryCodeMatches))return res.status(401).json({error:'Invalid authenticator or recovery code.'});
     await saveCmsMfa(account.id,{enabled:false,secret:null,recoveryCodes:[],verifiedAt:null,expectedUpdatedAt:account.updated_at});
     const updated=await getCmsUserById(account.id),session=authenticated(req);
     await setSessionCookie(res,makeToken(updated,'cms',session?.remember===true,undefined,false,session?.proofKey),session?.remember===true);
     res.json({enabled:false});
-  }catch(error) { noteCause(error); res.status(503).json({error:'Authenticator verification could not be disabled.'});}
+  }catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'Authenticator verification could not be disabled.'});}
 });
 
 app.get('/api/auth/mfa/status', resident, (req, res) => {

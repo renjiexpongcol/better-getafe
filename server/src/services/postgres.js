@@ -61,6 +61,15 @@ export function getSupabaseDatabaseUrl(env = process.env) {
   return { url: '', variable: 'CMS_SUPABASE_DATABASE_URL' };
 }
 
+// The Supabase project a connection string belongs to, or null.
+export function databaseProjectRef(value) {
+  try {
+    const url = new URL(value);
+    if (url.hostname.endsWith('.pooler.supabase.com')) return decodeURIComponent(url.username).split('.').at(-1) || null;
+    return url.hostname.match(/^db\.([a-z0-9]+)\.supabase\.co$/)?.[1] || null;
+  } catch { return null; }
+}
+
 export function getMigrationDatabaseUrl(env = process.env) {
   const dedicated = String(env.CMS_SUPABASE_MIGRATION_DATABASE_URL || '').trim();
   if (dedicated) return { url: dedicated, variable: 'CMS_SUPABASE_MIGRATION_DATABASE_URL' };
