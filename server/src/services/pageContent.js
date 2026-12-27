@@ -1,4 +1,5 @@
 import { articlePath, breadcrumbList } from '../../../src/seo/siteMetadata.js';
+import { articleNode, eventPlace, eventPriceLabel } from '../../../src/seo/articleStructuredData.js';
 import { historyTimeline, overview } from '../../../src/data/getafe.js';
 import { HELP_GROUPS } from '../../../src/data/helpQuestions.js';
 import { SITE_NAME, metadataForPath } from './homepageMetadata.js';
@@ -67,30 +68,26 @@ const flagged = value => value === true || value === 1;
 
 const breadcrumb = (origin, parentPath, parent, path, name) => breadcrumbList(origin, [[SITE_NAME, '/'], [parent, parentPath], [name, path]]);
 
-function articlePage(article, origin) {
+function articlePage(article, origin, settings = {}) {
   const path = articlePath(article);
   const url = origin + path;
   const isEvent = path.startsWith('/events/');
   const description = summary(article.excerpt, article.content) || 'Published by the Municipality of Getafe, Bohol.';
   const image = article.featured_image ? `${origin}/api/news/${encodeURIComponent(article.slug)}?image=featured` : `${origin}/assets/Getafe_Bohol_1.jpg`;
-  const organization = { '@id': `${origin}/#organization` };
   const start = isEvent ? iso(article.event_start_at) : undefined;
-  const node = start
-    ? {
-      '@type': 'Event', '@id': `${url}#event`, name: article.title, description, image, url, startDate: start,
-      ...(iso(article.event_end_at) ? { endDate: iso(article.event_end_at) } : {}),
-      eventStatus: 'https://schema.org/EventScheduled', organizer: organization,
-    }
-    : {
-      '@type': article.content_type === 'resolution' ? 'Article' : 'NewsArticle', '@id': `${url}#article`, headline: String(article.title).slice(0, 110), description, image, url,
-      datePublished: iso(article.published_at), dateModified: iso(article.updated_at) || iso(article.published_at), author: organization, publisher: organization, mainEntityOfPage: url,
-    };
+  const place = start ? eventPlace(article.event_location) : null;
+  const price = start ? eventPriceLabel(article.event_price) : '';
+  const performer = start ? String(article.event_performer || '').trim() : '';
+  const node = articleNode(article, { origin, description, image, organizationName: settings['general.company'] || settings['general.name'] || undefined, language: settings['general.locale'] || undefined });
   const [parentPath, parent] = isEvent ? ['/events', 'Events'] : article.content_type === 'resolution' ? ['/resolutions', 'Resolutions'] : ['/news', 'News'];
   return {
     path, heading: article.title, description, image, type: 'article',
     text: [
       `Published ${day(article.published_at)} by the Municipality of Getafe, Bohol.`,
       ...(start ? [`Starts ${day(start)}.`] : []),
+      ...(place ? [`Where: ${place.online ? place.url : place.address}.`] : []),
+      ...(performer ? [`Performers or speakers: ${performer}.`] : []),
+      ...(price ? [`${price}.`] : []),
       ...paragraphs(article.content),
     ],
     links: [[parentPath, `More ${parent.toLowerCase()} from Getafe, Bohol`]],
@@ -226,7 +223,7 @@ export function createPageContent({ getNewsArticles, getBarangays, listDepartmen
     return official ? officialPage(official, origin, `${base}/officials/${encodeURIComponent(officialSlug)}`, `${base}/officials`, `${name} Officials`, place) : MISSING;
   }
 
-  async function record(pathname, origin) {
+  async function record(pathname, origin, settings) {
     // Fixed pages such as /live/schedule are not records.
     if (metadataForPath(pathname)) return null;
     const underBarangay = await barangaySection(pathname, origin);
@@ -261,7 +258,7 @@ export function createPageContent({ getNewsArticles, getBarangays, listDepartmen
       return item ? destinationPage(item, origin) : MISSING;
     }
     const item = await find('news', entry => entry.slug === key || entry.id === key);
-    return item && (section !== 'resolutions' || item.content_type === 'resolution') ? articlePage(item, origin) : MISSING;
+    return item && (section !== 'resolutions' || item.content_type === 'resolution') ? articlePage(item, origin, settings) : MISSING;
   }
 
   const articleLinks = async filter => (await load('news')).filter(filter).slice(0, 20).map(article => [articlePath(article), article.title, summary(article.excerpt)]);
@@ -277,8 +274,8 @@ export function createPageContent({ getNewsArticles, getBarangays, listDepartmen
     '/discover': async () => ({ links: (await load('destinations')).filter(item => item.slug).map(item => [`/discover/${encodeURIComponent(item.slug)}`, item.title, summary(item.shortDescription)]) }),
   };
 
-  return async function pageContent(pathname, origin) {
-    const work = Object.hasOwn(lists, pathname) ? lists[pathname]() : record(pathname, origin);
+  return async function pageContent(pathname, origin, settings = {}) {
+    const work = Object.hasOwn(lists, pathname) ? lists[pathname]() : record(pathname, origin, settings);
     let timer;
     const timeout = new Promise(resolve => { timer = setTimeout(resolve, timeoutMs, null); });
     // A slow or unavailable database must never stop the page itself.

@@ -41,7 +41,7 @@ export function articlePages(articles, now = Date.now()) {
   return (articles || []).filter(article => article?.status === 'published' && article.slug && article.published_at && new Date(article.published_at).getTime() <= now)
     .map(article => ({
       path: articlePath(article),
-      content: [article.title, article.excerpt, article.content, article.featured_image, article.event_start_at, article.event_end_at],
+      content: [article.title, article.excerpt, article.content, article.featured_image, article.event_start_at, article.event_end_at, article.event_location, article.event_performer, article.event_price],
     }));
 }
 

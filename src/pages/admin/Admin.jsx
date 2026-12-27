@@ -261,6 +261,9 @@ const blank = {
   content_type: "news",
   event_start_at: "",
   event_end_at: "",
+  event_location: "",
+  event_performer: "",
+  event_price: "",
   show_in_news: true,
   show_in_upcoming: false,
   show_in_events: false,
@@ -621,6 +624,9 @@ export default function Admin() {
     published_at: toLocalDateTimeInput(article.published_at),
     event_start_at: toLocalDateTimeInput(article.event_start_at),
     event_end_at: toLocalDateTimeInput(article.event_end_at),
+    event_location: article.event_location || '',
+    event_performer: article.event_performer || '',
+    event_price: article.event_price ?? '',
   });
   const persistLocalDraft = (value, id = editingRef.current) => {
     if (!user?.id || !hasDraftContent(value)) return;
@@ -1368,7 +1374,7 @@ export default function Admin() {
             <div className="cms-row">
               <label>
                 Content type
-                <select value={form.content_type} onChange={(e) => { const content_type = e.target.value; setForm({ ...form, content_type, ...(content_type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, send_to_newsletter: false, event_start_at: '', event_end_at: '' } : editing ? {} : content_type === 'news' ? { show_in_news: true, show_in_upcoming: false, show_in_events: false } : { show_in_news: false, show_in_upcoming: true, show_in_events: true }) }); }}>
+                <select value={form.content_type} onChange={(e) => { const content_type = e.target.value; setForm({ ...form, content_type, ...(content_type === 'resolution' ? { show_in_news: false, show_in_upcoming: false, show_in_events: false, show_on_homepage: false, send_to_newsletter: false, event_start_at: '', event_end_at: '', event_location: '', event_performer: '', event_price: '' } : editing ? {} : content_type === 'news' ? { show_in_news: true, show_in_upcoming: false, show_in_events: false } : { show_in_news: false, show_in_upcoming: true, show_in_events: true }) }); }}>
                   <option value="news">News</option>
                   <option value="event">Event</option>
                   <option value="meeting">Meeting</option><option value="resolution">SB Resolution</option>
@@ -1420,6 +1426,14 @@ export default function Admin() {
               </label>
             </div>
             {['event', 'meeting'].includes(form.content_type) && <div className="cms-row"><label>Starts at<input required type="datetime-local" value={form.event_start_at} onChange={(e) => setForm({ ...form, event_start_at: e.target.value })} /></label><label>Ends at<input type="datetime-local" value={form.event_end_at} onChange={(e) => setForm({ ...form, event_end_at: e.target.value })} /></label></div>}
+            {['event', 'meeting'].includes(form.content_type) && <>
+              <div className="cms-row">
+                <label>Place<input required={form.status === 'published'} maxLength={300} value={form.event_location ?? ''} placeholder="Santo Niño Parish, Getafe, Bohol" aria-describedby="event-details-help" onChange={(e) => setForm({ ...form, event_location: e.target.value })} /></label>
+                <label>Performers or speakers (optional)<input maxLength={300} value={form.event_performer ?? ''} onChange={(e) => setForm({ ...form, event_performer: e.target.value })} /></label>
+                <label>Ticket price in pesos (optional)<input type="number" min="0" max="99999999" step="0.01" inputMode="decimal" value={form.event_price ?? ''} aria-describedby="event-details-help" onChange={(e) => setForm({ ...form, event_price: e.target.value })} /></label>
+              </div>
+              <p className="cms-schedule-help" id="event-details-help">Google needs a place to list an event. For an online event, enter its web address as the place. Enter 0 if the event is free, or leave the price blank if it is not known.</p>
+            </>}
             </fieldset>
             <fieldset className="cms-form-section">
               <legend>{form.content_type === 'resolution' ? 'Resolution publication' : 'Public visibility'}</legend>

@@ -92,7 +92,7 @@ async function publicCalendar(query) {
     const cms = await rows(pool, `SELECT n.id,n.title,n.slug,n.excerpt,n.content_type,n.event_start_at,n.event_end_at,
       (n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text AS start_date,
       COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date::text,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text) AS end_date,
-      n.featured_image,''::text AS location,''::text AS venue,c.name AS cms_category
+      n.featured_image,COALESCE(to_jsonb(n)->>'event_location','') AS location,COALESCE(to_jsonb(n)->>'event_location','') AS venue,c.name AS cms_category
       FROM news n LEFT JOIN categories c ON c.id=n.category_id
       WHERE n.status='published' AND n.published_at <= CURRENT_TIMESTAMP AND n.content_type <> 'resolution'
       AND (n.show_in_events=TRUE OR n.show_in_upcoming=TRUE) AND n.event_start_at IS NOT NULL

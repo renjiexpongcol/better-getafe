@@ -3,6 +3,7 @@ import { getLocalDb, saveLocalDb, isGcp, id, slugify, now } from './postgresComp
 import { getCategories } from './categoryRepository.js';
 import { deleteContentMediaForContent, syncContentMediaWithConnection } from './contentMediaRepository.js';
 import { inlineNewsMediaIds } from '../services/sanitizeHtml.js';
+import { eventPrice } from '../../../src/seo/articleStructuredData.js';
 
 const truthy = (value) => value === true || value === 1;
 const contentOrigin = (value, fallback = 'human') => ['human', 'ai_assisted', 'ai_generated'].includes(value) ? value : fallback;
@@ -11,6 +12,16 @@ const contentSlug = (value, type) => {
   const slug = slugify(value);
   return (type === 'resolution' ? slug.slice(0, 180).replace(/-+$/, '') : slug) || null;
 };
+// An editor opened before these fields existed does not send them; keep what is saved.
+const eventDetails = (body, existing) => {
+  const pick = field => body[field] === undefined ? existing[field] : body[field];
+  const price = eventPrice(pick('event_price'));
+  return {
+    event_location: String(pick('event_location') || '').trim() || null,
+    event_performer: String(pick('event_performer') || '').trim() || null,
+    event_price: price,
+  };
+};
 const contentFields = (body, existing = {}) => {
   const type = ['news', 'event', 'meeting', 'resolution'].includes(body.content_type) ? body.content_type : (existing.content_type || 'news');
   const resolution = type === 'resolution';
@@ -18,6 +29,7 @@ const contentFields = (body, existing = {}) => {
     content_type: type,
     event_start_at: resolution ? null : body.event_start_at || null,
     event_end_at: resolution ? null : body.event_end_at || null,
+    ...(['event', 'meeting'].includes(type) ? eventDetails(body, existing) : { event_location: null, event_performer: null, event_price: null }),
     // Resolutions have their own public archive and must never be placed in
     // the news, events, or homepage feeds, even if a stale form submits flags.
     show_in_news: !resolution && (body.show_in_news === undefined ? truthy(existing.show_in_news) : body.show_in_news === true),
@@ -117,8 +129,8 @@ export async function createNewsArticle(b, author_id) {
   if (isGcp()) {
     const insert = async (connection) => {
       await connection.execute(
-        "INSERT INTO news (id, title, slug, excerpt, content, featured_image, featured_video, gallery_images, category_id, content_origin, author_id, status, published_at, created_at, updated_at, is_important, content_type, event_start_at, event_end_at, show_in_news, show_in_upcoming, show_in_events, show_on_homepage, send_to_newsletter, autosave_version, last_autosaved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ",
-        [article.id, article.title, article.slug, article.excerpt, article.content, article.featured_image, article.featured_video, JSON.stringify(article.gallery_images), article.category_id, article.content_origin, article.author_id, article.status, article.published_at, article.created_at, article.updated_at, article.is_important, article.content_type, article.event_start_at, article.event_end_at, article.show_in_news, article.show_in_upcoming, article.show_in_events, article.show_on_homepage, article.send_to_newsletter, article.autosave_version, article.last_autosaved_at]
+        "INSERT INTO news (id, title, slug, excerpt, content, featured_image, featured_video, gallery_images, category_id, content_origin, author_id, status, published_at, created_at, updated_at, is_important, content_type, event_start_at, event_end_at, event_location, event_performer, event_price, show_in_news, show_in_upcoming, show_in_events, show_on_homepage, send_to_newsletter, autosave_version, last_autosaved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ",
+        [article.id, article.title, article.slug, article.excerpt, article.content, article.featured_image, article.featured_video, JSON.stringify(article.gallery_images), article.category_id, article.content_origin, article.author_id, article.status, article.published_at, article.created_at, article.updated_at, article.is_important, article.content_type, article.event_start_at, article.event_end_at, article.event_location, article.event_performer, article.event_price, article.show_in_news, article.show_in_upcoming, article.show_in_events, article.show_on_homepage, article.send_to_newsletter, article.autosave_version, article.last_autosaved_at]
       );
       await syncContentMediaWithConnection(connection, 'news', article.id, {
         featuredImage: article.featured_image,
@@ -174,9 +186,9 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null, 
   if (isGcp()) {
     const update = async (connection) => {
       const [rows, result] = await connection.execute(
-        `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, featured_video=?, gallery_images=?, category_id=?, content_origin=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, send_to_newsletter=?, autosave_version=autosave_version+1, last_autosaved_at=?
+        `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, featured_video=?, gallery_images=?, category_id=?, content_origin=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, event_location=?, event_performer=?, event_price=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, send_to_newsletter=?, autosave_version=autosave_version+1, last_autosaved_at=?
          WHERE id=?${expectedVersion === null ? '' : ' AND autosave_version=?'}${draftOnly ? " AND status<>'published'" : ''}`,
-        [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", b.featured_video ?? existing.featured_video ?? "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, placement.send_to_newsletter, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
+        [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", b.featured_video ?? existing.featured_video ?? "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.event_location, placement.event_performer, placement.event_price, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, placement.send_to_newsletter, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
       );
       if (!result.rowCount) throw Object.assign(new Error('This draft was changed in another window. Reload it before saving.'), { status: 409, code: 'DRAFT_CONFLICT' });
       await syncContentMediaWithConnection(connection, 'news', articleId, {
