@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { routeTitles } from '../routes';
 import { usePublicConfig } from '../context/PublicConfig';
-import { ROUTE_SEO, SITE_NAME, isKnownRoute, siteGraph } from '../seo/siteMetadata';
+import { ROUTE_SEO, SITE_NAME, breadcrumbList, breadcrumbTrail, isKnownRoute, siteGraph } from '../seo/siteMetadata';
 
 // The server names a detail page after its record (a barangay, destination or
 // article). Keep that title and canonical while the visitor is still on it.
@@ -90,6 +90,7 @@ export default function PageTitleManager() {
           about: { '@id': `${origin}/#organization` },
           inLanguage: settings['general.locale'] || 'en-PH',
         });
+        if (pathname !== '/' && ROUTE_SEO[pathname]) graph.push(breadcrumbList(origin, breadcrumbTrail(pathname)));
       }
       const structured = document.createElement('script');
       structured.type = 'application/ld+json';

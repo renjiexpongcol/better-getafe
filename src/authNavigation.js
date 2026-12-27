@@ -5,7 +5,7 @@ export const pendingReturnUrlKey='getafe:auth:intended-destination:v1';
 const pendingKey=pendingReturnUrlKey;
 // The SPA supplies its auto-discovered manifest so removed or newly added
 // pages follow the same route source as the router, including public pages.
-let destinationPatterns = [...Object.values(ROUTES.public), ...Object.values(routeOverrides), ...Object.values(APP_MODULE_PATHS), '/info/history', '/info/sitemap', '/services/directory'];
+let destinationPatterns = [...Object.values(ROUTES.public), ...Object.values(routeOverrides), ...Object.values(APP_MODULE_PATHS), '/info/sitemap', '/services/directory'];
 export function registerAuthDestinationRoutes(manifest) {
   destinationPatterns = manifest.map(route => route.path);
 }

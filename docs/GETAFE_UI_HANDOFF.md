@@ -346,7 +346,6 @@ Snapshot: 4 October 2026, Asia/Manila. Generated from local source, not from liv
 | `/events` | `src/pages/events/Events.jsx` | page-manifest |
 | `/events/:slug` | `src/pages/events/EventArticle.jsx` | page-manifest |
 | `/info/about` | `src/pages/info/AboutUs.jsx` | page-manifest |
-| `/info/history` | `src/pages/info/History.jsx` | page-manifest |
 | `/info/sitemap` | `src/pages/info/Sitemap.jsx` | page-manifest |
 | `/legal/cookies` | `src/pages/legal/Cookies.jsx` | page-manifest |
 | `/legal/privacy` | `src/pages/legal/PrivacyPolicy.jsx` | page-manifest |

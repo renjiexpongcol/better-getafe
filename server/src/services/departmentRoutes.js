@@ -9,6 +9,10 @@ import { getMediaByStoragePath } from '../repositories/mediaRepository.js';
 import { createDownloadUrl } from './storage.js';
 import { publicCacheHeaders, purgePublicCache } from './publicCache.js';
 import { syncContentMedia } from '../repositories/contentMediaRepository.js';
+import { indexNow, sectionPages } from './indexNow.js';
+
+const publicPages = async () => (await listDepartments()).filter(item => item.slug)
+  .map(({ updatedAt: _updatedAt, createdAt: _createdAt, ...item }) => ({ path: `/departments/${encodeURIComponent(item.slug)}`, content: item }));
 
 export function registerDepartmentRoutes(app, { admin, permission }) {
   const engine = new EserviceEngine();
@@ -84,10 +88,12 @@ export function registerDepartmentRoutes(app, { admin, permission }) {
         if (path === data.featuredImage && !['image/jpeg','image/png','image/webp','image/avif'].includes(media.content_type)) throw new Error('Choose an image for the office header.');
       }
     } catch (error) { error.status = 422; throw error; }
+    const before = await indexNow.snapshot(publicPages);
     const id = await saveDepartment(data, req.params.id);
     if (!id) return res.status(404).json({ error: 'Office not found.' });
     await syncContentMedia('department', id, { featuredImage: data.featuredImage, galleryImages: data.documentPaths.map(storage_path => ({ storage_path })) });
     await purgePublicCache('departments-public');
+    indexNow.announce(before, publicPages, sectionPages);
     res.status(req.params.id ? 200 : 201).json(await findDepartment(id, true));
   });
   app.post('/api/admin/departments', ...guard, save);

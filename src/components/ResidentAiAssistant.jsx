@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { ChevronDown, Copy, ExternalLink, Mic, Plus, RefreshCw, Send, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react'
 import { apiFetch } from '../services/apiTransport.js'
 import { usePublicConfig } from '../context/PublicConfig.jsx'
@@ -55,7 +56,13 @@ function parseFrames(buffer, onEvent) {
   return frames.at(-1) || ''
 }
 
+// The button shows where visitors look for help. Elsewhere it would cover maps,
+// lists and articles. A conversation that has started stays reachable on every page.
+const offersAssistant = pathname => pathname === '/' || /^\/(services|help|contact)(\/|$)/.test(pathname)
+
 export default function ResidentAiAssistant() {
+  const { pathname } = useLocation()
+  const [scrolled, setScrolled] = useState(false)
   const publicConfig = usePublicConfig()
   const [config, setConfig] = useState(null)
   const [language, setLanguage] = useState(initialLanguage)
@@ -91,6 +98,14 @@ export default function ResidentAiAssistant() {
       if (active && response.ok && body.enabled) setConfig(body)
     }).catch(() => {})
     return () => { active = false; abortRef.current?.abort(); speechRef.current?.abort(); window.speechSynthesis?.cancel() }
+  }, [])
+
+  // Shrinks to its icon once the visitor starts reading.
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 160)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   useEffect(() => {
@@ -263,8 +278,8 @@ export default function ResidentAiAssistant() {
       </form>
       <footer className="resident-ai-disclaimer">{labels.privacy}</footer>
     </section>}
-    <button ref={launcherRef} type="button" className={`resident-ai-launcher ${open ? 'is-open' : ''}`} aria-label={open ? labels.close : `Open ${config.assistantName || 'Getafe AI Assistant'}`} aria-expanded={open} aria-controls="resident-ai-panel" onClick={() => setOpen(value => !value)}>
-      {open ? <ChevronDown size={22}/> : <span className="resident-ai-launcher-mark" aria-hidden="true"><Sparkles size={18}/></span>}<span>{open ? 'Close' : 'Ask Getafe AI'}</span>
-    </button>
+    {(open || messages.length > 0 || offersAssistant(pathname)) && <button ref={launcherRef} type="button" title={open ? undefined : 'Ask Getafe AI'} className={`resident-ai-launcher${open ? ' is-open' : ''}${scrolled ? ' is-compact' : ''}`} aria-label={open ? labels.close : `Open ${config.assistantName || 'Getafe AI Assistant'}`} aria-expanded={open} aria-controls="resident-ai-panel" onClick={() => setOpen(value => !value)}>
+      {open ? <ChevronDown size={22}/> : <span className="resident-ai-launcher-mark" aria-hidden="true"><Sparkles size={18}/></span>}<span className="resident-ai-launcher-label">{open ? 'Close' : 'Ask Getafe AI'}</span>
+    </button>}
   </>
 }

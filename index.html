@@ -6,7 +6,7 @@
     <title>Better Getafe | Municipality of Getafe, Bohol, Philippines</title>
     <meta
       name="description"
-      content="Explore the Municipality of Getafe, Bohol through Better Getafe, your digital municipal information portal for public services, government announcements, local news, events, municipal offices, and community information."
+      content="Official information for Getafe, Bohol: municipal services, news, events, emergency hotlines, local officials, all 24 barangays and places to visit."
     />
     <meta name="application-name" content="Better Getafe" />
     <meta name="apple-mobile-web-app-title" content="Better Getafe" />
@@ -14,12 +14,12 @@
     <meta property="og:site_name" content="Better Getafe" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Better Getafe | Municipality of Getafe, Bohol, Philippines" />
-    <meta property="og:description" content="Explore the Municipality of Getafe, Bohol through Better Getafe, your digital municipal information portal for public services, government announcements, local news, events, municipal offices, and community information." />
+    <meta property="og:description" content="Official information for Getafe, Bohol: municipal services, news, events, emergency hotlines, local officials, all 24 barangays and places to visit." />
     <meta property="og:image" content="/assets/Getafe_Bohol_1.jpg" />
     <meta property="og:image:alt" content="Getafe, Bohol - Municipality of Getafe" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Better Getafe | Municipality of Getafe, Bohol, Philippines" />
-    <meta name="twitter:description" content="Explore the Municipality of Getafe, Bohol through Better Getafe, your digital municipal information portal for public services, government announcements, local news, events, municipal offices, and community information." />
+    <meta name="twitter:description" content="Official information for Getafe, Bohol: municipal services, news, events, emergency hotlines, local officials, all 24 barangays and places to visit." />
     <meta name="twitter:image" content="/assets/Getafe_Bohol_1.jpg" />
     <meta name="twitter:image:alt" content="Getafe, Bohol - Municipality of Getafe" />
     <link rel="alternate" type="application/rss+xml" title="Municipality of Getafe News & Updates" href="/rss.xml" />
@@ -29,7 +29,9 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="icon" type="image/png" href="/assets/getafe-seal.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" href="/favicon-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script>
       try {
         const root = document.documentElement
@@ -50,6 +52,15 @@
           root.classList.toggle('accessibility-readable-font', saved.readableFont === true)
         }
       } catch (_) {}
+      // The homepage's background depends on a setting, so ask for the settings
+      // before the rest of the page loads. src/context/PublicConfig.jsx uses the answer.
+      if (location.pathname === '/') {
+        try {
+          window.earlyPublicConfig = fetch('/api/public/config', { credentials: 'omit', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(3000) })
+            .then(response => response.ok ? response.json() : null)
+            .catch(() => null)
+        } catch (_) {}
+      }
     </script>
   </head>
   <body>

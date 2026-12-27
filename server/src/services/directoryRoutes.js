@@ -13,6 +13,19 @@ import { getPostgresRuntime } from '../repositories/postgresRuntime.js';
 import { sanitizeOfficials, sanitizeBarangays } from './sanitizeHtml.js';
 import { toPublicBarangays, toPublicOfficials, toPublicOfficialsDirectory } from './publicApiDtos.js';
 import { safeClientError } from './routeHelpers.js';
+import { indexNow, sectionPages } from './indexNow.js';
+
+const barangayPages = async () => (await getBarangays()).map(item => ({
+  path: `/barangays/${encodeURIComponent(item.id)}`,
+  content: [item.name, item.description, item.more_information, item.captain, item.population, item.cover_image, item.coords, item.researchData],
+}));
+// Barangay officials are listed under their barangay, not in the sitemap.
+export const municipalOfficials = directory => (directory?.items || []).filter(item => item.slug && item.jurisdiction?.type !== 'barangay');
+const officialPages = async () => {
+  const officials = municipalOfficials(await getPublicOfficials());
+  return [{ path: '/officials', content: officials.map(item => [item.slug, item.name, item.role]) },
+    ...officials.map(item => ({ path: `/officials/${encodeURIComponent(item.slug)}`, content: [item.name, item.role, item.biography] }))];
+};
 
 // The same published list the officials pages read.
 export const getPublicOfficials = async (status = 'all', barangayId = null) => cacheService.getOrSetStale('officials-directory-public', JSON.stringify({ status, barangayId }), async () => toPublicOfficialsDirectory(await getOfficialDirectory(sanitizeOfficials(await getOfficials()) || {}, { status, barangayId })), { ttlSeconds: 300, staleSeconds: 900 });
@@ -77,11 +90,13 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       // back into the legacy CMS document or treated as editor input.
       const { directory: _directory, ...submitted } = req.body;
       const previous = sanitizeOfficials(await getOfficials()) || {};
+      const pagesBefore = await indexNow.snapshot(officialPages);
       const saved = await saveOfficials(sanitizeOfficials(submitted));
       await syncLegacyOfficials(saved, req.admin.id);
       await auditDirectoryAction(req, 'OFFICIAL_DIRECTORY_UPDATED', 'officials', previous, saved);
       await cacheService.invalidate('officials-public');
       await cacheService.invalidate('officials-directory-public');
+      indexNow.announce(pagesBefore, officialPages);
       res.json(await decorateLegacyOfficials(saved));
     }
     catch (error) { noteCause(error); console.error('Officials update failed:', error.message); res.status(500).json({ error: 'Officials could not be updated.' }); }
@@ -185,6 +200,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       if (!Array.isArray(req.body)) return res.status(422).json({ error: 'Invalid barangays content.' });
       const aiGenerations = new Map(req.body.filter(item => item && item.ai_generation_id).map(item => [String(item.id), String(item.ai_generation_id)]));
       const saved = sanitizeBarangays(req.body);
+      const pagesBefore = await indexNow.snapshot(barangayPages);
       await saveBarangays(saved);
       const aiPool = await getCmsPool();
       for (const item of saved) {
@@ -202,6 +218,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       await cacheService.invalidate('barangays-public-v3');
       await cacheService.invalidate('officials-public');
       await cacheService.invalidate('officials-directory-public');
+      indexNow.announce(pagesBefore, barangayPages, sectionPages);
       res.set('Cache-Control', 'no-store, max-age=0');
       const decorated = await Promise.all(saved.map(async (item) => ({
         ...item,
@@ -271,7 +288,9 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       const geographic = patch.researchData?.geographic;
       if (geographic?.status === 'verified' && geographic.boundaryGeoJson && !validBarangayBoundary(geographic.boundaryGeoJson)) return res.status(422).json({ error: 'Publish a valid Polygon or MultiPolygon boundary in WGS84 coordinates.' });
       if (geographic?.coordinates && (!Number.isFinite(Number(geographic.coordinates.lat)) || Number(geographic.coordinates.lat) < -90 || Number(geographic.coordinates.lat) > 90 || !Number.isFinite(Number(geographic.coordinates.lng)) || Number(geographic.coordinates.lng) < -180 || Number(geographic.coordinates.lng) > 180)) return res.status(422).json({ error: 'Boundary coordinates must be valid WGS84 latitude and longitude.' });
+      const pagesBefore = await indexNow.snapshot(barangayPages);
       const updated = await patchBarangay(id, safePatch, version);
+      indexNow.announce(pagesBefore, barangayPages);
       if (typeof patch.ai_generation_id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patch.ai_generation_id)) try {
         const aiPool = await getCmsPool();
         const [linked] = await aiPool.execute(`UPDATE ai_content_generations SET published_article_id=?,publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id`, [`barangay:${updated.id}`, patch.ai_generation_id, req.admin.id]);

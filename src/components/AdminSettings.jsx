@@ -19,7 +19,7 @@ import './AdminSettings.css'
 const VERCEL_FLAGS_URL = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%5Bproject%5D%2Fflags&title=Go+to+feature+flags'
 const sources = { database: 'Saved', 'secret-manager': 'Secure storage', environment: 'Managed by environment', 'unavailable-secret':'Original encryption key required' }
 const storageLabels = { azure: 'Microsoft Azure Blob Storage', local: 'Local storage' }
-const serviceLabels = { resources: 'Resource monitoring', application: 'Application runtime', redis: 'Redis', authentication: 'Authentication', backgroundJobs: 'Background jobs', scheduledTasks: 'Scheduled tasks', ai: 'AI services' }
+const serviceLabels = { resources: 'Resource monitoring', application: 'Application runtime', redis: 'Redis', authentication: 'Authentication', backgroundJobs: 'Background jobs', searchUpdates: 'Search engine updates', scheduledTasks: 'Scheduled tasks', ai: 'AI services' }
 const optionLabels = {
   ...storageLabels, 'connection-string': 'Connection string', 'managed-identity': 'Managed identity', supabase: 'Supabase PostgreSQL',
   allow_multiple: 'Allow multiple sessions', single_active: 'One active session',
@@ -286,6 +286,7 @@ export default function AdminSettings({ category = 'general', settings, settings
             {service.measurements.requests} requests observed · {service.measurements.rssMiB} MiB resident memory · {service.measurements.processCpuMs} ms process CPU
           </p>}
           {name === 'resources' && service.links?.map(link => <p key={link.href}><a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a></p>)}
+          {name === 'searchUpdates' && service.submissions?.length > 0 && <SearchSubmissions items={service.submissions}/>}
           {name === 'redis' && can('system.infrastructure.view') && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => run(async () => {
             const result = await request('/test/redis', { method: 'POST', body: JSON.stringify({}) })
             setStatus(current => ({ ...current, redis: { ...current.redis, ...result } }))
@@ -470,6 +471,23 @@ function SettingsSection({ icon: Icon, title, description, children }) {
   </section>
 }
 const badgeTones = { healthy: 'good', connected: 'good', unavailable: 'bad', unhealthy: 'bad', failed: 'bad', degraded: 'warning', Edited: 'info', 'Not saved yet': 'info' }
+const submissionReasons = { published: 'New page', updated: 'Changed page', removed: 'Removed page' }
+const submissionResults = { submitted: 'Sent', pending: 'Waiting', failed: 'Failed' }
+function SearchSubmissions({ items }) {
+  return <details className="settings-submissions"><summary>Show the latest {items.length} pages</summary>
+    <div role="region" aria-label="Pages sent to search engines" tabIndex={0}><table>
+      <thead><tr><th scope="col">Page</th><th scope="col">Change</th><th scope="col">Result</th><th scope="col">Attempts</th><th scope="col">Last sent</th></tr></thead>
+      <tbody>{items.map(item => <tr key={`${item.url}-${item.created_at}`}>
+        <td><a href={item.url} target="_blank" rel="noopener noreferrer">{new URL(item.url).pathname}</a></td>
+        <td>{submissionReasons[item.reason]}</td>
+        <td>{submissionResults[item.status]}{item.http_status || item.last_error ? ` (${item.http_status || (item.last_error === 'TIMEOUT' ? 'no reply in time' : 'could not connect')})` : ''}</td>
+        <td>{item.attempts}</td>
+        <td>{item.last_attempt_at ? new Date(item.last_attempt_at).toLocaleString() : 'Not yet'}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </details>
+}
+
 function StatusBadge({ state, children }) { return <span className="settings-badge" data-tone={badgeTones[state]}>{children}</span> }
 
 function DatabaseConnectionResult({ result }) {

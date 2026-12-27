@@ -9,7 +9,7 @@ import { OFFICE_ADDRESS, SUPPORT_EMAIL, phoneNumbers } from '../services/contact
 import './Footer.css'
 
 const EXPLORE_LINKS = [
-  ['About Us', '/info/about'], ['Municipal Officials', '/officials'], ['History & Hymn', '/info/history'],
+  ['About Us', '/info/about'], ['Municipal Officials', '/officials'], ['History & Hymn', '/info/about#history'],
   ['Barangays of Getafe', '/barangays'], ['Municipal Services', '/services'], ['Services & Departments', '/services/directory'],
   ['Emergency Hotlines', '/emergency-hotlines'], ['News & Updates', '/news'], ['Live broadcasts', '/live'], ['Weather Updates', '/weather'],
   ['Discover Getafe', '/discover'], ['Gallery of Events', '/events'],
@@ -119,7 +119,7 @@ export default function Footer() {
 
   return (
     <footer className="site-footer">
-      <div className="container footer-grid">
+      <div className="container footer-grid" data-nosnippet="">
         <div className="footer-column footer-about">
           <div className="footer-brand">
             <img src={settings['general.logo'] || '/assets/getafe-seal.png'} alt="Municipality of Getafe seal" width="68" height="68" />
@@ -168,7 +168,7 @@ export default function Footer() {
           <ul>{links.map(link => <li key={link.name}>{link.url.startsWith('/') ? <Link to={link.url}>{link.name}</Link> : <a href={link.url} target="_blank" rel="noreferrer">{link.name}</a>}</li>)}</ul>
         </div>)}
       </div>
-      <div className="container footer-bottom footer-legal">
+      <div className="container footer-bottom footer-legal" data-nosnippet="">
         <div className="footer-legal-links">
           <span>© {new Date().getFullYear()} {company}</span>
           <Link to="/legal/privacy">Privacy</Link>

@@ -22,6 +22,7 @@ const optionalFeatureTables = new Set([
   'emergency_agency_categories','emergency_agencies','emergency_agency_contacts',
   'emergency_agency_social_links','emergency_agency_operating_hours',
   'emergency_contact_verifications','emergency_banners','emergency_settings','emergency_audit_logs',
+  'indexnow_submissions',
 ]);
 // A migration named NNN_description_compat.sql is reviewed to work with both
 // the previous and the next release: it only adds objects and nothing requires
@@ -43,12 +44,14 @@ export function supportsCoreRuntime(report) {
   // core routes available while the installation is otherwise compatible.
   const pending = report.pendingMigrations || [];
   const pendingCompatible = pending.some(isCompatibleMigration);
+  // A full check also lists every column and index of a table that is missing.
+  const missingFeatures = new Set((report.missingObjects || []).filter(row => row.kind === 'tables' && optionalFeatureTables.has(row.name)).map(row => row.name));
   return (report.state === 'outdated' && pending.length > 0 || aheadOfRelease(report))
     && pending.every(version => optionalCoreMigrations.has(version) || isCompatibleMigration(version))
     && !report.missingObjects?.some(row => {
       // An index changes speed, not behaviour.
       if (row.kind === 'indexes' && pendingCompatible) return false;
-      if (row.kind === 'tables' && optionalFeatureTables.has(row.name)) return false;
+      if (missingFeatures.has(row.kind === 'tables' ? row.name : row.table)) return false;
       return row.table !== 'civictech_requests' || !optionalDiscordObjects.has(`${row.kind}:${row.name}`);
     })
     && !report.missingChecksums?.length && !report.schemaDrift?.length

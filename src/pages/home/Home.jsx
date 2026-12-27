@@ -26,7 +26,7 @@ function MayorCorner() {
 function HomeHelp() {
   const { content } = usePublishedContent('home')
   if (!content) return null
-  return <><section className="section home-help-section"><div className="container home-help-inner"><div><p className="eyebrow">Need help from the LGU?</p><h2>{content.helpTitle}</h2><p>{content.helpBody}</p></div><CitizenActions className="home-help-grid" /></div></section><section className="section home-about-section"><div className="container home-about-inner"><div className="home-about-seal"><img src="/assets/getafe-seal.png" alt="Municipality of Getafe seal" /></div><div><p className="eyebrow">About Getafe</p><h2>{content.aboutTitle}</h2><p>{content.aboutBody}</p><div className="home-about-links"><Link to="/info/about">Municipality</Link><Link to="/officials">Officials</Link><Link to="/barangays">Barangays</Link><Link to="/info/history">History</Link></div></div></div></section></>
+  return <><section className="section home-help-section"><div className="container home-help-inner"><div><p className="eyebrow">Need help from the LGU?</p><h2>{content.helpTitle}</h2><p>{content.helpBody}</p></div><CitizenActions className="home-help-grid" /></div></section><section className="section home-about-section"><div className="container home-about-inner"><div className="home-about-seal"><img src="/assets/getafe-seal.png" alt="Municipality of Getafe seal" /></div><div><p className="eyebrow">About Getafe</p><h2>{content.aboutTitle}</h2><p>{content.aboutBody}</p><div className="home-about-links"><Link to="/info/about">Municipality</Link><Link to="/officials">Officials</Link><Link to="/barangays">Barangays</Link><Link to="/info/about#history">History</Link></div></div></div></section></>
 }
 
 function HomeActions() {

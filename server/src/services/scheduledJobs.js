@@ -12,6 +12,12 @@ export function authorizedCron(header, secret = process.env.CRON_SECRET) {
 }
 
 export async function runScheduledJob(name, { now = new Date(), pool, work } = {}) {
+  // Each waiting page has its own claim and retry time, so this job needs no
+  // daily claim and may safely run more than once.
+  if (name === 'indexnow') {
+    const result = await (work || (async () => (await import('./indexNow.js')).indexNow.runJob({ cleanup: true })))();
+    return { accepted: true, completed: true, ...result };
+  }
   if (!['psgc', 'media-cleanup', 'civictech-discord', 'notifications', 'knowledge', 'integrations', 'newsletter', 'calendar'].includes(name)) throw Object.assign(new Error('Unknown job.'), { status: 404 });
   pool ||= await getCmsPool();
   const bounded = ['notifications', 'knowledge', 'integrations', 'newsletter'].includes(name);

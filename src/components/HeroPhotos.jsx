@@ -3,7 +3,7 @@ import { usePublicConfig } from '../context/PublicConfig'
 import { useDestinations } from '../services/destinations'
 import { homepagePhotos } from '../services/homepageLayout'
 import { useMotionAllowed } from '../hooks/useMotion'
-import HeroMotion, { HeroStill } from './HeroMotion'
+import HeroMotion from './HeroMotion'
 
 const DEFAULT_PHOTO = '/assets/Getafe_Bohol_1.jpg'
 const DEFAULT_PHOTOS = [DEFAULT_PHOTO]
@@ -41,15 +41,14 @@ function DestinationSlides() {
   return <Slides photos={photos} rotate />
 }
 
-// The page's own still picture stays underneath, so the welcome area is never blank.
+// Nothing is drawn until the settings arrive, so a background that is turned off never shows first.
 export default function HeroPhotos() {
   const settings = usePublicConfig()
   const chosen = settings['homepage.heroPhotos']
   const photos = useMemo(() => homepagePhotos(chosen), [chosen])
   const rotate = settings['homepage.rotatePhotos'] !== false
   const shoreline = settings['homepage.heroMotion'] !== false
-  // The still picture does not wait for the settings, so it can show with the first words.
-  if (!settings.ready) return shoreline ? <HeroStill /> : null
+  if (!settings.ready) return null
   if (shoreline) return <HeroMotion />
   if (photos.length) return <Slides photos={photos} rotate={rotate} />
   return rotate ? <DestinationSlides /> : <Slides photos={DEFAULT_PHOTOS} rotate={false} />

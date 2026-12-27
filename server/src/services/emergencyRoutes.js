@@ -2,6 +2,7 @@ import { getCmsPool } from './database.js'
 import { cacheService } from './cacheService.js'
 import { publicCacheHeaders, purgePublicCache } from './publicCache.js'
 import { hasAccess } from './authorizationService.js'
+import { indexNow } from './indexNow.js'
 
 const agencyFields = ['slug','name','short_name','organization','category_id','description','address','map_query','operating_hours','advertised_response_time','emergency_service','featured','published','display_order']
 const contactFields = ['label','contact_type','value','display_value','international_number','extension','is_primary','emergency','availability','public_visible','display_order','active']
@@ -50,7 +51,14 @@ async function invalidate() { await cacheService.invalidate('emergency-hotlines-
 
 export function registerEmergencyRoutes(app, { admin, permission }) {
   const guard = key => [admin, permission(`emergency.${key}`)]
-  const handle = work => async (req,res) => { try { await work(req,res) } catch(error) { if(error.status) return res.status(error.status).json({error:error.message}); if(error.code==='23505') return res.status(409).json({error:'That agency or contact already exists.'}); console.error('Emergency directory request failed:',error.message); return res.status(503).json({error:'Emergency directory information is temporarily unavailable.'}) } }
+  const hotlinePage = async () => [{ path:'/emergency-hotlines', content:await publicPayload() }]
+  // Every change made here can alter the public directory; reads cannot.
+  const save = async (work,req,res) => {
+    const before = await indexNow.snapshot(hotlinePage)
+    await work(req,res)
+    indexNow.announce(before,hotlinePage)
+  }
+  const handle = work => async (req,res) => { try { await (['GET','HEAD'].includes(req.method) ? work(req,res) : save(work,req,res)) } catch(error) { if(error.status) return res.status(error.status).json({error:error.message}); if(error.code==='23505') return res.status(409).json({error:'That agency or contact already exists.'}); console.error('Emergency directory request failed:',error.message); return res.status(503).json({error:'Emergency directory information is temporarily unavailable.'}) } }
   const publicRows = async () => {
     const pool=await getCmsPool()
     return rows(pool,`SELECT a.id,a.slug,a.name,a.short_name,a.organization,a.category_id AS category,a.description,a.address,a.map_query,a.operating_hours,a.advertised_response_time,a.emergency_service,a.featured,a.display_order,

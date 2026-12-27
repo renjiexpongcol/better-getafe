@@ -24,7 +24,7 @@ import { installCitizenRoutes } from './src/services/citizenRoutes.js';
 import { homepageMetadata, isKnownRoute } from './src/services/homepageMetadata.js';
 import { applyPageContent, createPageContent } from './src/services/pageContent.js';
 import { preferredPath, samePath } from './src/services/pageRedirects.js';
-import { getPublicOfficials } from './src/services/directoryRoutes.js';
+import { getPublicOfficials, municipalOfficials } from './src/services/directoryRoutes.js';
 import { listPublicBroadcasts } from './src/services/streamingRoutes.js';
 import { articlePath } from '../src/seo/siteMetadata.js';
 import { safeReturnPath, loginDestination, resolvePostAuthDestination } from '../src/authNavigation.js';
@@ -86,6 +86,7 @@ import { publicCacheHeaders } from './src/services/publicCache.js';
 import { withRequestScope } from './src/services/requestScope.js';
 import { onResponseComplete } from './src/services/responseCompletion.js';
 import { retainBackgroundTask } from './src/services/backgroundTask.js';
+import { articlePages, indexNow, sectionPages } from './src/services/indexNow.js';
 import redis, { isRedisReady } from './src/infrastructure/redis/redisClient.js';
 import { redisKeys } from './src/infrastructure/redis/redisKeys.js';
 import { enqueueEmail, recoverEmailJobs, startEmailWorker, stopEmailWorker } from './src/services/redisInfrastructure.js';
@@ -144,6 +145,12 @@ const invalidatePublicNewsCaches = async () => {
     cacheService.invalidate('news-article-public'),
     cacheService.invalidate('notifications'),
   ]);
+};
+
+// The public page of each given article; drafts and scheduled posts have none.
+const pagesOfArticles = ids => async () => {
+  const wanted = new Set(ids.map(String));
+  return articlePages((await getNewsArticles()).filter(article => wanted.has(String(article.id))));
 };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -2624,6 +2631,7 @@ app.post("/api/news", admin, permission('content.news.manage'), async (req, res)
   await markAiContentPublished(req.body, article, req.admin.id);
   await invalidatePublicNewsCaches();
   kickNewsletterForPublishedArticle(article);
+  indexNow.announce([], pagesOfArticles([article.id]), sectionPages);
   res.status(201).json(await decorate(article));
 });
 
@@ -2656,11 +2664,14 @@ app.put("/api/news/:id", admin, permission('content.news.manage'), async (req, r
   if (req.body.category_id && !categories.some((category) => category.id === req.body.category_id)) {
     return res.status(422).json({ error: "The selected category does not exist." });
   }
+  const readPages = pagesOfArticles([req.params.id]);
+  const before = await indexNow.snapshot(readPages);
   const article = await updateNewsArticle(req.params.id, req.body);
   if (!article) return res.status(404).json({ error: "Article not found." });
   await markAiContentPublished(req.body, article, req.admin.id);
   await invalidatePublicNewsCaches();
   kickNewsletterForPublishedArticle(article);
+  indexNow.announce(before, readPages, sectionPages);
   res.json(await decorate(article));
 });
 
@@ -2691,8 +2702,11 @@ app.patch("/api/news/:id/draft", admin, permission('content.news.manage'), async
 });
 
 app.delete("/api/news/:id", admin, permission('content.news.manage'), async (req, res) => {
+  const readPages = pagesOfArticles([req.params.id]);
+  const before = await indexNow.snapshot(readPages);
   await deleteNewsArticle(req.params.id);
   await invalidatePublicNewsCaches();
+  indexNow.announce(before, readPages, sectionPages);
   res.status(204).end();
 });
 
@@ -2707,8 +2721,11 @@ app.post("/api/news/bulk", admin, permission('content.news.manage'), async (req,
         && ['title', 'excerpt', 'content'].some(field => !String(item[field] || '').trim()));
       if (incomplete.length) return res.status(422).json({ error: `Add a title, excerpt and content before publishing: ${incomplete.slice(0, 3).map(item => item.title?.trim() || 'Untitled draft').join(', ')}${incomplete.length > 3 ? ` and ${incomplete.length - 3} more` : ''}.` });
     }
+    const readPages = pagesOfArticles(ids);
+    const before = await indexNow.snapshot(readPages);
     const count = await bulkUpdateNewsArticles(ids, action);
     await invalidatePublicNewsCaches();
+    indexNow.announce(before, readPages, sectionPages);
     res.json({ count });
   } catch (e) {
     noteCause(e);
@@ -2827,7 +2844,7 @@ app.use('/uploads', (req, res, next) => {
 });
 app.use('/uploads', publicMediaAccess({ getMediaByStoragePath, validateObjectKey }));
 app.use('/uploads', express.static(path.resolve(config.values['storage.localPath'] || 'data/uploads')));
-const crawlableRoutes = ['/', '/info/about', '/accessibility', '/info/history', '/officials', '/departments', '/info/sitemap', '/contact', '/help', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/emergency-hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/services/tertiary-education-subsidy', '/weather', '/news', '/resolutions', '/data', '/data/barangays', '/data/datasets', '/data/municipal-data', '/live', '/live/schedule', '/live/archives', '/community/civictech', '/discover', '/events'];
+const crawlableRoutes = ['/', '/info/about', '/accessibility', '/officials', '/departments', '/info/sitemap', '/contact', '/help', '/legal', '/legal/privacy', '/legal/terms', '/legal/cookies', '/services', '/services/directory', '/barangays', '/emergency-hotlines', '/services/business-trade', '/services/certificates', '/services/education', '/services/health', '/services/tertiary-education-subsidy', '/weather', '/news', '/resolutions', '/data', '/data/barangays', '/data/datasets', '/data/municipal-data', '/live', '/live/schedule', '/live/archives', '/community/civictech', '/discover', '/events'];
 app.get('/sitemap.xml', async (req, res) => {
   // The canonical origin prevents a preview deployment from publishing a
   // sitemap of URLs on a hostname that must not be indexed.
@@ -2844,6 +2861,13 @@ app.get('/sitemap.xml', async (req, res) => {
   try {
     const { items } = await listDestinations({ limit: 1000 });
     entries.push(...items.filter((item) => item.slug).map((item) => ({ loc: `/discover/${encodeURIComponent(item.slug)}`, lastmod: item.updatedAt, priority: '0.6', changefreq: 'monthly' })));
+  } catch { /* Core routes stay available when the CMS cannot be read. */ }
+  try {
+    entries.push(...municipalOfficials(await getPublicOfficials()).map((item) => ({ loc: `/officials/${encodeURIComponent(item.slug)}`, priority: '0.5', changefreq: 'monthly' })));
+  } catch { /* Core routes stay available when the CMS cannot be read. */ }
+  try {
+    // Broadcasts shared by link only stay out of search.
+    entries.push(...(await listPublicBroadcasts()).filter((item) => item.visibility === 'public' && item.slug).map((item) => ({ loc: `/live/${encodeURIComponent(item.slug)}`, priority: '0.5', changefreq: 'monthly' })));
   } catch { /* Core routes stay available when the CMS cannot be read. */ }
   try {
     // Only published, non-future articles belong in the sitemap; this mirrors
@@ -2878,6 +2902,12 @@ app.get('/robots.txt', (req, res) => {
     '',
   ].join('\n'));
 });
+// Search engines read this file to confirm that IndexNow submissions come from
+// this website. Its name is the key, so it is not a fixed route.
+app.use((req, res, next) => {
+  if (!['GET', 'HEAD'].includes(req.method) || !indexNow.isKeyFile(req.path)) return next();
+  return res.type('text/plain').set({ 'Cache-Control': 'public, max-age=3600', 'X-Robots-Tag': 'noindex' }).send(indexNow.key());
+});
 // server/index.js lives one directory below the Vite output directory in
 // both the repository and the production image.
 const distDirectory = path.resolve(__dirname, '..', 'dist');
@@ -2900,7 +2930,8 @@ app.use((req, res, next) => {
 });
 
 app.use((req, res, next) => {
-  if (/^\/(auth|app|admin)(\/|$)/.test(req.path)) res.set('X-Robots-Tag', 'noindex, nofollow');
+  // A preview deployment can have its own domain, and must not be indexed there.
+  if (process.env.VERCEL_ENV === 'preview' || /^\/(auth|app|admin)(\/|$)/.test(req.path)) res.set('X-Robots-Tag', 'noindex, nofollow');
   next();
 });
 app.use((req, res, next) => {
@@ -2923,8 +2954,13 @@ app.use('/assets', express.static(path.join(distDirectory, 'assets'), {
 const pageContent = createPageContent({ getNewsArticles, getBarangays: async () => sanitizeBarangays(await getBarangays()), listDepartments, listDestinations, findLegacyDestination, getOfficials: () => getPublicOfficials(), listBroadcasts: listPublicBroadcasts });
 // Permanent for search engines, but never stored by a browser: a post can move
 // between News and Events, and a stored redirect could then loop.
-const redirectPage = (req, res, target) => res.set('Cache-Control', 'no-store').redirect(308, target + (req.originalUrl.match(/\?.*$/)?.[0] || ''));
+const redirectPage = (req, res, target) => {
+  // The query belongs before the section name, as in /info/about?lang=en#history.
+  const [pathname, section] = target.split('#');
+  res.set('Cache-Control', 'no-store').redirect(308, pathname + (req.originalUrl.match(/\?.*$/)?.[0] || '') + (section ? `#${section}` : ''));
+};
 const renderDocument = async (req, res, next, pathname, status = 200) => {
+  indexNow.kick();
   try {
     const html = await (await import('node:fs/promises')).readFile(path.join(distDirectory, 'index.html'), 'utf8');
     const settings = Object.fromEntries(publicConfigKeys.map(key => [key, config.get(key)]));

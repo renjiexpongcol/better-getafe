@@ -7,6 +7,20 @@ import { getCmsPool } from './database.js'
 import crypto from 'node:crypto'
 import { cacheService } from './cacheService.js'
 import { publicCacheHeaders } from './publicCache.js'
+import { indexNow } from './indexNow.js'
+
+// The public page that shows each piece of managed content.
+const contentPaths = {
+  home: '/', help: '/help', hotlines: '/emergency-hotlines',
+  'page-certificates': '/services/certificates', 'page-health': '/services/health', 'page-education': '/services/education', 'page-barangay-clearance': '/services/barangay-clearance',
+  'page-privacy': '/legal/privacy', 'page-terms': '/legal/terms', 'page-cookies': '/legal/cookies',
+}
+// These pages always exist; unpublishing only returns them to their standard text.
+const publishedPage = async (repository, key) => {
+  if (!contentPaths[key]) return []
+  const item = await repository.find(key)
+  return [{ path: contentPaths[key], content: item && [item.title, item.content] }]
+}
 
 const kinds = new Set(['page','hotlines','navigation','actions','home','help'])
 const keyPattern = /^[a-z0-9][a-z0-9-]{0,119}$/
@@ -134,8 +148,11 @@ export function registerManagedContentRoutes(app, { admin, permission, repositor
       await cacheService.invalidate(`managed-content-${handbookKey}`)
       return res.json({ item: await decorateHandbook(item) })
     }
+    const readPage = () => publishedPage(repository, req.params.key)
+    const before = await indexNow.snapshot(readPage)
     const item = await repository.save(req.params.key, data, actorId)
     await cacheService.invalidate(`managed-content-${req.params.key}`)
+    indexNow.announce(before, readPage)
     const pool = await getCmsPool()
     const generatedId = String(req.body?.ai_generation_id || '')
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generatedId)
