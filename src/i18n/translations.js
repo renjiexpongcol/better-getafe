@@ -4,7 +4,9 @@ const english = {
     dashboard: 'Dashboard', browseServices: 'Browse Services', applications: 'My Applications',
     appointments: 'Appointments', documents: 'My Documents', payments: 'Payments', help: 'Help & Support',
   },
-  account: { myAccount: 'My Account', requests: 'My Requests', settings: 'Settings', signOut: 'Sign out' },
+  account: { myAccount: 'My Account', requests: 'My Requests', settings: 'Settings', signOut: 'Sign out', signingOut: 'Signing out…',
+    manage: 'Manage account', compactLists: 'Compact lists', on: 'On', off: 'Off', shortcuts: 'Keyboard shortcuts', shortcutsHelp: 'Use these keys anywhere in the portal.',
+    searchKey: 'Go to search', shortcutsKey: 'Open this list', arrowKeys: 'Move through the account menu', escapeKey: 'Close a menu or window' },
   settings: {
     title: 'Account settings', description: 'Manage your resident account preferences.', categories: 'Settings categories',
     account: 'Account', accountDescription: 'Profile and personal info', security: 'Security', securityDescription: 'Password and access',
@@ -34,7 +36,9 @@ const cebuano = {
     dashboard: 'Dashboard', browseServices: 'Tan-awa ang mga Serbisyo', applications: 'Akong mga Aplikasyon',
     appointments: 'Mga Appointment', documents: 'Akong mga Dokumento', payments: 'Mga Bayranan', help: 'Tabang ug Suporta',
   },
-  account: { myAccount: 'Akong Account', requests: 'Akong mga Hangyo', settings: 'Mga Setting', signOut: 'Paggawas' },
+  account: { myAccount: 'Akong Account', requests: 'Akong mga Hangyo', settings: 'Mga Setting', signOut: 'Paggawas', signingOut: 'Naggawas…',
+    manage: 'Pamahalaa ang account', compactLists: 'Hugot nga mga lista', on: 'On', off: 'Off', shortcuts: 'Mga keyboard shortcut', shortcutsHelp: 'Magamit kini nga mga key bisan asa sa portal.',
+    searchKey: 'Adto sa pagpangita', shortcutsKey: 'Ablihi kini nga lista', arrowKeys: 'Lihok sa account menu', escapeKey: 'Isira ang menu o window' },
   settings: {
     title: 'Mga Setting sa Account', description: 'Pamahalaa ang mga gusto sa imong resident account.', categories: 'Mga kategorya sa setting',
     account: 'Account', accountDescription: 'Profile ug personal nga impormasyon', security: 'Seguridad', securityDescription: 'Password ug access',

@@ -1,12 +1,13 @@
 import { lazy, Suspense, useState } from 'react'
 import {
   Activity as ActivityIcon, Archive, ArrowLeft, Bell, BookOpen, Building2, CalendarDays, ChevronDown, ClipboardCheck,
-  ClipboardList, FileText, GraduationCap, LayoutDashboard, LogOut, Mail, Menu, Presentation, Settings, ShieldCheck,
+  ClipboardList, FileText, GraduationCap, LayoutDashboard, Mail, Menu, Presentation, ShieldCheck,
   UserCog, UserRound, Users,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ModalDialog from '../../components/ModalDialog.jsx'
 import StableAvatar from '../../components/StableAvatar.jsx'
+import AccountMenu from '../../components/AccountMenu.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { Accounts, Activity, Departments, Roles, System } from '../../components/school/SchoolAdmin.jsx'
 import { Catalog, Grading, Learner, Records, Requests, SchoolNotices, Teacher } from '../../components/school/SchoolAcademic.jsx'
@@ -91,42 +92,16 @@ function SchoolNavigation({ groups,tab,onSelect }) {
   </>
 }
 
-function WorkspaceAccount({ user,roleName,backPath,settingsPath,logout }) {
-  const [pending,setPending] = useState(false)
-  const [error,setError] = useState('')
+function WorkspaceAccount({ user,backPath,settingsPath,logout }) {
   const name = user.name?.trim() || user.email || 'Account'
   const initials = name.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase()
 
-  async function signOut() {
-    setPending(true)
-    setError('')
-    const result = await logout()
-    if (!result.ok) {
-      setError(result.error)
-      setPending(false)
-    }
-  }
-
-  return <>
-    <button type="button" className="school-account-trigger" popoverTarget="school-account-actions" data-icon-button="ghost"
-      aria-label={`Account options for ${name}`}>
-      <span className="school-account-avatar" aria-hidden="true"><StableAvatar src={user.avatar_url} initials={initials} /></span>
-      <span className="school-account-name">{name}</span>
-      <ChevronDown size={15} aria-hidden="true" />
-    </button>
-    <div className="school-account-popover" id="school-account-actions" popover="auto">
-      <div className="school-account-identity">
-        <strong>{name}</strong>
-        <span>{roleName}</span>
-      </div>
-      {backPath && <Link className="school-account-back" to={backPath}><ArrowLeft size={17} aria-hidden="true" />Better Getafe</Link>}
-      {settingsPath && <Link to={settingsPath}><Settings size={17} aria-hidden="true" />Account settings</Link>}
-      <button type="button" onClick={signOut} disabled={pending}>
-        <LogOut size={17} aria-hidden="true" />{pending ? 'Signing out…' : 'Sign out'}
-      </button>
-      {error && <p role="alert" className="school-error">{error}</p>}
-    </div>
-  </>
+  return <AccountMenu name={name} detail={user.email} label={`Account options for ${name}`} buttonClassName="school-account-trigger"
+    back={backPath && { to:backPath,label:'Better Getafe' }} manage={settingsPath && { to:settingsPath }} onSignOut={logout}>
+    <span className="school-account-avatar" aria-hidden="true"><StableAvatar src={user.avatar_url} initials={initials} /></span>
+    <span className="school-account-name">{name}</span>
+    <ChevronDown size={15} aria-hidden="true" />
+  </AccountMenu>
 }
 
 function Workspace({ workspace,roleId,setRoleId,change,revision,backPath,accountControls }) {
@@ -273,7 +248,7 @@ export default function School() {
   if (!showSecurity && workspace?.role) return <main className="school-page">
     <Workspace key={workspace.role.id} workspace={workspace} roleId={roleId} setRoleId={setRoleId} backPath={backPath}
       change={(resource,body) => change(resource,body,workspace.role.id)} revision={revision}
-      accountControls={<WorkspaceAccount user={user} roleName={workspace.role.name} backPath={backPath} settingsPath={settingsPath} logout={logout} />}/>
+      accountControls={<WorkspaceAccount user={user} backPath={backPath} settingsPath={settingsPath} logout={logout} />}/>
   </main>
   return <main className="school-page">
     <header className="school-header">

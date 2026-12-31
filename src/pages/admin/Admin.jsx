@@ -39,6 +39,7 @@ import { getProtectedRouteState } from '../../routeConfig';
 import { roleLabels } from '../../components/roleLabels';
 import { ModuleAccessDeniedPage, ModuleNotFoundPage } from "../../components/RouteStatusPages";
 import StableAvatar from "../../components/StableAvatar";
+import AccountMenu from "../../components/AccountMenu";
 import SecureAdminAvatar from "../../components/SecureAdminAvatar";
 import { invalidateCachedPrefix } from "../../services/requestCache";
 import { adminLocation, adminNavigationFor, adminSectionOf, ADMIN_MODULE_PATHS, getAdminActiveModule, ROUTES } from "../../routeRegistry";
@@ -376,7 +377,6 @@ export default function Admin() {
   const routeAuthorized = hasModulePermission(requestedModuleAccess, user);
   const canViewAccess = hasPermission(user, 'users.view');
   const token = true;
-  const accountMenuRef = useRef(null);
   const mediaTriggerRef = useRef(null);
   const navigationRef = useRef(null), mainRef = useRef(null), navigationTriggerRef = useRef(null);
   const accountButtonRef = useRef(null);
@@ -417,11 +417,6 @@ export default function Admin() {
       setAvatarBusy(false);
     }
   };
-  useEffect(() => {
-    const dismiss = event => { if (!accountMenuRef.current?.contains(event.target)) setProfileMenuOpen(false); };
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, []);
   const [articles, setArticles] = useState([]),
     [newsLoading, setNewsLoading] = useState(false),
     [newsError, setNewsError] = useState(''),
@@ -453,7 +448,6 @@ export default function Admin() {
      [selectedMedia, setSelectedMedia] = useState([]),
      [mediaDetails, setMediaDetails] = useState(null),
      [adminSearch, setAdminSearch] = useState(""),
-    [profileMenuOpen, setProfileMenuOpen] = useState(false),
     [mobileSidebarOpen, setMobileSidebarOpen] = useState(false),
     [newsMediaUpload, setNewsMediaUpload] = useState(''),
     [newsMediaError, setNewsMediaError] = useState(''),
@@ -468,7 +462,7 @@ export default function Admin() {
      [brokenGalleryImages, setBrokenGalleryImages] = useState({});
   const newsContentRef = useRef(null);
   useEffect(() => {
-    const onEscape = event => { if (event.key === 'Escape') { setMobileSidebarOpen(false); setProfileMenuOpen(false); if (accountMenuRef.current?.contains(document.activeElement)) accountButtonRef.current?.focus(); } };
+    const onEscape = event => { if (event.key === 'Escape') { setMobileSidebarOpen(false); } };
     window.addEventListener('keydown', onEscape);
     return () => { window.removeEventListener('keydown', onEscape); };
   }, []);
@@ -1173,7 +1167,6 @@ export default function Admin() {
   const matchingTools = adminToolQuery ? adminTools.filter(({ name, find = '' }) => `${name} ${find}`.toLowerCase().includes(adminToolQuery)) : [];
 
   const selectTab = (key) => {
-    setProfileMenuOpen(false);
     navigate(ADMIN_MODULE_PATHS[key] || ROUTES.admin.root);
     setMobileSidebarOpen(false);
   };
@@ -1182,14 +1175,18 @@ export default function Admin() {
       {mobileSidebarOpen && <button className="portal-scrim" aria-label="Close navigation" onClick={() => setMobileSidebarOpen(false)}/>}
       <aside ref={navigationRef} role={mobileSidebarOpen ? 'dialog' : undefined} aria-modal={mobileSidebarOpen || undefined} className={`citizen-sidebar ${mobileSidebarOpen ? 'open' : ''}`} aria-label="Admin navigation" id="cms-navigation">
         <div className="citizen-sidebar-brand"><img src="/assets/getafe-seal.png" alt="Municipality of Getafe seal"/><span>ADMIN PORTAL<small>Municipality of Getafe</small></span></div>
-        <nav className="portal-nav">{navigationGroups.map(({ group, sections }) => <div key={group}><small>{group}</small>{sections.map(({ id: key, label, target }) => { const Icon = navigationIcons[key] || FileText; const active = activeSectionId === key; return <Link to={ADMIN_MODULE_PATHS[target]} className={active ? 'portal-nav-item active' : 'portal-nav-item'} aria-current={active ? 'page' : undefined} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }} key={key}><Icon size={17}/>{label}</Link>; })}</div>)}{readOnlyTester && <div><small>Public website</small>{[['content','/news','Browse news'],['services','/services','Municipal services'],['directory','/barangays','Barangay directory'],['public_data','/data','Open data']].filter(([module]) => user.qaModules?.includes(module)).map(([module,path,label]) => <NavLink key={module} to={path} className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}>{label}</NavLink>)}</div>}{!readOnlyTester && <div><small>Staff workspace</small><NavLink to="/app/staff/e-requests" className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setProfileMenuOpen(false); setMobileSidebarOpen(false); }}><ClipboardList size={17}/>E-service requests</NavLink></div>}</nav>
+        <nav className="portal-nav">{navigationGroups.map(({ group, sections }) => <div key={group}><small>{group}</small>{sections.map(({ id: key, label, target }) => { const Icon = navigationIcons[key] || FileText; const active = activeSectionId === key; return <Link to={ADMIN_MODULE_PATHS[target]} className={active ? 'portal-nav-item active' : 'portal-nav-item'} aria-current={active ? 'page' : undefined} onClick={() => { setMobileSidebarOpen(false); }} key={key}><Icon size={17}/>{label}</Link>; })}</div>)}{readOnlyTester && <div><small>Public website</small>{[['content','/news','Browse news'],['services','/services','Municipal services'],['directory','/barangays','Barangay directory'],['public_data','/data','Open data']].filter(([module]) => user.qaModules?.includes(module)).map(([module,path,label]) => <NavLink key={module} to={path} className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setMobileSidebarOpen(false); }}>{label}</NavLink>)}</div>}{!readOnlyTester && <div><small>Staff workspace</small><NavLink to="/app/staff/e-requests" className={({ isActive }) => isActive ? 'portal-nav-item active' : 'portal-nav-item'} onClick={() => { setMobileSidebarOpen(false); }}><ClipboardList size={17}/>E-service requests</NavLink></div>}</nav>
       </aside>
       <section ref={mainRef} className="citizen-main">
         <header className="citizen-topbar"><div className="portal-breadcrumb"><button ref={navigationTriggerRef} className="citizen-menu-toggle" onClick={() => setMobileSidebarOpen(true)} aria-label="Open navigation" aria-expanded={mobileSidebarOpen} data-icon-button="ghost"><Menu size={21}/></button></div>
           <div className="citizen-top-actions">
             <div className="portal-service-search-compact admin-toolbar-search"><label htmlFor="admin-search">Search admin tools</label><div className="portal-search-input"><Search size={18} aria-hidden="true"/><input id="admin-search" type="search" placeholder="Search admin tools…" value={adminSearch} onChange={event => setAdminSearch(event.target.value)}/></div>{adminSearch.trim() && <div className="portal-popover">{matchingTools.map(({ module, name }) => <button type="button" key={module} onClick={() => { selectTab(module); setAdminSearch(''); }}>{name}</button>)}{!matchingTools.length && <p>No matching tools.</p>}</div>}</div>
             {readOnlyTester && <span className="qa-role-badge"><ShieldCheck size={14}/>QA Tester</span>}
-            <div className="portal-popover-anchor" ref={accountMenuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileMenuOpen(false); }}><button ref={accountButtonRef} type="button" className="citizen-profile-button" aria-label="Open account menu" aria-expanded={profileMenuOpen} aria-haspopup="menu" aria-controls={profileMenuOpen ? 'admin-account-menu' : undefined} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setProfileMenuOpen(true); requestAnimationFrame(() => accountMenuRef.current?.querySelector('[role="menuitem"]')?.focus()); } }} onClick={() => setProfileMenuOpen(value => !value)}><SecureAdminAvatar className="citizen-avatar" src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} onFailure={() => setAvatarBroken(true)} /><b>{user.name}</b><ChevronDown size={15}/></button>{profileMenuOpen && <div id="admin-account-menu" className="portal-popover portal-profile-menu" role="menu" aria-label="Account" onKeyDown={event => { const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')]; const index = items.indexOf(document.activeElement); let next; if (event.key === 'ArrowDown') next = (index + 1) % items.length; else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = items.length - 1; if (next !== undefined) { event.preventDefault(); items[next].focus(); } }}>{!readOnlyTester && <><button role="menuitem" onClick={() => { setProfileMenuOpen(false); setAccountOpen(true); }}><UserRound size={15}/>My Account</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); selectTab('settings'); }}><SettingsIcon size={15}/>Settings</button></>}<button role="menuitem" onClick={async () => { setProfileMenuOpen(false); const result = await logout(); if (result.ok) navigate('/auth/login', { replace: true }); else setNotice(result.error); }}><LogOut size={15}/>Sign out</button></div>}</div>
+            <AccountMenu name={user.name} detail={user.email} buttonRef={accountButtonRef} searchId="admin-search"
+              manage={readOnlyTester ? null : { onClick: () => setAccountOpen(true) }}
+              onSignOut={async () => { const result = await logout(); if (result.ok) navigate('/auth/login', { replace: true }); return result; }}>
+              <SecureAdminAvatar className="citizen-avatar" src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} onFailure={() => setAvatarBroken(true)} /><b>{user.name}</b><ChevronDown size={15}/>
+            </AccountMenu>
           </div>
         </header>
         <div className="cms-main citizen-content" id="admin-content">

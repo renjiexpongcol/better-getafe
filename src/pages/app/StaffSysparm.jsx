@@ -1,7 +1,7 @@
 import { StaffOperationsDashboard, StaffApplicationsQueue } from '../../components/StaffOperations'
 const StaffAccount = lazy(() => import('../../components/StaffAccount'))
 import { lazy, useEffect, useRef, useState } from 'react'
-import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, LogOut, Menu, ShieldCheck, Radio } from 'lucide-react'
+import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, Menu, ShieldCheck, Radio } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { requestJson } from '../../services/apiTransport'
 import { MAX_UPLOAD_BYTES, UPLOAD_TIMEOUT_MS } from '../../services/uploadLimits'
@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext'
 import { resolveModuleAccess } from '../../applicationModuleRegistry'
 import { ModuleAccessDeniedPage, ModuleNotFoundPage } from '../../components/RouteStatusPages'
 import StableAvatar from '../../components/StableAvatar'
+import AccountMenu from '../../components/AccountMenu'
 import './StaffSysparm.css'
 import './StaffHeader.css'
 import './StaffRequestModal.css'
@@ -33,10 +34,8 @@ export default function StaffSysparm() {
   const moduleAccess = resolveModuleAccess('staff', objectId, user)
   const can = permission => hasPermission(user, permission)
   const navigate = useNavigate()
-  const operationRef = useRef(false), sidebarRef = useRef(null), menuRef = useRef(null), profileRef = useRef(null)
+  const operationRef = useRef(false), sidebarRef = useRef(null), menuRef = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [profileOpen, setProfileOpen] = useState(false)
-  const [error, setError] = useState('')
   const [selectedRequest, setSelectedRequest] = useState(null)
   const [requestLoading, setRequestLoading] = useState(false)
   const [requestError, setRequestError] = useState('')
@@ -61,7 +60,7 @@ export default function StaffSysparm() {
       .finally(() => { if (!controller.signal.aborted) setRequestLoading(false) })
     return () => controller.abort()
   }, [routeState?.recordId, objectId, moduleAccess.state, user.id])
-  useEffect(() => { setMenuOpen(false); setProfileOpen(false) }, [location.pathname])
+  useEffect(() => { setMenuOpen(false) }, [location.pathname])
   useEffect(() => {
     if (!menuOpen) return
     const sidebar = sidebarRef.current, main = document.querySelector('.staff-main'), previous = document.body.style.overflow
@@ -78,13 +77,6 @@ export default function StaffSysparm() {
     document.addEventListener('keydown', keydown)
     return () => { document.removeEventListener('keydown', keydown); document.body.style.overflow = previous; if (main) main.inert = false; menuRef.current?.focus() }
   }, [menuOpen])
-  useEffect(() => {
-    if (!profileOpen) return
-    const outside = event => { if (!profileRef.current?.contains(event.target)) setProfileOpen(false) }
-    const escape = event => { if (event.key === 'Escape') { setProfileOpen(false); profileRef.current?.querySelector('button')?.focus() } }
-    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
-  }, [profileOpen])
   const closeRequest = () => { if (!operationRef.current) { setSelectedRequest(null); setFulfillmentOpen(false); navigate(ROUTES.staff.requests) } }
 
   const saveRequest = async event => {
@@ -146,7 +138,8 @@ export default function StaffSysparm() {
 
   const signOut = async () => {
     const result = await logout()
-    if (result.ok) navigate('/auth/login', { replace: true }); else setError(result.error)
+    if (result.ok) navigate('/auth/login', { replace: true })
+    return result
   }
 
   if (!routeState || moduleAccess.state === 'not-found') return <main className="staff-workspace"><ModuleNotFoundPage home={ROUTES.staff.root} /></main>
@@ -180,11 +173,12 @@ export default function StaffSysparm() {
           <div className="staff-top-actions">
             {can('help.view') && <Link className="staff-icon-button" to={ROUTES.staff.help} aria-label="Help and support" data-icon-button="ghost"><CircleHelp size={18}/></Link>}
             {can('notifications.view') && <Link className="staff-icon-button" to={ROUTES.staff.notifications} aria-label="Notifications" data-icon-button="ghost"><Bell size={18}/></Link>}
-            <div ref={profileRef} className="staff-profile-wrap"><button type="button" className="citizen-profile-button" data-icon-button="ghost" aria-label="Open account menu" aria-haspopup="menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(current => !current)}><StableAvatar className="citizen-avatar" src={user?.avatar_url} initials={(user?.name || 'Staff').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()} /><b>{user?.name || 'Municipal staff'}</b><ChevronDown size={15}/></button>{profileOpen && <div className="portal-popover portal-profile-menu" role="menu" aria-label="Account"><div className="staff-account-summary"><strong>{user?.name || 'Municipal staff'}</strong><small>{user?.email || 'Staff account'}{user?.eid ? ` · EID ${user.eid}` : ''}</small></div><Link role="menuitem" to={ROUTES.staff.profile} onClick={() => setProfileOpen(false)}>My profile</Link><Link role="menuitem" to={ROUTES.staff.security} onClick={() => setProfileOpen(false)}>Account security</Link><button type="button" role="menuitem" onClick={signOut}><LogOut size={15}/>Sign out</button></div>}</div>
+            <AccountMenu name={user?.name || 'Municipal staff'} detail={user?.email} manage={{ to: ROUTES.staff.profile }} onSignOut={signOut}>
+              <StableAvatar className="citizen-avatar" src={user?.avatar_url} initials={(user?.name || 'Staff').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()} /><b>{user?.name || 'Municipal staff'}</b><ChevronDown size={15}/>
+            </AccountMenu>
           </div>
         </header>
         <div className="staff-content">
-          {error && <div className="staff-error" role="alert">{error}</div>}
           {objectId === 'e-service-requests' ? <StaffEservices /> : objectId === 'streaming' ? <StreamingWorkspace user={user}/> : ['profile','security'].includes(objectId) ? <StaffAccount module={objectId}/> : ['notifications','help'].includes(objectId) ? <StaffUtilityPages module={objectId}/> : objectId === 'dashboard' ? <StaffOperationsDashboard/> : <StaffApplicationsQueue/>}
           {selectedRequest && <StaffRequestModal selectedRequest={selectedRequest} requestLoading={requestLoading} requestStatus={requestStatus} setRequestStatus={setRequestStatus} requestNote={requestNote} setRequestNote={setRequestNote} requestError={requestError} requestNotice={requestNotice} savingRequest={savingRequest||assigningRequest} onAssignmentBusy={busy=>{operationRef.current=busy;setAssigningRequest(busy)}} closeRequest={closeRequest} saveRequest={saveRequest} requestFile={requestFile} setRequestFile={setRequestFile} uploadingFile={uploadingFile} uploadRequestFile={uploadRequestFile} canUpdate={can('requests.update')} requestVisibility={requestVisibility} setRequestVisibility={setRequestVisibility} canAssign={can('requests.assign')} canApprove={can('documents.approve')} canComplete={can('requests.complete')&&can('requests.close')} onAssigned={updated=>{if(currentRecordRef.current===updated.id)setSelectedRequest(updated)}} canUpload={can('documents.process')}/>}
           {fulfillmentOpen && selectedRequest && <FulfillmentNoteModal previousStatus={selectedRequest.status || 'submitted'} nextStatus={requestStatus} onClose={() => setFulfillmentOpen(false)} onConfirm={confirmFulfillment} saving={savingRequest} error={fulfillmentError}/>} 
