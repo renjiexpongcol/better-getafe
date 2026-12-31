@@ -75,11 +75,7 @@ export function createNewsletterDelivery({
         await connection.beginTransaction();
         const exists = await tableRepository(connection, 'newsletter_campaigns').find({ select: ['id'], where: { source_article_id: article.id }, lock: true });
         if (exists.length) { await connection.commit(); continue; }
-        const [created] = await connection.execute(`INSERT INTO newsletter_campaigns
-          (id,campaign_type,source_article_id,title,subject,excerpt,featured_image,source_url,status,created_by,metadata)
-          VALUES(?,?,?,?,?,?,?,?, 'queued',NULL,?::jsonb)
-          ON CONFLICT(source_article_id) WHERE source_article_id IS NOT NULL DO NOTHING RETURNING id`,
-        [campaignId, kind, article.id, article.title, message.subject, article.excerpt || '', imageUrl, readUrl, JSON.stringify({ publishedAt: article.published_at })]);
+        const created = await tableRepository(connection, 'newsletter_campaigns').insert({ id: campaignId, campaign_type: kind, source_article_id: article.id, title: article.title, subject: message.subject, excerpt: article.excerpt || '', featured_image: imageUrl, source_url: readUrl, status: 'queued', created_by: null, metadata: JSON.stringify({ publishedAt: article.published_at }) }, { conflict: ['source_article_id'], conflictWhere: sqlText`source_article_id IS NOT NULL`, returning: ['id'] });
         if (!created.length) { await connection.commit(); continue; }
         await tableRepository(connection, 'newsletter_audit_log').insert({ id: createId(), event: 'campaign.created', campaign_id: campaignId, details: JSON.stringify({ type: kind, articleId: article.id }) });
         await connection.commit();
@@ -112,11 +108,7 @@ export function createNewsletterDelivery({
       const connection = await portal.getConnection();
       try {
         await connection.beginTransaction();
-        const [created] = await connection.execute(`INSERT INTO newsletter_campaigns
-          (id,campaign_type,source_article_id,title,subject,excerpt,source_url,status,metadata)
-          VALUES(?,'emergency',?,?,?,?,?,'queued',?::jsonb)
-          ON CONFLICT(source_article_id) WHERE source_article_id IS NOT NULL DO NOTHING RETURNING id`,
-        [id, `emergency:${banner.id}`, title, message.subject, excerpt, readUrl, JSON.stringify({ bannerId: banner.id, severity: banner.severity, startsAt: banner.starts_at })]);
+        const created = await tableRepository(connection, 'newsletter_campaigns').insert({ id, campaign_type: 'emergency', source_article_id: `emergency:${banner.id}`, title, subject: message.subject, excerpt, source_url: readUrl, status: 'queued', metadata: JSON.stringify({ bannerId: banner.id, severity: banner.severity, startsAt: banner.starts_at }) }, { conflict: ['source_article_id'], conflictWhere: sqlText`source_article_id IS NOT NULL`, returning: ['id'] });
         if (!created.length) { await connection.commit(); continue; }
         await tableRepository(connection, 'newsletter_audit_log').insert({ id: createId(), event: 'emergency_advisory.queued', campaign_id: id, details: JSON.stringify({ bannerId: banner.id, severity: banner.severity }) });
         await connection.commit();

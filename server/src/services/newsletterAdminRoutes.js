@@ -88,11 +88,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
 
   app.get('/api/admin/newsletter/campaigns', ...guard, handle(async (req, res) => {
     const limit = bounded(req.query.limit, 50, 100);
-    const [items] = await (await getPortalPool()).execute(`SELECT c.id,c.campaign_type,c.title,c.subject,c.excerpt,c.featured_image,c.source_url,c.scheduled_at,c.status,c.created_at,c.sent_at,
-      COUNT(d.id)::int AS recipient_count,COUNT(d.id) FILTER(WHERE d.status='sent')::int AS delivered_count,
-      COUNT(d.id) FILTER(WHERE d.status='failed')::int AS failed_count
-      FROM newsletter_campaigns c LEFT JOIN newsletter_deliveries d ON d.campaign_id=c.id
-      GROUP BY c.id ORDER BY c.created_at DESC LIMIT ?`, [limit]);
+    const items = await tableRepository(await getPortalPool(), 'newsletter_campaigns').find({ as: 'c', select: [sqlText`c.id`, sqlText`c.campaign_type`, sqlText`c.title`, sqlText`c.subject`, sqlText`c.excerpt`, sqlText`c.featured_image`, sqlText`c.source_url`, sqlText`c.scheduled_at`, sqlText`c.status`, sqlText`c.created_at`, sqlText`c.sent_at`, sqlText`COUNT(d.id)::int AS recipient_count`, sqlText`COUNT(d.id) FILTER(WHERE d.status='sent')::int AS delivered_count`, sqlText`COUNT(d.id) FILTER(WHERE d.status='failed')::int AS failed_count`], join: [{ left: 'newsletter_deliveries', as: 'd', on: sqlText`d.campaign_id=c.id` }], group: sqlText`c.id`, order: sqlText`c.created_at DESC`, take: limit });
     res.json({ items });
   }));
 

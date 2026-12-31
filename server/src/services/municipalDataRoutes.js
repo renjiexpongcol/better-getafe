@@ -85,12 +85,7 @@ async function publicOverview() {
   const entity = entityRows[0]
   if (!entity) throw new Error('The published Getafe municipal profile is not available yet.')
   const barangayRows = await tableRepository(pool, 'geo_entities').find({ select: [sqlText`COUNT(*)::int AS count`], where: { entity_type: 'barangay', parent_id: entity.id, status: 'active' } })
-  const [observationRows] = await pool.execute(`SELECT DISTINCT ON (observation.field_key,observation.reference_period)
-      observation.field_key,observation.value,observation.reference_period,observation.source_key,source.name AS source_name,
-      observation.source_url,observation.source_version,observation.published_on,observation.published_at,observation.license_name
-    FROM geo_data_observations observation JOIN geo_data_sources source USING(source_key)
-    WHERE observation.entity_id=? AND observation.status='published' AND observation.field_key <> 'contact_information'
-    ORDER BY observation.field_key,observation.reference_period,observation.created_at DESC`, [entity.id])
+  const observationRows = await tableRepository(pool, 'geo_data_observations').find({ as: 'observation', select: [sqlText`observation.field_key`, sqlText`observation.value`, sqlText`observation.reference_period`, sqlText`observation.source_key`, sqlText`source.name AS source_name`, sqlText`observation.source_url`, sqlText`observation.source_version`, sqlText`observation.published_on`, sqlText`observation.published_at`, sqlText`observation.license_name`], join: [{ inner: 'geo_data_sources', as: 'source', on: sqlText`observation.source_key = source.source_key` }], distinct: sqlText`observation.field_key,observation.reference_period`, where: [sqlText`observation.entity_id=${entity.id}`, sqlText`observation.status='published'`, sqlText`observation.field_key <> 'contact_information'`], order: sqlText`observation.field_key,observation.reference_period,observation.created_at DESC` })
   return { municipality: { name: entity.name, province: entity.properties?.province || null, region: entity.properties?.region || null, psgcCode: entity.official_code, latitude: entity.latitude, longitude: entity.longitude }, barangayCount: Number(barangayRows[0]?.count || 0), observations: observationRows, updatedAt: entity.updated_at, limitations: ['Figures without a verified published observation are omitted. Map coordinates are omitted until an authorized source is recorded.'] }
 }
 
@@ -122,16 +117,13 @@ async function publishContribution(connection, submission, actorId) {
   const conflicts = []
   for (const [field, value] of fields) {
     if (!entityId) continue
-    const [existing] = await connection.execute(`SELECT observation.id,observation.value,source.authority_rank FROM geo_data_observations observation
-      JOIN geo_data_sources source USING(source_key) WHERE observation.entity_id=? AND observation.field_key=?
-        AND observation.status='published' AND source.authority_rank < 6 ORDER BY source.authority_rank,observation.created_at DESC LIMIT 1`, [entityId, field])
+    const existing = await tableRepository(connection, 'geo_data_observations').find({ as: 'observation', select: [sqlText`observation.id`, sqlText`observation.value`, sqlText`source.authority_rank`], join: [{ inner: 'geo_data_sources', as: 'source', on: sqlText`observation.source_key = source.source_key` }], where: [sqlText`observation.entity_id=${entityId}`, sqlText`observation.field_key=${field}`, sqlText`observation.status='published'`, sqlText`source.authority_rank < 6`], order: sqlText`source.authority_rank,observation.created_at DESC`, take: 1 })
     if (existing.length && JSON.stringify(existing[0].value) !== JSON.stringify(value)) {
       conflicts.push({ field, existingId: existing[0].id, existingValue: existing[0].value, incomingValue: value })
     }
   }
   if (conflicts.length) {
-    for (const conflict of conflicts) await connection.execute(`INSERT INTO geo_data_conflicts(entity_id,field_key,existing_observation_id,existing_value,incoming_value,incoming_submission_id,status)
-      VALUES(?,?,?,?,?,?,'open') ON CONFLICT DO NOTHING`, [entityId, conflict.field, conflict.existingId, JSON.stringify(conflict.existingValue), JSON.stringify(conflict.incomingValue), submission.id])
+    for (const conflict of conflicts) await tableRepository(connection, 'geo_data_conflicts').insert({ entity_id: entityId, field_key: conflict.field, existing_observation_id: conflict.existingId, existing_value: JSON.stringify(conflict.existingValue), incoming_value: JSON.stringify(conflict.incomingValue), incoming_submission_id: submission.id, status: 'open' }, { conflict: true })
     return { entityId, conflict: conflicts.map(item => item.field).join(',') }
   }
   if (createsPlace) {
@@ -179,11 +171,9 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         const barangay = await tableRepository(pool, 'psgc_barangay_reference').find({ select: ['psgc_code', 'correspondence_code', 'area_name', 'geographic_level', 'urban_rural', 'old_name', 'source_version', 'population_data', 'synced_at'], where: { psgc_code: code, municipality_code: '0701226000' } })
         return barangay.length ? sendPublic(res, `municipal-entity-${code}`, { ...barangay[0], sourceUrl: 'https://psa.gov.ph/classification/psgc' }) : res.status(404).json({ error: 'Geographic record not found.' })
       }
-      const [rows] = await pool.execute(`SELECT entity.id,entity.entity_type,entity.official_code,entity.correspondence_code,entity.name,entity.slug,entity.status,entity.latitude,entity.longitude,entity.coordinates_source,entity.properties,parent.name AS parent_name
-        FROM geo_entities entity LEFT JOIN geo_entities parent ON parent.id=entity.parent_id WHERE entity.official_code=? AND entity.status IN ('active','renamed','discontinued','historical') LIMIT 1`, [code])
+      const rows = await tableRepository(pool, 'geo_entities').find({ as: 'entity', select: [sqlText`entity.id`, sqlText`entity.entity_type`, sqlText`entity.official_code`, sqlText`entity.correspondence_code`, sqlText`entity.name`, sqlText`entity.slug`, sqlText`entity.status`, sqlText`entity.latitude`, sqlText`entity.longitude`, sqlText`entity.coordinates_source`, sqlText`entity.properties`, sqlText`parent.name AS parent_name`], join: [{ left: 'geo_entities', as: 'parent', on: sqlText`parent.id=entity.parent_id` }], where: [sqlText`entity.official_code=${code}`, sqlText`entity.status IN ('active','renamed','discontinued','historical')`], take: 1 })
       if (!rows.length) return res.status(404).json({ error: 'Geographic record not found.' })
-      const [observations] = await pool.execute(`SELECT observation.field_key,observation.value,observation.reference_period,source.name AS source_name,observation.source_url,observation.source_version,observation.license_name
-        FROM geo_data_observations observation JOIN geo_data_sources source USING(source_key) WHERE observation.entity_id=? AND observation.status='published' AND observation.field_key <> 'contact_information' ORDER BY observation.field_key,observation.reference_period`, [rows[0].id])
+      const observations = await tableRepository(pool, 'geo_data_observations').find({ as: 'observation', select: [sqlText`observation.field_key`, sqlText`observation.value`, sqlText`observation.reference_period`, sqlText`source.name AS source_name`, sqlText`observation.source_url`, sqlText`observation.source_version`, sqlText`observation.license_name`], join: [{ inner: 'geo_data_sources', as: 'source', on: sqlText`observation.source_key = source.source_key` }], where: [sqlText`observation.entity_id=${rows[0].id}`, sqlText`observation.status='published'`, sqlText`observation.field_key <> 'contact_information'`], order: sqlText`observation.field_key,observation.reference_period` })
       const aliases = await tableRepository(pool, 'geo_entity_aliases').find({ select: ['alias', 'alias_type', 'source_key'], where: { entity_id: rows[0].id, verified: true }, order: { alias: 'ASC' } })
       const history = await tableRepository(pool, 'geo_entity_history').find({ select: ['official_code', 'name', 'status', 'effective_from', 'effective_to', 'source_key', 'source_version', 'created_at'], where: { entity_id: rows[0].id }, order: { created_at: 'DESC' }, take: 50 })
       return sendPublic(res, `municipal-entity-${code}`, { ...rows[0], aliases, history, observations })
@@ -367,10 +357,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
   app.get('/api/admin/municipal-data/municipality-boundary', admin, permission('municipal_data.view'), async (_req, res) => {
     try {
       const pool = await getCmsPool()
-      const [rows] = await pool.execute(`SELECT geometry.id,geometry.geometry_type,geometry.geojson,geometry.source_version,geometry.source_url,geometry.license_name,geometry.status,geometry.created_at,geometry.verified_at,geometry.published_at
-        FROM geo_place_geometries geometry JOIN geo_entities entity ON entity.id=geometry.entity_id
-        WHERE entity.entity_type='municipality' AND entity.official_code='0701226000'
-        ORDER BY geometry.created_at DESC LIMIT 20`)
+      const rows = await tableRepository(pool, 'geo_place_geometries').find({ as: 'geometry', select: [sqlText`geometry.id`, sqlText`geometry.geometry_type`, sqlText`geometry.geojson`, sqlText`geometry.source_version`, sqlText`geometry.source_url`, sqlText`geometry.license_name`, sqlText`geometry.status`, sqlText`geometry.created_at`, sqlText`geometry.verified_at`, sqlText`geometry.published_at`], join: [{ inner: 'geo_entities', as: 'entity', on: sqlText`entity.id=geometry.entity_id` }], where: [sqlText`entity.entity_type='municipality'`, sqlText`entity.official_code='0701226000'`], order: sqlText`geometry.created_at DESC`, take: 20 })
       return res.json({ items: rows })
     } catch (error) { noteCause(error); console.error('Municipal boundary lookup failed:', error.message); return res.status(503).json({ error: 'Municipal boundary records are unavailable.' }) }
   })
@@ -476,9 +463,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       const pool = await getCmsPool()
       const status = String(req.query.status || 'submitted').slice(0, 40)
       const limit = positiveInt(req.query.limit, 50, 100)
-      const [rows] = await pool.execute(`SELECT submission.id,submission.reference_number,submission.category,submission.entity_id,entity.name AS entity_name,submission.proposed_data,submission.explanation,submission.source_urls,submission.evidence_url,submission.latitude,submission.longitude,submission.contributor_name,submission.contributor_email,submission.status,submission.assigned_to,submission.created_at,submission.updated_at
-        FROM geo_community_submissions submission LEFT JOIN geo_entities entity ON entity.id=submission.entity_id
-        WHERE submission.status=? ORDER BY submission.created_at ASC LIMIT ?`, [status, limit])
+      const rows = await tableRepository(pool, 'geo_community_submissions').find({ as: 'submission', select: [sqlText`submission.id`, sqlText`submission.reference_number`, sqlText`submission.category`, sqlText`submission.entity_id`, sqlText`entity.name AS entity_name`, sqlText`submission.proposed_data`, sqlText`submission.explanation`, sqlText`submission.source_urls`, sqlText`submission.evidence_url`, sqlText`submission.latitude`, sqlText`submission.longitude`, sqlText`submission.contributor_name`, sqlText`submission.contributor_email`, sqlText`submission.status`, sqlText`submission.assigned_to`, sqlText`submission.created_at`, sqlText`submission.updated_at`], join: [{ left: 'geo_entities', as: 'entity', on: sqlText`entity.id=submission.entity_id` }], where: sqlText`submission.status=${status}`, order: sqlText`submission.created_at ASC`, take: limit })
       return res.json({ items: rows })
     } catch (error) { noteCause(error); console.error('Contribution review queue unavailable:', error.message); return res.status(503).json({ error: 'Contribution review is temporarily unavailable.' }) }
   })
@@ -535,7 +520,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     try {
       const pool = await getCmsPool()
       const status = String(req.query.status || 'open')
-      const [rows] = await pool.execute(`SELECT conflict.*,entity.name AS entity_name,entity.official_code,submission.reference_number,submission.category AS submission_category FROM geo_data_conflicts conflict JOIN geo_entities entity ON entity.id=conflict.entity_id LEFT JOIN geo_community_submissions submission ON submission.id=conflict.incoming_submission_id WHERE conflict.status=? ORDER BY conflict.created_at DESC LIMIT 100`, [status])
+      const rows = await tableRepository(pool, 'geo_data_conflicts').find({ as: 'conflict', select: [sqlText`conflict.*`, sqlText`entity.name AS entity_name`, sqlText`entity.official_code`, sqlText`submission.reference_number`, sqlText`submission.category AS submission_category`], join: [{ inner: 'geo_entities', as: 'entity', on: sqlText`entity.id=conflict.entity_id` }, { left: 'geo_community_submissions', as: 'submission', on: sqlText`submission.id=conflict.incoming_submission_id` }], where: sqlText`conflict.status=${status}`, order: sqlText`conflict.created_at DESC`, take: 100 })
       return res.json({ items: rows })
     } catch (error) { noteCause(error); console.error('Geographic conflict list unavailable:', error.message); return res.status(503).json({ error: 'Data conflicts are temporarily unavailable.' }) }
   })

@@ -5,25 +5,13 @@ import { PAYMENT_METHODS } from "../../../src/data/businessBillingWorkflow.js";
 export const businessBillingMethods = {
   async businessBilling(actor, requestId) {
     const request = await this.owned(this.read.bind(this), actor, requestId);
-    const [business] = await this.read(
-      `SELECT b.*,u.name AS owner_name FROM request_business_billing x
-      JOIN businesses b ON b.id=x.business_id JOIN portal_users u ON u.id=?
-      WHERE x.request_id=? AND EXISTS(SELECT 1 FROM business_owners o WHERE o.business_id=b.id AND o.user_id=? AND o.effective_until IS NULL)`,
-      [actor.id, requestId, actor.id],
-    );
+    const [business] = await tableRepository(this, 'request_business_billing').find({ as: 'x', select: [sqlText`b.*`, sqlText`u.name AS owner_name`], join: [{ inner: 'businesses', as: 'b', on: sqlText`b.id=x.business_id` }, { inner: 'portal_users', as: 'u', on: sqlText`u.id=${actor.id}` }], where: [sqlText`x.request_id=${requestId}`, sqlText`EXISTS(SELECT 1 FROM business_owners o WHERE o.business_id=b.id AND o.user_id=${actor.id} AND o.effective_until IS NULL)`] });
     if (!business)
       fail(
         "Business access is no longer available. Contact the municipal office.",
         403,
       );
-    const orders = await this.read(
-      `SELECT o.*,s.period,s.due_at,s.source_reference,
-      GREATEST(o.amount-COALESCE((SELECT sum(p.amount) FROM payments p WHERE p.payment_order_id=o.id AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)),0),0)::text AS balance
-      FROM payment_orders o LEFT JOIN billing_statements s ON s.id=o.statement_id LEFT JOIN billing_accounts a ON a.id=s.account_id
-      WHERE o.user_id=? AND o.department_id=? AND (o.request_id=? OR (a.business_id=? AND a.account_type='BUSINESS'))
-      AND o.status NOT IN ('CANCELLED','EXPIRED') AND NOT EXISTS(SELECT 1 FROM request_business_billing other WHERE other.selected_order_id=o.id AND other.request_id<>?) ORDER BY o.created_at DESC`,
-      [actor.id, request.department_id, requestId, business.id, requestId],
-    );
+    const orders = await tableRepository(this, 'payment_orders').find({ as: 'o', select: [sqlText`o.*`, sqlText`s.period`, sqlText`s.due_at`, sqlText`s.source_reference`, sqlText`GREATEST(o.amount-COALESCE((SELECT sum(p.amount) FROM payments p WHERE p.payment_order_id=o.id AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)),0),0)::text AS balance`], join: [{ left: 'billing_statements', as: 's', on: sqlText`s.id=o.statement_id` }, { left: 'billing_accounts', as: 'a', on: sqlText`a.id=s.account_id` }], where: [sqlText`o.user_id=${actor.id}`, sqlText`o.department_id=${request.department_id}`, sqlText`(o.request_id=${requestId} OR (a.business_id=${business.id} AND a.account_type='BUSINESS'))`, sqlText`o.status NOT IN ('CANCELLED','EXPIRED')`, sqlText`NOT EXISTS(SELECT 1 FROM request_business_billing other WHERE other.selected_order_id=o.id AND other.request_id<>${requestId})`], order: sqlText`o.created_at DESC` });
     const [link] = await tableRepository(this, 'request_business_billing').find({ select: '*', where: { request_id: requestId } });
     const active = orders.find(
       (o) => o.id === link.selected_order_id || o.request_id === requestId,
@@ -65,16 +53,7 @@ export const businessBillingMethods = {
           ).length
         )
           fail("Business access required.", 403);
-        const [order] = await db(
-          `SELECT o.* FROM payment_orders o JOIN billing_statements s ON s.id=o.statement_id JOIN billing_accounts a ON a.id=s.account_id
-        WHERE o.id=? AND o.user_id=? AND a.business_id=? AND a.account_type='BUSINESS' AND o.department_id=? FOR UPDATE OF o`,
-          [
-            uuid(data.order_id),
-            actor.id,
-            link.business_id,
-            request.department_id,
-          ],
-        );
+        const [order] = await tableRepository(db, 'payment_orders').find({ as: 'o', select: [sqlText`o.*`], join: [{ inner: 'billing_statements', as: 's', on: sqlText`s.id=o.statement_id` }, { inner: 'billing_accounts', as: 'a', on: sqlText`a.id=s.account_id` }], where: [sqlText`o.id=${uuid(data.order_id)}`, sqlText`o.user_id=${actor.id}`, sqlText`a.business_id=${link.business_id}`, sqlText`a.account_type='BUSINESS'`, sqlText`o.department_id=${request.department_id}`], lock: { of: 'o' } });
         if (
           !order ||
           !["UNPAID", "ISSUED", "PARTIALLY_PAID"].includes(order.status) ||
@@ -160,10 +139,7 @@ export const businessBillingMethods = {
             "An online payment is pending. Contact Treasury if it needs reconciliation.",
             409,
           );
-        const [request] = await db(
-          "SELECT r.*,x.reviewed_order_id,x.business_id FROM service_requests r JOIN request_business_billing x ON x.request_id=r.id WHERE r.id=? OR x.selected_order_id=?",
-          [order.request_id, orderId],
-        );
+        const [request] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`r.*`, sqlText`x.reviewed_order_id`, sqlText`x.business_id`], join: [{ inner: 'request_business_billing', as: 'x', on: sqlText`x.request_id=r.id` }], where: sqlText`r.id=${order.request_id} OR x.selected_order_id=${orderId}` });
         if (
           !request ||
           request.applicant_user_id !== actor.id ||
@@ -192,10 +168,7 @@ export const businessBillingMethods = {
         if (!reference)
           fail("Enter the bank, wallet or cashier transaction reference.");
         const amount = cents(data.amount);
-        const [paid] = await db(
-          "SELECT COALESCE(sum(p.amount),0)::text AS total FROM payments p WHERE p.payment_order_id=? AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)",
-          [orderId],
-        );
+        const [paid] = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`COALESCE(sum(p.amount),0)::text AS total`], where: [sqlText`p.payment_order_id=${orderId}`, sqlText`p.status='CONFIRMED'`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`] });
         if (amount <= 0n || amount > cents(order.amount) - cents(paid.total))
           fail("Enter an amount within the outstanding balance.");
         if (
@@ -281,10 +254,7 @@ export const businessBillingMethods = {
           ).length
         )
           fail("Department access required.", 403);
-        const [payment] = await db(
-          "SELECT * FROM payments p WHERE p.id=? AND p.payment_order_id=? AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)",
-          [text(data.payment_id, 200), orderId],
-        );
+        const [payment] = await tableRepository(db, 'payments').find({ as: 'p', select: '*', where: [sqlText`p.id=${text(data.payment_id, 200)}`, sqlText`p.payment_order_id=${orderId}`, sqlText`p.status='CONFIRMED'`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`] });
         if (!payment) fail("Choose a verified payment.", 409);
         if (
           (
@@ -304,10 +274,7 @@ export const businessBillingMethods = {
           { official_number: number, payment_id: payment.id },
           correlation,
         );
-        const [request] = await db(
-          "SELECT r.* FROM service_requests r LEFT JOIN request_business_billing x ON x.request_id=r.id WHERE r.id=? OR x.selected_order_id=?",
-          [order.request_id, orderId],
-        );
+        const [request] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`r.*`], join: [{ left: 'request_business_billing', as: 'x', on: sqlText`x.request_id=r.id` }], where: sqlText`r.id=${order.request_id} OR x.selected_order_id=${orderId}` });
         if (request) {
           await tableRepository(db, 'request_actions').insert({ request_id: request.id, actor_user_id: actor.id, action: 'receipt.issued', metadata: JSON.stringify({ official_number: number }) });
           await this.notify(

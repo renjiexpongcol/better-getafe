@@ -15,7 +15,7 @@ Vercel converts only the copy it deploys, not the repository. To save the conver
 
 The command edits code only. It never connects to the real database and never changes saved data.
 
-It moves SELECT, INSERT, UPDATE and DELETE statements on one table. Calculated parts, such as `COALESCE(...)`, are kept word for word in `sqlText`, and values inside `${...}` are always sent as parameters. Each one is changed only when PostgreSQL plans the old and new versions identically, in an in-memory database built from the SQL migrations. Everything else stays as it is and is counted in the output.
+It moves INSERT, UPDATE and DELETE statements on one table, and SELECT statements on one or more tables. Calculated parts, such as `COALESCE(...)`, are kept word for word in `sqlText`, and values inside `${...}` are always sent as parameters. Each one is changed only when PostgreSQL plans the old and new versions identically and the result columns have the same names, in an in-memory database built from the SQL migrations. Everything else stays as it is and is counted in the output.
 
 | File | Purpose |
 | --- | --- |
@@ -37,7 +37,9 @@ It moves SELECT, INSERT, UPDATE and DELETE statements on one table. Calculated p
 
 ## What stays as SQL
 
-- **Several tables, SQL built at run time, and upserts with calculated values:** move these by hand, or keep them.
+- **SQL built at run time:** the command cannot compare it. Move it by hand when you change that code.
+- **SQL that the TypeORM query builder cannot write:** upserts with calculated values, `WITH` queries, `INSERT ... SELECT`, advisory locks and checks of the database itself.
+- **Statements listed in `waitingForTests` in the command:** their tests compare the exact SQL text. Update the tests, remove the entry and run the command again.
 - **Statements sent through a local function that `rowFunctions` in the command does not list:** the command does not see or count them.
 - **`server/src/database`, `server/src/config` and the connection code:** they manage the schema and the connection itself.
 - **The Getafe Pass service:** it has its own connection.

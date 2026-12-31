@@ -52,10 +52,10 @@ export class EserviceEngine {
     return this.idempotent(actor, `profile-business:${id || 'new'}`, key, data, async db => {
       let business;
       if (id) {
-        [business] = await db('SELECT b.* FROM businesses b JOIN business_owners o ON o.business_id=b.id WHERE b.id=? AND o.user_id=? AND o.effective_until IS NULL FOR UPDATE OF b', [id, actor.id]);
+        [business] = await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'business_owners', as: 'o', on: sqlText`o.business_id=b.id` }], where: [sqlText`b.id=${id}`, sqlText`o.user_id=${actor.id}`, sqlText`o.effective_until IS NULL`], lock: { of: 'b' } });
         if (!business) fail('Business not found.', 404);
         if (business.status !== 'UNVERIFIED') fail('Contact the business permits office to update a verified business record.', 409);
-        const [submitted] = await db("SELECT 1 FROM service_requests r WHERE r.status NOT IN ('DRAFT','CANCELLED','REJECTED') AND (EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=?) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=?)) LIMIT 1", [id, id]);
+        const [submitted] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`1`], where: [sqlText`r.status NOT IN ('DRAFT','CANCELLED','REJECTED')`, sqlText`(EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=${id}) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=${id}))`], take: 1 });
         if (submitted) fail('Contact the business permits office to update business information already used in a submitted application.', 409);
         [business] = await tableRepository(db, 'businesses').update({ id }, { business_name: name, trade_name: tradeName, ownership_type: ownership, address: JSON.stringify(cleanAddress), updated_at: sqlNow }, { returning: '*' });
       } else {
@@ -67,12 +67,7 @@ export class EserviceEngine {
     });
   }
   async staffIdentities(ids) {
-    const [rows] = await (
-      await getCmsPool()
-    ).execute(
-      "SELECT u.id,u.name,p.eid FROM users u LEFT JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=ANY(?::text[]) AND u.role IN ('staff','admin','super_admin','it_support','content_manager','disabled')",
-      [[...new Set(ids.filter(Boolean))]],
-    );
+    const rows = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`, sqlText`u.name`, sqlText`p.eid`], join: [{ left: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: [sqlText`u.id=ANY(${[...new Set(ids.filter(Boolean))]}::text[])`, sqlText`u.role IN ('staff','admin','super_admin','it_support','content_manager','disabled')`] });
     return new Map(rows.map((user) => [user.id, `${user.name} · EID ${user.eid}`]));
   }
   async syncDepartment(db, id) {
@@ -469,10 +464,7 @@ export class EserviceEngine {
   async values(db, request) {
     return Object.fromEntries(
       (
-        await db(
-          "SELECT f.key,v.value FROM request_form_values v JOIN service_form_fields f ON f.id=v.field_id WHERE request_id=?",
-          [request.id],
-        )
+        await tableRepository(db, 'request_form_values').find({ as: 'v', select: [sqlText`f.key`, sqlText`v.value`], join: [{ inner: 'service_form_fields', as: 'f', on: sqlText`f.id=v.field_id` }], where: sqlText`request_id=${request.id}` })
       ).map((row) => [row.key, row.value]),
     );
   }
@@ -515,13 +507,10 @@ export class EserviceEngine {
           "Verified payment is required before approval or completion.",
           409,
         );
-      const [invalid] = await db(
-        "SELECT 1 FROM service_requirements r WHERE service_id=? AND revision=? AND required AND NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=? AND d.requirement_id=r.id AND d.status='ACCEPTED' AND NOT EXISTS(SELECT 1 FROM request_documents replacement WHERE replacement.replaces_id=d.id)) LIMIT 1",
-        [request.service_id, request.configuration_revision, request.id],
-      );
+      const [invalid] = await tableRepository(db, 'service_requirements').find({ as: 'r', select: [sqlText`1`], where: [sqlText`service_id=${request.service_id}`, sqlText`revision=${request.configuration_revision}`, sqlText`required`, sqlText`NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=${request.id} AND d.requirement_id=r.id AND d.status='ACCEPTED' AND NOT EXISTS(SELECT 1 FROM request_documents replacement WHERE replacement.replaces_id=d.id))`], take: 1 });
       if (invalid) fail("Accept the required documents before approval.", 409);
       if (target === 'COMPLETED' && (await tableRepository(db, 'request_business_billing').find({ select: [sqlText`1`], where: { request_id: request.id } })).length) {
-        const [missingReceipt] = await db("SELECT 1 FROM payments p JOIN payment_orders o ON o.id=p.payment_order_id WHERE (o.request_id=? OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=?)) AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id) AND NOT EXISTS(SELECT 1 FROM payment_receipts r WHERE r.payment_id=p.id AND r.kind='OFFICIAL')",[request.id,request.id]);
+        const [missingReceipt] = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`1`], join: [{ inner: 'payment_orders', as: 'o', on: sqlText`o.id=p.payment_order_id` }], where: [sqlText`(o.request_id=${request.id} OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${request.id}))`, sqlText`p.status='CONFIRMED'`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`, sqlText`NOT EXISTS(SELECT 1 FROM payment_receipts r WHERE r.payment_id=p.id AND r.kind='OFFICIAL')`] });
         if (missingReceipt) fail('Record the official receipt for each verified payment before completion.',409);
       }
     }
@@ -591,10 +580,7 @@ export class EserviceEngine {
         request.request_number = reference.value;
       }
       if (service.kind === "BUSINESS_RENEWAL" || service.settings?.workflow_type === 'ASSESSMENT_PAYMENT') {
-        const [business] = await db(
-          "SELECT b.* FROM businesses b JOIN business_owners o ON o.business_id=b.id WHERE b.id=? AND o.user_id=? AND o.effective_until IS NULL",
-          [uuid(data.business_id), actor.id],
-        );
+        const [business] = await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'business_owners', as: 'o', on: sqlText`o.business_id=b.id` }], where: [sqlText`b.id=${uuid(data.business_id)}`, sqlText`o.user_id=${actor.id}`, sqlText`o.effective_until IS NULL`] });
         if (!business) fail("Choose a business that you own.", 404);
         if (service.kind === 'BUSINESS_RENEWAL') await tableRepository(db, 'business_applications').insert({ request_id: request.id, business_id: business.id, application_type: 'RENEWAL' });
         const reusable = {
@@ -679,10 +665,7 @@ export class EserviceEngine {
         const fields = await tableRepository(db, 'service_form_fields').find({ select: '*', where: { definition_id: request.definition_id } });
         const values = await this.values(db, request);
         validateValues(fields, values, true);
-        const [missing] = await db(
-          "SELECT 1 FROM service_requirements r WHERE r.service_id=? AND r.revision=? AND r.required AND NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=? AND d.requirement_id=r.id AND d.status IN ('PENDING','ACCEPTED') AND NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=d.id)) LIMIT 1",
-          [request.service_id, request.configuration_revision, id],
-        );
+        const [missing] = await tableRepository(db, 'service_requirements').find({ as: 'r', select: [sqlText`1`], where: [sqlText`r.service_id=${request.service_id}`, sqlText`r.revision=${request.configuration_revision}`, sqlText`r.required`, sqlText`NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=${id} AND d.requirement_id=r.id AND d.status IN ('PENDING','ACCEPTED') AND NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=d.id))`], take: 1 });
         if (missing) fail("Upload the required documents.");
         if (!response && request.settings_snapshot?.appointment_required) {
           const at = new Date(data.appointment_at);
@@ -784,7 +767,7 @@ export class EserviceEngine {
     }
     if (query.search) {
       let staffMatches = [];
-      if (staff) { const [matches] = await (await getCmsPool()).execute('SELECT u.id FROM users u JOIN employee_profiles p ON p.user_id=u.id WHERE p.eid=? OR u.name ILIKE ? OR u.email ILIKE ?',[text(query.search,100),`%${query.search}%`,`%${query.search}%`]); staffMatches=matches.map(m=>m.id); }
+      if (staff) { const matches = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: sqlText`p.eid=${text(query.search,100)} OR u.name ILIKE ${`%${query.search}%`} OR u.email ILIKE ${`%${query.search}%`}` }); staffMatches=matches.map(m=>m.id); }
       conditions.push("(r.request_number ILIKE ? OR s.name ILIKE ? OR u.name ILIKE ? OR u.email ILIKE ? OR EXISTS(SELECT 1 FROM request_business_billing x JOIN businesses b ON b.id=x.business_id LEFT JOIN billing_accounts a ON a.business_id=b.id WHERE x.request_id=r.id AND (b.business_name ILIKE ? OR b.business_reference ILIKE ? OR a.account_number ILIKE ?)) OR r.assigned_user_id=ANY(?::text[]))");
       values.push(...Array(7).fill(`%${text(query.search, 100)}%`));
       values.push(staffMatches);
@@ -852,7 +835,7 @@ export class EserviceEngine {
           [id],
         ),
         orders: await tableRepository(db, 'payment_orders').find({ select: '*', where: sqlText`request_id=${id} OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${id})`, order: { created_at: 'ASC' } }),
-        business: (await db('SELECT b.* FROM businesses b JOIN request_business_billing x ON x.business_id=b.id WHERE x.request_id=?',[id]))[0] || null,
+        business: (await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'request_business_billing', as: 'x', on: sqlText`x.business_id=b.id` }], where: sqlText`x.request_id=${id}` }))[0] || null,
         billing_actions: await tableRepository(db, 'request_actions').find({ select: ['id', 'action', 'metadata', 'created_at'], where: [{ request_id: id }, sqlText`action IN ('payment.submitted','receipt.issued')`], order: { created_at: 'ASC' } }),
         appointment: (await tableRepository(db, 'appointments').find({ select: ['id', 'appointment_at', 'status', 'reason', 'contact_number'], where: { service_request_id: id } }))[0] || null,
       };
@@ -929,10 +912,7 @@ export class EserviceEngine {
         if (operation === "assign") {
           let [member] = await tableRepository(db, 'eservice_department_members').find({ select: '*', where: { user_id: text(data.assigned_user_id, 200), department_id: request.department_id } });
           if (!member && ['admin', 'super_admin'].includes(actor.role)) {
-            const [candidate] = await (await getCmsPool()).execute(
-              "SELECT u.id FROM users u JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=? AND u.role IN ('staff','it_support','content_manager','admin','super_admin') AND lower(p.employment_status)='active'",
-              [text(data.assigned_user_id, 200)],
-            );
+            const candidate = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: [sqlText`u.id=${text(data.assigned_user_id, 200)}`, sqlText`u.role IN ('staff','it_support','content_manager','admin','super_admin')`, sqlText`lower(p.employment_status)='active'`] });
             if (candidate) {
               await tableRepository(db, 'eservice_department_members').insert({ user_id: candidate.id, department_id: request.department_id }, { conflict: ['user_id', 'department_id'] });
               [member] = await tableRepository(db, 'eservice_department_members').find({ select: '*', where: { user_id: candidate.id, department_id: request.department_id } });
@@ -1056,9 +1036,7 @@ export class EserviceEngine {
   }
   async order(actor, id, staff = false) {
     uuid(id);
-    const [order] = await this.read("SELECT o.*,COALESCE(NULLIF(o.billing_period,''),s.period) AS billing_period,COALESCE(o.expires_at,s.due_at) AS expires_at FROM payment_orders o LEFT JOIN billing_statements s ON s.id=o.statement_id WHERE o.id=?", [
-      id,
-    ]);
+    const [order] = await tableRepository(this, 'payment_orders').find({ as: 'o', select: [sqlText`o.*`, sqlText`COALESCE(NULLIF(o.billing_period,''),s.period) AS billing_period`, sqlText`COALESCE(o.expires_at,s.due_at) AS expires_at`], join: [{ left: 'billing_statements', as: 's', on: sqlText`s.id=o.statement_id` }], where: sqlText`o.id=${id}` });
     if (!order) fail("Payment order not found.", 404);
     if (staff) {
       await this.authorize(actor, "payments.view", order);
@@ -1076,14 +1054,8 @@ export class EserviceEngine {
       payments: await tableRepository(this, 'payments').find({ select: ['id', 'payment_reference', 'amount', 'method', 'status', 'provider_reference', 'paid_at', 'verified_at'], where: { payment_order_id: id } }),
       attempts: await tableRepository(this, 'payment_attempts').find({ select: ['id', 'reference', 'method', 'payer_reference', 'amount', 'status', 'payment_id', 'created_at', 'resolved_at', 'reason'], where: { payment_order_id: id }, order: { created_at: 'DESC' } }),
       gateway_pending: (await tableRepository(this, 'payment_gateway_checkouts').find({ select: [sqlText`1`], where: { payment_order_id: id, status: 'PENDING' } })).length>0,
-      receipts: await this.read(
-        "SELECT r.* FROM payment_receipts r JOIN payments p ON p.id=r.payment_id WHERE p.payment_order_id=?",
-        [id],
-      ),
-      adjustments: await this.read(
-        "SELECT a.id,a.payment_id,a.kind,a.created_at FROM payment_adjustments a JOIN payments p ON p.id=a.payment_id WHERE p.payment_order_id=?",
-        [id],
-      ),
+      receipts: await tableRepository(this, 'payment_receipts').find({ as: 'r', select: [sqlText`r.*`], join: [{ inner: 'payments', as: 'p', on: sqlText`p.id=r.payment_id` }], where: sqlText`p.payment_order_id=${id}` }),
+      adjustments: await tableRepository(this, 'payment_adjustments').find({ as: 'a', select: [sqlText`a.id`, sqlText`a.payment_id`, sqlText`a.kind`, sqlText`a.created_at`], join: [{ inner: 'payments', as: 'p', on: sqlText`p.id=a.payment_id` }], where: sqlText`p.payment_order_id=${id}` }),
       online_available: false,
     };
   }
@@ -1110,7 +1082,7 @@ export class EserviceEngine {
           ).length
         )
           fail("Department access required.", 403);
-        const [requestConfig] = await db('SELECT r.* FROM service_requests r LEFT JOIN request_business_billing x ON x.request_id=r.id WHERE r.id=? OR x.selected_order_id=?',[order.request_id,id]);
+        const [requestConfig] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`r.*`], join: [{ left: 'request_business_billing', as: 'x', on: sqlText`x.request_id=r.id` }], where: sqlText`r.id=${order.request_id} OR x.selected_order_id=${id}` });
         if (requestConfig && requestConfig.status!=='AWAITING_PAYMENT') fail('This transaction is not awaiting payment.',409);
         if (
           requestConfig?.settings_snapshot?.separation_of_duties !== false &&
@@ -1127,10 +1099,7 @@ export class EserviceEngine {
           fail("This order is not available for payment.", 409);
         const amount = cents(data.amount);
         if (amount <= 0n) fail("Enter a positive payment amount.");
-        const [balance] = await db(
-          "SELECT COALESCE(sum(p.amount),0)::text AS paid FROM payments p WHERE p.payment_order_id=? AND p.status=? AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)",
-          [id, "CONFIRMED"],
-        );
+        const [balance] = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`COALESCE(sum(p.amount),0)::text AS paid`], where: [sqlText`p.payment_order_id=${id}`, sqlText`p.status=${"CONFIRMED"}`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`] });
         const paid = cents(balance.paid) + amount;
         if (paid > cents(order.amount))
           fail("Payment exceeds the outstanding amount.");
@@ -1199,7 +1168,7 @@ export class EserviceEngine {
           );
         const reason = text(data.reason);
         if (!reason) fail("Enter a reversal reason.");
-        const [linkedRequest] = await db('SELECT r.* FROM service_requests r LEFT JOIN request_business_billing x ON x.request_id=r.id WHERE r.id=? OR x.selected_order_id=? FOR UPDATE OF r',[order.request_id,order.id]);
+        const [linkedRequest] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`r.*`], join: [{ left: 'request_business_billing', as: 'x', on: sqlText`x.request_id=r.id` }], where: sqlText`r.id=${order.request_id} OR x.selected_order_id=${order.id}`, lock: { of: 'r' } });
         if (linkedRequest) {
           const request = linkedRequest;
           if (!["AWAITING_PAYMENT", "PAID"].includes(request.status))
@@ -1219,10 +1188,7 @@ export class EserviceEngine {
             );
         }
         await tableRepository(db, 'payment_adjustments').insert({ payment_id: payment.id, kind: 'REVERSAL', reason, actor_id: actor.id });
-        const [sum] = await db(
-          "SELECT COALESCE(sum(p.amount),0)::text AS paid FROM payments p WHERE payment_order_id=? AND status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)",
-          [order.id],
-        );
+        const [sum] = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`COALESCE(sum(p.amount),0)::text AS paid`], where: [sqlText`payment_order_id=${order.id}`, sqlText`status='CONFIRMED'`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`] });
         const status = cents(sum.paid) > 0n ? "PARTIALLY_PAID" : "UNPAID";
         await tableRepository(db, 'payment_orders').update({ id: order.id }, { status });
         await this.audit(

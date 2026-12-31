@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { provisionEmployee } from '../services/employeeProvisioning.js';
 import { getCmsPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isGcp } from './postgresCompatibility.js';
@@ -6,7 +7,7 @@ export async function getCmsUsers() {
   if (isGcp()) {
     try {
       const pool = await getCmsPool();
-      const [rows] = await pool.execute('SELECT u.*,p.eid,p.department,p.position FROM users u LEFT JOIN employee_profiles p ON p.user_id=u.id');
+      const rows = await tableRepository(pool, 'users').find({ as: 'u', select: [sqlText`u.*`, sqlText`p.eid`, sqlText`p.department`, sqlText`p.position`], join: [{ left: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }] });
       return rows;
     } catch (error) {
       if (process.env.NODE_ENV === 'production' || process.env.AUTH_LOCAL_FALLBACK !== 'true') throw error;
@@ -38,7 +39,7 @@ export async function saveCmsAvatar(userId, avatarStoragePath) {
 
 export async function getCmsUserById(userId) {
   if (isGcp()) {
-    const [rows] = await (await getCmsPool()).execute('SELECT u.*,p.eid,p.department,p.position FROM users u LEFT JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=?', [userId]);
+    const rows = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.*`, sqlText`p.eid`, sqlText`p.department`, sqlText`p.position`], join: [{ left: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: sqlText`u.id=${userId}` });
     return rows[0] || null;
   }
   const users = await getCmsUsers();
@@ -48,9 +49,7 @@ export async function getCmsUserById(userId) {
 // Disabled accounts use the existing disabled role. There is no separate username
 // column: email is the account login identifier.
 export async function searchDepartmentStaff(query, limit = 10, offset = 0) {
-  const [rows] = await (await getCmsPool()).execute(
-    "SELECT u.id,u.name,u.email,p.eid,p.department,p.position FROM users u JOIN employee_profiles p ON p.user_id=u.id WHERE u.role IN ('staff','admin','super_admin','it_support','content_manager') AND (strpos(lower(u.name),lower(?))>0 OR strpos(lower(u.email),lower(?))>0 OR strpos(p.eid,?)>0 OR strpos(lower(p.department),lower(?))>0 OR strpos(lower(p.position),lower(?))>0) ORDER BY lower(u.name),u.id LIMIT ? OFFSET ?",
-    [query,query,query.replace(/^EID\s*/i,''),query,query,limit+1,offset]);
+  const rows = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`, sqlText`u.name`, sqlText`u.email`, sqlText`p.eid`, sqlText`p.department`, sqlText`p.position`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: [sqlText`u.role IN ('staff','admin','super_admin','it_support','content_manager')`, sqlText`(strpos(lower(u.name),lower(${query}))>0 OR strpos(lower(u.email),lower(${query}))>0 OR strpos(p.eid,${query.replace(/^EID\s*/i,'')})>0 OR strpos(lower(p.department),lower(${query}))>0 OR strpos(lower(p.position),lower(${query}))>0)`], order: sqlText`lower(u.name),u.id`, take: limit+1, skip: offset });
   return { items:rows.slice(0,limit),has_more:rows.length > limit };
 }
 

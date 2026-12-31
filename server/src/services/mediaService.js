@@ -136,15 +136,7 @@ export async function findMediaReferences(objectKey) {
   });
 
   const pool = await getCmsPool();
-  const [canonicalReferences] = await pool.execute(
-    `SELECT cm.content_type, cm.role, cm.content_id, n.title AS news_title, d.title AS destination_title
-     FROM content_media cm
-     JOIN media m ON m.id = cm.media_id
-     LEFT JOIN news n ON cm.content_type = 'news' AND n.id = cm.content_id
-     LEFT JOIN destinations d ON cm.content_type = 'destination' AND d.id = cm.content_id
-     WHERE m.storage_path = ?`,
-    [objectKey],
-  );
+  const canonicalReferences = await tableRepository(pool, 'content_media').find({ as: 'cm', select: [sqlText`cm.content_type`, sqlText`cm.role`, sqlText`cm.content_id`, sqlText`n.title AS news_title`, sqlText`d.title AS destination_title`], join: [{ inner: 'media', as: 'm', on: sqlText`m.id = cm.media_id` }, { left: 'news', as: 'n', on: sqlText`cm.content_type = 'news' AND n.id = cm.content_id` }, { left: 'destinations', as: 'd', on: sqlText`cm.content_type = 'destination' AND d.id = cm.content_id` }], where: sqlText`m.storage_path = ${objectKey}` });
   canonicalReferences.forEach((item) => {
     addReference(references, {
       contentType: item.content_type,

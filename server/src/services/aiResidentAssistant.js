@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { isAiOperationEnabled } from './aiManagement.js';
@@ -35,12 +35,9 @@ async function verifiedEmergencySources(question) {
   if (!isEmergencyQuestion(question)) return [];
   try {
     const pool=await getCmsPool();
-    const [rows]=await pool.execute(`SELECT a.name,a.short_name,k.label AS category,a.description,
-      COALESCE((SELECT string_agg(concat_ws(' — ',c.label,c.display_value,NULLIF(c.availability,'')),E'\n' ORDER BY c.is_primary DESC,c.display_order) FROM emergency_agency_contacts c WHERE c.agency_id=a.id AND c.active AND c.public_visible AND c.verification_status='verified'),'') AS contacts,
-      COALESCE((SELECT string_agg(concat_ws(': ',s.label,s.url),E'\n' ORDER BY s.display_order) FROM emergency_agency_social_links s WHERE s.agency_id=a.id AND s.active AND s.public_visible AND s.verification_status='verified'),'') AS official_links
-      FROM emergency_agencies a JOIN emergency_agency_categories k ON k.id=a.category_id
-      WHERE a.published AND a.archived_at IS NULL AND EXISTS(SELECT 1 FROM emergency_settings es WHERE es.singleton=TRUE AND es.enabled) AND (a.emergency_service OR a.category_id IN ('medical-health','police-public-safety','fire-rescue','maritime-safety','disaster-risk-reduction'))
-      ORDER BY a.emergency_service DESC,a.featured DESC,a.display_order LIMIT 20`);
+    const rows=await tableRepository(pool, 'emergency_agencies').find({ as: 'a', select: [sqlText`a.name`, sqlText`a.short_name`, sqlText`k.label AS category`, sqlText`a.description`, sqlText`COALESCE((SELECT string_agg(concat_ws(' — ',c.label,c.display_value,NULLIF(c.availability,'')),E'
+' ORDER BY c.is_primary DESC,c.display_order) FROM emergency_agency_contacts c WHERE c.agency_id=a.id AND c.active AND c.public_visible AND c.verification_status='verified'),'') AS contacts`, sqlText`COALESCE((SELECT string_agg(concat_ws(': ',s.label,s.url),E'
+' ORDER BY s.display_order) FROM emergency_agency_social_links s WHERE s.agency_id=a.id AND s.active AND s.public_visible AND s.verification_status='verified'),'') AS official_links`], join: [{ inner: 'emergency_agency_categories', as: 'k', on: sqlText`k.id=a.category_id` }], where: [sqlText`a.published`, sqlText`a.archived_at IS NULL`, sqlText`EXISTS(SELECT 1 FROM emergency_settings es WHERE es.singleton=TRUE AND es.enabled)`, sqlText`(a.emergency_service OR a.category_id IN ('medical-health','police-public-safety','fire-rescue','maritime-safety','disaster-risk-reduction'))`], order: sqlText`a.emergency_service DESC,a.featured DESC,a.display_order`, take: 20 });
     if (!rows.length) return [];
     const excerpts=rows.map(row=>[row.name,row.short_name&&`(${row.short_name})`,row.category,row.description,row.contacts&&`Verified contacts:\n${row.contacts}`,row.official_links&&`Verified official links:\n${row.official_links}`].filter(Boolean).join('\n')).join('\n\n');
     return [{title:'Emergency hotlines and public safety directory',url:'/emergency-hotlines',type:'Verified emergency directory',text:`Use these current municipality-approved emergency directory records. Only verified published contact details are included. Never fill in missing numbers.\n\n${excerpts}`}];

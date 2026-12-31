@@ -217,17 +217,15 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         : (await getLocalDb()).portal_users || []
       const resolvedPortalUsers = await portalUsers
       for (const user of users) await ensureBootstrapMembership(user)
-      const groups = await db.prepare(`SELECT g.*, COUNT(DISTINCT ug.user_id) AS member_count, COUNT(DISTINCT gp.permission_id) AS permission_count
-        FROM auth_groups g LEFT JOIN auth_user_groups ug ON ug.group_id=g.id LEFT JOIN auth_group_permissions gp ON gp.group_id=g.id
-        GROUP BY g.id ORDER BY g.system_group DESC,g.name`).all()
+      const groups = await tableRepository(db, 'auth_groups').find({ as: 'g', select: [sqlText`g.*`, sqlText`COUNT(DISTINCT ug.user_id) AS member_count`, sqlText`COUNT(DISTINCT gp.permission_id) AS permission_count`], join: [{ left: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }, { left: 'auth_group_permissions', as: 'gp', on: sqlText`gp.group_id=g.id` }], group: sqlText`g.id`, order: sqlText`g.system_group DESC,g.name` })
       const permissions = await tableRepository(db, 'auth_permissions').find({ select: '*', where: sqlText`id<>'analytics.view'`, order: { category: 'ASC', label: 'ASC' } })
       const policies = (await tableRepository(db, 'auth_policies').find({ select: '*', order: { name: 'ASC' } })).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
-      const memberships = await db.prepare('SELECT ug.user_id,g.id,g.name FROM auth_user_groups ug JOIN auth_groups g ON g.id=ug.group_id WHERE g.archived_at IS NULL ORDER BY g.name').all()
+      const memberships = await tableRepository(db, 'auth_user_groups').find({ as: 'ug', select: [sqlText`ug.user_id`, sqlText`g.id`, sqlText`g.name`], join: [{ inner: 'auth_groups', as: 'g', on: sqlText`g.id=ug.group_id` }], where: sqlText`g.archived_at IS NULL`, order: sqlText`g.name` })
       const directory = [
         ...users.map(user => ({ id: user.id, name: user.name, email: user.email, role: user.role, account_type: 'employee', eid:user.eid, department:user.department, position:user.position, groups: memberships.filter(item => item.user_id === user.id).map(item => ({ id: item.id, name: item.name })) })),
         ...resolvedPortalUsers.map(user => ({ id: user.id, name: user.name, email: user.email, role: user.role || 'resident', account_type: 'portal', eid: null, department: null, position: null, groups: [] })),
       ]
-      const activity = await db.prepare("SELECT a.*,COALESCE(actor.name || ' · EID ' || ap.eid,'System') AS actor_label,COALESCE(target.name || ' · EID ' || tp.eid,g.name,policy.name,a.target_type) AS target_label FROM auth_audit_logs a LEFT JOIN users actor ON actor.id=a.actor_id LEFT JOIN employee_profiles ap ON ap.user_id=actor.id LEFT JOIN users target ON target.id=a.target_id LEFT JOIN employee_profiles tp ON tp.user_id=target.id LEFT JOIN auth_groups g ON g.id=a.target_id LEFT JOIN auth_policies policy ON policy.id=a.target_id ORDER BY a.created_at DESC LIMIT 100").all()
+      const activity = await tableRepository(db, 'auth_audit_logs').find({ as: 'a', select: [sqlText`a.*`, sqlText`COALESCE(actor.name || ' · EID ' || ap.eid,'System') AS actor_label`, sqlText`COALESCE(target.name || ' · EID ' || tp.eid,g.name,policy.name,a.target_type) AS target_label`], join: [{ left: 'users', as: 'actor', on: sqlText`actor.id=a.actor_id` }, { left: 'employee_profiles', as: 'ap', on: sqlText`ap.user_id=actor.id` }, { left: 'users', as: 'target', on: sqlText`target.id=a.target_id` }, { left: 'employee_profiles', as: 'tp', on: sqlText`tp.user_id=target.id` }, { left: 'auth_groups', as: 'g', on: sqlText`g.id=a.target_id` }, { left: 'auth_policies', as: 'policy', on: sqlText`policy.id=a.target_id` }], order: sqlText`a.created_at DESC`, take: 100 })
       const groupPermissions = await tableRepository(db, 'auth_group_permissions').find({ select: ['group_id', 'permission_id'] })
       groups.forEach(group => { group.permission_ids = groupPermissions.filter(grant => grant.group_id === group.id).map(grant => grant.permission_id) })
       const departments = await tableRepository(db, 'departments').find({ select: ['id', 'name'], where: { published: true }, order: { name: 'ASC' } })
@@ -250,8 +248,8 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const db = await ensureAuthorizationData(), group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { id: req.params.id } })
       if (!group) return res.status(404).json({ error: 'Group not found.' })
       const members = await tableRepository(db, 'auth_user_groups').find({ select: ['user_id', 'created_at', 'created_by'], where: { group_id: group.id }, order: { created_at: 'ASC' } })
-      const permissions = await db.prepare('SELECT p.* FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id=? AND p.id<>\'analytics.view\' ORDER BY p.category,p.label').all(group.id)
-      const policies = (await db.prepare('SELECT p.* FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id=? ORDER BY p.name').all(group.id)).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
+      const permissions = await tableRepository(db, 'auth_permissions').find({ as: 'p', select: [sqlText`p.*`], join: [{ inner: 'auth_group_permissions', as: 'gp', on: sqlText`gp.permission_id=p.id` }], where: [sqlText`gp.group_id=${group.id}`, sqlText`p.id<>'analytics.view'`], order: sqlText`p.category,p.label` })
+      const policies = (await tableRepository(db, 'auth_policies').find({ as: 'p', select: [sqlText`p.*`], join: [{ inner: 'auth_group_policies', as: 'gp', on: sqlText`gp.policy_id=p.id` }], where: sqlText`gp.group_id=${group.id}`, order: sqlText`p.name` })).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
       // `new_value` is JSONB in PostgreSQL. Comparing it with LIKE makes
       // PostgreSQL try to apply the text operator to JSONB and breaks the
       // entire group-details view. Membership audit entries store the group

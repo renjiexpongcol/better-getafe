@@ -120,8 +120,7 @@ export async function createInAppNotification({ db, userId, type, title, message
   if (!supportedTypes.has(type)) throw new Error(`Unsupported notification type: ${type}`);
   const key = eventKey || notificationEventKey(type, { applicationId, documentId, message });
   const notificationId = id();
-  await db.prepare(`INSERT INTO notifications (id,user_id,title,message,application_id,document_id,type,event_key,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(notificationId, userId, title, message, applicationId, documentId, type, key, timestamp());
+  await tableRepository(db, 'notifications').insert({ id: notificationId, user_id: userId, title, message, application_id: applicationId, document_id: documentId, type, event_key: key, created_at: timestamp() }, { conflict: true });
   const existing = await tableRepository(db, 'notifications').findOne({ select: ['id'], where: { user_id: userId, event_key: key } });
   return { id: existing?.id || notificationId, eventKey: key };
 }

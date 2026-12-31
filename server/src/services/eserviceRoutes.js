@@ -272,10 +272,7 @@ export function installEserviceRoutes(
               fail("Documents cannot be changed at this stage.", 409);
             const [requirement] = await tableRepository(db, 'service_requirements').find({ select: '*', where: { id: uuid(req.get("X-Requirement-Id")), service_id: request.service_id, revision: request.configuration_revision } });
             if (!requirement) fail("Requirement not found.", 404);
-            const [current] = await db(
-              "SELECT d.* FROM request_documents d WHERE d.request_id=? AND d.requirement_id=? AND NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=d.id) ORDER BY d.uploaded_at DESC LIMIT 1 FOR UPDATE",
-              [request.id, requirement.id],
-            );
+            const [current] = await tableRepository(db, 'request_documents').find({ as: 'd', select: [sqlText`d.*`], where: [sqlText`d.request_id=${request.id}`, sqlText`d.requirement_id=${requirement.id}`, sqlText`NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=d.id)`], order: sqlText`d.uploaded_at DESC`, take: 1, lock: true });
             const replacement = req.get("X-Replaces-Id") || null;
             if ((current?.id || null) !== replacement)
               fail("Refresh before replacing this document.", 409);
@@ -396,10 +393,7 @@ export function installEserviceRoutes(
     resident,
     handle(async (req, res) =>
       res.json({
-        items: await engine.read(
-          "SELECT b.*,(b.status='UNVERIFIED' AND NOT EXISTS(SELECT 1 FROM service_requests r WHERE r.status NOT IN ('DRAFT','CANCELLED','REJECTED') AND (EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=b.id) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=b.id)))) AS profile_editable,u.name AS owner_name,COALESCE((SELECT string_agg(a.account_number,', ') FROM billing_accounts a WHERE a.business_id=b.id AND a.user_id=o.user_id),'') AS account_numbers FROM businesses b JOIN business_owners o ON o.business_id=b.id JOIN portal_users u ON u.id=o.user_id WHERE o.user_id=? AND o.effective_until IS NULL",
-          [req.resident.id],
-        ),
+        items: await tableRepository(engine, 'businesses').find({ as: 'b', select: [sqlText`b.*`, sqlText`(b.status='UNVERIFIED' AND NOT EXISTS(SELECT 1 FROM service_requests r WHERE r.status NOT IN ('DRAFT','CANCELLED','REJECTED') AND (EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=b.id) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=b.id)))) AS profile_editable`, sqlText`u.name AS owner_name`, sqlText`COALESCE((SELECT string_agg(a.account_number,', ') FROM billing_accounts a WHERE a.business_id=b.id AND a.user_id=o.user_id),'') AS account_numbers`], join: [{ inner: 'business_owners', as: 'o', on: sqlText`o.business_id=b.id` }, { inner: 'portal_users', as: 'u', on: sqlText`u.id=o.user_id` }], where: [sqlText`o.user_id=${req.resident.id}`, sqlText`o.effective_until IS NULL`] }),
       }),
     ),
   );
@@ -442,10 +436,7 @@ export function installEserviceRoutes(
           "SELECT s.*,t.total::text AS total,GREATEST(t.total-COALESCE(p.total,0),0)::text AS balance FROM billing_statements s CROSS JOIN LATERAL(SELECT COALESCE(sum(i.amount),0) AS total FROM billing_statement_items i WHERE i.statement_id=s.id) t LEFT JOIN LATERAL(SELECT COALESCE(sum(payment.amount),0) AS total FROM payment_orders o JOIN payments payment ON payment.payment_order_id=o.id WHERE o.statement_id=s.id AND payment.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=payment.id)) p ON TRUE WHERE s.account_id=? ORDER BY s.created_at DESC LIMIT 100",
           [req.params.id],
         ),
-        orders: await engine.read(
-          "SELECT o.* FROM payment_orders o JOIN billing_statements s ON s.id=o.statement_id WHERE s.account_id=? ORDER BY o.created_at DESC LIMIT 100",
-          [req.params.id],
-        ),
+        orders: await tableRepository(engine, 'payment_orders').find({ as: 'o', select: [sqlText`o.*`], join: [{ inner: 'billing_statements', as: 's', on: sqlText`s.id=o.statement_id` }], where: sqlText`s.account_id=${req.params.id}`, order: sqlText`o.created_at DESC`, take: 100 }),
       });
     }),
   );
@@ -454,10 +445,7 @@ export function installEserviceRoutes(
     resident,
     handle(async (req, res) =>
       res.json({
-        items: await engine.read(
-          "SELECT o.*,COALESCE(a.account_type,CASE WHEN EXISTS(SELECT 1 FROM business_applications b WHERE b.request_id=o.request_id) THEN 'BUSINESS' ELSE 'OTHER' END) AS account_type FROM payment_orders o LEFT JOIN billing_statements statement ON statement.id=o.statement_id LEFT JOIN billing_accounts a ON a.id=statement.account_id WHERE o.user_id=? ORDER BY o.created_at DESC LIMIT 100",
-          [req.resident.id],
-        ),
+        items: await tableRepository(engine, 'payment_orders').find({ as: 'o', select: [sqlText`o.*`, sqlText`COALESCE(a.account_type,CASE WHEN EXISTS(SELECT 1 FROM business_applications b WHERE b.request_id=o.request_id) THEN 'BUSINESS' ELSE 'OTHER' END) AS account_type`], join: [{ left: 'billing_statements', as: 'statement', on: sqlText`statement.id=o.statement_id` }, { left: 'billing_accounts', as: 'a', on: sqlText`a.id=statement.account_id` }], where: sqlText`o.user_id=${req.resident.id}`, order: sqlText`o.created_at DESC`, take: 100 }),
       }),
     ),
   );
@@ -476,7 +464,7 @@ export function installEserviceRoutes(
       const intent=await engine.idempotent(owner,`checkout:${orderId}`,key(req),{},async db=>{
         const [order]=await tableRepository(db, 'payment_orders').find({ select: '*', where: { id: orderId, user_id: owner.id }, lock: true });
         if(!order || !['UNPAID','ISSUED','PARTIALLY_PAID'].includes(order.status) || (order.expires_at && new Date(order.expires_at)<=new Date())) fail('Assessment unavailable for payment.',409);
-        const [request]=await db('SELECT r.*,x.reviewed_order_id,x.business_id FROM service_requests r JOIN request_business_billing x ON x.request_id=r.id WHERE r.id=? OR x.selected_order_id=?',[order.request_id,orderId]);
+        const [request]=await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`r.*`, sqlText`x.reviewed_order_id`, sqlText`x.business_id`], join: [{ inner: 'request_business_billing', as: 'x', on: sqlText`x.request_id=r.id` }], where: sqlText`r.id=${order.request_id} OR x.selected_order_id=${orderId}` });
         if(!request || request.status!=='AWAITING_PAYMENT' || request.reviewed_order_id!==orderId) fail('Review the current assessment before payment.',409);
         if (!(await tableRepository(db, 'business_owners').find({ select: [sqlText`1`], where: { business_id: request.business_id, user_id: owner.id, effective_until: sqlNull } })).length) fail('Business access required.',403);
         const provider=providers.getOnline(request.settings_snapshot?.payment_provider);
@@ -484,7 +472,7 @@ export function installEserviceRoutes(
         if((await tableRepository(db, 'payment_attempts').find({ select: [sqlText`1`], where: { payment_order_id: orderId, status: 'PENDING' } })).length) fail('A manual payment is already awaiting verification.',409);
         const [existing]=await tableRepository(db, 'payment_gateway_checkouts').find({ select: '*', where: { payment_order_id: orderId, status: 'PENDING' } });
         if(existing) return existing;
-        const [paid]=await db("SELECT COALESCE(sum(p.amount),0)::text AS total FROM payments p WHERE p.payment_order_id=? AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)",[orderId]);
+        const [paid]=await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`COALESCE(sum(p.amount),0)::text AS total`], where: [sqlText`p.payment_order_id=${orderId}`, sqlText`p.status='CONFIRMED'`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`] });
         const [checkout]=await tableRepository(db, 'payment_gateway_checkouts').insert({ payment_order_id: orderId, user_id: owner.id, provider: provider.id, amount: decimal(cents(order.amount)-cents(paid.total)) }, { returning: '*' });
         await engine.audit(db,owner,'payment.checkout.requested',request.id,{checkout_id:checkout.id,amount:checkout.amount},req.requestId);
         return checkout;
@@ -544,14 +532,11 @@ export function installEserviceRoutes(
     permission("requests.department.view"),
     handle(async (req, res) => {
       const members = ['admin', 'super_admin'].includes(req.admin.role)
-        ? await engine.read("SELECT u.id AS user_id,d.id AS department_id FROM users u JOIN employee_profiles p ON p.user_id=u.id CROSS JOIN departments d WHERE u.role IN ('staff','it_support','content_manager','admin','super_admin') AND lower(p.employment_status)='active' AND d.published=TRUE")
+        ? await tableRepository(engine, 'users').find({ as: 'u', select: [sqlText`u.id AS user_id`, sqlText`d.id AS department_id`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }, { inner: 'departments', as: 'd', on: sqlText`TRUE` }], where: [sqlText`u.role IN ('staff','it_support','content_manager','admin','super_admin')`, sqlText`lower(p.employment_status)='active'`, sqlText`d.published=TRUE`] })
         : await tableRepository(engine, 'eservice_department_members').find({ select: ['user_id', 'department_id'], where: sqlText`department_id IN(SELECT department_id FROM eservice_department_members WHERE user_id=${req.admin.id})` });
       const identities = await engine.staffIdentities(members.map(member => member.user_id));
       res.json({
-        departments: ['admin', 'super_admin'].includes(req.admin.role) ? await tableRepository(engine, 'departments').find({ select: ['id', 'name'], where: { published: true }, order: { name: 'ASC' } }) : await engine.read(
-          "SELECT d.id,d.name FROM departments d JOIN eservice_department_members m ON m.department_id=d.id WHERE m.user_id=?",
-          [req.admin.id],
-        ),
+        departments: ['admin', 'super_admin'].includes(req.admin.role) ? await tableRepository(engine, 'departments').find({ select: ['id', 'name'], where: { published: true }, order: { name: 'ASC' } }) : await tableRepository(engine, 'departments').find({ as: 'd', select: [sqlText`d.id`, sqlText`d.name`], join: [{ inner: 'eservice_department_members', as: 'm', on: sqlText`m.department_id=d.id` }], where: sqlText`m.user_id=${req.admin.id}` }),
         services: ['admin', 'super_admin'].includes(req.admin.role) ? await tableRepository(engine, 'services').find({ select: ['id', 'name'], where: { published: true }, order: { name: 'ASC' } }) : await tableRepository(engine, 'services').find({ select: ['id', 'name'], where: sqlText`department_id IN(SELECT department_id FROM eservice_department_members WHERE user_id=${req.admin.id})` }),
         members: members.map(member => ({ ...member,staff_label:identities.get(member.user_id) || 'Staff member' })),
       });
@@ -563,14 +548,8 @@ export function installEserviceRoutes(
     permission("reports.view"),
     handle(async (req, res) =>
       res.json({
-        items: await engine.read(
-          "SELECT r.department_id,r.status,count(*)::integer AS count FROM service_requests r WHERE EXISTS(SELECT 1 FROM eservice_department_members m WHERE m.user_id=? AND m.department_id=r.department_id) GROUP BY r.department_id,r.status",
-          [req.admin.id],
-        ),
-        outbox: await engine.read(
-          "SELECT count(*)::integer AS pending FROM eservice_notification_outbox o JOIN service_requests r ON r.id=o.request_id WHERE delivered_at IS NULL AND EXISTS(SELECT 1 FROM eservice_department_members m WHERE m.user_id=? AND m.department_id=r.department_id)",
-          [req.admin.id],
-        ),
+        items: await tableRepository(engine, 'service_requests').find({ as: 'r', select: [sqlText`r.department_id`, sqlText`r.status`, sqlText`count(*)::integer AS count`], where: sqlText`EXISTS(SELECT 1 FROM eservice_department_members m WHERE m.user_id=${req.admin.id} AND m.department_id=r.department_id)`, group: sqlText`r.department_id,r.status` }),
+        outbox: await tableRepository(engine, 'eservice_notification_outbox').find({ as: 'o', select: [sqlText`count(*)::integer AS pending`], join: [{ inner: 'service_requests', as: 'r', on: sqlText`r.id=o.request_id` }], where: [sqlText`delivered_at IS NULL`, sqlText`EXISTS(SELECT 1 FROM eservice_department_members m WHERE m.user_id=${req.admin.id} AND m.department_id=r.department_id)`] }),
       }),
     ),
   );
@@ -674,10 +653,7 @@ export function installEserviceRoutes(
       const userId = text(req.query.user_id, 200);
       if (!userId) fail("Choose a staff member.", 400);
       res.json({
-        items: await engine.read(
-          "SELECT m.user_id,m.department_id,d.name AS department_name FROM eservice_department_members m JOIN departments d ON d.id=m.department_id WHERE m.user_id=? ORDER BY d.name",
-          [userId],
-        ),
+        items: await tableRepository(engine, 'eservice_department_members').find({ as: 'm', select: [sqlText`m.user_id`, sqlText`m.department_id`, sqlText`d.name AS department_name`], join: [{ inner: 'departments', as: 'd', on: sqlText`d.id=m.department_id` }], where: sqlText`m.user_id=${userId}`, order: sqlText`d.name` }),
       });
     }),
   );

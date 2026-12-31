@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlNull, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { hashPassword } from './passwordHashing.js';
@@ -47,10 +47,10 @@ export async function provisionEmployee(values, userId, actor, pool = null) {
       await tableRepository(connection, 'users').insert({ id: userId, name: values.name, email: values.email, password: await hashPassword(values.password || crypto.randomBytes(48).toString('base64url')), role: values.role, created_at: timestamp, updated_at: timestamp, password_setup_required: true });
       await tableRepository(connection, 'auth_user_bootstrap').insert({ user_id: userId, created_at: timestamp });
       for (const groupId of new Set(values.group_ids || [])) {
-        const [groups] = await connection.execute('SELECT id FROM auth_groups WHERE id=? AND enabled=TRUE AND archived_at IS NULL FOR SHARE', [groupId]);
+        const groups = await tableRepository(connection, 'auth_groups').find({ select: ['id'], where: { id: groupId, enabled: true, archived_at: sqlNull }, lock: 'share' });
         if (!groups.length) throw Object.assign(new Error('Selected permission group is unavailable.'), { status:422 });
         if (values.grantablePermissions) {
-          const [grants] = await connection.execute('SELECT permission_id FROM auth_group_permissions WHERE group_id=? FOR SHARE', [groupId]);
+          const grants = await tableRepository(connection, 'auth_group_permissions').find({ select: ['permission_id'], where: { group_id: groupId }, lock: 'share' });
           if (grants.some(grant => !values.grantablePermissions.includes(grant.permission_id))) throw Object.assign(new Error('You cannot grant permissions you do not hold.'), { status:403 });
         }
         await tableRepository(connection, 'auth_user_groups').insert({ user_id: userId, group_id: groupId, created_at: timestamp, created_by: actor.id });
@@ -58,7 +58,7 @@ export async function provisionEmployee(values, userId, actor, pool = null) {
       const departmentIds = await employeeDepartmentAccess(async (sql, params) => (await connection.execute(sql, params))[0], values.group_ids, values.department_ids || [], values.role);
       for (const departmentId of departmentIds) await tableRepository(connection, 'eservice_department_members').insert({ user_id: userId, department_id: departmentId });
     } else {
-      const [records] = await connection.execute('SELECT u.name,u.email,u.role,p.department,p.position FROM users u JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=? FOR UPDATE', [userId]);
+      const records = await tableRepository(connection, 'users').find({ as: 'u', select: [sqlText`u.name`, sqlText`u.email`, sqlText`u.role`, sqlText`p.department`, sqlText`p.position`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: sqlText`u.id=${userId}`, lock: true });
       if (!records.length) throw Object.assign(new Error('Employee not found.'), { status:404 });
       previous = records[0];
       await tableRepository(connection, 'users').update({ id: userId }, { name: values.name, email: values.email, role: values.role, updated_at: timestamp });
@@ -75,9 +75,9 @@ export async function provisionEmployee(values, userId, actor, pool = null) {
 
 export async function getEmployeeProfile(userId) {
   const pool = await getCmsPool();
-  const [rows] = await pool.execute('SELECT p.*,p.hire_date::text AS hire_date,u.name,u.email,u.role,u.created_at AS account_created_at,u.updated_at AS account_updated_at,u.mfa_enabled,(u.mfa_secret_encrypted IS NOT NULL AND u.mfa_verified_at IS NOT NULL) AS mfa_enrolled,u.mfa_verified_at,u.last_login_at,u.password_setup_required,u.avatar_storage_path,c.name AS creator_name,cp.eid AS creator_eid FROM employee_profiles p JOIN users u ON u.id=p.user_id LEFT JOIN users c ON c.id=p.created_by LEFT JOIN employee_profiles cp ON cp.user_id=c.id WHERE p.user_id=?', [userId]);
+  const rows = await tableRepository(pool, 'employee_profiles').find({ as: 'p', select: [sqlText`p.*`, sqlText`p.hire_date::text AS hire_date`, sqlText`u.name`, sqlText`u.email`, sqlText`u.role`, sqlText`u.created_at AS account_created_at`, sqlText`u.updated_at AS account_updated_at`, sqlText`u.mfa_enabled`, sqlText`(u.mfa_secret_encrypted IS NOT NULL AND u.mfa_verified_at IS NOT NULL) AS mfa_enrolled`, sqlText`u.mfa_verified_at`, sqlText`u.last_login_at`, sqlText`u.password_setup_required`, sqlText`u.avatar_storage_path`, sqlText`c.name AS creator_name`, sqlText`cp.eid AS creator_eid`], join: [{ inner: 'users', as: 'u', on: sqlText`u.id=p.user_id` }, { left: 'users', as: 'c', on: sqlText`c.id=p.created_by` }, { left: 'employee_profiles', as: 'cp', on: sqlText`cp.user_id=c.id` }], where: sqlText`p.user_id=${userId}` });
   if (!rows.length) return null;
-  const [groups] = await pool.execute('SELECT g.id,g.name FROM auth_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? AND g.archived_at IS NULL ORDER BY g.name', [userId]);
+  const groups = await tableRepository(pool, 'auth_groups').find({ as: 'g', select: [sqlText`g.id`, sqlText`g.name`], join: [{ inner: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }], where: [sqlText`ug.user_id=${userId}`, sqlText`g.archived_at IS NULL`], order: sqlText`g.name` });
   const profile = rows[0];
   return { ...profile,groups,account_status:profile.role === 'disabled' ? 'Disabled' : 'Active',password_status:profile.password_setup_required ? 'Password Setup Required' : 'Password Set',mfa_status:profile.mfa_enabled ? 'Enabled' : profile.mfa_enrolled ? 'Disabled (enrolled)' : 'Not enrolled' };
 }
