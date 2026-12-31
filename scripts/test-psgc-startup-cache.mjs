@@ -4,7 +4,7 @@ const queries = [];
 mock.module('../server/src/services/database.js', { namedExports: { getCmsPool: async () => ({
   execute: async sql => {
     queries.push(sql);
-    if (sql.includes('FROM psgc_sync_state')) return [[{ source_version: 'Q3_2026', record_count: 24 }]];
+    if (sql.includes('FROM "psgc_sync_state"')) return [[{ source_version: 'Q3_2026', record_count: 24 }]];
     if (sql.includes('FROM psgc_barangay_reference')) return [[{ count: 24 }]];
     throw Error('unexpected write or lookup');
   },

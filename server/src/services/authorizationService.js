@@ -1,3 +1,4 @@
+import { sqlNull, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { requestMemo } from './requestScope.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
@@ -162,7 +163,7 @@ export const defaultGroups = [
 ]
 
 async function audit(db, actorId, action, targetType, targetId, previousValue, newValue, correlationId = crypto.randomUUID()) {
-  await db.prepare('INSERT INTO auth_audit_logs (id,actor_id,action,target_type,target_id,previous_value,new_value,correlation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id(), actorId, action, targetType, targetId, previousValue == null ? null : JSON.stringify(previousValue), newValue == null ? null : JSON.stringify(newValue), correlationId, now())
+  await tableRepository(db, 'auth_audit_logs').insert({ id: id(), actor_id: actorId, action, target_type: targetType, target_id: targetId, previous_value: previousValue == null ? null : JSON.stringify(previousValue), new_value: newValue == null ? null : JSON.stringify(newValue), correlation_id: correlationId, created_at: now() })
 }
 
 const authorizationBootstrap = new WeakMap()
@@ -183,7 +184,7 @@ export async function seedAuthorizationData(db) {
       if (!group) {
         const groupId = id()
         const inserted = await db.prepare('INSERT INTO auth_groups (id,name,description,enabled,system_group,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING RETURNING id').get(groupId, name, description, true, systemGroup, timestamp, timestamp)
-        group = inserted || await db.prepare('SELECT id FROM auth_groups WHERE name = ?').get(name)
+        group = inserted || await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name } })
         created = Boolean(inserted)
       }
       // Seed editable default groups once. The protected system group tracks
@@ -225,7 +226,7 @@ export async function ensureBootstrapMembership(user) {
   const bootstrapped = await db.prepare('SELECT 1 FROM auth_user_bootstrap WHERE user_id = ?').get(user.id)
   if (bootstrapped) {
     if (user.role === 'it_support') {
-      const group = await db.prepare("SELECT id FROM auth_groups WHERE name='IT_Account_Support' AND enabled=TRUE AND archived_at IS NULL").get()
+      const group = await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name: 'IT_Account_Support', enabled: true, archived_at: sqlNull } })
       if (group) await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')
     }
     return db
@@ -234,7 +235,7 @@ export async function ensureBootstrapMembership(user) {
   await db.exec('BEGIN')
   try {
     for (const groupName of groupNames) {
-      const group = await db.prepare('SELECT id FROM auth_groups WHERE name = ?').get(groupName)
+      const group = await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name: groupName } })
       if (!group) throw new Error(`Default authorization group unavailable: ${groupName}`)
       await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')
     }

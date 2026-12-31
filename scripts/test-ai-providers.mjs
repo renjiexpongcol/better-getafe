@@ -20,7 +20,7 @@ const pool = {
     if (/FROM ai_providers/.test(sql)) { if (!db.migrated) throw relationMissing(); return [db.providers]; }
     if (/FROM ai_provider_config/.test(sql)) return [[{ status: 'connected' }]];
     if (/SELECT \* FROM ai_settings/.test(sql)) return [[db.aiSettings]];
-    if (/FROM ai_modules WHERE module_key = \?/.test(sql)) {
+    if (/FROM "ai_modules" .*"module_key" = \?/.test(sql)) {
       if (!db.migrated && /provider/.test(sql)) throw Object.assign(new Error('column "provider" does not exist'), { code: '42703' });
       return [[db.modules[params[0]]].filter(Boolean)];
     }

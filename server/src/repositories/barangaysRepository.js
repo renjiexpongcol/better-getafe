@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from '../services/database.js';
 import { syncContentMedia } from './contentMediaRepository.js';
@@ -43,7 +44,7 @@ const completeDirectory = records => {
 };
 export async function getBarangays(poolFactory = getCmsPool) {
     const pool = await poolFactory();
-    const [rows] = await pool.execute('SELECT content FROM site_pages WHERE slug = ?', ['barangays']);
+    const rows = await tableRepository(pool, 'site_pages').find({ select: ['content'], where: { slug: 'barangays' } });
     if (!rows[0]) return completeDirectory([]);
     try {
       const saved = typeof rows[0].content === 'string' ? JSON.parse(rows[0].content) : rows[0].content;
@@ -65,7 +66,7 @@ const versionOf = record => crypto.createHash('sha256').update(JSON.stringify(re
 
 async function readLockedRecords(connection) {
   await connection.execute('SELECT pg_advisory_xact_lock(hashtext(?))', ['site-page:barangays']);
-  const [rows] = await connection.execute('SELECT content FROM site_pages WHERE slug=? FOR UPDATE', ['barangays']);
+  const rows = await tableRepository(connection, 'site_pages').find({ select: ['content'], where: { slug: 'barangays' }, lock: true });
   if (!rows[0]) return completeDirectory([]);
   const content = typeof rows[0].content === 'string' ? JSON.parse(rows[0].content) : rows[0].content;
   return completeDirectory(normalizeRecords(content));

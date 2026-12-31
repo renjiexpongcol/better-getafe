@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { applyNewsletterTemplate, newsletterConfirmationEmail, newsletterUnsubscribeEmail, newsletterWelcomeEmail } from '../email/templates/newsletter.js';
 
@@ -131,14 +132,14 @@ export function createNewsletterHandlers({
           WHERE id=? RETURNING *`,
         [verificationRequired ? 'pending' : 'active', confirmationHash, verificationRequired, unsubscribeHash, subscriber.id]);
         subscriber = updated[0];
-        if (!verificationRequired) await connection.execute('UPDATE newsletter_subscriptions SET confirmed_at=?,consent_at=? WHERE id=?', [nowValue, nowValue, subscriber.id]);
+        if (!verificationRequired) await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { confirmed_at: nowValue, consent_at: nowValue });
       } else {
         const [updated] = await connection.execute(`UPDATE newsletter_subscriptions SET status=?,
           confirmation_token_hash=?,confirmation_expires_at=CASE WHEN ? THEN NOW()+INTERVAL '24 hours' ELSE NULL END,
           unsubscribe_token_hash=?,confirmation_sent_at=NULL WHERE id=? RETURNING *`,
         [verificationRequired ? 'pending' : 'active', confirmationHash, verificationRequired, unsubscribeHash, subscriber.id]);
         subscriber = updated[0];
-        if (!verificationRequired) await connection.execute('UPDATE newsletter_subscriptions SET confirmed_at=?,consent_at=? WHERE id=?', [nowValue, nowValue, subscriber.id]);
+        if (!verificationRequired) await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { confirmed_at: nowValue, consent_at: nowValue });
       }
       if (!subscriber) throw new Error('Newsletter subscription could not be stored.');
       await connection.execute('INSERT INTO newsletter_unsubscribe_tokens(token_hash,subscription_id) VALUES(?,?) ON CONFLICT(token_hash) DO NOTHING', [unsubscribeHash, subscriber.id]);
@@ -147,14 +148,13 @@ export function createNewsletterHandlers({
         const confirmUrl = `${context.websiteUrl}/newsletter/subscribe/${encodeURIComponent(confirmationToken)}`;
         const message = await renderConfiguredTemplate(connection, 'confirmation', context, { confirmUrl }, newsletterConfirmationEmail({ ...context, confirmUrl }));
         await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'confirmation', key: `confirmation:${subscriber.id}:${confirmationHash}`, email, message });
-        await connection.execute('UPDATE newsletter_subscriptions SET confirmation_sent_at=? WHERE id=?', [nowValue, subscriber.id]);
+        await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { confirmation_sent_at: nowValue });
       } else if (valueFromSettings(settings, 'send_welcome', true)) {
         const unsubscribeUrl = `${context.websiteUrl}/newsletter/unsubscribe/${encodeURIComponent(unsubscribeToken)}`;
         const message = await renderConfiguredTemplate(connection, 'welcome', context, { unsubscribeUrl }, newsletterWelcomeEmail({ ...context, unsubscribeUrl }));
         await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'welcome', key: `welcome:${subscriber.id}:${unsubscribeHash}`, email, message });
       }
-      await connection.execute(`INSERT INTO newsletter_audit_log(id,event,subscription_id,details)
-        VALUES(?,?,?,?::jsonb)`, [createId(), isNew ? 'subscription.requested' : 'subscription.reopted_in', subscriber.id, JSON.stringify({ verificationRequired, source: 'website' })]);
+      await tableRepository(connection, 'newsletter_audit_log').insert({ id: createId(), event: isNew ? 'subscription.requested' : 'subscription.reopted_in', subscription_id: subscriber.id, details: JSON.stringify({ verificationRequired, source: 'website' }) });
       await connection.commit();
       Promise.resolve(afterQueue()).catch(error => console.warn('Newsletter worker will process queued deliveries later:', error.message));
       return publicResponse(res);
@@ -184,7 +184,7 @@ export function createNewsletterHandlers({
       if (subscriber.status !== 'active') {
         await connection.execute(`UPDATE newsletter_subscriptions SET status='active',confirmed_at=COALESCE(confirmed_at,NOW()),
           consent_at=COALESCE(consent_at,NOW()) WHERE id=?`, [subscriber.id]);
-        const [settingRows] = await connection.execute('SELECT send_welcome FROM newsletter_settings WHERE id=TRUE');
+        const settingRows = await tableRepository(connection, 'newsletter_settings').find({ select: ['send_welcome'], where: { id: true } });
         if (valueFromSettings(settingRows[0], 'send_welcome', true)) {
           const unsubscribeToken = createToken();
           const unsubscribeHash = hashToken(unsubscribeToken);
@@ -193,7 +193,7 @@ export function createNewsletterHandlers({
           const message = await renderConfiguredTemplate(connection, 'welcome', context, { unsubscribeUrl }, newsletterWelcomeEmail({ ...context, unsubscribeUrl }));
           await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'welcome', key: `welcome:${subscriber.id}:${hashToken(token)}`, email: subscriber.email, message });
         }
-        await connection.execute(`INSERT INTO newsletter_audit_log(id,event,subscription_id) VALUES(?,'subscription.confirmed',?)`, [createId(), subscriber.id]);
+        await tableRepository(connection, 'newsletter_audit_log').insert({ id: createId(), event: 'subscription.confirmed', subscription_id: subscriber.id });
       }
       await connection.commit();
       Promise.resolve(afterQueue()).catch(error => console.warn('Newsletter worker will process queued deliveries later:', error.message));
@@ -224,8 +224,8 @@ export function createNewsletterHandlers({
       }
       await connection.execute(`UPDATE newsletter_deliveries SET status='suppressed',updated_at=NOW(),error_code='UNSUBSCRIBED'
         WHERE subscription_id=? AND status IN ('queued','failed') AND delivery_kind IN ('welcome','campaign')`, [subscriber.id]);
-      await connection.execute('UPDATE newsletter_unsubscribe_tokens SET used_at=NOW() WHERE token_hash=?', [tokenHash]);
-      await connection.execute(`INSERT INTO newsletter_audit_log(id,event,subscription_id) VALUES(?,'subscription.unsubscribed',?)`, [createId(), subscriber.id]);
+      await tableRepository(connection, 'newsletter_unsubscribe_tokens').update({ token_hash: tokenHash }, { used_at: sqlNow });
+      await tableRepository(connection, 'newsletter_audit_log').insert({ id: createId(), event: 'subscription.unsubscribed', subscription_id: subscriber.id });
       const message = await renderConfiguredTemplate(connection, 'unsubscribe', context, {}, newsletterUnsubscribeEmail(context));
       await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'unsubscribe', key: `unsubscribe:${subscriber.id}`, email: subscriber.email, message });
       await connection.commit();

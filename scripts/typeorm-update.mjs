@@ -22,18 +22,6 @@ const helperFile = path.join(root, 'server/src/database/tableRepository.js')
 // These manage the schema or the connection itself, so they stay on direct SQL.
 const excluded = /^server\/src\/(database\/|config\/|services\/(database|databaseConnectionTest|postgres|postgresPool|databaseReadiness)\.js$|repositories\/postgres)/
 
-// Tests of these files compare the exact SQL text. Update those tests first, then
-// remove the file here and run the command again.
-const waitingForTests = new Set([
-  'server/src/repositories/barangaysRepository.js',
-  'server/src/repositories/portalUserRepository.js',
-  'server/src/services/aiExecution.js',
-  'server/src/services/authorizationService.js',
-  'server/src/services/newsletterDelivery.js',
-  'server/src/services/newsletterRoutes.js',
-  'server/src/services/psgcSyncService.js',
-])
-
 async function tableDefinitions() {
   const { catalog } = await expectedSchema()
   const keys = new Map(catalog.constraints.filter(item => item.schema === 'public' && item.type === 'p')
@@ -255,7 +243,6 @@ async function convertFile(file, tables, proof, report) {
       if (found.some(other => other !== item && other.node.start > item.node.start && other.node.end < item.node.end)) throw new Unsupported('nested statement')
       const text = node => original.slice(node.start, node.end)
       if (!await proof.same(sql, query)) throw new Unsupported('different plan')
-      if (waitingForTests.has(file)) throw new Unsupported('ready, waiting for its tests to be updated')
       edits.push([use.node.start, use.node.end, callSource(query, text(item.receiver), index => text(values[index]), use.method)])
       if (use.pattern) edits.push([use.pattern.start, use.pattern.end, text(use.target)])
       if (use.remove) edits.push([...use.remove, ''])

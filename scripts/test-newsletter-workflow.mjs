@@ -153,7 +153,7 @@ function makeHarness({ captchaValid = true } = {}) {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql, values = []) {
       if (/SELECT \* FROM newsletter_settings WHERE id=TRUE/.test(sql)) return [[{ enabled: true, require_verification: true, send_welcome: true }], {}];
-      if (/SELECT send_welcome FROM newsletter_settings/.test(sql)) return [[{ send_welcome: true }], {}];
+      if (/SELECT .*"send_welcome" FROM "newsletter_settings"/.test(sql)) return [[{ send_welcome: true }], {}];
       if (/SELECT \* FROM newsletter_subscriptions WHERE email=\? FOR UPDATE/.test(sql)) return [[state.subscriber?.email === values[0] ? state.subscriber : null].filter(Boolean), {}];
       if (/INSERT INTO newsletter_subscriptions/.test(sql)) {
         const [id, email, status, confirmedAt, confirmationHash, _verification, unsubscribeHash, consentAt] = values;
@@ -165,11 +165,11 @@ function makeHarness({ captchaValid = true } = {}) {
         return [[valid ? state.subscriber : null].filter(Boolean), {}];
       }
       if (/UPDATE newsletter_subscriptions SET status='active'/.test(sql)) { state.subscriber.status = 'active'; state.subscriber.confirmed_at ||= new Date(); state.subscriber.consent_at ||= new Date(); return [[], {}]; }
-      if (/UPDATE newsletter_subscriptions SET confirmation_sent_at/.test(sql)) { state.subscriber.confirmation_sent_at = values[0]; return [[], {}]; }
+      if (/UPDATE "newsletter_subscriptions" SET "confirmation_sent_at"/.test(sql)) { state.subscriber.confirmation_sent_at = values[0]; return [[], {}]; }
       if (/INSERT INTO newsletter_unsubscribe_tokens/.test(sql)) return [[], {}];
       if (/SELECT \* FROM newsletter_templates WHERE template_key=\?/.test(sql)) return [[templates[values[0]]].filter(Boolean), {}];
       if (/INSERT INTO newsletter_deliveries/.test(sql)) { state.deliveries.push({ id: values[0], subscriptionId: values[1], kind: values[2], key: values[3], email: values[4], subject: values[5], text: values[6], html: values[7] }); return [[], {}]; }
-      if (/INSERT INTO newsletter_audit_log/.test(sql)) { state.audit.push(values); return [[], {}]; }
+      if (/INSERT INTO "?newsletter_audit_log"?/.test(sql)) { state.audit.push(values); return [[], {}]; }
       throw new Error(`Unmocked newsletter SQL: ${sql}`);
     },
   };
