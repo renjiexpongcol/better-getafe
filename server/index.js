@@ -1,3 +1,4 @@
+import { sqlNow, sqlText, tableRepository } from './src/database/tableRepository.js';
 import { createSessionEndpoint } from './src/services/sessionEndpoint.js';
 import { deployment } from './src/config/deployment.js';
 import { runtimeDatabaseInspection,missingEndpointTables } from './src/database/runtime.js';
@@ -624,7 +625,7 @@ const setSessionCookie = async (res, token, remember, recordLogin = false) => {
   if (!payload.sid) throw new Error('Session registry is unavailable.');
   const metadata = { userId: payload.id, kind: payload.kind, role: payload.role, updatedAt: payload.updatedAt, createdAt: payload.iat, lastActivityAt: payload.iat, expiresAt: payload.exp, idleTimeoutEnabled: config.get('authentication.sessionIdleEnabled') !== false };
   await registerSession(payload, metadata, res.getHeader('X-Request-Id'));
-  if (recordLogin && payload.kind === 'cms') await (await getCmsPool()).execute('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?', [payload.id]);
+  if (recordLogin && payload.kind === 'cms') await tableRepository(await getCmsPool(), 'users').update({ id: payload.id }, { last_login_at: sqlNow });
   writeSessionCookie(res, token, remember ? Math.max(1, Math.ceil((payload.exp - Date.now()) / 1000)) : undefined);
   console.info(JSON.stringify({ event: 'session_created', request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind }));
 };
@@ -779,15 +780,12 @@ const markAiContentPublished = async (body, article, actorId) => {
   const pool = await getCmsPool();
   let linked = [];
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generationId)) {
-    [linked] = await pool.execute(`UPDATE ai_content_generations SET publication_status='published',published_article_id=?,reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id`, [String(article.id), generationId, actorId]);
+    linked = await tableRepository(pool, 'ai_content_generations').update({ id: generationId, user_id: actorId }, { publication_status: 'published', published_article_id: String(article.id), reviewed_at: sqlText`COALESCE(reviewed_at,CURRENT_TIMESTAMP)`, published_at: sqlNow }, { returning: ['id'] });
   } else {
-    [linked] = await pool.execute(`UPDATE ai_content_generations SET publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE published_article_id=? AND publication_status<>'published' RETURNING id`, [String(article.id)]);
+    linked = await tableRepository(pool, 'ai_content_generations').update([{ published_article_id: String(article.id) }, sqlText`publication_status<>'published'`], { publication_status: 'published', reviewed_at: sqlText`COALESCE(reviewed_at,CURRENT_TIMESTAMP)`, published_at: sqlNow }, { returning: ['id'] });
   }
   if (!linked.length) return;
-  await pool.execute(
-    `INSERT INTO ai_audit_logs (id, user_id, action, module_key, details, ip_address) VALUES (?, ?, 'ai.content.published', NULL, ?::jsonb, '')`,
-    [crypto.randomUUID(), actorId, JSON.stringify({ articleId: String(article.id), generationId: generationId || linked[0].id })],
-  );
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actorId, action: 'ai.content.published', module_key: null, details: JSON.stringify({ articleId: String(article.id), generationId: generationId || linked[0].id }), ip_address: '' });
 };
 
 function kickNewsletterForPublishedArticle(article) {
@@ -799,7 +797,7 @@ const linkAiContentDraft = async (body, article, actorId) => {
   const generationId = String(body?.ai_generation_id || '').trim();
   if (!article?.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generationId)) return;
   const pool = await getCmsPool();
-  await pool.execute(`UPDATE ai_content_generations SET published_article_id=? WHERE id=? AND user_id=? AND publication_status='pending_review'`, [String(article.id), generationId, actorId]);
+  await tableRepository(pool, 'ai_content_generations').update({ id: generationId, user_id: actorId, publication_status: 'pending_review' }, { published_article_id: String(article.id) });
 };
 
 function validateDraft(body, res) {
@@ -2058,7 +2056,7 @@ app.post('/api/auth/verify-code', async (req, res) => {
       return res.json({ passwordExpired: true });
     }
     await putState(stateKey('verified', user.id), true, 3153600000000);
-    if (payload.kind === 'portal') await (await getPortalPool()).execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [user.id]);
+    if (payload.kind === 'portal') await tableRepository(await getPortalPool(), 'portal_users').update({ id: user.id }, { email_verified_at: sqlText`COALESCE(email_verified_at, CURRENT_TIMESTAMP)` });
     await setSessionCookie(res, makeToken(user, payload.kind, payload.remember, undefined, false, payload.proofKey), payload.remember, true);
     if (user.role === 'qa_tester') await recordQaTesterAudit({ targetId: user.id, action: 'QA_TESTER_LOGIN_SUCCEEDED', details: { method: 'google' } });
     res.json({ user: safeUser(user), admin: payload.kind === 'cms' });
@@ -2345,8 +2343,8 @@ app.get('/api/admin/reports', admin, permission('reports.view'), async (req, res
 // they can never use.
 const privacyAdmin = permission('privacy.manage');
 app.get('/api/admin/privacy-requests', admin, privacyAdmin, async (req, res) => {
-  const pool = await getPortalPool(), [requests] = await pool.execute('SELECT * FROM privacy_requests ORDER BY created_at DESC');
-  const result = await Promise.all(requests.map(async request => { const [events] = await pool.execute('SELECT * FROM privacy_request_events WHERE request_id = ? ORDER BY created_at DESC', [request.id]); return { ...request, events }; }));
+  const pool = await getPortalPool(), requests = await tableRepository(pool, 'privacy_requests').find({ select: '*', order: { created_at: 'DESC' } });
+  const result = await Promise.all(requests.map(async request => { const events = await tableRepository(pool, 'privacy_request_events').find({ select: '*', where: { request_id: request.id }, order: { created_at: 'DESC' } }); return { ...request, events }; }));
   res.json(result);
 });
 app.patch('/api/admin/privacy-requests/:id', admin, privacyAdmin, async (req, res) => {
@@ -2354,11 +2352,11 @@ app.patch('/api/admin/privacy-requests/:id', admin, privacyAdmin, async (req, re
   const status = String(req.body?.status || ''), note = String(req.body?.note || '').trim().slice(0, 2000);
   if (!allowed.has(status)) return res.status(422).json({ error: 'Choose a valid privacy request status.' });
   if (!note) return res.status(422).json({ error: 'Add an internal or citizen-facing explanation for this update.' });
-  const pool = await getPortalPool(), [requests] = await pool.execute('SELECT id FROM privacy_requests WHERE id = ?', [req.params.id]), request = requests[0];
+  const pool = await getPortalPool(), requests = await tableRepository(pool, 'privacy_requests').find({ select: ['id'], where: { id: req.params.id } }), request = requests[0];
   if (!request) return res.status(404).json({ error: 'Privacy request not found.' });
   const updated = dbNow();
-  await pool.execute('UPDATE privacy_requests SET status = ?, updated_at = ?, review_note = ? WHERE id = ?', [status, updated, note, request.id]);
-  await pool.execute('INSERT INTO privacy_request_events (id,request_id,actor_id,actor_type,event,note,created_at) VALUES (?,?,?,?,?,?,?)', [createId(), request.id, req.admin.id, 'admin', `status:${status}`, note, updated]);
+  await tableRepository(pool, 'privacy_requests').update({ id: request.id }, { status, updated_at: updated, review_note: note });
+  await tableRepository(pool, 'privacy_request_events').insert({ id: createId(), request_id: request.id, actor_id: req.admin.id, actor_type: 'admin', event: `status:${status}`, note, created_at: updated });
   res.json({ ok: true, status, updated_at: updated });
 });
 app.post('/api/admin/integrations/test', admin, permission('system.settings.manage'), async (req, res) => {

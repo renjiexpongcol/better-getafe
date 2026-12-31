@@ -36,6 +36,6 @@ test('seed migration contains all initial hotline values, keeps them pending and
 test('public directory query only returns published agencies with active verified contacts',async()=>{
   const source=await readFile(new URL('../server/src/services/emergencyRoutes.js',import.meta.url),'utf8')
   assert.match(source,/WHERE c\.agency_id=a\.id AND c\.active AND c\.public_visible AND c\.verification_status='verified'/)
-  assert.match(source,/WHERE a\.published AND a\.archived_at IS NULL/)
+  assert.match(source,/where: \[sqlText`a\.published`, sqlText`a\.archived_at IS NULL`\]/)
   assert.match(source,/purgePublicCache\('emergency-hotlines-public'\)/)
 })

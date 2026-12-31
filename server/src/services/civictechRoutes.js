@@ -1,3 +1,4 @@
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 import { getPortalPool } from './database.js';
@@ -100,17 +101,13 @@ async function drainDiscordNotifications(pool, { reference, limit = 10 } = {}) {
   for (const item of claimed || []) {
     const result = await notifyDiscord({ reference: item.reference_number, category: item.category, moduleName: item.portal_module });
     if (result === 'sent') {
-      await pool.execute(`UPDATE civictech_requests SET discord_notification_status = 'sent',
-        discord_notification_sent_at = CURRENT_TIMESTAMP WHERE id = ?`, [item.id]);
+      await tableRepository(pool, 'civictech_requests').update({ id: item.id }, { discord_notification_status: 'sent', discord_notification_sent_at: sqlNow });
       sent += 1;
       continue;
     }
     const attempts = Number(item.discord_notification_attempts || 0) + (result === 'failed' ? 1 : 0);
     const delayMinutes = result === 'not_configured' ? 15 : Math.min(1440, 2 ** Math.min(attempts, 10));
-    await pool.execute(`UPDATE civictech_requests SET discord_notification_status = 'pending',
-      discord_notification_attempts = ?,
-      discord_notification_next_attempt_at = CURRENT_TIMESTAMP + (? * INTERVAL '1 minute')
-      WHERE id = ?`, [attempts, delayMinutes, item.id]);
+    await tableRepository(pool, 'civictech_requests').update({ id: item.id }, { discord_notification_status: 'pending', discord_notification_attempts: attempts, discord_notification_next_attempt_at: sqlText`CURRENT_TIMESTAMP + (${delayMinutes} * INTERVAL '1 minute')` });
     console.warn(JSON.stringify({ event: 'civictech_discord_delivery_deferred', reference: item.reference_number, reason: result }));
   }
   return { claimed: claimed?.length || 0, sent };
@@ -143,11 +140,7 @@ export function registerCivicTechRoutes(app) {
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
         const reference = createReference();
-        const [rows] = await pool.execute(
-          `INSERT INTO civictech_requests (id, reference_number, title, description, category, portal_module, status, discord_notification_status)
-           VALUES (?, ?, ?, ?, ?, ?, 'pending_moderation', 'pending') RETURNING reference_number`,
-          [crypto.randomUUID(), reference, title, description, category, moduleName || null],
-        );
+        const rows = await tableRepository(pool, 'civictech_requests').insert({ id: crypto.randomUUID(), reference_number: reference, title, description, category, portal_module: moduleName || null, status: 'pending_moderation', discord_notification_status: 'pending' }, { returning: ['reference_number'] });
         saved = rows?.[0];
         if (saved) break;
         } catch (error) {

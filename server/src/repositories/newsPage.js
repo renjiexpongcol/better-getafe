@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { isGcp } from './postgresCompatibility.js';
 
@@ -42,9 +43,7 @@ export async function getNewsPage(query, options = {}) {
   const [items] = await pool.execute(`SELECT n.*${from}${clause} ORDER BY ${order} LIMIT ? OFFSET ?`, [...values, query.limit, (page - 1) * query.limit]);
   let archives;
   if (!options.admin && query.type === 'resolution') {
-    [archives] = await pool.execute(`SELECT to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') AS month, count(*)::int AS count
-      FROM news WHERE content_type='resolution' AND status='published' AND published_at<=CURRENT_TIMESTAMP
-      GROUP BY month ORDER BY month DESC`);
+    archives = await tableRepository(pool, 'news').find({ select: [sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') AS month`, sqlText`count(*)::int AS count`], where: [{ content_type: 'resolution', status: 'published' }, sqlText`published_at<=CURRENT_TIMESTAMP`], group: sqlText`month`, order: sqlText`month DESC` });
   }
   return { items, total, pages, page, limit: query.limit, hasNext: page < pages, hasPrevious: page > 1,
     ...(archives ? { archives } : {}),

@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { now } from './identifiers.js'
 
@@ -70,7 +71,7 @@ export function validatePreferencePatch(input = {}) {
 
 export async function getResidentPreferences(userId) {
   const db = await getPostgresRuntime('portal')
-  const row = await db.prepare('SELECT appearance, locale FROM portal_user_preferences WHERE user_id = ?').get(userId)
+  const row = await tableRepository(db, 'portal_user_preferences').findOne({ select: ['appearance', 'locale'], where: { user_id: userId } })
   return normalizePreferences(row || {})
 }
 
@@ -85,10 +86,6 @@ export async function saveResidentPreferences(userId, patch) {
   })
   const timestamp = now()
   const db = await getPostgresRuntime('portal')
-  await db.prepare(`INSERT INTO portal_user_preferences (user_id, appearance, locale, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET appearance=excluded.appearance, locale=excluded.locale, updated_at=excluded.updated_at`).run(
-    userId, JSON.stringify(next.appearance), JSON.stringify(next.locale), timestamp, timestamp,
-  )
+  await tableRepository(db, 'portal_user_preferences').insert({ user_id: userId, appearance: JSON.stringify(next.appearance), locale: JSON.stringify(next.locale), created_at: timestamp, updated_at: timestamp }, { conflict: ['user_id'], overwrite: ['appearance', 'locale', 'updated_at'] })
   return next
 }

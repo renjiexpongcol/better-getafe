@@ -17,17 +17,17 @@ const db = {
 const relationMissing = () => Object.assign(new Error('relation "ai_providers" does not exist'), { code: '42P01' });
 const pool = {
   async execute(sql, params = []) {
-    if (/FROM ai_providers/.test(sql)) { if (!db.migrated) throw relationMissing(); return [db.providers]; }
+    if (/FROM "ai_providers"/.test(sql)) { if (!db.migrated) throw relationMissing(); return [db.providers]; }
     if (/FROM ai_provider_config/.test(sql)) return [[{ status: 'connected' }]];
-    if (/SELECT \* FROM ai_settings/.test(sql)) return [[db.aiSettings]];
-    if (/FROM ai_modules WHERE module_key = \?/.test(sql)) {
+    if (/FROM "ai_settings"/.test(sql)) return [[db.aiSettings]];
+    if (/FROM "ai_modules" .*"module_key" = \?/.test(sql)) {
       if (!db.migrated && /provider/.test(sql)) throw Object.assign(new Error('column "provider" does not exist'), { code: '42703' });
       return [[db.modules[params[0]]].filter(Boolean)];
     }
-    if (/COUNT\(\*\)::int AS count FROM ai_usage_events/.test(sql)) return [[{ count: db.monthCount }]];
+    if (/COUNT\(\*\)::int AS count FROM "ai_usage_events"/.test(sql)) return [[{ count: db.monthCount }]];
     if (/SUM\(estimated_cost_usd\)/.test(sql)) return [[{ cost: db.monthCost }]];
     if (/INSERT INTO ai_usage_events/.test(sql)) { if (!db.migrated && /provider/.test(sql)) throw relationMissing(); db.usage.push({ sql, params }); return [{}]; }
-    if (/UPDATE ai_provider/.test(sql)) return [{}];
+    if (/UPDATE "?ai_provider/.test(sql)) return [{}];
     throw new Error(`Unexpected SQL in test: ${sql}`);
   },
 };

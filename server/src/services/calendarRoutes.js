@@ -1,3 +1,4 @@
+import { sqlNotNull, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { barangays } from '../../../src/data/barangays.js'
 import { getCmsPool } from './database.js'
@@ -84,21 +85,8 @@ async function publicCalendar(query) {
   const cacheKey = JSON.stringify({ start,end,category,barangay })
   const load = async () => {
     const pool = await getCmsPool()
-    const local = await rows(pool, `SELECT r.*,c.label AS category_label FROM municipal_calendar_records r JOIN calendar_categories c ON c.id=r.category_id
-      WHERE r.publication_status='published' AND r.verification_status='verified' AND ((r.start_date <= ?::date AND r.end_date >= ?::date) OR r.recurrence->>'frequency'='yearly')
-      AND (r.coverage_type IN ('national','municipality') OR (r.coverage_type='province' AND lower(r.coverage_name)='bohol') OR (r.coverage_type='barangay' AND r.barangay_id=ANY(?::text[])))
-      AND (?::text IS NULL OR r.category_id=?) AND (?::text IS NULL OR r.barangay_id IS NULL OR r.barangay_id=?)
-      ORDER BY r.start_date,r.title`, [end,start,barangay ? [barangay] : [...barangayIds],category,category,barangay,barangay])
-    const cms = await rows(pool, `SELECT n.id,n.title,n.slug,n.excerpt,n.content_type,n.event_start_at,n.event_end_at,
-      (n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text AS start_date,
-      COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date::text,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text) AS end_date,
-      n.featured_image,COALESCE(to_jsonb(n)->>'event_location','') AS location,COALESCE(to_jsonb(n)->>'event_location','') AS venue,c.name AS cms_category
-      FROM news n LEFT JOIN categories c ON c.id=n.category_id
-      WHERE n.status='published' AND n.published_at <= CURRENT_TIMESTAMP AND n.content_type <> 'resolution'
-      AND (n.show_in_events=TRUE OR n.show_in_upcoming=TRUE) AND n.event_start_at IS NOT NULL
-      AND COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date) >= ?::date
-      AND (n.event_start_at AT TIME ZONE 'Asia/Manila')::date <= ?::date
-      ORDER BY n.event_start_at,n.title`, [start,end])
+    const local = await tableRepository(pool, 'municipal_calendar_records').find({ as: 'r', select: [sqlText`r.*`, sqlText`c.label AS category_label`], join: [{ inner: 'calendar_categories', as: 'c', on: sqlText`c.id=r.category_id` }], where: [sqlText`r.publication_status='published'`, sqlText`r.verification_status='verified'`, sqlText`((r.start_date <= ${end}::date AND r.end_date >= ${start}::date) OR r.recurrence->>'frequency'='yearly')`, sqlText`(r.coverage_type IN ('national','municipality') OR (r.coverage_type='province' AND lower(r.coverage_name)='bohol') OR (r.coverage_type='barangay' AND r.barangay_id=ANY(${barangay ? [barangay] : [...barangayIds]}::text[])))`, sqlText`(${category}::text IS NULL OR r.category_id=${category})`, sqlText`(${barangay}::text IS NULL OR r.barangay_id IS NULL OR r.barangay_id=${barangay})`], order: sqlText`r.start_date,r.title` })
+    const cms = await tableRepository(pool, 'news').find({ as: 'n', select: [sqlText`n.id`, sqlText`n.title`, sqlText`n.slug`, sqlText`n.excerpt`, sqlText`n.content_type`, sqlText`n.event_start_at`, sqlText`n.event_end_at`, sqlText`(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text AS start_date`, sqlText`COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date::text,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text) AS end_date`, sqlText`n.featured_image`, sqlText`COALESCE(to_jsonb(n)->>'event_location','') AS location`, sqlText`COALESCE(to_jsonb(n)->>'event_location','') AS venue`, sqlText`c.name AS cms_category`], join: [{ left: 'categories', as: 'c', on: sqlText`c.id=n.category_id` }], where: [sqlText`n.status='published'`, sqlText`n.published_at <= CURRENT_TIMESTAMP`, sqlText`n.content_type <> 'resolution'`, sqlText`(n.show_in_events=TRUE OR n.show_in_upcoming=TRUE)`, sqlText`n.event_start_at IS NOT NULL`, sqlText`COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date) >= ${start}::date`, sqlText`(n.event_start_at AT TIME ZONE 'Asia/Manila')::date <= ${end}::date`], order: sqlText`n.event_start_at,n.title` })
     const associatedNews = new Set(cms.map(item => String(item.id)))
     const entries = local.filter(item => !item.related_news_id || !associatedNews.has(String(item.related_news_id))).flatMap(record=>calendarOccurrences(record,start,end)).map(calendarDto).map(item=>({...item,id:`calendar:${item.record_id}:${item.start_date}`}))
     const filteredCms = cms.map(cmsDto).filter(item=>(!category||item.category===category)&&(!barangay||item.barangay_id===barangay||!item.barangay_id))
@@ -142,7 +130,7 @@ const result = work => async (req,res) => {
 async function invalidateCalendar() { await cacheService.invalidate('municipal-calendar-public'); await purgePublicCache('municipal-calendar-public') }
 async function require(actor, permission) { if (!await hasAccess(actor,permission)) throw Object.assign(new Error('You do not have permission for this calendar action.'),{status:403,permission}) }
 async function audit(pool, req, action, recordId, before, after) {
-  await pool.execute('INSERT INTO calendar_audit_logs(id,actor_id,action,record_id,previous_data,new_data,created_at) VALUES(?,?,?,?,?::jsonb,?::jsonb,CURRENT_TIMESTAMP)', [crypto.randomUUID(),req.admin?.id || null,action,recordId,before ? JSON.stringify(before) : null,after ? JSON.stringify(after) : null])
+  await tableRepository(pool, 'calendar_audit_logs').insert({ id: crypto.randomUUID(), actor_id: req.admin?.id || null, action, record_id: recordId, previous_data: before ? JSON.stringify(before) : null, new_data: after ? JSON.stringify(after) : null, created_at: sqlNow })
 }
 
 export function registerCalendarRoutes(app, { admin } = {}) {
@@ -164,12 +152,12 @@ export function registerCalendarRoutes(app, { admin } = {}) {
     await require(req.admin,'calendar.view')
     const pool=await getCmsPool()
     const [records,sources,runs,cats,settings,cmsEvents]=await Promise.all([
-      rows(pool,'SELECT r.*,c.label AS category_label FROM municipal_calendar_records r JOIN calendar_categories c ON c.id=r.category_id ORDER BY r.start_date DESC,r.updated_at DESC LIMIT 500'),
-      rows(pool,'SELECT * FROM calendar_sources ORDER BY name'),
-      rows(pool,'SELECT * FROM calendar_sync_runs ORDER BY started_at DESC LIMIT 50'),
-      rows(pool,'SELECT * FROM calendar_categories ORDER BY display_order'),
-      rows(pool,'SELECT * FROM calendar_settings WHERE singleton=TRUE'),
-      rows(pool,'SELECT id,title,slug,content_type,status,published_at,event_start_at,event_end_at,show_in_events,show_in_upcoming FROM news WHERE event_start_at IS NOT NULL AND content_type IN (\'event\',\'meeting\') ORDER BY event_start_at DESC LIMIT 500'),
+      tableRepository(pool, 'municipal_calendar_records').find({ as: 'r', select: [sqlText`r.*`, sqlText`c.label AS category_label`], join: [{ inner: 'calendar_categories', as: 'c', on: sqlText`c.id=r.category_id` }], order: sqlText`r.start_date DESC,r.updated_at DESC`, take: 500 }),
+      tableRepository(pool, 'calendar_sources').find({ select: '*', order: { name: 'ASC' } }),
+      tableRepository(pool, 'calendar_sync_runs').find({ select: '*', order: { started_at: 'DESC' }, take: 50 }),
+      tableRepository(pool, 'calendar_categories').find({ select: '*', order: { display_order: 'ASC' } }),
+      tableRepository(pool, 'calendar_settings').find({ select: '*', where: { singleton: true } }),
+      tableRepository(pool, 'news').find({ select: ['id', 'title', 'slug', 'content_type', 'status', 'published_at', 'event_start_at', 'event_end_at', 'show_in_events', 'show_in_upcoming'], where: [{ event_start_at: sqlNotNull }, sqlText`content_type IN ('event','meeting')`], order: { event_start_at: 'DESC' }, take: 500 }),
     ])
     res.json({records,sources,runs,categories:cats,settings:settings[0] || null,cmsEvents,barangays:barangays.map(({id,name})=>({id,name}))})
   }))
@@ -179,7 +167,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
     if (data.publication_status === 'published' && (data.verification_status !== 'verified' || !data.source_url)) throw fail('Only verified records with a source URL can be published.')
     if (data.verification_status === 'verified' || data.publication_status === 'published') {
       await require(req.admin,'calendar.verify')
-      const pool=await getCmsPool(), [source]=data.source_id?await rows(pool,'SELECT source_type FROM calendar_sources WHERE id=?',[data.source_id]):[]
+      const pool=await getCmsPool(), [source]=data.source_id?await tableRepository(pool, 'calendar_sources').find({ select: ['source_type'], where: { id: data.source_id } }):[]
       if(!source||!['government','official_social'].includes(source.source_type))throw fail('Attach an official government or verified municipal source before verification.')
     }
     const pool=await getCmsPool(), id=crypto.randomUUID(), keys=Object.keys(data)
@@ -190,7 +178,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
   }))
   app.patch('/api/admin/calendar/records/:id', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage')
-    const data=validateRecord(req.body,true), pool=await getCmsPool(), before=(await rows(pool,'SELECT * FROM municipal_calendar_records WHERE id=?',[req.params.id]))[0]
+    const data=validateRecord(req.body,true), pool=await getCmsPool(), before=(await tableRepository(pool, 'municipal_calendar_records').find({ select: '*', where: { id: req.params.id } }))[0]
     if (!before) throw fail('Calendar record not found.',404)
     if ((data.end_date ?? dateOnly(before.end_date)) < (data.start_date ?? dateOnly(before.start_date))) throw fail('End date must be on or after start date.')
     const status=data.publication_status ?? before.publication_status, verification=data.verification_status ?? before.verification_status, source=data.source_url ?? before.source_url
@@ -198,7 +186,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
     if (data.verification_status==='verified'||status==='published') {
       await require(req.admin,'calendar.verify')
       const sourceId=data.source_id ?? before.source_id
-      const [source]=sourceId?await rows(pool,'SELECT source_type FROM calendar_sources WHERE id=?',[sourceId]):[]
+      const [source]=sourceId?await tableRepository(pool, 'calendar_sources').find({ select: ['source_type'], where: { id: sourceId } }):[]
       if(!source||!['government','official_social'].includes(source.source_type))throw fail('Attach an official government or verified municipal source before verification.')
     }
     const keys=Object.keys(data)
@@ -207,15 +195,15 @@ export function registerCalendarRoutes(app, { admin } = {}) {
     await audit(pool,req,'record.updated',req.params.id,before,item); await invalidateCalendar(); res.json({item})
   }))
   app.delete('/api/admin/calendar/records/:id', admin, result(async (req,res) => {
-    await require(req.admin,'calendar.manage'); const pool=await getCmsPool(),before=(await rows(pool,'SELECT * FROM municipal_calendar_records WHERE id=?',[req.params.id]))[0]
+    await require(req.admin,'calendar.manage'); const pool=await getCmsPool(),before=(await tableRepository(pool, 'municipal_calendar_records').find({ select: '*', where: { id: req.params.id } }))[0]
     if (!before) throw fail('Calendar record not found.',404)
-    const item=(await rows(pool,"UPDATE municipal_calendar_records SET publication_status='archived',updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *",[req.admin?.id || null,req.params.id]))[0]
+    const item=(await tableRepository(pool, 'municipal_calendar_records').update({ id: req.params.id }, { publication_status: 'archived', updated_by: req.admin?.id || null, updated_at: sqlNow }, { returning: '*' }))[0]
     await audit(pool,req,'record.archived',req.params.id,before,item); await invalidateCalendar(); res.json({item})
   }))
   app.post('/api/admin/calendar/sources', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage'); const {name,source_type,source_url,geographic_scope='national',enabled=true,notes=''}=req.body || {}
     if(typeof name!=='string'||!name.trim()||!['government','official_social','maintained_api','manual'].includes(source_type)||!safeUrl(source_url)||typeof enabled!=='boolean')throw fail('Enter a source name, supported type, valid URL, and enabled state.')
-    const pool=await getCmsPool(), id=crypto.randomUUID(), item=(await rows(pool,'INSERT INTO calendar_sources(id,name,source_type,source_url,geographic_scope,enabled,notes) VALUES(?,?,?,?,?,?,?) RETURNING *',[id,name.trim(),source_type,source_url,geographic_scope,enabled,String(notes).slice(0,1200)]))[0]
+    const pool=await getCmsPool(), id=crypto.randomUUID(), item=(await tableRepository(pool, 'calendar_sources').insert({ id, name: name.trim(), source_type, source_url, geographic_scope, enabled, notes: String(notes).slice(0,1200) }, { returning: '*' }))[0]
     await invalidateCalendar(); res.status(201).json({item})
   }))
   app.patch('/api/admin/calendar/sources/:id', admin, result(async (req,res) => {
@@ -227,7 +215,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
   app.patch('/api/admin/calendar/settings', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage'); const {automatic_sync_enabled,sync_interval_hours}=req.body || {}
     if(automatic_sync_enabled!==undefined&&typeof automatic_sync_enabled!=='boolean'||sync_interval_hours!==undefined&&(!Number.isInteger(sync_interval_hours)||sync_interval_hours<1||sync_interval_hours>720))throw fail('Enter valid calendar synchronization settings.')
-    const pool=await getCmsPool(), item=(await rows(pool,'UPDATE calendar_settings SET automatic_sync_enabled=COALESCE(?,automatic_sync_enabled),sync_interval_hours=COALESCE(?,sync_interval_hours),updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE singleton=TRUE RETURNING *',[automatic_sync_enabled ?? null,sync_interval_hours ?? null,req.admin?.id || null]))[0]
+    const pool=await getCmsPool(), item=(await tableRepository(pool, 'calendar_settings').update({ singleton: true }, { automatic_sync_enabled: sqlText`COALESCE(${automatic_sync_enabled ?? null},automatic_sync_enabled)`, sync_interval_hours: sqlText`COALESCE(${sync_interval_hours ?? null},sync_interval_hours)`, updated_by: req.admin?.id || null, updated_at: sqlNow }, { returning: '*' }))[0]
     res.json({item})
   }))
   app.post('/api/admin/calendar/sync', admin, result(async (req,res) => {

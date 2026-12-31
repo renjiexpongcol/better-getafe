@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js'
 import { effectiveAccessFor } from './authorizationService.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 
@@ -59,7 +60,7 @@ export async function permissionQueryScope(user, permission, fields, details = n
   const policyIds = [...new Set(entry.sources.flatMap(source => source.policies.map(policy => policy.id)))]
   if (!policyIds.length) return { sql: 'TRUE', values: [], allowed: true }
   const db = await getPostgresRuntime('database')
-  const policies = await db.prepare('SELECT id,effect,condition_json FROM auth_policies WHERE id=ANY(?::text[]) AND enabled=TRUE').all(policyIds)
+  const policies = await tableRepository(db, 'auth_policies').find({ select: ['id', 'effect', 'condition_json'], where: [sqlText`id=ANY(${policyIds}::text[])`, { enabled: true }] })
   const predicates = [], values = []
   for (const policy of policies) {
     let condition

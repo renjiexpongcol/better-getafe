@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { requireAccess, audit } from './authorizationService.js'
 import { now } from './identifiers.js';
@@ -75,7 +76,7 @@ export function installErrorCenterRoutes(app, admin) {
   app.get('/api/admin/system/errors/:referenceId', permission('system.errors.view'), async (req, res) => {
     try {
       const db = await getPostgresRuntime('database')
-      const item = await db.prepare('SELECT * FROM system_error_groups WHERE reference_id=?').get(String(req.params.referenceId || '').toUpperCase())
+      const item = await tableRepository(db, 'system_error_groups').findOne({ select: '*', where: { reference_id: String(req.params.referenceId || '').toUpperCase() } })
       if (!item) return res.status(404).json({ error: 'Issue not found.' })
       res.json(serialize(item))
     } catch (error) { await sendPublicError(res, req, error, { context: 'unknown', message: 'The Error Center is temporarily unavailable.' }) }
@@ -88,9 +89,9 @@ export function installErrorCenterRoutes(app, admin) {
       if (!allowedStates.has(state)) return res.status(422).json({ error: 'Choose Open, Acknowledged, or Resolved.' })
       const db = await getPostgresRuntime('database')
       const reference = String(req.params.referenceId || '').toUpperCase()
-      const item = await db.prepare('SELECT * FROM system_error_groups WHERE reference_id=?').get(reference)
+      const item = await tableRepository(db, 'system_error_groups').findOne({ select: '*', where: { reference_id: reference } })
       if (!item) return res.status(404).json({ error: 'Issue not found.' })
-      await db.prepare('UPDATE system_error_groups SET state=?, admin_note=?, updated_at=? WHERE reference_id=?').run(state, note || null, now(), reference)
+      await tableRepository(db, 'system_error_groups').update({ reference_id: reference }, { state, admin_note: note || null, updated_at: now() })
       await audit(db, req.admin.id, 'SYSTEM_ERROR_UPDATED', 'system_error_group', item.id, { state: item.state, adminNote: item.admin_note || '' }, { state, adminNote: note }, req.requestId)
       res.json(serialize({ ...item, state, admin_note: note }))
     } catch (error) { await sendPublicError(res, req, error, { context: 'form', message: 'The issue could not be updated. Please try again.' }) }

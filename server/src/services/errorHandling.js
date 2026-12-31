@@ -1,3 +1,4 @@
+import { sqlIncrement, sqlText, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { id, now } from './identifiers.js'
@@ -107,26 +108,18 @@ export async function recordDiagnosticError({ req, error, status, context = cont
     const db = await getPostgresRuntime('database')
     const retentionDays = Math.max(30, Math.min(3650, Number(process.env.ERROR_LOG_RETENTION_DAYS) || 90))
     const retentionCutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString()
-    await db.prepare("DELETE FROM system_error_groups WHERE state='resolved' AND last_seen < ?").run(retentionCutoff)
-    const existing = await db.prepare('SELECT reference_id FROM system_error_groups WHERE fingerprint=?').get(values.fingerprint)
+    await tableRepository(db, 'system_error_groups').delete([{ state: 'resolved' }, sqlText`last_seen < ${retentionCutoff}`])
+    const existing = await tableRepository(db, 'system_error_groups').findOne({ select: ['reference_id'], where: { fingerprint: values.fingerprint } })
     if (existing) {
-      await db.prepare(`UPDATE system_error_groups
-        SET last_seen=?, occurrence_count=occurrence_count+1, status=?, internal_code=?, technical_message=?, stack_trace=?, upstream_dependency=?, request_id=?, user_id=?, context_json=?, updated_at=?
-        WHERE fingerprint=?`).run(values.lastSeen, values.status, values.internalCode, values.technicalMessage, values.stackTrace, values.upstreamDependency || null, values.requestId, values.userId, values.context, values.lastSeen, values.fingerprint)
+      await tableRepository(db, 'system_error_groups').update({ fingerprint: values.fingerprint }, { last_seen: values.lastSeen, occurrence_count: sqlIncrement(1), status: values.status, internal_code: values.internalCode, technical_message: values.technicalMessage, stack_trace: values.stackTrace, upstream_dependency: values.upstreamDependency || null, request_id: values.requestId, user_id: values.userId, context_json: values.context, updated_at: values.lastSeen })
       return existing.reference_id
     }
     try {
-      await db.prepare(`INSERT INTO system_error_groups
-        (id, reference_id, fingerprint, first_seen, last_seen, occurrence_count, state, service, route, method, status, internal_code, technical_message, stack_trace, upstream_dependency, application_version, environment, request_id, user_id, context_json, created_at, updated_at)
-        VALUES (?,?,?,?,?,1,'open',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-        id(), values.referenceId, values.fingerprint, values.firstSeen, values.lastSeen, values.service, values.route, values.method, values.status,
-        values.internalCode, values.technicalMessage, values.stackTrace, values.upstreamDependency || null, values.applicationVersion, values.environment,
-        values.requestId, values.userId, values.context, values.firstSeen, values.lastSeen,
-      )
+      await tableRepository(db, 'system_error_groups').insert({ id: id(), reference_id: values.referenceId, fingerprint: values.fingerprint, first_seen: values.firstSeen, last_seen: values.lastSeen, occurrence_count: 1, state: 'open', service: values.service, route: values.route, method: values.method, status: values.status, internal_code: values.internalCode, technical_message: values.technicalMessage, stack_trace: values.stackTrace, upstream_dependency: values.upstreamDependency || null, application_version: values.applicationVersion, environment: values.environment, request_id: values.requestId, user_id: values.userId, context_json: values.context, created_at: values.firstSeen, updated_at: values.lastSeen })
       return values.referenceId
     } catch (insertError) {
       if (!/duplicate|unique/i.test(String(insertError?.message || ''))) throw insertError
-      return (await db.prepare('SELECT reference_id FROM system_error_groups WHERE fingerprint=?').get(values.fingerprint))?.reference_id || values.referenceId
+      return (await tableRepository(db, 'system_error_groups').findOne({ select: ['reference_id'], where: { fingerprint: values.fingerprint } }))?.reference_id || values.referenceId
     }
   } catch (storageError) {
     // The diagnostic store can be the dependency that failed. Keep the public

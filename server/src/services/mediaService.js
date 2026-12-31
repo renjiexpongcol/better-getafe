@@ -1,3 +1,4 @@
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { audit } from './authorizationService.js';
@@ -135,15 +136,7 @@ export async function findMediaReferences(objectKey) {
   });
 
   const pool = await getCmsPool();
-  const [canonicalReferences] = await pool.execute(
-    `SELECT cm.content_type, cm.role, cm.content_id, n.title AS news_title, d.title AS destination_title
-     FROM content_media cm
-     JOIN media m ON m.id = cm.media_id
-     LEFT JOIN news n ON cm.content_type = 'news' AND n.id = cm.content_id
-     LEFT JOIN destinations d ON cm.content_type = 'destination' AND d.id = cm.content_id
-     WHERE m.storage_path = ?`,
-    [objectKey],
-  );
+  const canonicalReferences = await tableRepository(pool, 'content_media').find({ as: 'cm', select: [sqlText`cm.content_type`, sqlText`cm.role`, sqlText`cm.content_id`, sqlText`n.title AS news_title`, sqlText`d.title AS destination_title`], join: [{ inner: 'media', as: 'm', on: sqlText`m.id = cm.media_id` }, { left: 'news', as: 'n', on: sqlText`cm.content_type = 'news' AND n.id = cm.content_id` }, { left: 'destinations', as: 'd', on: sqlText`cm.content_type = 'destination' AND d.id = cm.content_id` }], where: sqlText`m.storage_path = ${objectKey}` });
   canonicalReferences.forEach((item) => {
     addReference(references, {
       contentType: item.content_type,
@@ -152,9 +145,9 @@ export async function findMediaReferences(objectKey) {
       role: item.role,
     });
   });
-  const [destinations] = await pool.execute('SELECT id, title FROM destinations WHERE featured_image = ?', [objectKey]);
+  const destinations = await tableRepository(pool, 'destinations').find({ select: ['id', 'title'], where: { featured_image: objectKey } });
   destinations.forEach(item => addReference(references, { contentType: 'destination', contentId: item.id, title: item.title, role: 'Featured image' }));
-  const [pages] = await pool.execute('SELECT slug FROM site_pages WHERE content LIKE ?', [`%${objectKey}%`]);
+  const pages = await tableRepository(pool, 'site_pages').find({ select: ['slug'], where: sqlText`content LIKE ${`%${objectKey}%`}` });
   pages.forEach((page) => {
     if (!['barangays', 'officials'].includes(page.slug)) addReference(references, { contentType: 'page', contentId: page.slug, title: page.slug || 'CMS page', role: 'Page content' });
   });
@@ -167,21 +160,21 @@ export async function clearMediaReferences(objectKey) {
   let cleared = 0;
   try {
     await connection.beginTransaction();
-    await connection.execute("UPDATE destinations SET featured_image = '', published = FALSE, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?", [objectKey]);
+    await tableRepository(connection, 'destinations').update({ featured_image: objectKey }, { featured_image: '', published: false, updated_at: sqlNow });
     const [newsResult] = await connection.execute('UPDATE news SET featured_image = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?', ['', objectKey]);
     cleared += newsResult.rowCount || newsResult.affectedRows || 0;
     const [newsVideoResult] = await connection.execute('UPDATE news SET featured_video = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_video = ?', ['', objectKey]);
     cleared += newsVideoResult.rowCount || newsVideoResult.affectedRows || 0;
 
-    const [galleryRows] = await connection.execute('SELECT id, gallery_images FROM news WHERE gallery_images::text LIKE ? FOR UPDATE', [`%${objectKey}%`]);
+    const galleryRows = await tableRepository(connection, 'news').find({ select: ['id', 'gallery_images'], where: sqlText`gallery_images::text LIKE ${`%${objectKey}%`}`, lock: true });
     for (const article of galleryRows) {
       const images = (Array.isArray(article.gallery_images) ? article.gallery_images : []).filter((image) => image.storage_path !== objectKey);
       if (images.length === article.gallery_images.length) continue;
-      await connection.execute('UPDATE news SET gallery_images = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [JSON.stringify(images.map((image, index) => ({ ...image, position: index }))), article.id]);
+      await tableRepository(connection, 'news').update({ id: article.id }, { gallery_images: JSON.stringify(images.map((image, index) => ({ ...image, position: index }))), updated_at: sqlNow });
       cleared += 1;
     }
 
-    const [pages] = await connection.execute('SELECT slug, content FROM site_pages WHERE content LIKE ? FOR UPDATE', [`%${objectKey}%`]);
+    const pages = await tableRepository(connection, 'site_pages').find({ select: ['slug', 'content'], where: sqlText`content LIKE ${`%${objectKey}%`}`, lock: true });
     for (const page of pages) {
       const rawContent = String(page.content || '');
       let content = rawContent;
@@ -193,7 +186,7 @@ export async function clearMediaReferences(objectKey) {
         content = rawContent.split(objectKey).join('');
       }
       if (content === rawContent) continue;
-      await connection.execute('UPDATE site_pages SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ?', [content, page.slug]);
+      await tableRepository(connection, 'site_pages').update({ slug: page.slug }, { content, updated_at: sqlNow });
       cleared += 1;
     }
     const [canonicalResult] = await connection.execute(

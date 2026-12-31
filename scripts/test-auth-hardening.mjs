@@ -55,7 +55,7 @@ test('backend Argon2id registration stores a salted hash before the database ins
     const { verifyPassword, hashPassword } = await import('../server/src/services/passwordHashing.js')
     const password = 'RegistrationFixture42!'
     await createPortalUser('Fixture Resident', 'resident@example.test', password)
-    assert.match(insert.sql, /INSERT INTO portal_users/)
+    assert.match(insert.sql, /INSERT INTO "portal_users"/)
     const stored = insert.params[3]
     assert.match(stored, /^\$argon2id\$/)
     assert.notEqual(stored, password)

@@ -1,3 +1,4 @@
+import { sqlNull, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { hashPassword } from './passwordHashing.js';
@@ -6,8 +7,8 @@ import { config } from '../config/index.js';
 
 export async function getEmployeeFieldOptions() {
   const pool = await getCmsPool();
-  const [departments] = await pool.execute('SELECT name FROM departments WHERE published=TRUE ORDER BY name');
-  const [saved] = await pool.execute('SELECT DISTINCT department,office_assignment,employment_type,employment_status FROM employee_profiles');
+  const departments = await tableRepository(pool, 'departments').find({ select: ['name'], where: { published: true }, order: { name: 'ASC' } });
+  const saved = await tableRepository(pool, 'employee_profiles').find({ select: ['department', 'office_assignment', 'employment_type', 'employment_status'], distinct: true });
   const unique = values => [...new Set(values.filter(value => typeof value === 'string' && value.trim()))].sort((a, b) => a.localeCompare(b));
   return {
     departments: unique([...departments.map(item => item.name), ...saved.map(item => item.department)]),
@@ -43,29 +44,29 @@ export async function provisionEmployee(values, userId, actor, pool = null) {
     await connection.beginTransaction();
     await connection.execute("SELECT set_config('app.employee_creator',?,true)", [actor.id]);
     if (creating) {
-      await connection.execute('INSERT INTO users(id,name,email,password,role,created_at,updated_at,password_setup_required) VALUES (?,?,?,?,?,?,?,TRUE)', [userId,values.name,values.email,await hashPassword(values.password || crypto.randomBytes(48).toString('base64url')),values.role,timestamp,timestamp]);
-      await connection.execute('INSERT INTO auth_user_bootstrap(user_id,created_at) VALUES (?,?)', [userId,timestamp]);
+      await tableRepository(connection, 'users').insert({ id: userId, name: values.name, email: values.email, password: await hashPassword(values.password || crypto.randomBytes(48).toString('base64url')), role: values.role, created_at: timestamp, updated_at: timestamp, password_setup_required: true });
+      await tableRepository(connection, 'auth_user_bootstrap').insert({ user_id: userId, created_at: timestamp });
       for (const groupId of new Set(values.group_ids || [])) {
-        const [groups] = await connection.execute('SELECT id FROM auth_groups WHERE id=? AND enabled=TRUE AND archived_at IS NULL FOR SHARE', [groupId]);
+        const groups = await tableRepository(connection, 'auth_groups').find({ select: ['id'], where: { id: groupId, enabled: true, archived_at: sqlNull }, lock: 'share' });
         if (!groups.length) throw Object.assign(new Error('Selected permission group is unavailable.'), { status:422 });
         if (values.grantablePermissions) {
-          const [grants] = await connection.execute('SELECT permission_id FROM auth_group_permissions WHERE group_id=? FOR SHARE', [groupId]);
+          const grants = await tableRepository(connection, 'auth_group_permissions').find({ select: ['permission_id'], where: { group_id: groupId }, lock: 'share' });
           if (grants.some(grant => !values.grantablePermissions.includes(grant.permission_id))) throw Object.assign(new Error('You cannot grant permissions you do not hold.'), { status:403 });
         }
-        await connection.execute('INSERT INTO auth_user_groups(user_id,group_id,created_at,created_by) VALUES (?,?,?,?)', [userId,groupId,timestamp,actor.id]);
+        await tableRepository(connection, 'auth_user_groups').insert({ user_id: userId, group_id: groupId, created_at: timestamp, created_by: actor.id });
       }
       const departmentIds = await employeeDepartmentAccess(async (sql, params) => (await connection.execute(sql, params))[0], values.group_ids, values.department_ids || [], values.role);
-      for (const departmentId of departmentIds) await connection.execute('INSERT INTO eservice_department_members(user_id,department_id) VALUES(?,?)', [userId, departmentId]);
+      for (const departmentId of departmentIds) await tableRepository(connection, 'eservice_department_members').insert({ user_id: userId, department_id: departmentId });
     } else {
-      const [records] = await connection.execute('SELECT u.name,u.email,u.role,p.department,p.position FROM users u JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=? FOR UPDATE', [userId]);
+      const records = await tableRepository(connection, 'users').find({ as: 'u', select: [sqlText`u.name`, sqlText`u.email`, sqlText`u.role`, sqlText`p.department`, sqlText`p.position`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: sqlText`u.id=${userId}`, lock: true });
       if (!records.length) throw Object.assign(new Error('Employee not found.'), { status:404 });
       previous = records[0];
-      await connection.execute('UPDATE users SET name=?,email=?,role=?,updated_at=? WHERE id=?', [values.name,values.email,values.role,timestamp,userId]);
+      await tableRepository(connection, 'users').update({ id: userId }, { name: values.name, email: values.email, role: values.role, updated_at: timestamp });
     }
-    await connection.execute('UPDATE employee_profiles SET department=?,position=? WHERE user_id=?', [values.department,values.position,userId]);
-    const [profiles] = await connection.execute('SELECT eid FROM employee_profiles WHERE user_id=?', [userId]);
+    await tableRepository(connection, 'employee_profiles').update({ user_id: userId }, { department: values.department, position: values.position });
+    const profiles = await tableRepository(connection, 'employee_profiles').find({ select: ['eid'], where: { user_id: userId } });
     if (!profiles.length) throw new Error('Employee profile provisioning failed.');
-    await connection.execute('INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,previous_value,new_value,correlation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [crypto.randomUUID(),actor.id,creating ? 'EMPLOYEE_CREATED' : 'EMPLOYEE_UPDATED','user',userId,previous ? JSON.stringify(previous) : null,JSON.stringify({ eid:profiles[0].eid,name:values.name,email:values.email,role:values.role,department:values.department,position:values.position,group_ids:values.group_ids,department_ids:values.department_ids }),crypto.randomUUID(),timestamp]);
+    await tableRepository(connection, 'auth_audit_logs').insert({ id: crypto.randomUUID(), actor_id: actor.id, action: creating ? 'EMPLOYEE_CREATED' : 'EMPLOYEE_UPDATED', target_type: 'user', target_id: userId, previous_value: previous ? JSON.stringify(previous) : null, new_value: JSON.stringify({ eid:profiles[0].eid,name:values.name,email:values.email,role:values.role,department:values.department,position:values.position,group_ids:values.group_ids,department_ids:values.department_ids }), correlation_id: crypto.randomUUID(), created_at: timestamp });
     await connection.commit();
     return { id:userId,eid:profiles[0].eid };
   } catch (error) { await connection.rollback(); throw error; }
@@ -74,9 +75,9 @@ export async function provisionEmployee(values, userId, actor, pool = null) {
 
 export async function getEmployeeProfile(userId) {
   const pool = await getCmsPool();
-  const [rows] = await pool.execute('SELECT p.*,p.hire_date::text AS hire_date,u.name,u.email,u.role,u.created_at AS account_created_at,u.updated_at AS account_updated_at,u.mfa_enabled,(u.mfa_secret_encrypted IS NOT NULL AND u.mfa_verified_at IS NOT NULL) AS mfa_enrolled,u.mfa_verified_at,u.last_login_at,u.password_setup_required,u.avatar_storage_path,c.name AS creator_name,cp.eid AS creator_eid FROM employee_profiles p JOIN users u ON u.id=p.user_id LEFT JOIN users c ON c.id=p.created_by LEFT JOIN employee_profiles cp ON cp.user_id=c.id WHERE p.user_id=?', [userId]);
+  const rows = await tableRepository(pool, 'employee_profiles').find({ as: 'p', select: [sqlText`p.*`, sqlText`p.hire_date::text AS hire_date`, sqlText`u.name`, sqlText`u.email`, sqlText`u.role`, sqlText`u.created_at AS account_created_at`, sqlText`u.updated_at AS account_updated_at`, sqlText`u.mfa_enabled`, sqlText`(u.mfa_secret_encrypted IS NOT NULL AND u.mfa_verified_at IS NOT NULL) AS mfa_enrolled`, sqlText`u.mfa_verified_at`, sqlText`u.last_login_at`, sqlText`u.password_setup_required`, sqlText`u.avatar_storage_path`, sqlText`c.name AS creator_name`, sqlText`cp.eid AS creator_eid`], join: [{ inner: 'users', as: 'u', on: sqlText`u.id=p.user_id` }, { left: 'users', as: 'c', on: sqlText`c.id=p.created_by` }, { left: 'employee_profiles', as: 'cp', on: sqlText`cp.user_id=c.id` }], where: sqlText`p.user_id=${userId}` });
   if (!rows.length) return null;
-  const [groups] = await pool.execute('SELECT g.id,g.name FROM auth_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? AND g.archived_at IS NULL ORDER BY g.name', [userId]);
+  const groups = await tableRepository(pool, 'auth_groups').find({ as: 'g', select: [sqlText`g.id`, sqlText`g.name`], join: [{ inner: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }], where: [sqlText`ug.user_id=${userId}`, sqlText`g.archived_at IS NULL`], order: sqlText`g.name` });
   const profile = rows[0];
   return { ...profile,groups,account_status:profile.role === 'disabled' ? 'Disabled' : 'Active',password_status:profile.password_setup_required ? 'Password Setup Required' : 'Password Set',mfa_status:profile.mfa_enabled ? 'Enabled' : profile.mfa_enrolled ? 'Disabled (enrolled)' : 'Not enrolled' };
 }
@@ -93,10 +94,10 @@ export async function updateEmployeePersonnel(userId, values, actor) {
   const connection = await (await getCmsPool()).getConnection();
   try {
     await connection.beginTransaction();
-    const [previous] = await connection.execute('SELECT * FROM employee_profiles WHERE user_id=? FOR UPDATE', [userId]);
+    const previous = await tableRepository(connection, 'employee_profiles').find({ select: '*', where: { user_id: userId }, lock: true });
     if (!previous.length) throw Object.assign(new Error('Employee not found.'), { status:404 });
     for (const [field,value] of Object.entries(values)) await connection.execute(`UPDATE employee_profiles SET ${field}=? WHERE user_id=?`, [value || null,userId]);
-    await connection.execute('INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,previous_value,new_value,correlation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [crypto.randomUUID(),actor.id,'EMPLOYEE_PERSONNEL_UPDATED','user',userId,JSON.stringify(Object.fromEntries(Object.keys(values).map(field => [field,previous[0][field]]))),JSON.stringify(values),crypto.randomUUID(),new Date()]);
+    await tableRepository(connection, 'auth_audit_logs').insert({ id: crypto.randomUUID(), actor_id: actor.id, action: 'EMPLOYEE_PERSONNEL_UPDATED', target_type: 'user', target_id: userId, previous_value: JSON.stringify(Object.fromEntries(Object.keys(values).map(field => [field,previous[0][field]]))), new_value: JSON.stringify(values), correlation_id: crypto.randomUUID(), created_at: new Date() });
     await connection.commit();
   } catch (error) { await connection.rollback(); throw error; }
   finally { connection.release(); }

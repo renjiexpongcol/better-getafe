@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 
@@ -77,25 +78,15 @@ async function saveTopic(topicId, payload) {
   try {
     await connection.beginTransaction()
     if (topicId) {
-      const [current] = await connection.execute('SELECT id FROM search_topics WHERE id = ? FOR UPDATE', [topicId])
+      const current = await tableRepository(connection, 'search_topics').find({ select: ['id'], where: { id: topicId }, lock: true })
       if (!current.length) throw Object.assign(new Error('Search topic was not found.'), { status: 404 })
-      await connection.execute(
-        `UPDATE search_topics SET label = ?, canonical_query = ?, normalized_query = ?, public_visible = ?, pin_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-        [topic.label, topic.canonicalQuery, topic.normalizedQuery, topic.publicVisible, topic.pinOrder, topicId],
-      )
-      await connection.execute('DELETE FROM search_topic_terms WHERE topic_id = ?', [topicId])
+      await tableRepository(connection, 'search_topics').update({ id: topicId }, { label: topic.label, canonical_query: topic.canonicalQuery, normalized_query: topic.normalizedQuery, public_visible: topic.publicVisible, pin_order: topic.pinOrder, updated_at: sqlNow })
+      await tableRepository(connection, 'search_topic_terms').delete({ topic_id: topicId })
     } else {
-      await connection.execute(
-        `INSERT INTO search_topics (id, label, canonical_query, normalized_query, public_visible, pin_order)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [id, topic.label, topic.canonicalQuery, topic.normalizedQuery, topic.publicVisible, topic.pinOrder],
-      )
+      await tableRepository(connection, 'search_topics').insert({ id, label: topic.label, canonical_query: topic.canonicalQuery, normalized_query: topic.normalizedQuery, public_visible: topic.publicVisible, pin_order: topic.pinOrder })
     }
     for (const [normalizedTerm, term] of topic.terms) {
-      await connection.execute(
-        'INSERT INTO search_topic_terms (normalized_term, term, topic_id, is_canonical) VALUES (?, ?, ?, ?)',
-        [normalizedTerm, term.term, id, term.canonical],
-      )
+      await tableRepository(connection, 'search_topic_terms').insert({ normalized_term: normalizedTerm, term: term.term, topic_id: id, is_canonical: term.canonical })
     }
     await connection.commit()
     return { id, ...topic, aliases: topic.terms.filter(([, value]) => !value.canonical).map(([, value]) => value.term) }

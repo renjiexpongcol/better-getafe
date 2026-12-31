@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js'
 import { createHash } from 'node:crypto'
 import { getCmsPool } from './database.js'
 import { cacheService } from './cacheService.js'
@@ -89,7 +90,7 @@ async function getSnapshot() {
 export async function philAtlasFallbackStatus() {
   try {
     const pool = await getCmsPool()
-    const [sources] = await pool.execute("SELECT source_key,enabled FROM geo_data_sources WHERE source_key IN ('psa_psgc','philatlas_reference')")
+    const sources = await tableRepository(pool, 'geo_data_sources').find({ select: ['source_key', 'enabled'], where: sqlText`source_key IN ('psa_psgc','philatlas_reference')` })
     const psa = sources.find(source => source.source_key === 'psa_psgc')
     const philAtlas = sources.find(source => source.source_key === SOURCE_KEY)
     const state = await getPsgcSyncState()

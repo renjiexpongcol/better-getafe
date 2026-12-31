@@ -1,3 +1,4 @@
+import { sqlIncrement, sqlNow, sqlNull, sqlText, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { validatedStaffQuery } from './staffQueryScope.js'
 import express from 'express'
@@ -68,8 +69,8 @@ const readApplication = async (db, application) => {
       ? JSON.parse(application.details || '{}')
       : application.details || {}
   } catch { /* Keep malformed legacy details empty. */ }
-  const history = await db.prepare('SELECT id,status,note,created_at,previous_status,new_status,fulfillment_note,changed_by,changed_at,completion_date,closed_at,visibility FROM application_status_history WHERE application_id = ? ORDER BY created_at DESC').all(application.id)
-  const documents = await db.prepare('SELECT id,name,document_kind,verification_status,created_at,CASE WHEN storage_path IS NOT NULL AND storage_path != \'\' THEN 1 ELSE 0 END AS downloadable FROM application_documents WHERE application_id = ? ORDER BY created_at DESC').all(application.id)
+  const history = await tableRepository(db, 'application_status_history').find({ select: ['id', 'status', 'note', 'created_at', 'previous_status', 'new_status', 'fulfillment_note', 'changed_by', 'changed_at', 'completion_date', 'closed_at', 'visibility'], where: { application_id: application.id }, order: { created_at: 'DESC' } })
+  const documents = await tableRepository(db, 'application_documents').find({ select: ['id', 'name', 'document_kind', 'verification_status', 'created_at', sqlText`CASE WHEN storage_path IS NOT NULL AND storage_path != '' THEN 1 ELSE 0 END AS downloadable`], where: { application_id: application.id }, order: { created_at: 'DESC' } })
   return { ...application, resident_name: resident?.name || 'Resident', resident_email: resident?.email || '', details, history, documents }
 }
 
@@ -80,7 +81,7 @@ export function installStaffRoutes(app, admin) {
     try {
       await ensureStaffPermission(req.admin, 'notifications.view')
       const db = await getLocalSqlite()
-      const items = await db.prepare('SELECT id,title,message,application_id,request_id,created_at,read_at FROM staff_notifications WHERE user_id = ? ORDER BY created_at DESC,id DESC LIMIT 100').all(req.admin.id)
+      const items = await tableRepository(db, 'staff_notifications').find({ select: ['id', 'title', 'message', 'application_id', 'request_id', 'created_at', 'read_at'], where: { user_id: req.admin.id }, order: { created_at: 'DESC', id: 'DESC' }, take: 100 })
       res.json({ items })
     } catch (error) {
       if (Number(error?.status) === 403) return res.status(403).json({ error: 'You do not have permission to view staff notifications.' })
@@ -92,7 +93,7 @@ export function installStaffRoutes(app, admin) {
     try {
       await ensureStaffPermission(req.admin,'notifications.view')
       const db=await getLocalSqlite()
-      const item=await db.prepare('UPDATE staff_notifications SET read_at=COALESCE(read_at,now()) WHERE id::text=? AND user_id=? RETURNING id,read_at').get(req.params.id,req.admin.id)
+      const item=(await tableRepository(db, 'staff_notifications').update([sqlText`id::text=${req.params.id}`, { user_id: req.admin.id }], { read_at: sqlText`COALESCE(read_at,now())` }, { returning: ['id', 'read_at'] }))[0]
       if (!item) return res.status(404).json({error:'Notification not found.'})
       res.json(item)
     } catch(error) { noteCause(error); res.status(error.status===403?403:503).json({error:safeStaffError(error,'Notification could not be updated.')})}
@@ -134,7 +135,7 @@ export function installStaffRoutes(app, admin) {
     try {
       const application = await withReadRetry(async () => {
         const db = await getLocalSqlite()
-        return db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id)
+        return tableRepository(db, 'applications').findOne({ select: '*', where: { id: req.params.id } })
       })
       if (!application) return res.status(404).json({ error: 'Service request not found.' })
       await requireLegacyDepartment(req.admin,application)
@@ -149,12 +150,12 @@ export function installStaffRoutes(app, admin) {
   app.get('/api/staff/applications/:id/documents/:documentId',admin,async(req,res)=>{
     try {
       await ensureStaffPermission(req.admin,'documents.view')
-      const db=await getLocalSqlite(),application=await db.prepare('SELECT * FROM applications WHERE id=?').get(req.params.id)
+      const db=await getLocalSqlite(),application=await tableRepository(db, 'applications').findOne({ select: '*', where: { id: req.params.id } })
       if(!application) return res.status(404).json({error:'Request not found.'})
       await requireLegacyDepartment(req.admin,application)
       await requireAccess(req.admin,'requests.view',authorizationResource(application))
       await requireAccess(req.admin,'documents.view',authorizationResource(application))
-      const document=await db.prepare('SELECT * FROM application_documents WHERE id=? AND application_id=?').get(req.params.documentId,application.id)
+      const document=await tableRepository(db, 'application_documents').findOne({ select: '*', where: { id: req.params.documentId, application_id: application.id } })
       if(!document?.storage_path) return res.status(404).json({error:'Document not found.'})
       const bytes=await readCitizenFile(document.storage_path)
       res.set({'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename="${String(document.name||'document').replace(/["\r\n]/g,'_')}"`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(bytes)
@@ -163,10 +164,10 @@ export function installStaffRoutes(app, admin) {
   app.get('/api/staff/applications/:id/assignees',admin,async(req,res)=>{
     try {
       await ensureStaffPermission(req.admin,'requests.assign');
-      const engine=new EserviceEngine(),[row]=await engine.read('SELECT * FROM applications WHERE id=?',[req.params.id]);
+      const engine=new EserviceEngine(),[row]=await tableRepository(engine, 'applications').find({ select: '*', where: { id: req.params.id } });
       if(!row)return res.status(404).json({error:'Request not found.'});
       await requireLegacyDepartment(req.admin,row);await requireAccess(req.admin,'requests.assign',authorizationResource(row));
-      const ids=row.department_id?(await engine.read('SELECT user_id FROM eservice_department_members WHERE department_id=?',[row.department_id])).map(member=>member.user_id):[req.admin.id,row.assigned_user_id].filter(Boolean);
+      const ids=row.department_id?(await tableRepository(engine, 'eservice_department_members').find({ select: ['user_id'], where: { department_id: row.department_id } })).map(member=>member.user_id):[req.admin.id,row.assigned_user_id].filter(Boolean);
       const items=[];
       for(const userId of [...new Set(ids)]){const account=await getCmsUserById(userId);if(!account||!staffRoles.includes(account.role))continue;if(!await hasAccess(account,'requests.view',authorizationResource(row)))continue;try{await requireLegacyDepartment(account,row)}catch{continue}items.push({id:account.id,name:account.name,eid:account.eid})}
       res.json({items});
@@ -179,7 +180,7 @@ export function installStaffRoutes(app, admin) {
       if(!assignee || !staffRoles.includes(assignee.role)) return res.status(422).json({error:'Choose an active staff member.'})
       const engine=new EserviceEngine()
       const application=await engine.transaction(async db=>{
-        const [row]=await db('SELECT * FROM applications WHERE id=? FOR UPDATE',[req.params.id])
+        const [row]=await tableRepository(db, 'applications').find({ select: '*', where: { id: req.params.id }, lock: true })
         if(!row) throw Object.assign(new Error('Request not found.'),{status:404})
         await requireLegacyDepartment(req.admin,row)
         await requireAccess(req.admin,'requests.assign',authorizationResource(row))
@@ -189,10 +190,10 @@ export function installStaffRoutes(app, admin) {
         if(row.closed_at || ['completed','rejected','cancelled'].includes(row.status)) throw Object.assign(new Error('Closed requests cannot be assigned.'),{status:409})
         if(row.assigned_user_id===assignee.id)throw Object.assign(new Error('This request is already assigned to that staff member.'),{status:409})
         const eventId=id()
-        await db('INSERT INTO application_assignments(id,application_id,assigned_user_id,assigned_by) VALUES(?,?,?,?)',[eventId,row.id,assignee.id,req.admin.id])
-        await db('INSERT INTO application_status_history(id,application_id,status,note,created_at,changed_by,visibility) VALUES(?,?,?,?,now(),?,\'internal\')',[id(),row.id,row.status,`Assigned to ${assignee.name}`,req.admin.id])
+        await tableRepository(db, 'application_assignments').insert({ id: eventId, application_id: row.id, assigned_user_id: assignee.id, assigned_by: req.admin.id })
+        await tableRepository(db, 'application_status_history').insert({ id: id(), application_id: row.id, status: row.status, note: `Assigned to ${assignee.name}`, created_at: sqlNow, changed_by: req.admin.id, visibility: 'internal' })
         await createStaffNotification(db,{userId:assignee.id,eventKey:`legacy-assignment:${eventId}`,title:'Request assigned',message:`${row.reference_number} · ${row.service_name}`,applicationId:row.id})
-        return (await db('UPDATE applications SET assigned_user_id=?,version=version+1,last_updated=now() WHERE id=? RETURNING *',[assignee.id,row.id]))[0]
+        return (await tableRepository(db, 'applications').update({ id: row.id }, { assigned_user_id: assignee.id, version: sqlIncrement(1), last_updated: sqlNow }, { returning: '*' }))[0]
       })
       res.json({application})
     } catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'Assignment could not be saved.')})}
@@ -207,7 +208,7 @@ export function installStaffRoutes(app, admin) {
     if (!name || !Buffer.isBuffer(bytes) || !bytes.length || bytes.length > 5 * 1024 * 1024 || !validSignature) return res.status(422).json({ error: 'Upload a valid PDF, JPEG, or PNG smaller than 5 MB.' })
     try {
       const db = await getLocalSqlite()
-      const application = await db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id)
+      const application = await tableRepository(db, 'applications').findOne({ select: '*', where: { id: req.params.id } })
       if (!application) return res.status(404).json({ error: 'Service request not found.' })
       await requireLegacyDepartment(req.admin,application)
       try { await requireAccess(req.admin, 'documents.process', authorizationResource(application)) } catch (error) { return res.status(403).json({ error: safeStaffError(error, 'You are not authorized to process this request.') }) }
@@ -242,7 +243,7 @@ export function installStaffRoutes(app, admin) {
       const visibility = [fulfillment.visibility, fulfillment.note_visibility, fulfillment.noteVisibility, req.body?.note_visibility, req.body?.noteVisibility].includes('internal') ? 'internal' : 'public'
     try {
       const db = await getLocalSqlite()
-      const application = await db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id)
+      const application = await tableRepository(db, 'applications').findOne({ select: '*', where: { id: req.params.id } })
       if (!application) return res.status(404).json({ error: 'Service request not found.' })
       await requireLegacyDepartment(req.admin,application)
       const protectedResource = authorizationResource(application)
@@ -277,13 +278,13 @@ export function installStaffRoutes(app, admin) {
       let notification = null
       await db.exec('BEGIN')
       try {
-        const update = await db.prepare('UPDATE applications SET status = ?, last_updated = ?, version=version+1, due_at=COALESCE((NULLIF(?, \'\')::date+1)::timestamp AT TIME ZONE \'Asia/Manila\',due_at), completed_at = CASE WHEN ? = \'completed\' THEN ? ELSE completed_at END, closed_at = ?, closed_by = CASE WHEN ?::timestamptz IS NOT NULL THEN ? ELSE closed_by END WHERE id = ? AND status = ? AND version=? AND closed_at IS NULL').run(status, timestamp, followUpDate, status, timestamp, closedAt, closedAt, req.admin.id, application.id, application.status,application.version)
+        const update = await tableRepository(db, 'applications').update({ id: application.id, status: application.status, version: application.version, closed_at: sqlNull }, { status, last_updated: timestamp, version: sqlIncrement(1), due_at: sqlText`COALESCE((NULLIF(${followUpDate}, '')::date+1)::timestamp AT TIME ZONE 'Asia/Manila',due_at)`, completed_at: sqlText`CASE WHEN ${status} = 'completed' THEN ${timestamp} ELSE completed_at END`, closed_at: closedAt, closed_by: sqlText`CASE WHEN ${closedAt}::timestamptz IS NOT NULL THEN ${req.admin.id} ELSE closed_by END` })
         if (update.changes !== 1) {
           await db.exec('ROLLBACK')
           return res.status(409).json({ error: 'This request changed while you were updating it. Refresh the request and try again.' })
         }
         if (status !== previousStatus || historyNote) {
-          await db.prepare('INSERT INTO application_status_history (id,application_id,status,note,created_at,previous_status,new_status,fulfillment_note,changed_by,changed_at,completion_date,closed_at,visibility) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(historyId, application.id, status, historyNote || null, timestamp, previousStatus, status, historyNote || null, req.admin.id, timestamp, status === 'completed' ? completionDate : null, closedAt, visibility)
+          await tableRepository(db, 'application_status_history').insert({ id: historyId, application_id: application.id, status, note: historyNote || null, created_at: timestamp, previous_status: previousStatus, new_status: status, fulfillment_note: historyNote || null, changed_by: req.admin.id, changed_at: timestamp, completion_date: status === 'completed' ? completionDate : null, closed_at: closedAt, visibility })
           if (status !== previousStatus || visibility === 'public') {
             const type = status === 'approved' ? 'request.approved' : status === 'rejected' ? 'request.rejected' : status === 'completed' ? 'request.completed' : 'request.status_changed'
             notification = await createInAppNotification({ db, userId: application.user_id, title: `Request update · ${application.service_name}`, message: visibility === 'public' && historyNote ? historyNote : `Your request status is now ${status.replace(/_/g, ' ')}.`, applicationId: application.id, type, eventKey: notificationEventKey(type, { applicationId: application.id }, historyId) })
@@ -296,7 +297,7 @@ export function installStaffRoutes(app, admin) {
         const type = status === 'approved' ? 'request.approved' : status === 'rejected' ? 'request.rejected' : status === 'completed' ? 'request.completed' : 'request.status_changed'
         queueNotification({ userId: application.user_id, type, eventId: historyId, applicationId: application.id, notificationId: notification.id, data: { serviceName: application.service_name, reference: application.reference_number, status, applicationId: application.id } })
       }
-      const updated = await db.prepare('SELECT * FROM applications WHERE id = ?').get(application.id)
+      const updated = await tableRepository(db, 'applications').findOne({ select: '*', where: { id: application.id } })
       res.json({ saved: true, closed: Boolean(closedAt), application: await readApplication(db, updated) })
     } catch (error) {
       noteCause(error);

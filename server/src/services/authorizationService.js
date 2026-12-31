@@ -1,3 +1,4 @@
+import { sqlNull, sqlText, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { requestMemo } from './requestScope.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
@@ -162,7 +163,7 @@ export const defaultGroups = [
 ]
 
 async function audit(db, actorId, action, targetType, targetId, previousValue, newValue, correlationId = crypto.randomUUID()) {
-  await db.prepare('INSERT INTO auth_audit_logs (id,actor_id,action,target_type,target_id,previous_value,new_value,correlation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id(), actorId, action, targetType, targetId, previousValue == null ? null : JSON.stringify(previousValue), newValue == null ? null : JSON.stringify(newValue), correlationId, now())
+  await tableRepository(db, 'auth_audit_logs').insert({ id: id(), actor_id: actorId, action, target_type: targetType, target_id: targetId, previous_value: previousValue == null ? null : JSON.stringify(previousValue), new_value: newValue == null ? null : JSON.stringify(newValue), correlation_id: correlationId, created_at: now() })
 }
 
 const authorizationBootstrap = new WeakMap()
@@ -178,12 +179,12 @@ export async function seedAuthorizationData(db) {
       ON CONFLICT(id) DO UPDATE SET category=EXCLUDED.category,label=EXCLUDED.label,
         description=EXCLUDED.description,sensitive=EXCLUDED.sensitive`).run(JSON.stringify(permissions))
     for (const [name, description, permissions, systemGroup = false] of defaultGroups) {
-      let group = await db.prepare('SELECT * FROM auth_groups WHERE name = ?').get(name)
+      let group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { name } })
       let created = false
       if (!group) {
         const groupId = id()
-        const inserted = await db.prepare('INSERT INTO auth_groups (id,name,description,enabled,system_group,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING RETURNING id').get(groupId, name, description, true, systemGroup, timestamp, timestamp)
-        group = inserted || await db.prepare('SELECT id FROM auth_groups WHERE name = ?').get(name)
+        const inserted = (await tableRepository(db, 'auth_groups').insert({ id: groupId, name, description, enabled: true, system_group: systemGroup, created_at: timestamp, updated_at: timestamp }, { conflict: ['name'], returning: ['id'] }))[0]
+        group = inserted || await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name } })
         created = Boolean(inserted)
       }
       // Seed editable default groups once. The protected system group tracks
@@ -206,7 +207,7 @@ export async function ensureAuthorizationData() {
     pending = getPostgresRuntime('database').then(async db => {
       // Default permissions/groups are installed by db:seed, never by a cold
       // function handling a resident request. Missing setup remains fail-closed.
-      const present = await db.prepare('SELECT 1 FROM auth_permissions LIMIT 1').get()
+      const present = await tableRepository(db, 'auth_permissions').findOne({ select: [sqlText`1`], take: 1 })
       if (!present) throw Object.assign(new Error('Authorization setup requires the database maintenance workflow.'), { code: 'AUTHORIZATION_NOT_READY' })
     }).catch(error => {
       if (connection) authorizationBootstrap.delete(connection)
@@ -222,11 +223,11 @@ export async function ensureAuthorizationData() {
 export async function ensureBootstrapMembership(user) {
   const db = await ensureAuthorizationData()
   if (!user?.id || user.role === 'disabled') return db
-  const bootstrapped = await db.prepare('SELECT 1 FROM auth_user_bootstrap WHERE user_id = ?').get(user.id)
+  const bootstrapped = await tableRepository(db, 'auth_user_bootstrap').findOne({ select: [sqlText`1`], where: { user_id: user.id } })
   if (bootstrapped) {
     if (user.role === 'it_support') {
-      const group = await db.prepare("SELECT id FROM auth_groups WHERE name='IT_Account_Support' AND enabled=TRUE AND archived_at IS NULL").get()
-      if (group) await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')
+      const group = await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name: 'IT_Account_Support', enabled: true, archived_at: sqlNull } })
+      if (group) await tableRepository(db, 'auth_user_groups').insert({ user_id: user.id, group_id: group.id, created_at: now(), created_by: 'system-migration' }, { conflict: true })
     }
     return db
   }
@@ -234,11 +235,11 @@ export async function ensureBootstrapMembership(user) {
   await db.exec('BEGIN')
   try {
     for (const groupName of groupNames) {
-      const group = await db.prepare('SELECT id FROM auth_groups WHERE name = ?').get(groupName)
+      const group = await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name: groupName } })
       if (!group) throw new Error(`Default authorization group unavailable: ${groupName}`)
-      await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')
+      await tableRepository(db, 'auth_user_groups').insert({ user_id: user.id, group_id: group.id, created_at: now(), created_by: 'system-migration' }, { conflict: true })
     }
-    await db.prepare('INSERT INTO auth_user_bootstrap (user_id,created_at) VALUES (?,?) ON CONFLICT DO NOTHING').run(user.id, now())
+    await tableRepository(db, 'auth_user_bootstrap').insert({ user_id: user.id, created_at: now() }, { conflict: true })
     await db.exec('COMMIT')
   } catch (error) { await db.exec('ROLLBACK'); throw error }
   return db
@@ -287,7 +288,7 @@ export async function effectiveAccessFor(user, resource = null) {
 }
 async function loadEffectiveAccess(user, resource) {
   const db = await ensureBootstrapMembership(user)
-  const groups = await db.prepare('SELECT g.* FROM auth_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? AND g.enabled=TRUE AND g.archived_at IS NULL ORDER BY g.name').all(user.id)
+  const groups = await tableRepository(db, 'auth_groups').find({ as: 'g', select: [sqlText`g.*`], join: [{ inner: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }], where: [sqlText`ug.user_id=${user.id}`, sqlText`g.enabled=TRUE`, sqlText`g.archived_at IS NULL`], order: sqlText`g.name` })
   const entries = new Map()
   const ids = groups.map(group => group.id)
   const placeholders = ids.map(() => '?').join(',')
@@ -328,7 +329,7 @@ async function loadEffectiveAccess(user, resource) {
     }
   }
   try {
-    const direct = await db.prepare(`SELECT p.* FROM auth_permissions p JOIN streaming_user_permissions up ON up.permission_id=p.id WHERE up.user_id=?`).all(user.id)
+    const direct = await tableRepository(db, 'auth_permissions').find({ as: 'p', select: [sqlText`p.*`], join: [{ inner: 'streaming_user_permissions', as: 'up', on: sqlText`up.permission_id=p.id` }], where: sqlText`up.user_id=${user.id}` })
     for (const permission of direct) {
       const current = entries.get(permission.id) || { id: permission.id, category: permission.category, label: permission.label, description: permission.description, allowed: false, denied: false, sources: [] }
       current.allowed = true

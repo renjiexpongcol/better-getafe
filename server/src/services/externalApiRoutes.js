@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import { authenticateExternalApi, createExternalApiKey, listExternalApiKeys, publicEmployee, revokeExternalApiKey, rotateExternalApiKey, updateExternalApiKey, listEmployees, API_SCOPES } from './externalApi.js';
 
@@ -31,7 +32,7 @@ export function installExternalApiRoutes(app, { admin, permission, permissionAny
     const auth = await authenticateExternalApi(req, 'departments.read');
     if (auth.status) return res.status(auth.status).json({ error: auth.error });
     const db = await (await import('../repositories/postgresRuntime.js')).getPostgresRuntime('database');
-    const rows = await db.prepare('SELECT DISTINCT department AS name FROM employee_profiles WHERE department<>? ORDER BY department').all('');
+    const rows = await tableRepository(db, 'employee_profiles').find({ select: [sqlText`department AS name`], distinct: true, where: sqlText`department<>${''}`, order: { department: 'ASC' } });
     res.set('Cache-Control', 'no-store').json({ data: rows });
   });
 }

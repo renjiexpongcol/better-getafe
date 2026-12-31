@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { config } from '../config/index.js';
 
@@ -49,14 +50,14 @@ const email = input => {
   return result;
 };
 const bootstrapEligible = (session, account) => session.kind === 'cms' && account.role === 'super_admin';
-const builtinExists = db => first(db, "SELECT 1 FROM school_user_roles u JOIN school_roles r ON r.id=u.role_id WHERE r.key='super-administrator' LIMIT 1");
+const builtinExists = db => tableRepository(db, 'school_user_roles').findOne({ as: 'u', select: [sqlText`1`], join: [{ inner: 'school_roles', as: 'r', on: sqlText`r.id=u.role_id` }], where: sqlText`r.key='super-administrator'`, take: 1 });
 const roleSelect = 'SELECT r.id,r.key,r.name,r.entity,r.department_id,coalesce(array_agg(p.permission_id ORDER BY p.permission_id) FILTER (WHERE p.permission_id IS NOT NULL),ARRAY[]::text[]) AS permissions FROM school_roles r LEFT JOIN school_role_permissions p ON p.role_id=r.id';
 const rolesFor = (db, id) => rows(db, roleSelect + ' JOIN school_user_roles u ON u.role_id=r.id WHERE u.account_id=? GROUP BY r.id ORDER BY r.name', [id]);
 const accountSelect = 'SELECT id,entity,full_name,email,status,created_at FROM school_accounts';
 const invalidate = 'UPDATE school_accounts SET access_after=floor(extract(epoch FROM clock_timestamp())*1000)';
 
 export async function actorFor(db, session, account, selectedRole, workspace = false) {
-  const actor = await first(db, 'SELECT id,entity,full_name,status,access_after FROM school_accounts WHERE identity_kind=? AND identity_id=?', [session.kind,session.id]);
+  const actor = await tableRepository(db, 'school_accounts').findOne({ select: ['id', 'entity', 'full_name', 'status', 'access_after'], where: { identity_kind: session.kind, identity_id: session.id } });
   if (!actor) {
     if (workspace) {
       if (!bootstrapEligible(session, account) || await builtinExists(db)) return { roles: [], activationAvailable: true };
@@ -88,9 +89,8 @@ export async function entry(db, action, session, account, input) {
     if (!bootstrapEligible(session, account)) throw fail(403, 'Only a municipal super administrator can set up school administration.');
     if (authenticatorRequirement(session, account)) throw fail(403, 'Use an authenticator-verified sign-in to set up school administration.');
     if (await builtinExists(db)) throw fail(409, 'School administration is already configured.');
-    const { id } = await first(db, "INSERT INTO school_accounts(identity_kind,identity_id,entity,email,full_name,status) VALUES (?,?,'administrator',?,?,'active') RETURNING id",
-      [session.kind, session.id, email(account.email), value(account.name, 'Name')]);
-    await db.execute('INSERT INTO school_admin_profiles(account_id) VALUES (?)', [id]);
+    const { id } = (await tableRepository(db, 'school_accounts').insert({ identity_kind: session.kind, identity_id: session.id, entity: 'administrator', email: email(account.email), full_name: value(account.name, 'Name'), status: 'active' }, { returning: ['id'] }))[0];
+    await tableRepository(db, 'school_admin_profiles').insert({ account_id: id });
     await db.execute("INSERT INTO school_user_roles(account_id,role_id) SELECT ?,id FROM school_roles WHERE key='super-administrator'", [id]);
     await audit(db, { id }, 'administrator.bootstrap', id);
     return { id };
@@ -98,13 +98,13 @@ export async function entry(db, action, session, account, input) {
   fields(input, 'token');
   const token = typeof input.token === 'string' ? input.token.trim().toLowerCase() : '';
   if (!/^[a-f0-9]{64}$/.test(token)) throw fail(422, 'Paste the full 64-character invitation code.');
-  const invite = await first(db, "SELECT i.id,i.account_id,a.email FROM school_invitations i JOIN school_accounts a ON a.id=i.account_id WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.expires_at>clock_timestamp() AND a.status='pending' AND a.identity_id IS NULL", [hash(token)]);
+  const invite = await tableRepository(db, 'school_invitations').findOne({ as: 'i', select: [sqlText`i.id`, sqlText`i.account_id`, sqlText`a.email`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=i.account_id` }], where: [sqlText`i.token_hash=${hash(token)}`, sqlText`i.accepted_at IS NULL`, sqlText`i.expires_at>clock_timestamp()`, sqlText`a.status='pending'`, sqlText`a.identity_id IS NULL`] });
   if (!invite || email(account.email) !== invite.email) {
     throw fail(404, 'This invitation could not be accepted. Check the code and sign-in email, or ask your school administrator for a new invitation.');
   }
   if ((await rolesFor(db, invite.account_id)).some(role => role.entity === 'administrator') && authenticatorRequirement(session, account)) throw fail(403, 'Use an authenticator-verified sign-in to accept this invitation.');
-  await db.execute("UPDATE school_accounts SET identity_kind=?,identity_id=?,status='active' WHERE id=?", [session.kind,session.id,invite.account_id]);
-  await db.execute('UPDATE school_invitations SET accepted_at=clock_timestamp() WHERE id=?', [invite.id]);
+  await tableRepository(db, 'school_accounts').update({ id: invite.account_id }, { identity_kind: session.kind, identity_id: session.id, status: 'active' });
+  await tableRepository(db, 'school_invitations').update({ id: invite.id }, { accepted_at: sqlText`clock_timestamp()` });
   await audit(db, { id: invite.account_id }, 'invitation.accept', invite.id);
   return { id: invite.account_id };
 }
@@ -134,14 +134,13 @@ async function saveProfile(db, id, entity, input) {
   if (entity === 'learner') {
     const lrn = value(input.lrn, 'LRN', 12, false);
     if (lrn && !/^[0-9]{12}$/.test(lrn)) throw fail(422, 'Enter a 12-digit Learner Reference Number.');
-    await db.execute('INSERT INTO school_learner_profiles(account_id,student_id,lrn,guardian,contact) VALUES (?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET student_id=excluded.student_id,lrn=excluded.lrn,guardian=excluded.guardian,contact=excluded.contact',
-      [id,value(input.studentId,'Student ID'),lrn,value(input.guardian,'Guardian',300,false),contact]);
+    await tableRepository(db, 'school_learner_profiles').insert({ account_id: id, student_id: value(input.studentId,'Student ID'), lrn, guardian: value(input.guardian,'Guardian',300,false), contact }, { conflict: ['account_id'], overwrite: ['student_id', 'lrn', 'guardian', 'contact'] });
   } else {
     const departmentId = uuid(input.departmentId, entity === 'staff' || entity === 'teacher');
     const employeeId = value(input.employeeId, 'Employee ID', 160, entity === 'teacher');
     await db.execute('INSERT INTO ' + profileTables[entity] + '(account_id,employee_id,department_id,contact) VALUES (?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET employee_id=excluded.employee_id,department_id=excluded.department_id,contact=excluded.contact',
       [id,employeeId,departmentId,contact]);
-    if (entity === 'teacher') await db.execute('UPDATE school_teacher_profiles SET employment_status=? WHERE account_id=?', [value(input.employmentStatus,'Employment status',100),id]);
+    if (entity === 'teacher') await tableRepository(db, 'school_teacher_profiles').update({ account_id: id }, { employment_status: value(input.employmentStatus,'Employment status',100) });
   }
 }
 
@@ -163,9 +162,9 @@ async function createAccount(db, actor, input) {
   const role = await grantableRole(db, actor, input.roleId);
   if (role.entity !== entity) throw fail(422, 'Choose a role for the selected entity.');
   if (role.department_id && role.department_id !== uuid(input.departmentId)) throw fail(422, 'Choose the department assigned to this role.');
-  const { id } = await first(db, 'INSERT INTO school_accounts(entity,email,full_name) VALUES (?,?,?) RETURNING id', [entity,email(input.email),value(input.name,'Full name')]);
+  const { id } = (await tableRepository(db, 'school_accounts').insert({ entity, email: email(input.email), full_name: value(input.name,'Full name') }, { returning: ['id'] }))[0];
   await saveProfile(db, id, entity, input);
-  await db.execute('INSERT INTO school_user_roles(account_id,role_id) VALUES (?,?)', [id,role.id]);
+  await tableRepository(db, 'school_user_roles').insert({ account_id: id, role_id: role.id });
   await audit(db, actor, 'account.create', id);
   await audit(db, actor, 'role.assign:' + role.id, id);
   return { id, invitation: await issueInvitation(db, actor, id) };
@@ -173,7 +172,7 @@ async function createAccount(db, actor, input) {
 
 async function protectLastAdministrator(db, roles, losingAccess) {
   if (!losingAccess || !roles.some(role => role.key === 'super-administrator')) return;
-  const { total } = await first(db, "SELECT count(*)::int AS total FROM school_roles r JOIN school_user_roles u ON u.role_id=r.id JOIN school_accounts a ON a.id=u.account_id WHERE r.key='super-administrator' AND a.status='active'");
+  const { total } = await tableRepository(db, 'school_roles').findOne({ as: 'r', select: [sqlText`count(*)::int AS total`], join: [{ inner: 'school_user_roles', as: 'u', on: sqlText`u.role_id=r.id` }, { inner: 'school_accounts', as: 'a', on: sqlText`a.id=u.account_id` }], where: [sqlText`r.key='super-administrator'`, sqlText`a.status='active'`] });
   if (total <= 1) throw fail(409, 'Keep at least one active school super administrator.');
 }
 
@@ -181,7 +180,7 @@ async function accountChange(db, actor, input) {
   requireSchool(actor, 'accounts.manage');
   fields(input, 'accountId','action','status','roleId','departmentId');
   const id = uuid(input.accountId);
-  const target = await first(db, 'SELECT id,status,entity,identity_id FROM school_accounts WHERE id=?', [id]);
+  const target = await tableRepository(db, 'school_accounts').findOne({ select: ['id', 'status', 'entity', 'identity_id'], where: { id } });
   if (!target) throw missing();
   if (id === actor.id) throw fail(403, 'Another administrator must manage your account.');
   const targetRoles = await rolesFor(db, id);
@@ -195,7 +194,7 @@ async function accountChange(db, actor, input) {
     const status = choice(input.status, ['active','suspended','inactive','archived'], 'status');
     if (status === 'active' && !target.identity_id) throw fail(409, 'The account must accept its invitation first.');
     await protectLastAdministrator(db, targetRoles, target.status === 'active' && status !== 'active');
-    await db.execute('UPDATE school_accounts SET status=? WHERE id=?', [status,id]);
+    await tableRepository(db, 'school_accounts').update({ id }, { status });
   } else if (action === 'department') {
     if (target.entity === 'learner') throw fail(422, 'Use enrollment to change a learner’s department.');
     const department = uuid(input.departmentId);
@@ -206,14 +205,14 @@ async function accountChange(db, actor, input) {
     const role = await grantableRole(db, actor, input.roleId);
     if (action === 'remove') {
       await protectLastAdministrator(db, [role], target.status === 'active' && targetRoles.some(item => item.id === role.id));
-      await db.execute('DELETE FROM school_user_roles WHERE account_id=? AND role_id=?', [id,role.id]);
+      await tableRepository(db, 'school_user_roles').delete({ account_id: id, role_id: role.id });
     } else {
       if (role.entity !== target.entity && (role.entity !== 'staff' || target.entity === 'learner')) throw fail(422, 'This role is unavailable for the selected entity.');
       if (role.department_id) {
         const profile = await first(db, 'SELECT department_id FROM ' + profileTables[target.entity] + ' WHERE account_id=?', [id]);
         if (profile?.department_id !== role.department_id) throw fail(422, 'The role belongs to a different department.');
       }
-      await db.execute('INSERT INTO school_user_roles(account_id,role_id) VALUES (?,?) ON CONFLICT DO NOTHING', [id,role.id]);
+      await tableRepository(db, 'school_user_roles').insert({ account_id: id, role_id: role.id }, { conflict: true });
     }
     await audit(db, actor, 'role.' + action + ':' + role.id, id);
   }
@@ -227,7 +226,7 @@ async function saveRole(db, actor, input) {
   fields(input, 'id','name','departmentId','permissions');
   const id = uuid(input.id,false);
   const department = uuid(input.departmentId);
-  const allowed = (await rows(db, 'SELECT id FROM school_permissions')).map(item => item.id);
+  const allowed = (await tableRepository(db, 'school_permissions').find({ select: ['id'] })).map(item => item.id);
   const permissions = input.permissions;
   const excluded = ['roles.manage','academic.delegate','accounts.manage','learner.own','requests.own'];
   if (!Array.isArray(permissions) || permissions.length > allowed.length || new Set(permissions).size !== permissions.length
@@ -236,16 +235,16 @@ async function saveRole(db, actor, input) {
   const name = value(input.name,'Role name');
   const role = id
     ? await first(db, roleSelect + " WHERE r.id=? AND r.key IS NULL AND r.entity='staff' GROUP BY r.id", [id])
-    : await first(db, "INSERT INTO school_roles(name,entity,department_id) VALUES (?,'staff',?) RETURNING id", [name,department]);
+    : (await tableRepository(db, 'school_roles').insert({ name, entity: 'staff', department_id: department }, { returning: ['id'] }))[0];
   if (!role) throw missing();
   if (id) {
-    const own = await first(db, 'SELECT 1 FROM school_user_roles WHERE account_id=? AND role_id=?', [actor.id,id]);
+    const own = await tableRepository(db, 'school_user_roles').findOne({ select: [sqlText`1`], where: { account_id: actor.id, role_id: id } });
     if (own || role.department_id !== department || !canDelegate(actor,role.permissions)) throw fail(403, 'You cannot change this role.');
-    await db.execute('UPDATE school_roles SET name=? WHERE id=?',[name,id]);
-    await db.execute('DELETE FROM school_role_permissions WHERE role_id=?',[id]);
+    await tableRepository(db, 'school_roles').update({ id }, { name });
+    await tableRepository(db, 'school_role_permissions').delete({ role_id: id });
     await db.execute(invalidate + ' WHERE id IN (SELECT account_id FROM school_user_roles WHERE role_id=?)',[id]);
   }
-  for (const permission of permissions) await db.execute('INSERT INTO school_role_permissions(role_id,permission_id) VALUES (?,?)',[role.id,permission]);
+  for (const permission of permissions) await tableRepository(db, 'school_role_permissions').insert({ role_id: role.id, permission_id: permission });
   await audit(db,actor,'role.permissions.save',role.id);
   return { id:role.id };
 }
@@ -261,7 +260,7 @@ export const accessReads = {
   profile: async (db, actor) => {
     const profile = await first(db,'SELECT * FROM ' + profileTables[actor.entity] + ' WHERE account_id=?',[actor.id]);
     if (profile?.department_id) {
-      profile.department = (await first(db,'SELECT name FROM school_departments WHERE id=?',[profile.department_id]))?.name;
+      profile.department = (await tableRepository(db, 'school_departments').findOne({ select: ['name'], where: { id: profile.department_id } }))?.name;
       delete profile.department_id;
     }
     if (profile) delete profile.account_id;
@@ -277,23 +276,23 @@ export const accessReads = {
     requireSchool(actor,'accounts.manage');
     const roles = await rows(db,roleSelect + ' GROUP BY r.id ORDER BY r.entity,r.name');
     return { roles: roles.map(role => ({...role, delegable: canDelegate(actor,role.permissions)})),
-      permissions: (await rows(db,'SELECT id FROM school_permissions ORDER BY id')).map(item => item.id),
-      assignments: await rows(db,'SELECT account_id,role_id FROM school_user_roles ORDER BY account_id LIMIT 1000') };
+      permissions: (await tableRepository(db, 'school_permissions').find({ select: ['id'], order: { id: 'ASC' } })).map(item => item.id),
+      assignments: await tableRepository(db, 'school_user_roles').find({ select: ['account_id', 'role_id'], order: { account_id: 'ASC' }, take: 1000 }) };
   },
   invitations: async (db, actor) => {
     requireSchool(actor,'accounts.manage');
     await audit(db,actor,'invitations.read');
-    return rows(db,'SELECT i.account_id,a.email,i.expires_at,i.accepted_at FROM school_invitations i JOIN school_accounts a ON a.id=i.account_id ORDER BY i.expires_at DESC LIMIT 200');
+    return tableRepository(db, 'school_invitations').find({ as: 'i', select: [sqlText`i.account_id`, sqlText`a.email`, sqlText`i.expires_at`, sqlText`i.accepted_at`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=i.account_id` }], order: sqlText`i.expires_at DESC`, take: 200 });
   },
   audit: async (db, actor) => {
     requireSchool(actor,'audit.read');
     await audit(db,actor,'audit.read');
-    return rows(db,'SELECT l.id,a.full_name,r.name AS role,l.action,l.record_id,l.created_at FROM school_audit l JOIN school_accounts a ON a.id=l.actor_id LEFT JOIN school_roles r ON r.id=l.role_id ORDER BY l.created_at DESC LIMIT 200');
+    return tableRepository(db, 'school_audit').find({ as: 'l', select: [sqlText`l.id`, sqlText`a.full_name`, sqlText`r.name AS role`, sqlText`l.action`, sqlText`l.record_id`, sqlText`l.created_at`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=l.actor_id` }, { left: 'school_roles', as: 'r', on: sqlText`r.id=l.role_id` }], order: sqlText`l.created_at DESC`, take: 200 });
   },
-  departments: (db, actor) => rows(db,'SELECT id,name FROM school_departments WHERE (?::uuid IS NULL OR id=?) ORDER BY name LIMIT 200',[actor.departmentId,actor.departmentId]),
+  departments: (db, actor) => tableRepository(db, 'school_departments').find({ select: ['id', 'name'], where: sqlText`(${actor.departmentId}::uuid IS NULL OR id=${actor.departmentId})`, order: { name: 'ASC' }, take: 200 }),
   system: async (db, actor) => {
     requireSchool(actor,'system.health');
-    return { database:'Connected',settings:await rows(db,'SELECT key,value FROM school_settings ORDER BY key') };
+    return { database:'Connected',settings:await tableRepository(db, 'school_settings').find({ select: ['key', 'value'], order: { key: 'ASC' } }) };
   },
 };
 
@@ -305,7 +304,7 @@ export const accessWrites = {
     if (target.id === actor.id) throw fail(403,'Another administrator must manage your account.');
     const profile = await first(db,'SELECT department_id FROM ' + profileTables[target.entity] + ' WHERE account_id=?',[target.id]);
     await saveProfile(db,target.id,target.entity,{...input,departmentId:profile?.department_id});
-    await db.execute('UPDATE school_accounts SET full_name=? WHERE id=?',[value(input.name,'Full name'),target.id]);
+    await tableRepository(db, 'school_accounts').update({ id: target.id }, { full_name: value(input.name,'Full name') });
     await audit(db,actor,'employee.profile.update',target.id);
     return { id:target.id };
   },
@@ -316,8 +315,8 @@ export const accessWrites = {
     fields(input,'id','name');
     const id = uuid(input.id,false);
     const name = value(input.name,'Department name');
-    const result = id ? await first(db,'UPDATE school_departments SET name=? WHERE id=? RETURNING id',[name,id])
-      : await first(db,'INSERT INTO school_departments(name) VALUES (?) RETURNING id',[name]);
+    const result = id ? (await tableRepository(db, 'school_departments').update({ id }, { name }, { returning: ['id'] }))[0]
+      : (await tableRepository(db, 'school_departments').insert({ name }, { returning: ['id'] }))[0];
     if (!result) throw missing();
     await audit(db,actor,'department.save',result.id);
     return result;
@@ -326,7 +325,7 @@ export const accessWrites = {
     requireSchool(actor,'system.manage');
     fields(input,'key','value');
     const key = choice(input.key,['school_name','school_contact','school_address'],'setting');
-    await db.execute('INSERT INTO school_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',[key,value(input.value,'Setting',400)]);
+    await tableRepository(db, 'school_settings').insert({ key, value: value(input.value,'Setting',400) }, { conflict: ['key'], overwrite: ['value'] });
     await audit(db,actor,'settings.save',key);
     return { key };
   },

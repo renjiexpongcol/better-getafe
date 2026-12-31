@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isGcp, id, slugify, now } from './postgresCompatibility.js';
 import { getCategories } from './categoryRepository.js';
@@ -63,7 +64,7 @@ export async function getNewsArticles() {
   let rows;
   if (isGcp()) {
     const pool = await getCmsPool();
-    [rows] = await pool.execute('SELECT * FROM news');
+    rows = await tableRepository(pool, 'news').find({ select: '*' });
   } else {
     const db = await getLocalDb();
     rows = db.news;
@@ -128,10 +129,7 @@ export async function createNewsArticle(b, author_id) {
 
   if (isGcp()) {
     const insert = async (connection) => {
-      await connection.execute(
-        "INSERT INTO news (id, title, slug, excerpt, content, featured_image, featured_video, gallery_images, category_id, content_origin, author_id, status, published_at, created_at, updated_at, is_important, content_type, event_start_at, event_end_at, event_location, event_performer, event_price, show_in_news, show_in_upcoming, show_in_events, show_on_homepage, send_to_newsletter, autosave_version, last_autosaved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ",
-        [article.id, article.title, article.slug, article.excerpt, article.content, article.featured_image, article.featured_video, JSON.stringify(article.gallery_images), article.category_id, article.content_origin, article.author_id, article.status, article.published_at, article.created_at, article.updated_at, article.is_important, article.content_type, article.event_start_at, article.event_end_at, article.event_location, article.event_performer, article.event_price, article.show_in_news, article.show_in_upcoming, article.show_in_events, article.show_on_homepage, article.send_to_newsletter, article.autosave_version, article.last_autosaved_at]
-      );
+      await tableRepository(connection, 'news').insert({ id: article.id, title: article.title, slug: article.slug, excerpt: article.excerpt, content: article.content, featured_image: article.featured_image, featured_video: article.featured_video, gallery_images: JSON.stringify(article.gallery_images), category_id: article.category_id, content_origin: article.content_origin, author_id: article.author_id, status: article.status, published_at: article.published_at, created_at: article.created_at, updated_at: article.updated_at, is_important: article.is_important, content_type: article.content_type, event_start_at: article.event_start_at, event_end_at: article.event_end_at, event_location: article.event_location, event_performer: article.event_performer, event_price: article.event_price, show_in_news: article.show_in_news, show_in_upcoming: article.show_in_upcoming, show_in_events: article.show_in_events, show_on_homepage: article.show_on_homepage, send_to_newsletter: article.send_to_newsletter, autosave_version: article.autosave_version, last_autosaved_at: article.last_autosaved_at });
       await syncContentMediaWithConnection(connection, 'news', article.id, {
         featuredImage: article.featured_image,
         featuredVideo: article.featured_video,
@@ -141,7 +139,7 @@ export async function createNewsArticle(b, author_id) {
     };
     if (article.is_important) {
       await withNewsTransaction(async (connection) => {
-        await connection.execute('UPDATE news SET is_important=FALSE WHERE is_important=TRUE');
+        await tableRepository(connection, 'news').update({ is_important: true }, { is_important: false });
         await insert(connection);
       });
     } else await withNewsTransaction(async (connection) => insert(connection));
@@ -201,7 +199,7 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null, 
     };
     if (important) {
       await withNewsTransaction(async (connection) => {
-        await connection.execute('UPDATE news SET is_important=FALSE WHERE is_important=TRUE AND id<>?', [articleId]);
+        await tableRepository(connection, 'news').update([{ is_important: true }, sqlText`id<>${articleId}`], { is_important: false });
         await update(connection);
       });
     } else await withNewsTransaction(async (connection) => update(connection));
@@ -227,7 +225,7 @@ export async function deleteNewsArticle(articleId) {
     try {
       await connection.beginTransaction();
       await deleteContentMediaForContent(connection, 'news', articleId);
-      await connection.execute("DELETE FROM news WHERE id=?", [articleId]);
+      await tableRepository(connection, 'news').delete({ id: articleId });
       await connection.commit();
     } catch (error) {
       await connection.rollback().catch(() => {});

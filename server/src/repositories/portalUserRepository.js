@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { getPortalPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isPortalGcp, id, now } from './postgresCompatibility.js';
 import { hashPassword } from '../services/passwordHashing.js';
@@ -6,10 +7,7 @@ import { validatePasswordForStorage } from '../services/passwordPolicy.js';
 export async function getPortalUserByEmail(email) {
   const normalizedEmail = String(email).trim().toLowerCase();
   if (isPortalGcp()) {
-    try { const pool = await getPortalPool(); const [rows] = await pool.execute(
-      "SELECT id, name, email, password, role, mfa_enabled, mfa_secret_encrypted, mfa_recovery_codes, mfa_verified_at, email_verified_at, created_at, updated_at FROM portal_users WHERE lower(email) = ? LIMIT 2",
-      [normalizedEmail]
-    );
+    try { const pool = await getPortalPool(); const rows = await tableRepository(pool, 'portal_users').find({ select: ['id', 'name', 'email', 'password', 'role', 'mfa_enabled', 'mfa_secret_encrypted', 'mfa_recovery_codes', 'mfa_verified_at', 'email_verified_at', 'created_at', 'updated_at'], where: sqlText`lower(email) = ${normalizedEmail}`, take: 2 });
     if (rows.length > 1) throw new Error('Multiple resident accounts share this email address.');
     return rows[0] || null;
     } catch (error) { if (process.env.NODE_ENV === 'production' || process.env.AUTH_LOCAL_FALLBACK !== 'true') throw error; }
@@ -25,10 +23,7 @@ export async function getPortalUserByEmail(email) {
 export async function getPortalUserById(userId) {
   if (isPortalGcp()) {
     const pool = await getPortalPool();
-    const [rows] = await pool.execute(
-      "SELECT id, name, email, password, role, mfa_enabled, mfa_secret_encrypted, mfa_recovery_codes, mfa_verified_at, email_verified_at, created_at, updated_at FROM portal_users WHERE id = ?",
-      [userId]
-    );
+    const rows = await tableRepository(pool, 'portal_users').find({ select: ['id', 'name', 'email', 'password', 'role', 'mfa_enabled', 'mfa_secret_encrypted', 'mfa_recovery_codes', 'mfa_verified_at', 'email_verified_at', 'created_at', 'updated_at'], where: { id: userId } });
     return rows[0] || null;
   }
   const db = await getLocalDb();
@@ -39,10 +34,7 @@ export async function savePortalUserMfa(userId, values) {
   const updatedAt = now();
   if (isPortalGcp()) {
     const pool = await getPortalPool();
-    await pool.execute(
-      'UPDATE portal_users SET mfa_enabled=?, mfa_secret_encrypted=?, mfa_recovery_codes=?, mfa_verified_at=?, updated_at=? WHERE id=?',
-      [values.enabled ? 1 : 0, values.secret || null, JSON.stringify(values.recoveryCodes || []), values.verifiedAt || null, updatedAt, userId]
-    );
+    await tableRepository(pool, 'portal_users').update({ id: userId }, { mfa_enabled: values.enabled ? 1 : 0, mfa_secret_encrypted: values.secret || null, mfa_recovery_codes: JSON.stringify(values.recoveryCodes || []), mfa_verified_at: values.verifiedAt || null, updated_at: updatedAt });
     return;
   }
   const db = await getLocalDb();
@@ -58,12 +50,12 @@ export async function consumePortalRecoveryCode(userId, code, matches) {
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
-      const [[user]] = await connection.execute('SELECT mfa_recovery_codes FROM portal_users WHERE id=? FOR UPDATE', [userId]);
+      const [user] = await tableRepository(connection, 'portal_users').find({ select: ['mfa_recovery_codes'], where: { id: userId }, lock: true });
       const hashes = Array.isArray(user?.mfa_recovery_codes) ? [...user.mfa_recovery_codes] : JSON.parse(user?.mfa_recovery_codes || '[]');
       const index = hashes.findIndex(hashValue => matches(code, hashValue));
       if (index < 0) { await connection.rollback(); return false; }
       hashes.splice(index, 1);
-      await connection.execute('UPDATE portal_users SET mfa_recovery_codes=?, updated_at=? WHERE id=?', [JSON.stringify(hashes), now(), userId]);
+      await tableRepository(connection, 'portal_users').update({ id: userId }, { mfa_recovery_codes: JSON.stringify(hashes), updated_at: now() });
       await connection.commit();
       return true;
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
@@ -98,10 +90,7 @@ export async function createPortalUser(name, email, password, { passwordValidate
 
   if (isPortalGcp()) {
     const pool = await getPortalPool();
-    await pool.execute(
-      "INSERT INTO portal_users (id, name, email, password, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [user.id, user.name, user.email, user.password, user.role, user.created_at, user.updated_at]
-    );
+    await tableRepository(pool, 'portal_users').insert({ id: user.id, name: user.name, email: user.email, password: user.password, role: user.role, created_at: user.created_at, updated_at: user.updated_at });
     return user;
   }
   

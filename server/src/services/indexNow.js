@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { articlePath } from '../../../src/seo/siteMetadata.js';
 import { config } from '../config/index.js';
@@ -149,11 +150,10 @@ export function createIndexNow({ env = process.env, getOrigin = () => config.get
   // them again, so recently published ones that were never announced are added.
   async function queueScheduledArticles() {
     const pool = await getPool();
-    const [recent] = await pool.execute(`SELECT slug,content_type,status,published_at FROM news
-      WHERE status='published' AND published_at<=CURRENT_TIMESTAMP AND published_at>CURRENT_TIMESTAMP-INTERVAL '3 days'`);
+    const recent = await tableRepository(pool, 'news').find({ select: ['slug', 'content_type', 'status', 'published_at'], where: [{ status: 'published' }, sqlText`published_at<=CURRENT_TIMESTAMP`, sqlText`published_at>CURRENT_TIMESTAMP-INTERVAL '3 days'`] });
     const items = toItems(articlePages(recent).map(page => ({ path: page.path, reason: 'published' })));
     if (!items.length) return;
-    const [known] = await pool.execute(`SELECT DISTINCT url FROM indexnow_submissions WHERE url=ANY(?::text[]) AND reason<>'removed' AND created_at>CURRENT_TIMESTAMP-INTERVAL '4 days'`, [items.map(item => item.url)]);
+    const known = await tableRepository(pool, 'indexnow_submissions').find({ select: ['url'], distinct: true, where: [sqlText`url=ANY(${items.map(item => item.url)}::text[])`, sqlText`reason<>'removed'`, sqlText`created_at>CURRENT_TIMESTAMP-INTERVAL '4 days'`] });
     const announced = new Set(known.map(row => row.url));
     const missing = items.filter(item => !announced.has(item.url));
     if (missing.length) await enqueue(missing);
@@ -164,7 +164,7 @@ export function createIndexNow({ env = process.env, getOrigin = () => config.get
     try {
       await queueScheduledArticles();
       const totals = await drain();
-      if (cleanup) await (await getPool()).execute(`DELETE FROM indexnow_submissions WHERE status<>'pending' AND created_at<CURRENT_TIMESTAMP-INTERVAL '180 days'`);
+      if (cleanup) await tableRepository(await getPool(), 'indexnow_submissions').delete([sqlText`status<>'pending'`, sqlText`created_at<CURRENT_TIMESTAMP-INTERVAL '180 days'`]);
       return totals;
     } catch (error) {
       if (LOG_UNAVAILABLE.has(error?.code)) return { skipped: true };
@@ -202,8 +202,7 @@ export function createIndexNow({ env = process.env, getOrigin = () => config.get
       if (!key()) return { provider: 'IndexNow (Bing)', status: 'unconfigured', checkedAt: null, reason: 'Add INDEXNOW_KEY to the production environment in Vercel to tell search engines about new pages.' };
       if (!enabled()) return { provider: 'IndexNow (Bing)', status: 'disabled', checkedAt: null, reason: 'Only the live website tells search engines about its pages.' };
       try {
-        const [submissions] = await (await getPool()).execute(`SELECT url,reason,status,http_status,attempts,last_error,created_at,last_attempt_at,submitted_at
-          FROM indexnow_submissions ORDER BY COALESCE(last_attempt_at,created_at) DESC,id LIMIT 25`);
+        const submissions = await tableRepository(await getPool(), 'indexnow_submissions').find({ select: ['url', 'reason', 'status', 'http_status', 'attempts', 'last_error', 'created_at', 'last_attempt_at', 'submitted_at'], order: sqlText`COALESCE(last_attempt_at,created_at) DESC,id`, take: 25 });
         const latest = submissions.find(row => row.last_attempt_at);
         return {
           provider: 'IndexNow (Bing)', status: !latest ? 'unverified' : latest.status === 'submitted' ? 'healthy' : 'degraded',

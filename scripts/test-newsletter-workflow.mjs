@@ -130,12 +130,12 @@ test('newsletter worker creates one campaign per article or emergency advisory',
   const cmsQueries = [];
   const delivery = createNewsletterDelivery({
     getPortalPool: async () => resource,
-    getCmsPool: async () => ({ execute: async sql => { cmsQueries.push(sql); return [[sql.includes('FROM news ') ? article : banner]]; } }),
+    getCmsPool: async () => ({ execute: async sql => { cmsQueries.push(sql); return [[sql.includes('FROM "news"') ? article : banner]]; } }),
     getPublicOrigin: () => 'https://example.test',
   });
   assert.equal((await delivery.queuePublishedAnnouncements()).campaigns, 1);
   assert.equal((await delivery.queuePublishedAnnouncements()).campaigns, 0);
-  assert.match(cmsQueries[0], /NOT EXISTS \(SELECT 1 FROM newsletter_campaigns c WHERE c\.source_article_id=news\.id\)/);
+  assert.match(cmsQueries[0], /NOT EXISTS \(SELECT 1 FROM newsletter_campaigns c WHERE c\.source_article_id="news"\."id"\)/);
   assert.equal((await delivery.queueEmergencyAdvisories()).campaigns, 1);
   assert.equal((await delivery.queueEmergencyAdvisories()).campaigns, 0);
   const { rows } = await db.query('SELECT source_article_id FROM newsletter_campaigns ORDER BY source_article_id');
@@ -152,24 +152,31 @@ function makeHarness({ captchaValid = true } = {}) {
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql, values = []) {
-      if (/SELECT \* FROM newsletter_settings WHERE id=TRUE/.test(sql)) return [[{ enabled: true, require_verification: true, send_welcome: true }], {}];
-      if (/SELECT send_welcome FROM newsletter_settings/.test(sql)) return [[{ send_welcome: true }], {}];
-      if (/SELECT \* FROM newsletter_subscriptions WHERE email=\? FOR UPDATE/.test(sql)) return [[state.subscriber?.email === values[0] ? state.subscriber : null].filter(Boolean), {}];
-      if (/INSERT INTO newsletter_subscriptions/.test(sql)) {
-        const [id, email, status, confirmedAt, confirmationHash, _verification, unsubscribeHash, consentAt] = values;
+      if (/SELECT "newsletter_settings"\.\* FROM/.test(sql)) return [[{ enabled: true, require_verification: true, send_welcome: true }], {}];
+      if (/SELECT .*"send_welcome" FROM "newsletter_settings"/.test(sql)) return [[{ send_welcome: true }], {}];
+      if (/FROM "newsletter_subscriptions" .*"email" = \? FOR UPDATE/.test(sql)) return [[state.subscriber?.email === values[0] ? state.subscriber : null].filter(Boolean), {}];
+      if (/INSERT INTO "newsletter_subscriptions"/.test(sql)) {
+        assert.match(sql, /ON CONFLICT \( "email" \) DO NOTHING/);
+        const [, columns, expressions] = sql.match(/\(([^)]*)\) VALUES \((.*)\) ON CONFLICT/);
+        let index = 0;
+        const row = Object.fromEntries(columns.replaceAll('"', '').split(', ').map((column, position) => [column, expressions.split(', ')[position].includes('?') ? values[index++] : null]));
+        const { id, email, status, confirmed_at: confirmedAt, confirmation_token_hash: confirmationHash, unsubscribe_token_hash: unsubscribeHash, consent_at: consentAt } = row;
         state.subscriber = { id, email, status, confirmed_at: confirmedAt, confirmation_token_hash: confirmationHash, confirmation_expires_at: confirmationHash ? new Date(Date.now() + 86_400_000) : null, unsubscribe_token_hash: unsubscribeHash, consent_at: consentAt, unsubscribed_at: null, suppressed_at: null };
         return [[state.subscriber], {}];
       }
-      if (/SELECT \* FROM newsletter_subscriptions\s+WHERE confirmation_token_hash=\?/.test(sql)) {
+      if (/FROM "newsletter_subscriptions" .*"confirmation_token_hash" = \? .*FOR UPDATE/.test(sql)) {
         const valid = state.subscriber?.confirmation_token_hash === values[0] && state.subscriber.confirmation_expires_at > new Date();
         return [[valid ? state.subscriber : null].filter(Boolean), {}];
       }
-      if (/UPDATE newsletter_subscriptions SET status='active'/.test(sql)) { state.subscriber.status = 'active'; state.subscriber.confirmed_at ||= new Date(); state.subscriber.consent_at ||= new Date(); return [[], {}]; }
-      if (/UPDATE newsletter_subscriptions SET confirmation_sent_at/.test(sql)) { state.subscriber.confirmation_sent_at = values[0]; return [[], {}]; }
-      if (/INSERT INTO newsletter_unsubscribe_tokens/.test(sql)) return [[], {}];
-      if (/SELECT \* FROM newsletter_templates WHERE template_key=\?/.test(sql)) return [[templates[values[0]]].filter(Boolean), {}];
-      if (/INSERT INTO newsletter_deliveries/.test(sql)) { state.deliveries.push({ id: values[0], subscriptionId: values[1], kind: values[2], key: values[3], email: values[4], subject: values[5], text: values[6], html: values[7] }); return [[], {}]; }
-      if (/INSERT INTO newsletter_audit_log/.test(sql)) { state.audit.push(values); return [[], {}]; }
+      if (/UPDATE "newsletter_subscriptions" SET "status" = \?, "confirmed_at" = COALESCE/.test(sql)) { state.subscriber.status = 'active'; state.subscriber.confirmed_at ||= new Date(); state.subscriber.consent_at ||= new Date(); return [[], {}]; }
+      if (/UPDATE "newsletter_subscriptions" SET "confirmation_sent_at"/.test(sql)) { state.subscriber.confirmation_sent_at = values[0]; return [[], {}]; }
+      if (/INSERT INTO "newsletter_unsubscribe_tokens"/.test(sql)) return [[], {}];
+      if (/FROM "newsletter_templates" .*"template_key" = \?/.test(sql)) return [[templates[values[0]]].filter(Boolean), {}];
+      if (/INSERT INTO "newsletter_deliveries"/.test(sql)) {
+        const columns = sql.match(/\(([^)]*)\) VALUES/)[1].replaceAll('"', '').split(', ');
+        const row = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
+        state.deliveries.push({ id: row.id, subscriptionId: row.subscription_id, kind: row.delivery_kind, key: row.idempotency_key, email: row.recipient_email, subject: row.subject, text: row.text_body, html: row.html_body }); return [[], {}]; }
+      if (/INSERT INTO "?newsletter_audit_log"?/.test(sql)) { state.audit.push(values); return [[], {}]; }
       throw new Error(`Unmocked newsletter SQL: ${sql}`);
     },
   };

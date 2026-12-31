@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { isGcp } from './postgresCompatibility.js';
 import { MEDIA_TYPES } from '../services/supportedMedia.js';
@@ -13,23 +14,13 @@ const cleanText = (value) => typeof value === 'string' ? value.trim().slice(0, 5
 export async function getContentMedia(contentType, contentId) {
   if (!isGcp() || !contentType || !contentId) return [];
   const pool = await getCmsPool();
-  const [rows] = await pool.execute(
-    `SELECT cm.*, m.storage_path, m.storage_bucket, m.storage_provider, m.status AS media_status, m.original_filename, m.content_type, m.file_size
-     FROM content_media cm
-     JOIN media m ON m.id = cm.media_id
-     WHERE cm.content_type = ? AND cm.content_id = ?
-     ORDER BY cm.role, cm.position, cm.created_at`,
-    [contentType, contentId],
-  );
+  const rows = await tableRepository(pool, 'content_media').find({ as: 'cm', select: [sqlText`cm.*`, sqlText`m.storage_path`, sqlText`m.storage_bucket`, sqlText`m.storage_provider`, sqlText`m.status AS media_status`, sqlText`m.original_filename`, sqlText`m.content_type`, sqlText`m.file_size`], join: [{ inner: 'media', as: 'm', on: sqlText`m.id = cm.media_id` }], where: [sqlText`cm.content_type = ${contentType}`, sqlText`cm.content_id = ${contentId}`], order: sqlText`cm.role, cm.position, cm.created_at` });
   return rows;
 }
 
 export async function getContentMediaBatch(contentType, contentIds) {
   if (!isGcp() || !contentIds.length) return new Map();
-  const [rows] = await (await getCmsPool()).execute(`SELECT cm.*,m.storage_path,m.storage_bucket,m.storage_provider,
-    m.status AS media_status,m.original_filename,m.content_type,m.file_size
-    FROM content_media cm JOIN media m ON m.id=cm.media_id
-    WHERE cm.content_type=? AND cm.content_id=ANY(?::text[]) ORDER BY cm.role,cm.position,cm.created_at`, [contentType, contentIds]);
+  const rows = await tableRepository(await getCmsPool(), 'content_media').find({ as: 'cm', select: [sqlText`cm.*`, sqlText`m.storage_path`, sqlText`m.storage_bucket`, sqlText`m.storage_provider`, sqlText`m.status AS media_status`, sqlText`m.original_filename`, sqlText`m.content_type`, sqlText`m.file_size`], join: [{ inner: 'media', as: 'm', on: sqlText`m.id=cm.media_id` }], where: [sqlText`cm.content_type=${contentType}`, sqlText`cm.content_id=ANY(${contentIds}::text[])`], order: sqlText`cm.role,cm.position,cm.created_at` });
   const grouped = new Map();
   for (const row of rows) { if (!grouped.has(row.content_id)) grouped.set(row.content_id, []); grouped.get(row.content_id).push(row); }
   return grouped;
@@ -38,20 +29,13 @@ export async function getContentMediaBatch(contentType, contentIds) {
 export async function getMediaUsageCounts() {
   if (!isGcp()) return new Map();
   const pool = await getCmsPool();
-  const [rows] = await pool.execute(
-    `SELECT media_id, COUNT(DISTINCT content_type || ':' || content_id)::INTEGER AS usage_count
-     FROM content_media
-     GROUP BY media_id`,
-  );
+  const rows = await tableRepository(pool, 'content_media').find({ select: ['media_id', sqlText`COUNT(DISTINCT content_type || ':' || content_id)::INTEGER AS usage_count`], group: sqlText`media_id` });
   return new Map(rows.map((row) => [row.media_id, Number(row.usage_count || 0)]));
 }
 
 export async function deleteContentMediaForContent(connection, contentType, contentId) {
   if (!isGcp() || !contentType || !contentId) return;
-  await connection.execute(
-    'DELETE FROM content_media WHERE content_type = ? AND content_id = ?',
-    [contentType, contentId],
-  );
+  await tableRepository(connection, 'content_media').delete({ content_type: contentType, content_id: contentId });
 }
 
 export async function syncContentMediaWithConnection(connection, contentType, contentId, { featuredImage = '', featuredVideo = '', galleryImages = [], inlineIds = [] } = {}) {
@@ -59,10 +43,7 @@ export async function syncContentMediaWithConnection(connection, contentType, co
   const paths = uniquePaths(featuredImage, featuredVideo, galleryImages);
   const mediaByPath = new Map();
   if (paths.length) {
-    const [media] = await connection.execute(
-      'SELECT id, storage_path, content_type FROM media WHERE storage_path = ANY(?)',
-      [paths],
-    );
+    const media = await tableRepository(connection, 'media').find({ select: ['id', 'storage_path', 'content_type'], where: sqlText`storage_path = ANY(${paths})` });
     media.forEach((item) => mediaByPath.set(item.storage_path, item));
   }
 
@@ -96,10 +77,7 @@ export async function syncContentMediaWithConnection(connection, contentType, co
   });
 
   if (inlineIds.length) {
-    const [inline] = await connection.execute(
-      "SELECT id FROM media WHERE id = ANY(?) AND status = 'active' AND content_type = ANY(?)",
-      [inlineIds, MEDIA_TYPES],
-    );
+    const inline = await tableRepository(connection, 'media').find({ select: ['id'], where: [sqlText`id = ANY(${inlineIds})`, { status: 'active' }, sqlText`content_type = ANY(${MEDIA_TYPES})`] });
     const available = new Set(inline.map(item => item.id));
     inlineIds.forEach((id, index) => {
       if (available.has(id)) rows.push([contentType, contentId, id, 'inline', index, '', '']);

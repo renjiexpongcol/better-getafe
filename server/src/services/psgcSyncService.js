@@ -1,3 +1,4 @@
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import { createHash } from 'node:crypto'
 import { getCmsPool } from './database.js'
 import { cacheService } from './cacheService.js'
@@ -14,14 +15,10 @@ export async function getLocalGetafePsgc() {
     const pool = await getCmsPool()
     let rows
     try {
-      ;[rows] = await pool.execute(`SELECT psgc_code, municipality_code, correspondence_code, area_name, geographic_level,
-        urban_rural, old_name, source_version, population_data, synced_at FROM psgc_barangay_reference
-        WHERE municipality_code = ? AND active = TRUE ORDER BY area_name`, [MUNICIPALITY_CODE])
+      ;rows = await tableRepository(pool, 'psgc_barangay_reference').find({ select: ['psgc_code', 'municipality_code', 'correspondence_code', 'area_name', 'geographic_level', 'urban_rural', 'old_name', 'source_version', 'population_data', 'synced_at'], where: { municipality_code: MUNICIPALITY_CODE, active: true }, order: { area_name: 'ASC' } })
     } catch (error) {
       if (error?.code !== '42703') throw error
-      ;[rows] = await pool.execute(`SELECT psgc_code, municipality_code, correspondence_code, area_name, geographic_level,
-        urban_rural, old_name, source_version, population_data, synced_at FROM psgc_barangay_reference
-        WHERE municipality_code = ? ORDER BY area_name`, [MUNICIPALITY_CODE])
+      ;rows = await tableRepository(pool, 'psgc_barangay_reference').find({ select: ['psgc_code', 'municipality_code', 'correspondence_code', 'area_name', 'geographic_level', 'urban_rural', 'old_name', 'source_version', 'population_data', 'synced_at'], where: { municipality_code: MUNICIPALITY_CODE }, order: { area_name: 'ASC' } })
     }
     return rows.map(row => ({
       psgcCode: row.psgc_code,
@@ -45,17 +42,12 @@ export async function getLocalGetafePsgc() {
 export async function getPsgcSyncState() {
   try {
     const pool = await getCmsPool()
-    const [rows] = await pool.execute(
-      `SELECT source_version, requested_version, record_count, snapshot_at, last_attempt_at, last_success_at, last_error,
-              source_url, source_etag, source_last_modified, source_checksum
-       FROM psgc_sync_state WHERE dataset_key = ?`,
-      ['getafe_barangays'],
-    )
+    const rows = await tableRepository(pool, 'psgc_sync_state').find({ select: ['source_version', 'requested_version', 'record_count', 'snapshot_at', 'last_attempt_at', 'last_success_at', 'last_error', 'source_url', 'source_etag', 'source_last_modified', 'source_checksum'], where: { dataset_key: 'getafe_barangays' } })
     return rows[0] || null
   } catch {
     try {
       const pool = await getCmsPool()
-      const [rows] = await pool.execute('SELECT source_version,requested_version,record_count,snapshot_at,last_attempt_at,last_success_at,last_error FROM psgc_sync_state WHERE dataset_key=?', ['getafe_barangays'])
+      const rows = await tableRepository(pool, 'psgc_sync_state').find({ select: ['source_version', 'requested_version', 'record_count', 'snapshot_at', 'last_attempt_at', 'last_success_at', 'last_error'], where: { dataset_key: 'getafe_barangays' } })
       return rows[0] || null
     } catch { return null }
   }
@@ -69,7 +61,7 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
     let requestedVersion = ''
     try {
       pool = await getCmsPool()
-      const [legacyStateRows] = await pool.execute('SELECT source_version,requested_version,record_count FROM psgc_sync_state WHERE dataset_key=?', ['getafe_barangays'])
+      const legacyStateRows = await tableRepository(pool, 'psgc_sync_state').find({ select: ['source_version', 'requested_version', 'record_count'], where: { dataset_key: 'getafe_barangays' } })
       let state = legacyStateRows?.[0]
       let capabilities
       let snapshotRows
@@ -103,7 +95,7 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
       requestedVersion = version
       if (!version || !discovered.url) throw new Error('The PSA PSGC source did not identify a current publication.')
       if (snapshotIsValid && state.source_version === version && !force) {
-        await pool.execute('UPDATE psgc_sync_state SET requested_version=?,source_url=?,source_etag=?,source_last_modified=?,last_attempt_at=? WHERE dataset_key=?', [version, discovered.url, discovered.etag, discovered.lastModified, attemptedAt, 'getafe_barangays'])
+        await tableRepository(pool, 'psgc_sync_state').update({ dataset_key: 'getafe_barangays' }, { requested_version: version, source_url: discovered.url, source_etag: discovered.etag, source_last_modified: discovered.lastModified, last_attempt_at: attemptedAt })
         return { configured: true, synced: false, cached: true, version, requestedVersion: version, activeVersion: version, recordCount: snapshotCount }
       }
       const downloaded = await adapter.download({ url: discovered.url, version, timeoutMs: Math.max(1000, Math.min(18000, timeRemaining())) })
@@ -113,7 +105,7 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
       const connection = await pool.getConnection()
       try {
         await connection.beginTransaction()
-        if (capabilities.has_active) await connection.execute('UPDATE psgc_barangay_reference SET active=FALSE WHERE municipality_code=?', [MUNICIPALITY_CODE])
+        if (capabilities.has_active) await tableRepository(connection, 'psgc_barangay_reference').update({ municipality_code: MUNICIPALITY_CODE }, { active: false })
         for (const record of records) {
           if (capabilities.has_active) await connection.execute(
             `INSERT INTO psgc_barangay_reference
@@ -137,13 +129,10 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
             [record.psgcCode,MUNICIPALITY_CODE,record.correspondenceCode,record.areaName,record.geographicLevel,record.urbanRural,record.oldName,version,JSON.stringify(record.populationData),JSON.stringify(record.rawPayload)])
         }
         if (capabilities.has_hub) {
-          const [jobRows] = await connection.execute(`INSERT INTO geo_import_jobs(source_key,operation,status,requested_version,source_url,checksum_sha256,total_records,accepted_records,started_at)
-            VALUES ('psa_psgc','sync','running',?,?,?,?,?,CURRENT_TIMESTAMP) RETURNING id`, [version, discovered.url, downloaded.checksum, records.length, records.length])
+          const jobRows = await tableRepository(connection, 'geo_import_jobs').insert({ source_key: 'psa_psgc', operation: 'sync', status: 'running', requested_version: version, source_url: discovered.url, checksum_sha256: downloaded.checksum, total_records: records.length, accepted_records: records.length, started_at: sqlNow }, { returning: ['id'] })
           const jobId = jobRows[0].id
-          await connection.execute(`INSERT INTO geo_source_versions(source_key,version,source_url,retrieved_at,checksum_sha256,record_count,license_name,metadata)
-            VALUES ('psa_psgc',?,?,CURRENT_TIMESTAMP,?,?,'PSA publication terms (verify for each dataset)',?::jsonb)
-            ON CONFLICT(source_key,version,checksum_sha256) DO NOTHING`, [version, discovered.url, downloaded.checksum, records.length, JSON.stringify({ etag: discovered.etag || '', lastModified: discovered.lastModified || '' })])
-          const [municipalityRows] = await connection.execute("SELECT id FROM geo_entities WHERE entity_type='municipality' AND official_code=? AND status='active' LIMIT 1", [MUNICIPALITY_CODE])
+          await tableRepository(connection, 'geo_source_versions').insert({ source_key: 'psa_psgc', version, source_url: discovered.url, retrieved_at: sqlNow, checksum_sha256: downloaded.checksum, record_count: records.length, license_name: 'PSA publication terms (verify for each dataset)', metadata: JSON.stringify({ etag: discovered.etag || '', lastModified: discovered.lastModified || '' }) }, { conflict: ['source_key', 'version', 'checksum_sha256'] })
+          const municipalityRows = await tableRepository(connection, 'geo_entities').find({ select: ['id'], where: { entity_type: 'municipality', official_code: MUNICIPALITY_CODE, status: 'active' }, take: 1 })
           const municipalityId = municipalityRows[0]?.id || '07012260-0000-4000-8000-000000000000'
           const seenCodes = records.map(record => record.psgcCode)
           await connection.execute(`WITH discontinued AS (
@@ -152,15 +141,13 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
             RETURNING id,official_code,name
           ) INSERT INTO geo_entity_history(entity_id,official_code,name,status,source_key,source_version)
             SELECT id,official_code,name,'discontinued','psa_psgc',? FROM discontinued`, [municipalityId, seenCodes, version])
-          await connection.execute('UPDATE geo_data_observations SET status=\'superseded\' WHERE source_key=\'psa_psgc\' AND status=\'published\' AND entity_id IN (SELECT id FROM geo_entities WHERE entity_type=\'barangay\' AND parent_id=?) AND field_key=\'population\' AND source_version<>?', [municipalityId, version])
+          await tableRepository(connection, 'geo_data_observations').update([{ source_key: 'psa_psgc', status: 'published' }, sqlText`entity_id IN (SELECT id FROM geo_entities WHERE entity_type='barangay' AND parent_id=${municipalityId})`, { field_key: 'population' }, sqlText`source_version<>${version}`], { status: 'superseded' })
           for (const record of records) {
-            const [existingRows] = await connection.execute('SELECT id,official_code,name,correspondence_code FROM geo_entities WHERE entity_type=\'barangay\' AND (official_code=? OR correspondence_code=?) ORDER BY (correspondence_code=?) DESC LIMIT 1', [record.psgcCode, record.correspondenceCode, record.correspondenceCode])
+            const existingRows = await tableRepository(connection, 'geo_entities').find({ select: ['id', 'official_code', 'name', 'correspondence_code'], where: [{ entity_type: 'barangay' }, sqlText`(official_code=${record.psgcCode} OR correspondence_code=${record.correspondenceCode})`], order: sqlText`(correspondence_code=${record.correspondenceCode}) DESC`, take: 1 })
             const existing = existingRows[0]
             if (existing && (existing.official_code !== record.psgcCode || existing.name !== record.areaName)) {
-              await connection.execute(`INSERT INTO geo_entity_history(entity_id,official_code,name,status,source_key,source_version,source_record_id)
-                VALUES(?,?,?,'renamed','psa_psgc',?,?)`, [existing.id, existing.official_code, existing.name, state?.source_version || '', existing.official_code || ''])
-              await connection.execute(`INSERT INTO geo_data_revisions(entity_id,action,before_data,after_data,source_key,source_version)
-                VALUES(?,'psgc_update',?::jsonb,?::jsonb,'psa_psgc',?)`, [existing.id, JSON.stringify({ code: existing.official_code, name: existing.name }), JSON.stringify({ code: record.psgcCode, name: record.areaName }), version])
+              await tableRepository(connection, 'geo_entity_history').insert({ entity_id: existing.id, official_code: existing.official_code, name: existing.name, status: 'renamed', source_key: 'psa_psgc', source_version: state?.source_version || '', source_record_id: existing.official_code || '' })
+              await tableRepository(connection, 'geo_data_revisions').insert({ entity_id: existing.id, action: 'psgc_update', before_data: JSON.stringify({ code: existing.official_code, name: existing.name }), after_data: JSON.stringify({ code: record.psgcCode, name: record.areaName }), source_key: 'psa_psgc', source_version: version })
             }
             const slug = record.areaName.toLocaleLowerCase('en').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), properties = JSON.stringify({ urbanRural: record.urbanRural, oldName: record.oldName })
             // geo_entities has two partial unique indexes (active official_code, barangay correspondence_code), so no single
@@ -176,15 +163,14 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
             if (!entityId) throw new Error(`Could not reconcile official PSGC record ${record.psgcCode}.`)
             if (record.oldName && normalizeName(record.oldName) !== normalizeName(record.areaName)) await connection.execute(`INSERT INTO geo_entity_aliases(entity_id,alias,alias_type,source_key,verified)
               VALUES(?,?,'historical','psa_psgc',TRUE) ON CONFLICT(entity_id,alias) DO UPDATE SET alias_type='historical',source_key='psa_psgc',verified=TRUE`, [entityId,record.oldName])
-            await connection.execute(`INSERT INTO geo_source_records(job_id,source_key,source_identifier,official_code,correspondence_code,entity_id,payload,payload_checksum)
-              VALUES(?,'psa_psgc',?,?,?,?,?::jsonb,?) ON CONFLICT(job_id,source_identifier) DO NOTHING`, [jobId, record.psgcCode, record.psgcCode, record.correspondenceCode, entityId, JSON.stringify(record.rawPayload), createHash('sha256').update(JSON.stringify(record.rawPayload)).digest('hex')])
+            await tableRepository(connection, 'geo_source_records').insert({ job_id: jobId, source_key: 'psa_psgc', source_identifier: record.psgcCode, official_code: record.psgcCode, correspondence_code: record.correspondenceCode, entity_id: entityId, payload: JSON.stringify(record.rawPayload), payload_checksum: createHash('sha256').update(JSON.stringify(record.rawPayload)).digest('hex') }, { conflict: ['job_id', 'source_identifier'] })
             for (const population of record.populationData) {
               await connection.execute(`INSERT INTO geo_data_observations(entity_id,field_key,value,source_key,source_identifier,source_url,source_version,reference_period,license_name,status,published_at)
                 VALUES(?,'population',?::jsonb,'psa_psgc',?,?,?,?,'PSA publication terms (verify for each dataset)','published',CURRENT_TIMESTAMP)
                 ON CONFLICT(entity_id,field_key,source_key,source_version,reference_period) DO UPDATE SET value=EXCLUDED.value,source_url=EXCLUDED.source_url,status='published',published_at=CURRENT_TIMESTAMP`, [entityId, JSON.stringify(population.population), record.psgcCode, discovered.url, version, String(population.year)])
             }
           }
-          await connection.execute("UPDATE geo_import_jobs SET status='succeeded',completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?", [jobId])
+          await tableRepository(connection, 'geo_import_jobs').update({ id: jobId }, { status: 'succeeded', completed_at: sqlNow, updated_at: sqlNow })
         }
         if (capabilities.has_source_metadata) await connection.execute(
           `INSERT INTO psgc_sync_state (dataset_key, source_version, requested_version, record_count, snapshot_at, last_attempt_at, last_success_at, last_error,source_url,source_etag,source_last_modified,source_checksum)

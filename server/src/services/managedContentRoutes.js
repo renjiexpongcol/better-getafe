@@ -1,3 +1,4 @@
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { managedContentRepository } from '../repositories/managedContentRepository.js'
 import { getMediaById } from '../repositories/mediaRepository.js'
@@ -159,13 +160,13 @@ export function registerManagedContentRoutes(app, { admin, permission, repositor
     const sourceRef = `managed:${req.params.key}`
     let publishedGeneration = false
     if (isUuid) {
-      const [linked] = await pool.execute(`UPDATE ai_content_generations SET published_article_id=?,reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),publication_status=CASE WHEN ? THEN 'published' ELSE 'pending_review' END,published_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=? AND user_id=? RETURNING id`, [sourceRef, data.published, data.published, generatedId, actorId])
+      const linked = await tableRepository(pool, 'ai_content_generations').update({ id: generatedId, user_id: actorId }, { published_article_id: sourceRef, reviewed_at: sqlText`COALESCE(reviewed_at,CURRENT_TIMESTAMP)`, publication_status: sqlText`CASE WHEN ${data.published} THEN 'published' ELSE 'pending_review' END`, published_at: sqlText`CASE WHEN ${data.published} THEN CURRENT_TIMESTAMP ELSE NULL END` }, { returning: ['id'] })
       publishedGeneration = data.published && linked.length > 0
     } else if (data.published) {
-      const [linked] = await pool.execute(`UPDATE ai_content_generations SET publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE published_article_id=? AND publication_status<>'published' RETURNING id`, [sourceRef])
+      const linked = await tableRepository(pool, 'ai_content_generations').update([{ published_article_id: sourceRef }, sqlText`publication_status<>'published'`], { publication_status: 'published', reviewed_at: sqlText`COALESCE(reviewed_at,CURRENT_TIMESTAMP)`, published_at: sqlNow }, { returning: ['id'] })
       publishedGeneration = linked.length > 0
     }
-    if (publishedGeneration) await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.content.published',NULL,?::jsonb,?)`, [crypto.randomUUID(), actorId, JSON.stringify({ source: 'managed_public_content', contentKey: req.params.key, generationId: generatedId || null }), req.ip || ''])
+    if (publishedGeneration) await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actorId, action: 'ai.content.published', module_key: null, details: JSON.stringify({ source: 'managed_public_content', contentKey: req.params.key, generationId: generatedId || null }), ip_address: req.ip || '' })
     res.json({ item })
   }))
 }

@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from '../services/database.js';
 import { syncContentMedia } from './contentMediaRepository.js';
@@ -43,7 +44,7 @@ const completeDirectory = records => {
 };
 export async function getBarangays(poolFactory = getCmsPool) {
     const pool = await poolFactory();
-    const [rows] = await pool.execute('SELECT content FROM site_pages WHERE slug = ?', ['barangays']);
+    const rows = await tableRepository(pool, 'site_pages').find({ select: ['content'], where: { slug: 'barangays' } });
     if (!rows[0]) return completeDirectory([]);
     try {
       const saved = typeof rows[0].content === 'string' ? JSON.parse(rows[0].content) : rows[0].content;
@@ -54,7 +55,7 @@ export async function getBarangays(poolFactory = getCmsPool) {
 }
 export async function saveBarangays(content) {
     const pool = await getCmsPool();
-    await pool.execute('INSERT INTO site_pages (slug, content, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT (slug) DO UPDATE SET content=EXCLUDED.content, updated_at=EXCLUDED.updated_at', ['barangays', JSON.stringify(content)]);
+    await tableRepository(pool, 'site_pages').insert({ slug: 'barangays', content: JSON.stringify(content), updated_at: sqlNow }, { conflict: ['slug'], overwrite: ['content', 'updated_at'] });
     await syncContentMedia('site_page', 'barangays', {
       galleryImages: (Array.isArray(content) ? content : []).filter((item) => item?.cover_image).map((item, position) => ({ storage_path: item.cover_image, position, alt: item.cover_image_alt || '' })),
     });
@@ -65,17 +66,14 @@ const versionOf = record => crypto.createHash('sha256').update(JSON.stringify(re
 
 async function readLockedRecords(connection) {
   await connection.execute('SELECT pg_advisory_xact_lock(hashtext(?))', ['site-page:barangays']);
-  const [rows] = await connection.execute('SELECT content FROM site_pages WHERE slug=? FOR UPDATE', ['barangays']);
+  const rows = await tableRepository(connection, 'site_pages').find({ select: ['content'], where: { slug: 'barangays' }, lock: true });
   if (!rows[0]) return completeDirectory([]);
   const content = typeof rows[0].content === 'string' ? JSON.parse(rows[0].content) : rows[0].content;
   return completeDirectory(normalizeRecords(content));
 }
 
 async function writeRecords(connection, records) {
-  await connection.execute(
-    'INSERT INTO site_pages (slug,content,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT (slug) DO UPDATE SET content=EXCLUDED.content,updated_at=EXCLUDED.updated_at',
-    ['barangays', JSON.stringify(records)],
-  );
+  await tableRepository(connection, 'site_pages').insert({ slug: 'barangays', content: JSON.stringify(records), updated_at: sqlNow }, { conflict: ['slug'], overwrite: ['content', 'updated_at'] });
 }
 
 export async function getAdminBarangays(poolFactory = getCmsPool) {

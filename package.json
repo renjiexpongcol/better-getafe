@@ -43,6 +43,8 @@
     "migrate:postgres:dry-run": "node scripts/database.mjs migrate",
     "db:check-permissions": "node scripts/database.mjs permissions",
     "provision:qa-tester": "node --env-file-if-exists=.env scripts/provision-qa-tester.mjs",
+    "typeorm:update": "node scripts/typeorm-update.mjs",
+    "typeorm:check": "node scripts/typeorm-update.mjs --check",
     "db:check-schema": "node scripts/database.mjs validate",
     "db:check-security": "node scripts/database.mjs security",
     "test:config": "node --test scripts/test-config-service.mjs",
@@ -146,7 +148,8 @@
     "react-router-dom": "^7.18.7",
     "redis": "^6.4.0",
     "sanitize-html": "^2.18.2",
-    "shpjs": "6.2.0"
+    "shpjs": "6.2.0",
+    "typeorm": "^1.1.4"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",

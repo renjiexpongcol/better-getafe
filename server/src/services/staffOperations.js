@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js'
 import { EserviceEngine } from './eserviceEngine.js'
 import { effectiveAccessFor, requireAccess } from './authorizationService.js'
 import { permissionQueryScope, legacyPolicyFields, eservicePolicyFields, validatedStaffQuery } from './staffQueryScope.js'
@@ -72,6 +73,6 @@ export async function requireLegacyDepartment(user, application) {
   if (['admin', 'super_admin'].includes(user?.role)) return
   if (application.department_id) {
     const engine = new EserviceEngine()
-    if (!(await engine.read('SELECT 1 FROM eservice_department_members WHERE user_id=? AND department_id=?',[user.id,application.department_id])).length) throw Object.assign(new Error('This request belongs to another department.'),{status:403})
+    if (!(await tableRepository(engine, 'eservice_department_members').find({ select: [sqlText`1`], where: { user_id: user.id, department_id: application.department_id } })).length) throw Object.assign(new Error('This request belongs to another department.'),{status:403})
   } else await requireAccess(user,'requests.unrouted.view',application)
 }

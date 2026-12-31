@@ -1,3 +1,4 @@
+import { sqlNull, sqlText, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { installPolicyWorkspace } from './policyWorkspace.js'
 import { getCmsPool, getPortalPool } from './database.js'
@@ -163,7 +164,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
             next = { mfa_enabled: false, enrollment_reset: true }
           } else if (action === 'account_disable' || action === 'account_enable') {
             const role = action === 'account_disable' ? 'disabled' : 'resident'
-            await connection.execute('UPDATE portal_users SET role=?,updated_at=? WHERE id=?', [role, changedAt, target.id])
+            await tableRepository(connection, 'portal_users').update({ id: target.id }, { role, updated_at: changedAt })
             next = { role }
           } else {
             await connection.execute(`UPDATE ${table} SET updated_at=? WHERE id=?`, [changedAt, target.id])
@@ -216,21 +217,19 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         : (await getLocalDb()).portal_users || []
       const resolvedPortalUsers = await portalUsers
       for (const user of users) await ensureBootstrapMembership(user)
-      const groups = await db.prepare(`SELECT g.*, COUNT(DISTINCT ug.user_id) AS member_count, COUNT(DISTINCT gp.permission_id) AS permission_count
-        FROM auth_groups g LEFT JOIN auth_user_groups ug ON ug.group_id=g.id LEFT JOIN auth_group_permissions gp ON gp.group_id=g.id
-        GROUP BY g.id ORDER BY g.system_group DESC,g.name`).all()
-      const permissions = await db.prepare("SELECT * FROM auth_permissions WHERE id<>'analytics.view' ORDER BY category,label").all()
-      const policies = (await db.prepare('SELECT * FROM auth_policies ORDER BY name').all()).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
-      const memberships = await db.prepare('SELECT ug.user_id,g.id,g.name FROM auth_user_groups ug JOIN auth_groups g ON g.id=ug.group_id WHERE g.archived_at IS NULL ORDER BY g.name').all()
+      const groups = await tableRepository(db, 'auth_groups').find({ as: 'g', select: [sqlText`g.*`, sqlText`COUNT(DISTINCT ug.user_id) AS member_count`, sqlText`COUNT(DISTINCT gp.permission_id) AS permission_count`], join: [{ left: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }, { left: 'auth_group_permissions', as: 'gp', on: sqlText`gp.group_id=g.id` }], group: sqlText`g.id`, order: sqlText`g.system_group DESC,g.name` })
+      const permissions = await tableRepository(db, 'auth_permissions').find({ select: '*', where: sqlText`id<>'analytics.view'`, order: { category: 'ASC', label: 'ASC' } })
+      const policies = (await tableRepository(db, 'auth_policies').find({ select: '*', order: { name: 'ASC' } })).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
+      const memberships = await tableRepository(db, 'auth_user_groups').find({ as: 'ug', select: [sqlText`ug.user_id`, sqlText`g.id`, sqlText`g.name`], join: [{ inner: 'auth_groups', as: 'g', on: sqlText`g.id=ug.group_id` }], where: sqlText`g.archived_at IS NULL`, order: sqlText`g.name` })
       const directory = [
         ...users.map(user => ({ id: user.id, name: user.name, email: user.email, role: user.role, account_type: 'employee', eid:user.eid, department:user.department, position:user.position, groups: memberships.filter(item => item.user_id === user.id).map(item => ({ id: item.id, name: item.name })) })),
         ...resolvedPortalUsers.map(user => ({ id: user.id, name: user.name, email: user.email, role: user.role || 'resident', account_type: 'portal', eid: null, department: null, position: null, groups: [] })),
       ]
-      const activity = await db.prepare("SELECT a.*,COALESCE(actor.name || ' · EID ' || ap.eid,'System') AS actor_label,COALESCE(target.name || ' · EID ' || tp.eid,g.name,policy.name,a.target_type) AS target_label FROM auth_audit_logs a LEFT JOIN users actor ON actor.id=a.actor_id LEFT JOIN employee_profiles ap ON ap.user_id=actor.id LEFT JOIN users target ON target.id=a.target_id LEFT JOIN employee_profiles tp ON tp.user_id=target.id LEFT JOIN auth_groups g ON g.id=a.target_id LEFT JOIN auth_policies policy ON policy.id=a.target_id ORDER BY a.created_at DESC LIMIT 100").all()
-      const groupPermissions = await db.prepare('SELECT group_id,permission_id FROM auth_group_permissions').all()
+      const activity = await tableRepository(db, 'auth_audit_logs').find({ as: 'a', select: [sqlText`a.*`, sqlText`COALESCE(actor.name || ' · EID ' || ap.eid,'System') AS actor_label`, sqlText`COALESCE(target.name || ' · EID ' || tp.eid,g.name,policy.name,a.target_type) AS target_label`], join: [{ left: 'users', as: 'actor', on: sqlText`actor.id=a.actor_id` }, { left: 'employee_profiles', as: 'ap', on: sqlText`ap.user_id=actor.id` }, { left: 'users', as: 'target', on: sqlText`target.id=a.target_id` }, { left: 'employee_profiles', as: 'tp', on: sqlText`tp.user_id=target.id` }, { left: 'auth_groups', as: 'g', on: sqlText`g.id=a.target_id` }, { left: 'auth_policies', as: 'policy', on: sqlText`policy.id=a.target_id` }], order: sqlText`a.created_at DESC`, take: 100 })
+      const groupPermissions = await tableRepository(db, 'auth_group_permissions').find({ select: ['group_id', 'permission_id'] })
       groups.forEach(group => { group.permission_ids = groupPermissions.filter(grant => grant.group_id === group.id).map(grant => grant.permission_id) })
-      const departments = await db.prepare('SELECT id,name FROM departments WHERE published=TRUE ORDER BY name').all()
-      const departmentMembers = await db.prepare('SELECT user_id,department_id FROM eservice_department_members').all()
+      const departments = await tableRepository(db, 'departments').find({ select: ['id', 'name'], where: { published: true }, order: { name: 'ASC' } })
+      const departmentMembers = await tableRepository(db, 'eservice_department_members').find({ select: ['user_id', 'department_id'] })
       directory.forEach(user => { user.department_ids = departmentMembers.filter(member => member.user_id === user.id).map(member => member.department_id) })
       res.json({ users: directory, groups, permissions, policies, activity, departments })
     } catch (error) { noteCause(error); console.error('Access management load failed:', error.message); res.status(503).json({ error: 'Access management is temporarily unavailable.' }) }
@@ -246,16 +245,16 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
 
   app.get('/api/admin/access/groups/:id', async (req, res) => {
     try {
-      const db = await ensureAuthorizationData(), group = await db.prepare('SELECT * FROM auth_groups WHERE id=?').get(req.params.id)
+      const db = await ensureAuthorizationData(), group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { id: req.params.id } })
       if (!group) return res.status(404).json({ error: 'Group not found.' })
-      const members = await db.prepare('SELECT user_id,created_at,created_by FROM auth_user_groups WHERE group_id=? ORDER BY created_at').all(group.id)
-      const permissions = await db.prepare('SELECT p.* FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id=? AND p.id<>\'analytics.view\' ORDER BY p.category,p.label').all(group.id)
-      const policies = (await db.prepare('SELECT p.* FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id=? ORDER BY p.name').all(group.id)).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
+      const members = await tableRepository(db, 'auth_user_groups').find({ select: ['user_id', 'created_at', 'created_by'], where: { group_id: group.id }, order: { created_at: 'ASC' } })
+      const permissions = await tableRepository(db, 'auth_permissions').find({ as: 'p', select: [sqlText`p.*`], join: [{ inner: 'auth_group_permissions', as: 'gp', on: sqlText`gp.permission_id=p.id` }], where: [sqlText`gp.group_id=${group.id}`, sqlText`p.id<>'analytics.view'`], order: sqlText`p.category,p.label` })
+      const policies = (await tableRepository(db, 'auth_policies').find({ as: 'p', select: [sqlText`p.*`], join: [{ inner: 'auth_group_policies', as: 'gp', on: sqlText`gp.policy_id=p.id` }], where: sqlText`gp.group_id=${group.id}`, order: sqlText`p.name` })).map(item => ({ ...item, condition: parseJson(item.condition_json) }))
       // `new_value` is JSONB in PostgreSQL. Comparing it with LIKE makes
       // PostgreSQL try to apply the text operator to JSONB and breaks the
       // entire group-details view. Membership audit entries store the group
       // identifier as a top-level property, so query that property directly.
-      const activity = await db.prepare("SELECT * FROM auth_audit_logs WHERE target_id=? OR (target_type='membership' AND new_value->>'group_id' = ?) ORDER BY created_at DESC LIMIT 100").all(group.id, group.id)
+      const activity = await tableRepository(db, 'auth_audit_logs').find({ select: '*', where: sqlText`target_id=${group.id} OR (target_type='membership' AND new_value->>'group_id' = ${group.id})`, order: { created_at: 'DESC' }, take: 100 })
       const directory = await getCmsUsers();
       const employeeLabel = userId => { const user = directory.find(user => user.id === userId); return user ? `${user.name} · EID ${user.eid}` : null; };
       res.json({ group, members, permissions, policies, activity:activity.map(entry => ({ ...entry,actor_label:employeeLabel(entry.actor_id) || 'System',target_label:employeeLabel(entry.target_id) || (entry.target_id === group.id ? group.name : entry.target_type) })) })
@@ -267,13 +266,13 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       await requireAccess(req.admin, 'groups.manage')
       const db = await ensureAuthorizationData(), name = String(req.body?.name || '').trim(), description = String(req.body?.description || '').trim().slice(0, 1000)
       if (!/^[A-Za-z][A-Za-z0-9_-]{2,79}$/.test(name)) return res.status(422).json({ error: 'Use a group name of 3–80 letters, numbers, underscores, or hyphens.' })
-      if (await db.prepare('SELECT 1 FROM auth_groups WHERE lower(name)=lower(?)').get(name)) return res.status(409).json({ error: 'A group with this name already exists.' })
-      const permissionIds = ids(req.body?.permission_ids), valid = new Set((await db.prepare('SELECT id FROM auth_permissions').all()).map(item => item.id)), actorAccess = await effectiveAccessFor(req.admin), actorPermissions = new Set(actorAccess.permissions.filter(permission => permission.allowed).map(permission => permission.id))
+      if (await tableRepository(db, 'auth_groups').findOne({ select: [sqlText`1`], where: sqlText`lower(name)=lower(${name})` })) return res.status(409).json({ error: 'A group with this name already exists.' })
+      const permissionIds = ids(req.body?.permission_ids), valid = new Set((await tableRepository(db, 'auth_permissions').find({ select: ['id'] })).map(item => item.id)), actorAccess = await effectiveAccessFor(req.admin), actorPermissions = new Set(actorAccess.permissions.filter(permission => permission.allowed).map(permission => permission.id))
       if (permissionIds.some(permission => !valid.has(permission))) return res.status(422).json({ error: 'One or more permissions are invalid.' })
       if (permissionIds.some(permission => !actorPermissions.has(permission))) return res.status(403).json({ error: 'You cannot grant a permission that you do not hold.' })
       const groupId = id(), timestamp = now(), correlationId = crypto.randomUUID()
       await db.exec('BEGIN IMMEDIATE'); try {
-        await db.prepare('INSERT INTO auth_groups (id,name,description,enabled,system_group,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(groupId, name, description, 1, 0, timestamp, timestamp)
+        await tableRepository(db, 'auth_groups').insert({ id: groupId, name, description, enabled: 1, system_group: 0, created_at: timestamp, updated_at: timestamp })
         const link = await db.prepare('INSERT INTO auth_group_permissions (group_id,permission_id,created_at,created_by) VALUES (?,?,?,?)')
         for (const permissionId of permissionIds) await link.run(groupId, permissionId, timestamp, req.admin.id)
         await audit(db, req.admin.id, 'GROUP_CREATED', 'group', groupId, null, { name, description, permission_ids: permissionIds }, correlationId)
@@ -286,11 +285,11 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
   app.patch('/api/admin/access/groups/:id', async (req, res) => {
     try {
       await requireAccess(req.admin, 'groups.manage')
-      const db = await ensureAuthorizationData(), group = await db.prepare('SELECT * FROM auth_groups WHERE id=?').get(req.params.id)
+      const db = await ensureAuthorizationData(), group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { id: req.params.id } })
       if (!group) return res.status(404).json({ error: 'Group not found.' })
       const name = group.system_group ? group.name : String(req.body?.name || group.name).trim(), description = String(req.body?.description ?? group.description).trim().slice(0, 1000), enabled = req.body?.enabled === undefined ? group.enabled : req.body.enabled ? 1 : 0
       if (group.system_group && !enabled) return res.status(409).json({ error: 'The protected system administrator group cannot be disabled.' })
-      await db.prepare('UPDATE auth_groups SET name=?,description=?,enabled=?,updated_at=? WHERE id=?').run(name, description, enabled, now(), group.id)
+      await tableRepository(db, 'auth_groups').update({ id: group.id }, { name, description, enabled, updated_at: now() })
       await audit(db, req.admin.id, enabled ? 'GROUP_UPDATED' : 'GROUP_DISABLED', 'group', group.id, group, { name, description, enabled: Boolean(enabled) })
       res.json({ saved: true })
     } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be updated.') }) }
@@ -299,13 +298,13 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
   app.delete('/api/admin/access/groups/:id', async (req, res) => {
     try {
       await requireAccess(req.admin, 'groups.manage')
-      const db = await ensureAuthorizationData(), group = await db.prepare('SELECT * FROM auth_groups WHERE id=?').get(req.params.id)
+      const db = await ensureAuthorizationData(), group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { id: req.params.id } })
       if (!group) return res.status(404).json({ error: 'Group not found.' })
       if (group.system_group) return res.status(409).json({ error: 'The protected system administrator group cannot be archived.' })
-      const members = await db.prepare('SELECT COUNT(*) AS count FROM auth_user_groups WHERE group_id=?').get(group.id).count
+      const members = await tableRepository(db, 'auth_user_groups').findOne({ select: [sqlText`COUNT(*) AS count`], where: { group_id: group.id } }).count
       if (members) return res.status(409).json({ error: 'Remove all group members before archiving this group.' })
       const archivedAt = now()
-      await db.prepare('UPDATE auth_groups SET enabled=FALSE,archived_at=?,updated_at=? WHERE id=?').run(archivedAt, archivedAt, group.id)
+      await tableRepository(db, 'auth_groups').update({ id: group.id }, { enabled: false, archived_at: archivedAt, updated_at: archivedAt })
       await audit(db, req.admin.id, 'GROUP_ARCHIVED', 'group', group.id, group, { ...group, enabled: false, archived_at: archivedAt })
       res.json({ archived: true })
     } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group could not be archived.') }) }
@@ -314,16 +313,16 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
   app.put('/api/admin/access/groups/:id/permissions', async (req, res) => {
     try {
       await requireAccess(req.admin, 'permissions.manage')
-      const db = await ensureAuthorizationData(), group = await db.prepare('SELECT * FROM auth_groups WHERE id=?').get(req.params.id)
+      const db = await ensureAuthorizationData(), group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { id: req.params.id } })
       if (!group) return res.status(404).json({ error: 'Group not found.' })
       if (group.system_group && req.admin.role !== 'super_admin') return res.status(403).json({ error: 'Only a super administrator can change the protected system group.' })
       const permissionIds = ids(req.body?.permission_ids), actorAccess = await effectiveAccessFor(req.admin), actorPermissions = new Set(actorAccess.permissions.filter(item => item.allowed).map(item => item.id))
       if (permissionIds.some(permission => !actorPermissions.has(permission))) return res.status(403).json({ error: 'You cannot grant a permission that you do not hold.' })
-      const valid = new Set((await db.prepare('SELECT id FROM auth_permissions').all()).map(item => item.id))
+      const valid = new Set((await tableRepository(db, 'auth_permissions').find({ select: ['id'] })).map(item => item.id))
       if (permissionIds.some(permission => !valid.has(permission))) return res.status(422).json({ error: 'One or more permissions are invalid.' })
-      const previous = (await db.prepare('SELECT permission_id FROM auth_group_permissions WHERE group_id=?').all(group.id)).map(item => item.permission_id)
+      const previous = (await tableRepository(db, 'auth_group_permissions').find({ select: ['permission_id'], where: { group_id: group.id } })).map(item => item.permission_id)
       await db.exec('BEGIN IMMEDIATE'); try {
-        await db.prepare('DELETE FROM auth_group_permissions WHERE group_id=?').run(group.id)
+        await tableRepository(db, 'auth_group_permissions').delete({ group_id: group.id })
         const insert = await db.prepare('INSERT INTO auth_group_permissions (group_id,permission_id,created_at,created_by) VALUES (?,?,?,?)')
         for (const permission of permissionIds) await insert.run(group.id, permission, now(), req.admin.id)
         for (const permission of permissionIds.filter(item => !previous.includes(item))) await audit(db, req.admin.id, 'PERMISSION_ADDED_TO_GROUP', 'group', group.id, null, { permission_id: permission })
@@ -337,23 +336,23 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
   app.put('/api/admin/access/groups/:id/members', async (req, res) => {
     try {
       await requireAccess(req.admin, 'groups.manage'); await requireAccess(req.admin, 'users.manage')
-      const db = await ensureAuthorizationData(), group = await db.prepare('SELECT * FROM auth_groups WHERE id=?').get(req.params.id)
+      const db = await ensureAuthorizationData(), group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { id: req.params.id } })
       if (!group) return res.status(404).json({ error: 'Group not found.' })
       if (group.system_group && req.admin.role !== 'super_admin') return res.status(403).json({ error: 'Only a super administrator can change protected system group membership.' })
       const userIds = ids(req.body?.user_ids), users = await getCmsUsers(), validUsers = new Set(users.map(item => item.id))
       if (userIds.some(userId => !validUsers.has(userId))) return res.status(422).json({ error: 'One or more users are invalid.' })
-      if (userIds.includes(req.admin.id) !== Boolean(await db.prepare('SELECT 1 FROM auth_user_groups WHERE user_id=? AND group_id=?').get(req.admin.id, group.id))) return res.status(403).json({ error: 'You cannot change your own group membership.' })
-      const previous = (await db.prepare('SELECT user_id FROM auth_user_groups WHERE group_id=?').all(group.id)).map(item => item.user_id)
+      if (userIds.includes(req.admin.id) !== Boolean(await tableRepository(db, 'auth_user_groups').findOne({ select: [sqlText`1`], where: { user_id: req.admin.id, group_id: group.id } }))) return res.status(403).json({ error: 'You cannot change your own group membership.' })
+      const previous = (await tableRepository(db, 'auth_user_groups').find({ select: ['user_id'], where: { group_id: group.id } })).map(item => item.user_id)
       if (userIds.some(userId => !previous.includes(userId))) {
         const actorAccess = await effectiveAccessFor(req.admin)
         const held = new Set(actorAccess.permissions.filter(item => item.allowed).map(item => item.id))
-        const grants = await db.prepare('SELECT permission_id FROM auth_group_permissions WHERE group_id=?').all(group.id)
+        const grants = await tableRepository(db, 'auth_group_permissions').find({ select: ['permission_id'], where: { group_id: group.id } })
         if (grants.some(grant => !held.has(grant.permission_id))) return res.status(403).json({ error: 'You cannot assign a group that grants permissions you do not hold.' })
       }
       const protectedSuperIds = users.filter(item => item.role === 'super_admin').map(item => item.id)
       if (group.system_group && protectedSuperIds.some(userId => !userIds.includes(userId))) return res.status(409).json({ error: 'Super administrators cannot be removed from the protected system group.' })
       await db.exec('BEGIN IMMEDIATE'); try {
-        await db.prepare('DELETE FROM auth_user_groups WHERE group_id=?').run(group.id)
+        await tableRepository(db, 'auth_user_groups').delete({ group_id: group.id })
         const insert = await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?)')
         for (const userId of userIds) await insert.run(userId, group.id, now(), req.admin.id)
         for (const userId of userIds.filter(item => !previous.includes(item))) await audit(db, req.admin.id, 'USER_ADDED_TO_GROUP', 'membership', userId, null, { user_id: userId, group_id: group.id })
@@ -370,31 +369,31 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       if (req.params.id === req.admin.id) return res.status(403).json({ error: 'You cannot change your own group membership.' })
       const db = await ensureAuthorizationData(), users = await getCmsUsers(), target = users.find(user => user.id === req.params.id)
       if (!target) return res.status(404).json({ error: 'User not found.' })
-      const groupIds = ids(req.body?.group_ids), groups = await db.prepare('SELECT * FROM auth_groups WHERE archived_at IS NULL').all(), valid = new Set(groups.map(group => group.id))
+      const groupIds = ids(req.body?.group_ids), groups = await tableRepository(db, 'auth_groups').find({ select: '*', where: { archived_at: sqlNull } }), valid = new Set(groups.map(group => group.id))
       if (groupIds.some(groupId => !valid.has(groupId))) return res.status(422).json({ error: 'One or more groups are invalid.' })
-      const previous = (await db.prepare('SELECT group_id FROM auth_user_groups WHERE user_id=?').all(target.id)).map(item => item.group_id)
+      const previous = (await tableRepository(db, 'auth_user_groups').find({ select: ['group_id'], where: { user_id: target.id } })).map(item => item.group_id)
       const protectedGroup = groups.find(group => group.system_group)
       if (req.admin.role !== 'super_admin' && protectedGroup && groupIds.includes(protectedGroup.id) !== previous.includes(protectedGroup.id)) return res.status(403).json({ error: 'Only a super administrator can change protected system group membership.' })
       const actorAccess = await effectiveAccessFor(req.admin), actorPermissions = new Set(actorAccess.permissions.filter(permission => permission.allowed).map(permission => permission.id))
       const newlyAssigned = groupIds.filter(groupId => !previous.includes(groupId))
       for (const groupId of newlyAssigned) {
-        const required = (await db.prepare('SELECT permission_id FROM auth_group_permissions WHERE group_id=?').all(groupId)).map(item => item.permission_id)
+        const required = (await tableRepository(db, 'auth_group_permissions').find({ select: ['permission_id'], where: { group_id: groupId } })).map(item => item.permission_id)
         if (required.some(permission => !actorPermissions.has(permission))) return res.status(403).json({ error: 'You cannot assign a group that grants permissions you do not hold.' })
       }
       if (target.role === 'super_admin' && protectedGroup && !groupIds.includes(protectedGroup.id)) return res.status(409).json({ error: 'A super administrator cannot be removed from the protected system group.' })
       if (req.body.department_ids !== undefined) await requireAccess(req.admin, 'eservices.admin')
       await db.exec('BEGIN IMMEDIATE'); try {
         if (req.body.department_ids !== undefined) {
-          const previousOffices = (await db.prepare('SELECT department_id FROM eservice_department_members WHERE user_id=?').all(target.id)).map(row => row.department_id)
+          const previousOffices = (await tableRepository(db, 'eservice_department_members').find({ select: ['department_id'], where: { user_id: target.id } })).map(row => row.department_id)
           const departmentIds = await employeeDepartmentAccess((sql, values) => db.prepare(sql).all(...values), groupIds, req.body.department_ids, target.role)
-          await db.prepare('DELETE FROM eservice_department_members WHERE user_id=?').run(target.id)
-          for (const departmentId of departmentIds) await db.prepare('INSERT INTO eservice_department_members(user_id,department_id) VALUES(?,?)').run(target.id, departmentId)
+          await tableRepository(db, 'eservice_department_members').delete({ user_id: target.id })
+          for (const departmentId of departmentIds) await tableRepository(db, 'eservice_department_members').insert({ user_id: target.id, department_id: departmentId })
           await audit(db, req.admin.id, 'EMPLOYEE_DEPARTMENT_ACCESS_UPDATED', 'user', target.id, { department_ids: previousOffices }, { department_ids: departmentIds })
         } else {
-          const departments = (await db.prepare('SELECT department_id FROM eservice_department_members WHERE user_id=?').all(target.id)).map(row => row.department_id)
+          const departments = (await tableRepository(db, 'eservice_department_members').find({ select: ['department_id'], where: { user_id: target.id } })).map(row => row.department_id)
           await employeeDepartmentAccess((sql, values) => db.prepare(sql).all(...values), groupIds, departments, target.role)
         }
-        await db.prepare('DELETE FROM auth_user_groups WHERE user_id=?').run(target.id)
+        await tableRepository(db, 'auth_user_groups').delete({ user_id: target.id })
         const insert = await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?)')
         for (const groupId of groupIds) await insert.run(target.id, groupId, now(), req.admin.id)
         for (const groupId of groupIds.filter(item => !previous.includes(item))) await audit(db, req.admin.id, 'USER_ADDED_TO_GROUP', 'membership', target.id, null, { user_id: target.id, group_id: groupId })
@@ -412,9 +411,9 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       if (!name || name.length > 120) return res.status(422).json({ error: 'Enter a policy name of up to 120 characters.' })
       const condition = req.body?.condition && typeof req.body.condition === 'object' ? req.body.condition : {}
       validatePolicyCondition(condition)
-      if (permissionId && !await db.prepare('SELECT 1 FROM auth_permissions WHERE id=?').get(permissionId)) return res.status(422).json({ error: 'Choose a valid permission.' })
+      if (permissionId && !await tableRepository(db, 'auth_permissions').findOne({ select: [sqlText`1`], where: { id: permissionId } })) return res.status(422).json({ error: 'Choose a valid permission.' })
       if (permissionId && !await hasAccess(req.admin, permissionId)) return res.status(403).json({ error: 'You cannot create a policy for a permission that you do not hold.' })
-      const policyId = id(), timestamp = now(); await db.prepare('INSERT INTO auth_policies (id,name,description,effect,permission_id,condition_json,enabled,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(policyId, name, description, effect, permissionId, JSON.stringify(condition), 1, timestamp, timestamp); await audit(db, req.admin.id, 'POLICY_CREATED', 'policy', policyId, null, { name, description, effect, permissionId, condition }); res.status(201).json({ id: policyId })
+      const policyId = id(), timestamp = now(); await tableRepository(db, 'auth_policies').insert({ id: policyId, name, description, effect, permission_id: permissionId, condition_json: JSON.stringify(condition), enabled: 1, created_at: timestamp, updated_at: timestamp }); await audit(db, req.admin.id, 'POLICY_CREATED', 'policy', policyId, null, { name, description, effect, permissionId, condition }); res.status(201).json({ id: policyId })
     } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Policy could not be created.') }) }
   })
 
@@ -428,14 +427,14 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
   app.put('/api/admin/access/groups/:id/policies', async (req, res) => {
     try {
       await requireAccess(req.admin, 'policies.manage')
-      const db = await ensureAuthorizationData(), policyIds = ids(req.body?.policy_ids), valid = new Set((await db.prepare('SELECT id FROM auth_policies').all()).map(item => item.id))
-      if (!await db.prepare('SELECT 1 FROM auth_groups WHERE id=? AND archived_at IS NULL').get(req.params.id)) return res.status(404).json({ error: 'Group not found.' })
+      const db = await ensureAuthorizationData(), policyIds = ids(req.body?.policy_ids), valid = new Set((await tableRepository(db, 'auth_policies').find({ select: ['id'] })).map(item => item.id))
+      if (!await tableRepository(db, 'auth_groups').findOne({ select: [sqlText`1`], where: { id: req.params.id, archived_at: sqlNull } })) return res.status(404).json({ error: 'Group not found.' })
       if (policyIds.some(policy => !valid.has(policy))) return res.status(422).json({ error: 'One or more policies are invalid.' })
       const actorAccess = await effectiveAccessFor(req.admin), actorPermissions = new Set(actorAccess.permissions.filter(permission => permission.allowed).map(permission => permission.id))
       const policyPermissions = (await db.prepare(`SELECT DISTINCT permission_id FROM auth_policies WHERE id IN (${policyIds.map(() => '?').join(',') || "''"}) AND permission_id IS NOT NULL`).all(...policyIds)).map(item => item.permission_id)
       if (policyPermissions.some(permission => !actorPermissions.has(permission))) return res.status(403).json({ error: 'You cannot assign a policy for a permission that you do not hold.' })
-      const previous = (await db.prepare('SELECT policy_id FROM auth_group_policies WHERE group_id=?').all(req.params.id)).map(item => item.policy_id)
-      await db.exec('BEGIN IMMEDIATE'); try { await db.prepare('DELETE FROM auth_group_policies WHERE group_id=?').run(req.params.id); const insert = await db.prepare('INSERT INTO auth_group_policies (group_id,policy_id,created_at,created_by) VALUES (?,?,?,?)'); for (const policyId of policyIds) await insert.run(req.params.id, policyId, now(), req.admin.id); await audit(db, req.admin.id, 'GROUP_POLICIES_UPDATED', 'group', req.params.id, previous, policyIds); await db.exec('COMMIT') } catch (error) { await db.exec('ROLLBACK'); throw error }
+      const previous = (await tableRepository(db, 'auth_group_policies').find({ select: ['policy_id'], where: { group_id: req.params.id } })).map(item => item.policy_id)
+      await db.exec('BEGIN IMMEDIATE'); try { await tableRepository(db, 'auth_group_policies').delete({ group_id: req.params.id }); const insert = await db.prepare('INSERT INTO auth_group_policies (group_id,policy_id,created_at,created_by) VALUES (?,?,?,?)'); for (const policyId of policyIds) await insert.run(req.params.id, policyId, now(), req.admin.id); await audit(db, req.admin.id, 'GROUP_POLICIES_UPDATED', 'group', req.params.id, previous, policyIds); await db.exec('COMMIT') } catch (error) { await db.exec('ROLLBACK'); throw error }
       res.json({ saved: true })
     } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group policies could not be updated.') }) }
   })

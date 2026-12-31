@@ -1,3 +1,4 @@
+import { sqlIncrement, sqlNotNull, sqlNow, sqlNull, sqlText, tableRepository } from '../database/tableRepository.js';
 import { permissionQueryScope, eservicePolicyFields, validatedStaffQuery } from './staffQueryScope.js';
 import { createStaffNotification } from './staffNotifications.js';
 import { getCmsUserById } from '../repositories/cmsUserRepository.js';
@@ -51,46 +52,29 @@ export class EserviceEngine {
     return this.idempotent(actor, `profile-business:${id || 'new'}`, key, data, async db => {
       let business;
       if (id) {
-        [business] = await db('SELECT b.* FROM businesses b JOIN business_owners o ON o.business_id=b.id WHERE b.id=? AND o.user_id=? AND o.effective_until IS NULL FOR UPDATE OF b', [id, actor.id]);
+        [business] = await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'business_owners', as: 'o', on: sqlText`o.business_id=b.id` }], where: [sqlText`b.id=${id}`, sqlText`o.user_id=${actor.id}`, sqlText`o.effective_until IS NULL`], lock: { of: 'b' } });
         if (!business) fail('Business not found.', 404);
         if (business.status !== 'UNVERIFIED') fail('Contact the business permits office to update a verified business record.', 409);
-        const [submitted] = await db("SELECT 1 FROM service_requests r WHERE r.status NOT IN ('DRAFT','CANCELLED','REJECTED') AND (EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=?) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=?)) LIMIT 1", [id, id]);
+        const [submitted] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`1`], where: [sqlText`r.status NOT IN ('DRAFT','CANCELLED','REJECTED')`, sqlText`(EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=${id}) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=${id}))`], take: 1 });
         if (submitted) fail('Contact the business permits office to update business information already used in a submitted application.', 409);
-        [business] = await db('UPDATE businesses SET business_name=?,trade_name=?,ownership_type=?,address=?::jsonb,updated_at=now() WHERE id=? RETURNING *', [name, tradeName, ownership, JSON.stringify(cleanAddress), id]);
+        [business] = await tableRepository(db, 'businesses').update({ id }, { business_name: name, trade_name: tradeName, ownership_type: ownership, address: JSON.stringify(cleanAddress), updated_at: sqlNow }, { returning: '*' });
       } else {
-        [business] = await db("INSERT INTO businesses(business_reference,business_name,trade_name,ownership_type,address,status) VALUES(?,?,?,?,?::jsonb,'UNVERIFIED') RETURNING *", [`PROFILE-${crypto.randomUUID()}`, name, tradeName, ownership, JSON.stringify(cleanAddress)]);
-        await db('INSERT INTO business_owners(business_id,user_id) VALUES(?,?)', [business.id, actor.id]);
+        [business] = await tableRepository(db, 'businesses').insert({ business_reference: `PROFILE-${crypto.randomUUID()}`, business_name: name, trade_name: tradeName, ownership_type: ownership, address: JSON.stringify(cleanAddress), status: 'UNVERIFIED' }, { returning: '*' });
+        await tableRepository(db, 'business_owners').insert({ business_id: business.id, user_id: actor.id });
       }
       await this.audit(db, actor, id ? 'business.profile_updated' : 'business.profile_added', business.id, {}, correlation);
       return business;
     });
   }
   async staffIdentities(ids) {
-    const [rows] = await (
-      await getCmsPool()
-    ).execute(
-      "SELECT u.id,u.name,p.eid FROM users u LEFT JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=ANY(?::text[]) AND u.role IN ('staff','admin','super_admin','it_support','content_manager','disabled')",
-      [[...new Set(ids.filter(Boolean))]],
-    );
+    const rows = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`, sqlText`u.name`, sqlText`p.eid`], join: [{ left: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: [sqlText`u.id=ANY(${[...new Set(ids.filter(Boolean))]}::text[])`, sqlText`u.role IN ('staff','admin','super_admin','it_support','content_manager','disabled')`] });
     return new Map(rows.map((user) => [user.id, `${user.name} · EID ${user.eid}`]));
   }
   async syncDepartment(db, id) {
-    const [rows] = await (
-      await getCmsPool()
-    ).execute("SELECT * FROM departments WHERE id=?", [id]);
+    const rows = await tableRepository(await getCmsPool(), 'departments').find({ select: '*', where: { id } });
     const department = rows[0];
     if (!department) fail("Choose an existing municipal office.");
-    await db(
-      "INSERT INTO departments(id,slug,name,published,display_order,content) VALUES(?,?,?,?,?,?::jsonb) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,slug=EXCLUDED.slug,published=EXCLUDED.published,content=EXCLUDED.content",
-      [
-        department.id,
-        department.slug,
-        department.name,
-        department.published,
-        department.display_order,
-        JSON.stringify(department.content),
-      ],
-    );
+    await tableRepository(db, 'departments').insert({ id: department.id, slug: department.slug, name: department.name, published: department.published, display_order: department.display_order, content: JSON.stringify(department.content) }, { conflict: ['id'], overwrite: ['name', 'slug', 'published', 'content'] });
   }
   async transaction(work) {
     const client = await (await this.pool()).getConnection();
@@ -117,21 +101,10 @@ export class EserviceEngine {
     correlation = crypto.randomUUID(),
   ) {
     if (actor.kind !== 'resident' && actor.role) {
-      const [rows] = await (await getCmsPool()).execute('SELECT eid FROM employee_profiles WHERE user_id=?',[actor.id]);
+      const rows = await tableRepository(await getCmsPool(), 'employee_profiles').find({ select: ['eid'], where: { user_id: actor.id } });
       metadata = { ...metadata, actor_eid: rows[0]?.eid || actor.eid || null };
     }
-    await db(
-      "INSERT INTO audit_logs(id,user_id,action,category,setting_key,new_value,correlation_id) VALUES(?,?,?,?,?,?,?)",
-      [
-        crypto.randomUUID(),
-        actor.id,
-        action,
-        "eservices",
-        String(target),
-        JSON.stringify(metadata),
-        correlation,
-      ],
-    );
+    await tableRepository(db, 'audit_logs').insert({ id: crypto.randomUUID(), user_id: actor.id, action, category: "eservices", setting_key: String(target), new_value: JSON.stringify(metadata), correlation_id: correlation });
   }
   async notify(db, request, title, message, event = "request.status_changed") {
     const template=request.settings_snapshot?.notification_templates?.[event];
@@ -140,10 +113,7 @@ export class EserviceEngine {
       if(template.title) title=render(template.title);
       if(template.message) message=render(template.message);
     }
-    await db(
-      "INSERT INTO eservice_notification_outbox(user_id,request_id,title,message,event_type) VALUES(?,?,?,?,?)",
-      [request.applicant_user_id, request.id, title, message, event],
-    );
+    await tableRepository(db, 'eservice_notification_outbox').insert({ user_id: request.applicant_user_id, request_id: request.id, title, message, event_type: event });
   }
   async idempotent(actor, scope, key, payload, work) {
     if (!/^[\w-]{8,100}$/.test(String(key || "")))
@@ -152,20 +122,14 @@ export class EserviceEngine {
       await db("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", [
         `${actor.id}:${scope}:${key}`,
       ]);
-      const [previous] = await db(
-        "SELECT * FROM eservice_idempotency WHERE actor_id=? AND scope=? AND key=?",
-        [actor.id, scope, key],
-      );
+      const [previous] = await tableRepository(db, 'eservice_idempotency').find({ select: '*', where: { actor_id: actor.id, scope, key } });
       if (previous) {
         if (previous.payload_hash !== hash(payload))
           fail("This operation key has already been used.", 409);
         return previous.response;
       }
       const response = await work(db);
-      await db(
-        "INSERT INTO eservice_idempotency(actor_id,scope,key,payload_hash,response) VALUES(?,?,?,?,?::jsonb)",
-        [actor.id, scope, key, hash(payload), JSON.stringify(response)],
-      );
+      await tableRepository(db, 'eservice_idempotency').insert({ actor_id: actor.id, scope, key, payload_hash: hash(payload), response: JSON.stringify(response) });
       return response;
     });
   }
@@ -203,38 +167,20 @@ export class EserviceEngine {
     );
     if (!service) fail("Service not found.", 404);
     const revision = service.version;
-    const [definition] = await db(
-      "SELECT * FROM service_form_definitions WHERE service_id=? AND revision=?",
-      [service.id, revision],
-    );
-    const [workflow] = await db(
-      "SELECT * FROM service_workflows WHERE service_id=? AND revision=?",
-      [service.id, revision],
-    );
+    const [definition] = await tableRepository(db, 'service_form_definitions').find({ select: '*', where: { service_id: service.id, revision } });
+    const [workflow] = await tableRepository(db, 'service_workflows').find({ select: '*', where: { service_id: service.id, revision } });
     return {
       ...service,
       definition: definition || null,
-      requirements: await db(
-        "SELECT * FROM service_requirements WHERE service_id=? AND revision=? ORDER BY display_order",
-        [service.id, revision],
-      ),
+      requirements: await tableRepository(db, 'service_requirements').find({ select: '*', where: { service_id: service.id, revision }, order: { display_order: 'ASC' } }),
       fields: definition
-        ? await db(
-            "SELECT * FROM service_form_fields WHERE definition_id=? ORDER BY display_order",
-            [definition.id],
-          )
+        ? await tableRepository(db, 'service_form_fields').find({ select: '*', where: { definition_id: definition.id }, order: { display_order: 'ASC' } })
         : [],
       steps: workflow
-        ? await db(
-            "SELECT * FROM service_workflow_steps WHERE workflow_id=? ORDER BY display_order",
-            [workflow.id],
-          )
+        ? await tableRepository(db, 'service_workflow_steps').find({ select: '*', where: { workflow_id: workflow.id }, order: { display_order: 'ASC' } })
         : [],
       workflow: workflow || null,
-      fees: await db(
-        "SELECT * FROM service_fees WHERE service_id=? AND revision=? ORDER BY code",
-        [service.id, revision],
-      ),
+      fees: await tableRepository(db, 'service_fees').find({ select: '*', where: { service_id: service.id, revision }, order: { code: 'ASC' } }),
     };
   }
   async saveService(actor, data, id, correlation) {
@@ -301,11 +247,7 @@ export class EserviceEngine {
     if (settings.workflow_type === 'APPOINTMENT') data={...data,appointment_required:true};
     if (billing) data = { ...data, payment_required:true, declaration:data.declaration || 'I confirm that I am authorized to transact for this business and that the submitted information is correct.' };
     if (data.hero_image) {
-      const [media] = await (
-        await getCmsPool()
-      ).execute("SELECT status,content_type FROM media WHERE storage_path=?", [
-        text(data.hero_image, 1024),
-      ]);
+      const media = await tableRepository(await getCmsPool(), 'media').find({ select: ['status', 'content_type'], where: { storage_path: text(data.hero_image, 1024) } });
       if (
         !media[0] ||
         media[0].status !== "active" ||
@@ -424,13 +366,11 @@ export class EserviceEngine {
     }
     return this.transaction(async (db) => {
       if (data.department_id) await this.syncDepartment(db, data.department_id);
-      if (data.category_id && !(await db("SELECT 1 FROM service_categories WHERE id=?", [data.category_id])).length) fail("Choose an existing service category.");
-      if (data.published && data.department_id && !(await db("SELECT 1 FROM departments WHERE id=? AND published=TRUE", [data.department_id])).length) fail("Choose an active office before publishing.");
+      if (data.category_id && !(await tableRepository(db, 'service_categories').find({ select: [sqlText`1`], where: { id: data.category_id } })).length) fail("Choose an existing service category.");
+      if (data.published && data.department_id && !(await tableRepository(db, 'departments').find({ select: [sqlText`1`], where: { id: data.department_id, published: true } })).length) fail("Choose an active office before publishing.");
       let service;
       if (id) {
-        [service] = await db("SELECT * FROM services WHERE id=? FOR UPDATE", [
-          uuid(id),
-        ]);
+        [service] = await tableRepository(db, 'services').find({ select: '*', where: { id: uuid(id) }, lock: true });
         if (!service) fail("Service not found.", 404);
         if (Number(data.version) !== service.version)
           fail("This service changed. Reload before saving.", 409);
@@ -470,72 +410,17 @@ export class EserviceEngine {
           "INSERT INTO services(name,slug,category_id,department_id,kind,short_description,description,eligibility,instructions,processing_time,published,online_available,payment_required,appointment_required,display_order,effective_from,effective_until,contact,settings,version,icon,hero_image) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?) RETURNING *",
           values,
         );
-      const [definition] = await db(
-        "INSERT INTO service_form_definitions(service_id,revision,declaration) VALUES(?,?,?) RETURNING *",
-        [service.id, revision, text(data.declaration || "")],
-      );
+      const [definition] = await tableRepository(db, 'service_form_definitions').insert({ service_id: service.id, revision, declaration: text(data.declaration || "") }, { returning: '*' });
       for (const [index, field] of fields.entries())
-        await db(
-          "INSERT INTO service_form_fields(definition_id,key,label,type,required,help_text,validation,options,visibility,display_order,section,profile_source,profile_readonly) VALUES(?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?,?,?,?)",
-          [
-            definition.id,
-            field.key,
-            field.label,
-            field.type,
-            Boolean(field.required),
-            text(field.help_text || ""),
-            JSON.stringify(field.validation || {}),
-            JSON.stringify(field.options || []),
-            JSON.stringify(field.visibility || null),
-            index,
-            text(field.section || '', 100),
-            field.profile_source || '',
-            field.profile_readonly === true,
-          ],
-        );
-      const [workflow] = await db(
-        "INSERT INTO service_workflows(service_id,revision) VALUES(?,?) RETURNING *",
-        [service.id, revision],
-      );
+        await tableRepository(db, 'service_form_fields').insert({ definition_id: definition.id, key: field.key, label: field.label, type: field.type, required: Boolean(field.required), help_text: text(field.help_text || ""), validation: JSON.stringify(field.validation || {}), options: JSON.stringify(field.options || []), visibility: JSON.stringify(field.visibility || null), display_order: index, section: text(field.section || '', 100), profile_source: field.profile_source || '', profile_readonly: field.profile_readonly === true });
+      const [workflow] = await tableRepository(db, 'service_workflows').insert({ service_id: service.id, revision }, { returning: '*' });
       for (const [index, step] of steps.entries())
-        await db(
-          "INSERT INTO service_workflow_steps(workflow_id,status,label,permission,next_statuses,display_order) VALUES(?,?,?,?,?::jsonb,?)",
-          [
-            workflow.id,
-            step.status,
-            step.label,
-            step.permission,
-            JSON.stringify(step.next_statuses),
-            index,
-          ],
-        );
+        await tableRepository(db, 'service_workflow_steps').insert({ workflow_id: workflow.id, status: step.status, label: step.label, permission: step.permission, next_statuses: JSON.stringify(step.next_statuses), display_order: index });
       // Requirements are revision-specific: older requests retain the original IDs.
       for (const [index, requirement] of requirements.entries())
-        await db(
-          "INSERT INTO service_requirements(service_id,code,label,help_text,required,display_order,revision) VALUES(?,?,?,?,?,?,?)",
-          [
-            service.id,
-            requirement.code,
-            requirement.label,
-            text(requirement.help_text || ""),
-            Boolean(requirement.required),
-            index,
-            revision,
-          ],
-        );
+        await tableRepository(db, 'service_requirements').insert({ service_id: service.id, code: requirement.code, label: requirement.label, help_text: text(requirement.help_text || ""), required: Boolean(requirement.required), display_order: index, revision });
       for (const fee of fees)
-        await db(
-          "INSERT INTO service_fees(service_id,revision,code,description,amount,source,fee_type) VALUES(?,?,?,?,?,?,?)",
-          [
-            service.id,
-            revision,
-            fee.code,
-            fee.description,
-            String(fee.amount),
-            fee.source,
-            fee.fee_type || 'CHARGE',
-          ],
-        );
+        await tableRepository(db, 'service_fees').insert({ service_id: service.id, revision, code: fee.code, description: fee.description, amount: String(fee.amount), source: fee.source, fee_type: fee.fee_type || 'CHARGE' });
       await this.audit(
         db,
         actor,
@@ -563,10 +448,7 @@ export class EserviceEngine {
     if (!request) fail("Request not found.", 404);
     await this.authorize(actor, permission, request);
     if (!['admin', 'super_admin'].includes(actor.role)) {
-      const [member] = await db(
-        "SELECT 1 FROM eservice_department_members WHERE user_id=? AND department_id=?",
-        [actor.id, request.department_id],
-      );
+      const [member] = await tableRepository(db, 'eservice_department_members').find({ select: [sqlText`1`], where: { user_id: actor.id, department_id: request.department_id } });
       if (!member) fail("This request belongs to another department.", 403);
     }
     if (!request.submitted_at || request.status === 'DRAFT') fail("This request has not been submitted.", 404);
@@ -582,10 +464,7 @@ export class EserviceEngine {
   async values(db, request) {
     return Object.fromEntries(
       (
-        await db(
-          "SELECT f.key,v.value FROM request_form_values v JOIN service_form_fields f ON f.id=v.field_id WHERE request_id=?",
-          [request.id],
-        )
+        await tableRepository(db, 'request_form_values').find({ as: 'v', select: [sqlText`f.key`, sqlText`v.value`], join: [{ inner: 'service_form_fields', as: 'f', on: sqlText`f.id=v.field_id` }], where: sqlText`request_id=${request.id}` })
       ).map((row) => [row.key, row.value]),
     );
   }
@@ -598,90 +477,56 @@ export class EserviceEngine {
     correlation,
     { payment = false } = {},
   ) {
-    const [step] = await db(
-      "SELECT * FROM service_workflow_steps WHERE workflow_id=? AND status=?",
-      [request.workflow_id, request.status],
-    );
-    const [next] = await db(
-      "SELECT * FROM service_workflow_steps WHERE workflow_id=? AND status=?",
-      [request.workflow_id, target],
-    );
+    const [step] = await tableRepository(db, 'service_workflow_steps').find({ select: '*', where: { workflow_id: request.workflow_id, status: request.status } });
+    const [next] = await tableRepository(db, 'service_workflow_steps').find({ select: '*', where: { workflow_id: request.workflow_id, status: target } });
     if (!next || !step?.next_statuses.includes(target))
       fail("That workflow transition is not allowed.", 409);
     if (["AWAITING_PAYMENT", "PAID"].includes(target) && !payment)
       fail("Use assessment or verified payment processing.", 409);
     if (['CANCELLED','REJECTED'].includes(target)) {
-      const orders=await db("SELECT * FROM payment_orders WHERE (request_id=? OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=?)) AND status NOT IN ('CANCELLED','EXPIRED') FOR UPDATE",[request.id,request.id]);
+      const orders=await tableRepository(db, 'payment_orders').find({ select: '*', where: [sqlText`(request_id=${request.id} OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${request.id}))`, sqlText`status NOT IN ('CANCELLED','EXPIRED')`], lock: true });
       for (const order of orders) {
         const [financial]=await db("SELECT 1 WHERE EXISTS(SELECT 1 FROM payments p WHERE p.payment_order_id=? AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)) OR EXISTS(SELECT 1 FROM payment_attempts WHERE payment_order_id=? AND status='PENDING') OR EXISTS(SELECT 1 FROM payment_gateway_checkouts WHERE payment_order_id=? AND status='PENDING')",[order.id,order.id,order.id]);
         if (financial) fail('Reconcile recorded or pending payments before closing this transaction.',409);
-        if (order.request_id) await db("UPDATE payment_orders SET status='CANCELLED' WHERE id=?",[order.id]);
+        if (order.request_id) await tableRepository(db, 'payment_orders').update({ id: order.id }, { status: 'CANCELLED' });
         else {
-          await db("INSERT INTO request_actions(request_id,actor_user_id,action,metadata) VALUES(?,?,'assessment.unlinked',?::jsonb)",[request.id,actor.id,JSON.stringify({order_number:order.order_number,reason:target})]);
-          await db('UPDATE request_business_billing SET selected_order_id=NULL,reviewed_order_id=NULL,reviewed_at=NULL WHERE request_id=?',[request.id]);
+          await tableRepository(db, 'request_actions').insert({ request_id: request.id, actor_user_id: actor.id, action: 'assessment.unlinked', metadata: JSON.stringify({order_number:order.order_number,reason:target}) });
+          await tableRepository(db, 'request_business_billing').update({ request_id: request.id }, { selected_order_id: null, reviewed_order_id: null, reviewed_at: null });
         }
       }
     }
     if (["AWAITING_PAYMENT", "PAID"].includes(target)) {
-      const [order] = await db(
-        "SELECT status FROM payment_orders WHERE (request_id=? OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=?)) AND status NOT IN ('CANCELLED','EXPIRED')",
-        [request.id, request.id],
-      );
+      const [order] = await tableRepository(db, 'payment_orders').find({ select: ['status'], where: [sqlText`(request_id=${request.id} OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${request.id}))`, sqlText`status NOT IN ('CANCELLED','EXPIRED')`] });
       if (!order || (target === "PAID" && order.status !== "PAID"))
         fail("A valid verified financial record is required.", 409);
     }
     if (["APPROVED", "FOR_RELEASE", "COMPLETED"].includes(target)) {
-      const [order] = await db(
-        "SELECT status FROM payment_orders WHERE (request_id=? OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=?)) AND status NOT IN ('CANCELLED','EXPIRED')",
-        [request.id, request.id],
-      );
+      const [order] = await tableRepository(db, 'payment_orders').find({ select: ['status'], where: [sqlText`(request_id=${request.id} OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${request.id}))`, sqlText`status NOT IN ('CANCELLED','EXPIRED')`] });
       if (request.payment_required && order?.status !== "PAID")
         fail(
           "Verified payment is required before approval or completion.",
           409,
         );
-      const [invalid] = await db(
-        "SELECT 1 FROM service_requirements r WHERE service_id=? AND revision=? AND required AND NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=? AND d.requirement_id=r.id AND d.status='ACCEPTED' AND NOT EXISTS(SELECT 1 FROM request_documents replacement WHERE replacement.replaces_id=d.id)) LIMIT 1",
-        [request.service_id, request.configuration_revision, request.id],
-      );
+      const [invalid] = await tableRepository(db, 'service_requirements').find({ as: 'r', select: [sqlText`1`], where: [sqlText`service_id=${request.service_id}`, sqlText`revision=${request.configuration_revision}`, sqlText`required`, sqlText`NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=${request.id} AND d.requirement_id=r.id AND d.status='ACCEPTED' AND NOT EXISTS(SELECT 1 FROM request_documents replacement WHERE replacement.replaces_id=d.id))`], take: 1 });
       if (invalid) fail("Accept the required documents before approval.", 409);
-      if (target === 'COMPLETED' && (await db('SELECT 1 FROM request_business_billing WHERE request_id=?',[request.id])).length) {
-        const [missingReceipt] = await db("SELECT 1 FROM payments p JOIN payment_orders o ON o.id=p.payment_order_id WHERE (o.request_id=? OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=?)) AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id) AND NOT EXISTS(SELECT 1 FROM payment_receipts r WHERE r.payment_id=p.id AND r.kind='OFFICIAL')",[request.id,request.id]);
+      if (target === 'COMPLETED' && (await tableRepository(db, 'request_business_billing').find({ select: [sqlText`1`], where: { request_id: request.id } })).length) {
+        const [missingReceipt] = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`1`], join: [{ inner: 'payment_orders', as: 'o', on: sqlText`o.id=p.payment_order_id` }], where: [sqlText`(o.request_id=${request.id} OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${request.id}))`, sqlText`p.status='CONFIRMED'`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`, sqlText`NOT EXISTS(SELECT 1 FROM payment_receipts r WHERE r.payment_id=p.id AND r.kind='OFFICIAL')`] });
         if (missingReceipt) fail('Record the official receipt for each verified payment before completion.',409);
       }
     }
     if (actor.kind !== "resident")
       await this.authorize(actor, next.permission, request);
-    const [updated] = await db(
-      "UPDATE service_requests SET status=?,current_workflow_step_id=?,version=version+1,updated_at=now(),submitted_at=CASE WHEN ?='SUBMITTED' THEN COALESCE(submitted_at,now()) ELSE submitted_at END,received_at=CASE WHEN ?='RECEIVED' THEN now() ELSE received_at END,completed_at=CASE WHEN ?='COMPLETED' THEN now() ELSE completed_at END,cancelled_at=CASE WHEN ?='CANCELLED' THEN now() ELSE cancelled_at END WHERE id=? RETURNING *",
-      [target, next.id, target, target, target, target, request.id],
-    );
+    const [updated] = await tableRepository(db, 'service_requests').update({ id: request.id }, { status: target, current_workflow_step_id: next.id, version: sqlIncrement(1), updated_at: sqlNow, submitted_at: sqlText`CASE WHEN ${target}='SUBMITTED' THEN COALESCE(submitted_at,now()) ELSE submitted_at END`, received_at: sqlText`CASE WHEN ${target}='RECEIVED' THEN now() ELSE received_at END`, completed_at: sqlText`CASE WHEN ${target}='COMPLETED' THEN now() ELSE completed_at END`, cancelled_at: sqlText`CASE WHEN ${target}='CANCELLED' THEN now() ELSE cancelled_at END` }, { returning: '*' });
     if (target === "APPROVED") {
-      const [application] = await db(
-        "SELECT * FROM business_applications WHERE request_id=?",
-        [request.id],
-      );
+      const [application] = await tableRepository(db, 'business_applications').find({ select: '*', where: { request_id: request.id } });
       if (application) {
         const values = await this.values(db, request);
-        await db(
-          "UPDATE businesses SET status=?,business_name=COALESCE(?,business_name),trade_name=COALESCE(?,trade_name),ownership_type=COALESCE(?,ownership_type),address=COALESCE(?::jsonb,address),updated_at=now() WHERE id=?",
-          [
-            "ACTIVE",
-            values.business_name || null,
-            values.trade_name || null,
-            values.ownership_type || null,
-            values.business_address
+        await tableRepository(db, 'businesses').update({ id: application.business_id }, { status: "ACTIVE", business_name: sqlText`COALESCE(${values.business_name || null},business_name)`, trade_name: sqlText`COALESCE(${values.trade_name || null},trade_name)`, ownership_type: sqlText`COALESCE(${values.ownership_type || null},ownership_type)`, address: sqlText`COALESCE(${values.business_address
               ? JSON.stringify(values.business_address)
-              : null,
-            application.business_id,
-          ],
-        );
+              : null}::jsonb,address)`, updated_at: sqlNow });
       }
     }
-    await db(
-      "INSERT INTO request_status_history(request_id,from_status,to_status,actor_user_id,reason) VALUES(?,?,?,?,?)",
-      [request.id, request.status, target, actor.id, text(reason || "")],
-    );
+    await tableRepository(db, 'request_status_history').insert({ request_id: request.id, from_status: request.status, to_status: target, actor_user_id: actor.id, reason: text(reason || "") });
     await this.audit(
       db,
       actor,
@@ -717,46 +562,27 @@ export class EserviceEngine {
         )
       )
         fail("Online applications are not available for this service.");
-      const [request] = await db(
-        "INSERT INTO service_requests(request_number,service_id,applicant_user_id,department_id,definition_id,workflow_id,configuration_revision,current_workflow_step_id,payment_required,settings_snapshot) VALUES('GET-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_request_reference')::text,6,'0'),?,?,?,?,?,?,?,?,?::jsonb) RETURNING *",
-        [
-          service.id,
-          actor.id,
-          service.department_id,
-          service.definition.id,
-          service.workflow.id,
-          service.version,
-          service.steps.find((s) => s.status === "DRAFT")?.id || null,
-          service.payment_required,
-          JSON.stringify({ ...service.settings, appointment_required: service.appointment_required }),
-        ],
-      );
-      const [user] = await db('SELECT id,name,email FROM portal_users WHERE id=?', [actor.id]);
-      const [profile] = await db('SELECT * FROM resident_profiles WHERE user_id=?', [actor.id]);
+      const [request] = await tableRepository(db, 'service_requests').insert({ request_number: sqlText`'GET-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_request_reference')::text,6,'0')`, service_id: service.id, applicant_user_id: actor.id, department_id: service.department_id, definition_id: service.definition.id, workflow_id: service.workflow.id, configuration_revision: service.version, current_workflow_step_id: service.steps.find((s) => s.status === "DRAFT")?.id || null, payment_required: service.payment_required, settings_snapshot: JSON.stringify({ ...service.settings, appointment_required: service.appointment_required }) }, { returning: '*' });
+      const [user] = await tableRepository(db, 'portal_users').find({ select: ['id', 'name', 'email'], where: { id: actor.id } });
+      const [profile] = await tableRepository(db, 'resident_profiles').find({ select: '*', where: { user_id: actor.id } });
       const applicant = profileValues(user, profile);
-      await db('UPDATE service_requests SET applicant_snapshot=?::jsonb WHERE id=?', [JSON.stringify(applicant), request.id]);
+      await tableRepository(db, 'service_requests').update({ id: request.id }, { applicant_snapshot: JSON.stringify(applicant) });
       for (const field of service.fields) {
         const value = applicant[fieldProfileSource(field)];
-        if (value !== undefined && value !== '') await db('INSERT INTO request_form_values(request_id,field_id,value) VALUES(?,?,?::jsonb)', [request.id, field.id, JSON.stringify(value)]);
+        if (value !== undefined && value !== '') await tableRepository(db, 'request_form_values').insert({ request_id: request.id, field_id: field.id, value: JSON.stringify(value) });
       }
       if (service.settings?.workflow_type === 'ASSESSMENT_PAYMENT') {
-        const [owned] = await db('SELECT 1 FROM business_owners WHERE business_id=? AND user_id=? AND effective_until IS NULL',[uuid(data.business_id),actor.id]);
+        const [owned] = await tableRepository(db, 'business_owners').find({ select: [sqlText`1`], where: { business_id: uuid(data.business_id), user_id: actor.id, effective_until: sqlNull } });
         if (!owned) fail('Choose a business that you own.',404);
-        await db('INSERT INTO request_business_billing(request_id,business_id) VALUES(?,?)',[request.id,data.business_id]);
+        await tableRepository(db, 'request_business_billing').insert({ request_id: request.id, business_id: data.business_id });
         const [reference] = await db("SELECT 'BILL-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_bill_reference')::text,6,'0') AS value");
-        await db('UPDATE service_requests SET request_number=? WHERE id=?',[reference.value,request.id]);
+        await tableRepository(db, 'service_requests').update({ id: request.id }, { request_number: reference.value });
         request.request_number = reference.value;
       }
       if (service.kind === "BUSINESS_RENEWAL" || service.settings?.workflow_type === 'ASSESSMENT_PAYMENT') {
-        const [business] = await db(
-          "SELECT b.* FROM businesses b JOIN business_owners o ON o.business_id=b.id WHERE b.id=? AND o.user_id=? AND o.effective_until IS NULL",
-          [uuid(data.business_id), actor.id],
-        );
+        const [business] = await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'business_owners', as: 'o', on: sqlText`o.business_id=b.id` }], where: [sqlText`b.id=${uuid(data.business_id)}`, sqlText`o.user_id=${actor.id}`, sqlText`o.effective_until IS NULL`] });
         if (!business) fail("Choose a business that you own.", 404);
-        if (service.kind === 'BUSINESS_RENEWAL') await db(
-          "INSERT INTO business_applications(request_id,business_id,application_type) VALUES(?,?,'RENEWAL')",
-          [request.id, business.id],
-        );
+        if (service.kind === 'BUSINESS_RENEWAL') await tableRepository(db, 'business_applications').insert({ request_id: request.id, business_id: business.id, application_type: 'RENEWAL' });
         const reusable = {
           business_name: business.business_name,
           trade_name: business.trade_name,
@@ -765,15 +591,9 @@ export class EserviceEngine {
         };
         for (const field of service.fields)
           if (Object.hasOwn(reusable, field.key))
-            await db(
-              "INSERT INTO request_form_values(request_id,field_id,value) VALUES(?,?,?::jsonb) ON CONFLICT(request_id,field_id) DO UPDATE SET value=EXCLUDED.value",
-              [request.id, field.id, JSON.stringify(reusable[field.key])],
-            );
+            await tableRepository(db, 'request_form_values').insert({ request_id: request.id, field_id: field.id, value: JSON.stringify(reusable[field.key]) }, { conflict: ['request_id', 'field_id'], overwrite: ['value'] });
       }
-      await db(
-        "INSERT INTO request_status_history(request_id,to_status,actor_user_id) VALUES(?,'DRAFT',?)",
-        [request.id, actor.id],
-      );
+      await tableRepository(db, 'request_status_history').insert({ request_id: request.id, to_status: 'DRAFT', actor_user_id: actor.id });
       await this.audit(
         db,
         actor,
@@ -791,10 +611,7 @@ export class EserviceEngine {
       this.stale(request, data.version);
       if (!["DRAFT", "NEEDS_INFORMATION"].includes(request.status))
         fail("This application cannot be edited.", 409);
-      const fields = await db(
-        "SELECT * FROM service_form_fields WHERE definition_id=?",
-        [request.definition_id],
-      );
+      const fields = await tableRepository(db, 'service_form_fields').find({ select: '*', where: { definition_id: request.definition_id } });
       const submitted = { ...(data.values || {}) };
       for (const field of fields) {
         if (field.profile_readonly || fieldProfileSource(field) === 'user_id') {
@@ -806,18 +623,15 @@ export class EserviceEngine {
       if (data.appointment !== undefined) {
         if (!data.appointment || typeof data.appointment !== 'object' || Array.isArray(data.appointment)) fail('Enter valid appointment details.');
         const appointment = Object.fromEntries(['date', 'time', 'reason', 'contact'].map(key => [key, text(data.appointment[key] || '', key === 'reason' ? 1000 : 40)]));
-        await db('UPDATE service_requests SET draft_context=?::jsonb WHERE id=?', [JSON.stringify({ appointment }), id]);
+        await tableRepository(db, 'service_requests').update({ id }, { draft_context: JSON.stringify({ appointment }) });
       }
       if (data.draft_step !== undefined) {
         if (!Number.isInteger(data.draft_step) || data.draft_step < 0 || data.draft_step > 102) fail('Invalid application step.');
-        await db('UPDATE service_requests SET draft_step=? WHERE id=?', [data.draft_step, id]);
+        await tableRepository(db, 'service_requests').update({ id }, { draft_step: data.draft_step });
       }
-      await db("DELETE FROM request_form_values WHERE request_id=?", [id]);
+      await tableRepository(db, 'request_form_values').delete({ request_id: id });
       for (const value of values)
-        await db(
-          "INSERT INTO request_form_values(request_id,field_id,value) VALUES(?,?,?::jsonb)",
-          [id, value.field_id, JSON.stringify(value.value)],
-        );
+        await tableRepository(db, 'request_form_values').insert({ request_id: id, field_id: value.field_id, value: JSON.stringify(value.value) });
       await this.audit(
         db,
         actor,
@@ -827,10 +641,7 @@ export class EserviceEngine {
         correlation,
       );
       return (
-        await db(
-          "UPDATE service_requests SET version=version+1,updated_at=now() WHERE id=? RETURNING *",
-          [id],
-        )
+        await tableRepository(db, 'service_requests').update({ id }, { version: sqlIncrement(1), updated_at: sqlNow }, { returning: '*' })
       )[0];
     });
   }
@@ -851,16 +662,10 @@ export class EserviceEngine {
           );
         if (data.declaration !== true)
           fail("Confirm the applicant declaration.");
-        const fields = await db(
-          "SELECT * FROM service_form_fields WHERE definition_id=?",
-          [request.definition_id],
-        );
+        const fields = await tableRepository(db, 'service_form_fields').find({ select: '*', where: { definition_id: request.definition_id } });
         const values = await this.values(db, request);
         validateValues(fields, values, true);
-        const [missing] = await db(
-          "SELECT 1 FROM service_requirements r WHERE r.service_id=? AND r.revision=? AND r.required AND NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=? AND d.requirement_id=r.id AND d.status IN ('PENDING','ACCEPTED') AND NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=d.id)) LIMIT 1",
-          [request.service_id, request.configuration_revision, id],
-        );
+        const [missing] = await tableRepository(db, 'service_requirements').find({ as: 'r', select: [sqlText`1`], where: [sqlText`r.service_id=${request.service_id}`, sqlText`r.revision=${request.configuration_revision}`, sqlText`r.required`, sqlText`NOT EXISTS(SELECT 1 FROM request_documents d WHERE d.request_id=${id} AND d.requirement_id=r.id AND d.status IN ('PENDING','ACCEPTED') AND NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=d.id))`], take: 1 });
         if (missing) fail("Upload the required documents.");
         if (!response && request.settings_snapshot?.appointment_required) {
           const at = new Date(data.appointment_at);
@@ -868,20 +673,18 @@ export class EserviceEngine {
           if (!isExactAppointmentMinute(at)) fail("Choose an available appointment slot.");
           if (!/^09\d{9}$/.test(contact)) fail("Enter a valid Philippine mobile number.");
           if (!String(data.appointment_reason || "").trim() || String(data.appointment_reason).length > 1000) fail("Enter a reason of up to 1,000 characters.");
-          const [profile] = await db("SELECT barangay FROM resident_profiles WHERE user_id=?", [actor.id]);
+          const [profile] = await tableRepository(db, 'resident_profiles').find({ select: ['barangay'], where: { user_id: actor.id } });
           if (!profile?.barangay) fail("Add your barangay to your resident profile before booking.");
           await db("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))", appointmentSlotLockValues(at));
           const availability = await appointmentAvailability(db, request.service_id);
           const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
           const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
           if (!availability.dates.find(item => item.date === day)?.slots.some(slot => slot.time === time)) fail("That slot is no longer available. Choose another time.", 409);
-          const [department] = await db("SELECT name FROM departments WHERE id=?", [request.department_id]);
-          const [serviceName] = await db("SELECT name FROM services WHERE id=?", [request.service_id]);
-          await db("INSERT INTO appointments(id,user_id,department,service,service_id,appointment_at,reason,contact_number,barangay,status,created_at,service_request_id) VALUES(?,?,?,?,?,?,?,?,?,'requested',now(),?)", [crypto.randomUUID(), actor.id, department.name, serviceName.name, request.service_id, at.toISOString(), text(data.appointment_reason || '', 1000), contact, profile.barangay, id]);
+          const [department] = await tableRepository(db, 'departments').find({ select: ['name'], where: { id: request.department_id } });
+          const [serviceName] = await tableRepository(db, 'services').find({ select: ['name'], where: { id: request.service_id } });
+          await tableRepository(db, 'appointments').insert({ id: crypto.randomUUID(), user_id: actor.id, department: department.name, service: serviceName.name, service_id: request.service_id, appointment_at: at.toISOString(), reason: text(data.appointment_reason || '', 1000), contact_number: contact, barangay: profile.barangay, status: 'requested', created_at: sqlNow, service_request_id: id });
         }
-        const [service] = await db("SELECT * FROM services WHERE id=?", [
-          request.service_id,
-        ]);
+        const [service] = await tableRepository(db, 'services').find({ select: '*', where: { id: request.service_id } });
         if (service.kind === "BUSINESS_NEW" && !response) {
           if (!values.business_name)
             fail("The business form must include a business_name field.");
@@ -895,14 +698,8 @@ export class EserviceEngine {
               JSON.stringify(values.business_address || {}),
             ],
           );
-          await db(
-            "INSERT INTO business_owners(business_id,user_id) VALUES(?,?)",
-            [business.id, actor.id],
-          );
-          await db(
-            "INSERT INTO business_applications(request_id,business_id,application_type) VALUES(?,?,'NEW')",
-            [id, business.id],
-          );
+          await tableRepository(db, 'business_owners').insert({ business_id: business.id, user_id: actor.id });
+          await tableRepository(db, 'business_applications').insert({ request_id: id, business_id: business.id, application_type: 'NEW' });
         }
         const updated = await this.change(
           db,
@@ -920,10 +717,7 @@ export class EserviceEngine {
           },
         );
         if (response)
-          await db(
-            "UPDATE service_requests SET resume_status=NULL,due_at=NULL WHERE id=?",
-            [id],
-          );
+          await tableRepository(db, 'service_requests').update({ id }, { resume_status: null, due_at: null });
         if(response&&request.assigned_user_id)await createStaffNotification(db,{userId:request.assigned_user_id,eventKey:`eservice:${id}:response:${request.version}`,title:'Resident response received',message:`${request.request_number} has new information ready to review.`,requestId:id});
         return updated;
       },
@@ -973,7 +767,7 @@ export class EserviceEngine {
     }
     if (query.search) {
       let staffMatches = [];
-      if (staff) { const [matches] = await (await getCmsPool()).execute('SELECT u.id FROM users u JOIN employee_profiles p ON p.user_id=u.id WHERE p.eid=? OR u.name ILIKE ? OR u.email ILIKE ?',[text(query.search,100),`%${query.search}%`,`%${query.search}%`]); staffMatches=matches.map(m=>m.id); }
+      if (staff) { const matches = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: sqlText`p.eid=${text(query.search,100)} OR u.name ILIKE ${`%${query.search}%`} OR u.email ILIKE ${`%${query.search}%`}` }); staffMatches=matches.map(m=>m.id); }
       conditions.push("(r.request_number ILIKE ? OR s.name ILIKE ? OR u.name ILIKE ? OR u.email ILIKE ? OR EXISTS(SELECT 1 FROM request_business_billing x JOIN businesses b ON b.id=x.business_id LEFT JOIN billing_accounts a ON a.business_id=b.id WHERE x.request_id=r.id AND (b.business_name ILIKE ? OR b.business_reference ILIKE ? OR a.account_number ILIKE ?)) OR r.assigned_user_id=ANY(?::text[]))");
       values.push(...Array(7).fill(`%${text(query.search, 100)}%`));
       values.push(staffMatches);
@@ -1024,69 +818,36 @@ export class EserviceEngine {
       const request = staff
         ? await this.staff(db, actor, id, "requests.department.view")
         : await this.owned(db, actor, id);
-      const [service] = await db(
-        "SELECT name,kind,instructions,payment_required FROM services WHERE id=?",
-        [request.service_id],
-      );
-      const [definition] = await db(
-        "SELECT * FROM service_form_definitions WHERE id=?",
-        [request.definition_id],
-      );
+      const [service] = await tableRepository(db, 'services').find({ select: ['name', 'kind', 'instructions', 'payment_required'], where: { id: request.service_id } });
+      const [definition] = await tableRepository(db, 'service_form_definitions').find({ select: '*', where: { id: request.definition_id } });
       const result = {
         ...request,
         service,
         definition,
-        fields: await db(
-          "SELECT * FROM service_form_fields WHERE definition_id=? ORDER BY display_order",
-          [request.definition_id],
-        ),
+        fields: await tableRepository(db, 'service_form_fields').find({ select: '*', where: { definition_id: request.definition_id }, order: { display_order: 'ASC' } }),
         values: await this.values(db, request),
-        requirements: await db(
-          "SELECT * FROM service_requirements WHERE service_id=? AND revision=? ORDER BY display_order",
-          [request.service_id, request.configuration_revision],
-        ),
-        fees: await db('SELECT code,description,amount,fee_type FROM service_fees WHERE service_id=? AND revision=? ORDER BY code', [request.service_id, request.configuration_revision]),
-        documents: await db(
-          "SELECT id,requirement_id,original_filename,mime_type,size_bytes,status,uploaded_at,reviewed_at,review_reason,replaces_id,scan_status FROM request_documents WHERE request_id=? ORDER BY uploaded_at",
-          [id],
-        ),
-        history: await db(
-          "SELECT * FROM request_status_history WHERE request_id=? ORDER BY created_at,id",
-          [id],
-        ),
+        requirements: await tableRepository(db, 'service_requirements').find({ select: '*', where: { service_id: request.service_id, revision: request.configuration_revision }, order: { display_order: 'ASC' } }),
+        fees: await tableRepository(db, 'service_fees').find({ select: ['code', 'description', 'amount', 'fee_type'], where: { service_id: request.service_id, revision: request.configuration_revision }, order: { code: 'ASC' } }),
+        documents: await tableRepository(db, 'request_documents').find({ select: ['id', 'requirement_id', 'original_filename', 'mime_type', 'size_bytes', 'status', 'uploaded_at', 'reviewed_at', 'review_reason', 'replaces_id', 'scan_status'], where: { request_id: id }, order: { uploaded_at: 'ASC' } }),
+        history: await tableRepository(db, 'request_status_history').find({ select: '*', where: { request_id: id }, order: { created_at: 'ASC', id: 'ASC' } }),
         notes: await db(
           `SELECT * FROM request_notes WHERE request_id=? ${staff ? "" : "AND visibility='APPLICANT'"} ORDER BY created_at`,
           [id],
         ),
-        orders: await db(
-          "SELECT * FROM payment_orders WHERE request_id=? OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=?) ORDER BY created_at",
-          [id,id],
-        ),
-        business: (await db('SELECT b.* FROM businesses b JOIN request_business_billing x ON x.business_id=b.id WHERE x.request_id=?',[id]))[0] || null,
-        billing_actions: await db("SELECT id,action,metadata,created_at FROM request_actions WHERE request_id=? AND action IN ('payment.submitted','receipt.issued') ORDER BY created_at",[id]),
-        appointment: (await db("SELECT id,appointment_at,status,reason,contact_number FROM appointments WHERE service_request_id=?", [id]))[0] || null,
+        orders: await tableRepository(db, 'payment_orders').find({ select: '*', where: sqlText`request_id=${id} OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${id})`, order: { created_at: 'ASC' } }),
+        business: (await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'request_business_billing', as: 'x', on: sqlText`x.business_id=b.id` }], where: sqlText`x.request_id=${id}` }))[0] || null,
+        billing_actions: await tableRepository(db, 'request_actions').find({ select: ['id', 'action', 'metadata', 'created_at'], where: [{ request_id: id }, sqlText`action IN ('payment.submitted','receipt.issued')`], order: { created_at: 'ASC' } }),
+        appointment: (await tableRepository(db, 'appointments').find({ select: ['id', 'appointment_at', 'status', 'reason', 'contact_number'], where: { service_request_id: id } }))[0] || null,
       };
       if (staff) {
-        result.fees = await db('SELECT code,description,amount,source,fee_type FROM service_fees WHERE service_id=? AND revision=? ORDER BY code',[request.service_id,request.configuration_revision]);
+        result.fees = await tableRepository(db, 'service_fees').find({ select: ['code', 'description', 'amount', 'source', 'fee_type'], where: { service_id: request.service_id, revision: request.configuration_revision }, order: { code: 'ASC' } });
         const names = await this.staffIdentities([request.assigned_user_id]);
         result.assigned_user_name = names.get(request.assigned_user_id) || null;
-        const [applicant] = await db(
-          "SELECT name,email FROM portal_users WHERE id=?",
-          [request.applicant_user_id],
-        );
+        const [applicant] = await tableRepository(db, 'portal_users').find({ select: ['name', 'email'], where: { id: request.applicant_user_id } });
         result.applicant = applicant;
-        result.actions = await db(
-          "SELECT * FROM request_actions WHERE request_id=? ORDER BY created_at",
-          [id],
-        );
-        result.steps = await db(
-          "SELECT * FROM service_workflow_steps WHERE workflow_id=? ORDER BY display_order",
-          [request.workflow_id],
-        );
-        result.assignments = await db(
-          "SELECT * FROM request_assignments WHERE request_id=? ORDER BY created_at",
-          [id],
-        );
+        result.actions = await tableRepository(db, 'request_actions').find({ select: '*', where: { request_id: id }, order: { created_at: 'ASC' } });
+        result.steps = await tableRepository(db, 'service_workflow_steps').find({ select: '*', where: { workflow_id: request.workflow_id }, order: { display_order: 'ASC' } });
+        result.assignments = await tableRepository(db, 'request_assignments').find({ select: '*', where: { request_id: id }, order: { created_at: 'ASC' } });
         const actors=await this.staffIdentities([...result.history.map(event=>event.actor_user_id),...result.actions.map(event=>event.actor_user_id)]);
         result.history.forEach(event=>{event.staff_label=actors.get(event.actor_user_id) || 'Applicant';});
         result.actions.forEach(event=>{event.staff_label=actors.get(event.actor_user_id) || 'Applicant';});
@@ -1149,18 +910,12 @@ export class EserviceEngine {
             correlation,
           );
         if (operation === "assign") {
-          let [member] = await db(
-            "SELECT * FROM eservice_department_members WHERE user_id=? AND department_id=?",
-            [text(data.assigned_user_id, 200), request.department_id],
-          );
+          let [member] = await tableRepository(db, 'eservice_department_members').find({ select: '*', where: { user_id: text(data.assigned_user_id, 200), department_id: request.department_id } });
           if (!member && ['admin', 'super_admin'].includes(actor.role)) {
-            const [candidate] = await (await getCmsPool()).execute(
-              "SELECT u.id FROM users u JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=? AND u.role IN ('staff','it_support','content_manager','admin','super_admin') AND lower(p.employment_status)='active'",
-              [text(data.assigned_user_id, 200)],
-            );
+            const candidate = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: [sqlText`u.id=${text(data.assigned_user_id, 200)}`, sqlText`u.role IN ('staff','it_support','content_manager','admin','super_admin')`, sqlText`lower(p.employment_status)='active'`] });
             if (candidate) {
-              await db('INSERT INTO eservice_department_members(user_id,department_id) VALUES(?,?) ON CONFLICT(user_id,department_id) DO NOTHING', [candidate.id, request.department_id]);
-              [member] = await db('SELECT * FROM eservice_department_members WHERE user_id=? AND department_id=?', [candidate.id, request.department_id]);
+              await tableRepository(db, 'eservice_department_members').insert({ user_id: candidate.id, department_id: request.department_id }, { conflict: ['user_id', 'department_id'] });
+              [member] = await tableRepository(db, 'eservice_department_members').find({ select: '*', where: { user_id: candidate.id, department_id: request.department_id } });
             }
           }
           if (!member) fail("Choose a staff member in this department.");
@@ -1169,14 +924,8 @@ export class EserviceEngine {
           await this.authorize({ ...assignee,kind:'cms' },'requests.department.view',request);
           if (request.assigned_user_id === member.user_id) fail('This request is already assigned to that staff member.',409);
           await createStaffNotification(db,{userId:member.user_id,eventKey:`eservice:${id}:assigned:${request.version}`,title:'Request assigned to you',message:`${request.request_number} is ready for your department to process.`,requestId:id});
-          await db(
-            "INSERT INTO request_assignments(request_id,assigned_user_id,assigned_by) VALUES(?,?,?)",
-            [id, data.assigned_user_id, actor.id],
-          );
-          await db(
-            "UPDATE service_requests SET assigned_user_id=? WHERE id=?",
-            [data.assigned_user_id, id],
-          );
+          await tableRepository(db, 'request_assignments').insert({ request_id: id, assigned_user_id: data.assigned_user_id, assigned_by: actor.id });
+          await tableRepository(db, 'service_requests').update({ id }, { assigned_user_id: data.assigned_user_id });
         }
         if (operation === "note" || operation === "information") {
           const message = text(data.message);
@@ -1185,17 +934,11 @@ export class EserviceEngine {
             operation === "information" ? "APPLICANT" : data.visibility;
           if (!["INTERNAL", "APPLICANT"].includes(visibility))
             fail("Choose note visibility.");
-          await db(
-            "INSERT INTO request_notes(request_id,actor_user_id,visibility,message) VALUES(?,?,?,?)",
-            [id, actor.id, visibility, message],
-          );
+          await tableRepository(db, 'request_notes').insert({ request_id: id, actor_user_id: actor.id, visibility, message });
           if (operation === "information") {
             if (data.due_at && !Number.isFinite(Date.parse(data.due_at)))
               fail("Choose a valid due date.");
-            await db(
-              "UPDATE service_requests SET resume_status=?,due_at=? WHERE id=?",
-              [request.status, data.due_at || null, id],
-            );
+            await tableRepository(db, 'service_requests').update({ id }, { resume_status: request.status, due_at: data.due_at || null });
             const updated = await this.change(
               db,
               actor,
@@ -1230,33 +973,19 @@ export class EserviceEngine {
           const reason = text(data.reason || "");
           if (data.status !== "ACCEPTED" && !reason)
             fail("Enter the reason for replacement or rejection.");
-          const [document] = await db(
-            "UPDATE request_documents SET status=?,reviewed_by=?,reviewed_at=now(),review_reason=? WHERE id=? AND request_id=? AND NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=request_documents.id) RETURNING id",
-            [data.status, actor.id, reason, uuid(data.document_id), id],
-          );
+          const [document] = await tableRepository(db, 'request_documents').update([{ id: uuid(data.document_id), request_id: id }, sqlText`NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=request_documents.id)`], { status: data.status, reviewed_by: actor.id, reviewed_at: sqlNow, review_reason: reason }, { returning: ['id'] });
           if (!document) fail("Current document not found.", 404);
-          await db(
-            "INSERT INTO request_actions(request_id,actor_user_id,action,metadata) VALUES(?,?,?,?::jsonb)",
-            [
-              id,
-              actor.id,
-              "document.reviewed",
-              JSON.stringify({
+          await tableRepository(db, 'request_actions').insert({ request_id: id, actor_user_id: actor.id, action: "document.reviewed", metadata: JSON.stringify({
                 document_id: document.id,
                 status: data.status,
                 reason,
-              }),
-            ],
-          );
+              }) });
         }
         if (operation === "assessment") {
           if (request.status !== "FOR_ASSESSMENT")
             fail("Send the request for assessment first.", 409);
-          let fees = await db(
-            "SELECT * FROM service_fees WHERE service_id=? AND revision=?",
-            [request.service_id, request.configuration_revision],
-          );
-          if ((await db('SELECT 1 FROM request_business_billing WHERE request_id=?',[id])).length) {
+          let fees = await tableRepository(db, 'service_fees').find({ select: '*', where: { service_id: request.service_id, revision: request.configuration_revision } });
+          if ((await tableRepository(db, 'request_business_billing').find({ select: [sqlText`1`], where: { request_id: id } })).length) {
             if (!Array.isArray(data.fee_codes) || !data.fee_codes.length || data.fee_codes.some(code=>!fees.some(fee=>fee.code===code))) fail('Select the configured charges that apply to this business.');
             fees=fees.filter(fee=>data.fee_codes.includes(fee.code));
           }
@@ -1264,23 +993,9 @@ export class EserviceEngine {
           const total = totalFees(fees);
           if (cents(total) === 0n)
             fail("A payment order must have a positive amount.");
-          const [order] = await db(
-            "INSERT INTO payment_orders(order_number,request_id,user_id,department_id,amount,assessed_by,expires_at,billing_period) VALUES('PO-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_order_reference')::text,6,'0'),?,?,?,?,?,?,?) RETURNING *",
-            [
-              id,
-              request.applicant_user_id,
-              request.department_id,
-              total,
-              actor.id,
-              data.due_at ? (() => { if (!Number.isFinite(Date.parse(data.due_at)) || Date.parse(data.due_at)<=Date.now()) fail('Choose a future assessment due date.'); return data.due_at; })() : null,
-              text(data.billing_period || '',100),
-            ],
-          );
+          const [order] = await tableRepository(db, 'payment_orders').insert({ order_number: sqlText`'PO-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_order_reference')::text,6,'0')`, request_id: id, user_id: request.applicant_user_id, department_id: request.department_id, amount: total, assessed_by: actor.id, expires_at: data.due_at ? (() => { if (!Number.isFinite(Date.parse(data.due_at)) || Date.parse(data.due_at)<=Date.now()) fail('Choose a future assessment due date.'); return data.due_at; })() : null, billing_period: text(data.billing_period || '',100) }, { returning: '*' });
           for (const fee of fees)
-            await db(
-              "INSERT INTO payment_order_items(payment_order_id,fee_code,description,amount,source,fee_type) VALUES(?,?,?,?,?,?)",
-              [order.id, fee.code, fee.description, fee.amount, fee.source,fee.fee_type],
-            );
+            await tableRepository(db, 'payment_order_items').insert({ payment_order_id: order.id, fee_code: fee.code, description: fee.description, amount: fee.amount, source: fee.source, fee_type: fee.fee_type });
           await this.audit(
             db,
             actor,
@@ -1314,28 +1029,20 @@ export class EserviceEngine {
           correlation,
         );
         return (
-          await db(
-            "UPDATE service_requests SET version=version+1,updated_at=now() WHERE id=? RETURNING *",
-            [id],
-          )
+          await tableRepository(db, 'service_requests').update({ id }, { version: sqlIncrement(1), updated_at: sqlNow }, { returning: '*' })
         )[0];
       },
     );
   }
   async order(actor, id, staff = false) {
     uuid(id);
-    const [order] = await this.read("SELECT o.*,COALESCE(NULLIF(o.billing_period,''),s.period) AS billing_period,COALESCE(o.expires_at,s.due_at) AS expires_at FROM payment_orders o LEFT JOIN billing_statements s ON s.id=o.statement_id WHERE o.id=?", [
-      id,
-    ]);
+    const [order] = await tableRepository(this, 'payment_orders').find({ as: 'o', select: [sqlText`o.*`, sqlText`COALESCE(NULLIF(o.billing_period,''),s.period) AS billing_period`, sqlText`COALESCE(o.expires_at,s.due_at) AS expires_at`], join: [{ left: 'billing_statements', as: 's', on: sqlText`s.id=o.statement_id` }], where: sqlText`o.id=${id}` });
     if (!order) fail("Payment order not found.", 404);
     if (staff) {
       await this.authorize(actor, "payments.view", order);
       if (!['admin', 'super_admin'].includes(actor.role) &&
         !(
-          await this.read(
-            "SELECT 1 FROM eservice_department_members WHERE user_id=? AND department_id=?",
-            [actor.id, order.department_id],
-          )
+          await tableRepository(this, 'eservice_department_members').find({ select: [sqlText`1`], where: { user_id: actor.id, department_id: order.department_id } })
         ).length
       )
         fail("This order belongs to another department.", 403);
@@ -1343,24 +1050,12 @@ export class EserviceEngine {
       fail("Payment order not found.", 404);
     return {
       ...order,
-      items: await this.read(
-        "SELECT * FROM payment_order_items WHERE payment_order_id=?",
-        [id],
-      ),
-      payments: await this.read(
-        "SELECT id,payment_reference,amount,method,status,provider_reference,paid_at,verified_at FROM payments WHERE payment_order_id=?",
-        [id],
-      ),
-      attempts: await this.read('SELECT id,reference,method,payer_reference,amount,status,payment_id,created_at,resolved_at,reason FROM payment_attempts WHERE payment_order_id=? ORDER BY created_at DESC',[id]),
-      gateway_pending: (await this.read("SELECT 1 FROM payment_gateway_checkouts WHERE payment_order_id=? AND status='PENDING'",[id])).length>0,
-      receipts: await this.read(
-        "SELECT r.* FROM payment_receipts r JOIN payments p ON p.id=r.payment_id WHERE p.payment_order_id=?",
-        [id],
-      ),
-      adjustments: await this.read(
-        "SELECT a.id,a.payment_id,a.kind,a.created_at FROM payment_adjustments a JOIN payments p ON p.id=a.payment_id WHERE p.payment_order_id=?",
-        [id],
-      ),
+      items: await tableRepository(this, 'payment_order_items').find({ select: '*', where: { payment_order_id: id } }),
+      payments: await tableRepository(this, 'payments').find({ select: ['id', 'payment_reference', 'amount', 'method', 'status', 'provider_reference', 'paid_at', 'verified_at'], where: { payment_order_id: id } }),
+      attempts: await tableRepository(this, 'payment_attempts').find({ select: ['id', 'reference', 'method', 'payer_reference', 'amount', 'status', 'payment_id', 'created_at', 'resolved_at', 'reason'], where: { payment_order_id: id }, order: { created_at: 'DESC' } }),
+      gateway_pending: (await tableRepository(this, 'payment_gateway_checkouts').find({ select: [sqlText`1`], where: { payment_order_id: id, status: 'PENDING' } })).length>0,
+      receipts: await tableRepository(this, 'payment_receipts').find({ as: 'r', select: [sqlText`r.*`], join: [{ inner: 'payments', as: 'p', on: sqlText`p.id=r.payment_id` }], where: sqlText`p.payment_order_id=${id}` }),
+      adjustments: await tableRepository(this, 'payment_adjustments').find({ as: 'a', select: [sqlText`a.id`, sqlText`a.payment_id`, sqlText`a.kind`, sqlText`a.created_at`], join: [{ inner: 'payments', as: 'p', on: sqlText`p.id=a.payment_id` }], where: sqlText`p.payment_order_id=${id}` }),
       online_available: false,
     };
   }
@@ -1378,22 +1073,16 @@ export class EserviceEngine {
       key,
       data,
       async (db) => {
-        const [order] = await db(
-          "SELECT * FROM payment_orders WHERE id=? FOR UPDATE",
-          [id],
-        );
+        const [order] = await tableRepository(db, 'payment_orders').find({ select: '*', where: { id }, lock: true });
         if (!order) fail("Payment order not found.", 404);
         await this.authorize(actor, "payments.verify", order);
         if (
           !(
-            await db(
-              "SELECT 1 FROM eservice_department_members WHERE user_id=? AND department_id=?",
-              [actor.id, order.department_id],
-            )
+            await tableRepository(db, 'eservice_department_members').find({ select: [sqlText`1`], where: { user_id: actor.id, department_id: order.department_id } })
           ).length
         )
           fail("Department access required.", 403);
-        const [requestConfig] = await db('SELECT r.* FROM service_requests r LEFT JOIN request_business_billing x ON x.request_id=r.id WHERE r.id=? OR x.selected_order_id=?',[order.request_id,id]);
+        const [requestConfig] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`r.*`], join: [{ left: 'request_business_billing', as: 'x', on: sqlText`x.request_id=r.id` }], where: sqlText`r.id=${order.request_id} OR x.selected_order_id=${id}` });
         if (requestConfig && requestConfig.status!=='AWAITING_PAYMENT') fail('This transaction is not awaiting payment.',409);
         if (
           requestConfig?.settings_snapshot?.separation_of_duties !== false &&
@@ -1410,10 +1099,7 @@ export class EserviceEngine {
           fail("This order is not available for payment.", 409);
         const amount = cents(data.amount);
         if (amount <= 0n) fail("Enter a positive payment amount.");
-        const [balance] = await db(
-          "SELECT COALESCE(sum(p.amount),0)::text AS paid FROM payments p WHERE p.payment_order_id=? AND p.status=? AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)",
-          [id, "CONFIRMED"],
-        );
+        const [balance] = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`COALESCE(sum(p.amount),0)::text AS paid`], where: [sqlText`p.payment_order_id=${id}`, sqlText`p.status=${"CONFIRMED"}`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`] });
         const paid = cents(balance.paid) + amount;
         if (paid > cents(order.amount))
           fail("Payment exceeds the outstanding amount.");
@@ -1421,42 +1107,21 @@ export class EserviceEngine {
         if (!reference)
           fail("Enter the authorized cashier transaction reference.");
         const paymentId = crypto.randomUUID();
-        const [attempt] = await db("SELECT * FROM payment_attempts WHERE payment_order_id=? AND status='PENDING' FOR UPDATE",[id]);
-        const [checkout] = await db("SELECT * FROM payment_gateway_checkouts WHERE payment_order_id=? AND status='PENDING' FOR UPDATE",[id]);
+        const [attempt] = await tableRepository(db, 'payment_attempts').find({ select: '*', where: { payment_order_id: id, status: 'PENDING' }, lock: true });
+        const [checkout] = await tableRepository(db, 'payment_gateway_checkouts').find({ select: '*', where: { payment_order_id: id, status: 'PENDING' }, lock: true });
         if (checkout && (!verifiedProvider || checkout.provider!==verifiedProvider || cents(checkout.amount)!==amount)) fail('Reconcile the pending gateway checkout before recording a different payment.',409);
-        if (verifiedProvider && requestConfig && (await db('SELECT 1 FROM request_business_billing WHERE request_id=?',[requestConfig.id])).length && !checkout) fail('A matching gateway checkout is required.',409);
+        if (verifiedProvider && requestConfig && (await tableRepository(db, 'request_business_billing').find({ select: [sqlText`1`], where: { request_id: requestConfig.id } })).length && !checkout) fail('A matching gateway checkout is required.',409);
         if (attempt && (!data.attempt_id || data.attempt_id !== attempt.id || cents(attempt.amount) !== amount || attempt.payer_reference !== reference)) fail('Verify the pending payment submission using its exact amount and reference.',409);
         if (data.attempt_id && !attempt) fail('Payment submission was already processed.',409);
-        await db(
-          "INSERT INTO payments(id,user_id,payment_order_id,amount,method,status,provider,provider_reference,currency,paid_at,verified_at,verified_by,created_at) VALUES(?,?,?,?,?,'CONFIRMED',?,?,'PHP',now(),now(),?,now())",
-          [
-            paymentId,
-            order.user_id,
-            id,
-            decimal(amount),
-            verifiedProvider ? "ONLINE" : attempt?.method || "CASH",
-            verifiedProvider || "MANUAL",
-            reference,
-            actor.id,
-          ],
-        );
-        if (attempt) await db("UPDATE payment_attempts SET status='VERIFIED',payment_id=?,resolved_at=now(),resolved_by=? WHERE id=?",[paymentId,actor.id,attempt.id]);
-        if (checkout) await db("UPDATE payment_gateway_checkouts SET status='CONFIRMED',payment_id=? WHERE id=?",[paymentId,checkout.id]);
-        await db(
-          "INSERT INTO payment_allocations(payment_id,payment_order_id,amount) VALUES(?,?,?)",
-          [paymentId, id, decimal(amount)],
-        );
-        await db(
-          "INSERT INTO payment_receipts(payment_id,kind) VALUES(?,'CONFIRMATION')",
-          [paymentId],
-        );
+        await tableRepository(db, 'payments').insert({ id: paymentId, user_id: order.user_id, payment_order_id: id, amount: decimal(amount), method: verifiedProvider ? "ONLINE" : attempt?.method || "CASH", status: 'CONFIRMED', provider: verifiedProvider || "MANUAL", provider_reference: reference, currency: 'PHP', paid_at: sqlNow, verified_at: sqlNow, verified_by: actor.id, created_at: sqlNow });
+        if (attempt) await tableRepository(db, 'payment_attempts').update({ id: attempt.id }, { status: 'VERIFIED', payment_id: paymentId, resolved_at: sqlNow, resolved_by: actor.id });
+        if (checkout) await tableRepository(db, 'payment_gateway_checkouts').update({ id: checkout.id }, { status: 'CONFIRMED', payment_id: paymentId });
+        await tableRepository(db, 'payment_allocations').insert({ payment_id: paymentId, payment_order_id: id, amount: decimal(amount) });
+        await tableRepository(db, 'payment_receipts').insert({ payment_id: paymentId, kind: 'CONFIRMATION' });
         const status = paid === cents(order.amount) ? "PAID" : "PARTIALLY_PAID";
-        await db("UPDATE payment_orders SET status=? WHERE id=?", [status, id]);
+        await tableRepository(db, 'payment_orders').update({ id }, { status });
         if (requestConfig && status === "PAID") {
-          const [request] = await db(
-            "SELECT * FROM service_requests WHERE id=? FOR UPDATE",
-            [requestConfig.id],
-          );
+          const [request] = await tableRepository(db, 'service_requests').find({ select: '*', where: { id: requestConfig.id }, lock: true });
           await this.change(
             db,
             actor,
@@ -1486,22 +1151,13 @@ export class EserviceEngine {
       key,
       data,
       async (db) => {
-        const [payment] = await db(
-          "SELECT * FROM payments WHERE id=? AND payment_order_id IS NOT NULL",
-          [paymentId],
-        );
+        const [payment] = await tableRepository(db, 'payments').find({ select: '*', where: { id: paymentId, payment_order_id: sqlNotNull } });
         if (!payment) fail("Payment not found.", 404);
-        const [order] = await db(
-          "SELECT * FROM payment_orders WHERE id=? FOR UPDATE",
-          [payment.payment_order_id],
-        );
+        const [order] = await tableRepository(db, 'payment_orders').find({ select: '*', where: { id: payment.payment_order_id }, lock: true });
         await this.authorize(actor, "payments.reverse", order);
         if (
           !(
-            await db(
-              "SELECT 1 FROM eservice_department_members WHERE user_id=? AND department_id=?",
-              [actor.id, order.department_id],
-            )
+            await tableRepository(db, 'eservice_department_members').find({ select: [sqlText`1`], where: { user_id: actor.id, department_id: order.department_id } })
           ).length
         )
           fail("Department access required.", 403);
@@ -1512,7 +1168,7 @@ export class EserviceEngine {
           );
         const reason = text(data.reason);
         if (!reason) fail("Enter a reversal reason.");
-        const [linkedRequest] = await db('SELECT r.* FROM service_requests r LEFT JOIN request_business_billing x ON x.request_id=r.id WHERE r.id=? OR x.selected_order_id=? FOR UPDATE OF r',[order.request_id,order.id]);
+        const [linkedRequest] = await tableRepository(db, 'service_requests').find({ as: 'r', select: [sqlText`r.*`], join: [{ left: 'request_business_billing', as: 'x', on: sqlText`x.request_id=r.id` }], where: sqlText`r.id=${order.request_id} OR x.selected_order_id=${order.id}`, lock: { of: 'r' } });
         if (linkedRequest) {
           const request = linkedRequest;
           if (!["AWAITING_PAYMENT", "PAID"].includes(request.status))
@@ -1531,19 +1187,10 @@ export class EserviceEngine {
               { payment: true },
             );
         }
-        await db(
-          "INSERT INTO payment_adjustments(payment_id,kind,reason,actor_id) VALUES(?,'REVERSAL',?,?)",
-          [payment.id, reason, actor.id],
-        );
-        const [sum] = await db(
-          "SELECT COALESCE(sum(p.amount),0)::text AS paid FROM payments p WHERE payment_order_id=? AND status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)",
-          [order.id],
-        );
+        await tableRepository(db, 'payment_adjustments').insert({ payment_id: payment.id, kind: 'REVERSAL', reason, actor_id: actor.id });
+        const [sum] = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`COALESCE(sum(p.amount),0)::text AS paid`], where: [sqlText`payment_order_id=${order.id}`, sqlText`status='CONFIRMED'`, sqlText`NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)`] });
         const status = cents(sum.paid) > 0n ? "PARTIALLY_PAID" : "UNPAID";
-        await db("UPDATE payment_orders SET status=? WHERE id=?", [
-          status,
-          order.id,
-        ]);
+        await tableRepository(db, 'payment_orders').update({ id: order.id }, { status });
         await this.audit(
           db,
           actor,
@@ -1578,70 +1225,35 @@ export class EserviceEngine {
           fail(
             "Enter the reason for applying the current authorized fee schedule.",
           );
-        const [old] = await db(
-          "SELECT * FROM payment_orders WHERE request_id=? AND status NOT IN ('CANCELLED','EXPIRED') FOR UPDATE",
-          [id],
-        );
-        if (old && (await db("SELECT 1 FROM payment_attempts WHERE payment_order_id=? AND status='PENDING'",[old.id])).length) fail('Resolve pending payment verification before replacing the assessment.',409);
-        if (old && (await db("SELECT 1 FROM payment_gateway_checkouts WHERE payment_order_id=? AND status='PENDING'",[old.id])).length) fail('Reconcile the online checkout before replacing the assessment.',409);
+        const [old] = await tableRepository(db, 'payment_orders').find({ select: '*', where: [{ request_id: id }, sqlText`status NOT IN ('CANCELLED','EXPIRED')`], lock: true });
+        if (old && (await tableRepository(db, 'payment_attempts').find({ select: [sqlText`1`], where: { payment_order_id: old.id, status: 'PENDING' } })).length) fail('Resolve pending payment verification before replacing the assessment.',409);
+        if (old && (await tableRepository(db, 'payment_gateway_checkouts').find({ select: [sqlText`1`], where: { payment_order_id: old.id, status: 'PENDING' } })).length) fail('Reconcile the online checkout before replacing the assessment.',409);
         if (
           !old ||
           (
-            await db("SELECT 1 FROM payments WHERE payment_order_id=?", [
-              old.id,
-            ])
+            await tableRepository(db, 'payments').find({ select: [sqlText`1`], where: { payment_order_id: old.id } })
           ).length
         )
           fail(
             "Resolve recorded payments before replacing the assessment.",
             409,
           );
-        const [service] = await db("SELECT version FROM services WHERE id=?", [
-          request.service_id,
-        ]);
-        const fees = await db(
-          "SELECT * FROM service_fees WHERE service_id=? AND revision=?",
-          [request.service_id, service.version],
-        );
+        const [service] = await tableRepository(db, 'services').find({ select: ['version'], where: { id: request.service_id } });
+        const fees = await tableRepository(db, 'service_fees').find({ select: '*', where: { service_id: request.service_id, revision: service.version } });
         if (!fees.length) fail("No current authorized fees are configured.");
         const total = totalFees(fees);
         if (cents(total) <= 0n) fail("Configure a positive assessment.");
-        await db("UPDATE payment_orders SET status='CANCELLED' WHERE id=?", [
-          old.id,
-        ]);
-        const [order] = await db(
-          "INSERT INTO payment_orders(order_number,request_id,user_id,department_id,amount,assessed_by) VALUES('PO-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_order_reference')::text,6,'0'),?,?,?,?,?) RETURNING *",
-          [
-            id,
-            request.applicant_user_id,
-            request.department_id,
-            total,
-            actor.id,
-          ],
-        );
+        await tableRepository(db, 'payment_orders').update({ id: old.id }, { status: 'CANCELLED' });
+        const [order] = await tableRepository(db, 'payment_orders').insert({ order_number: sqlText`'PO-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_order_reference')::text,6,'0')`, request_id: id, user_id: request.applicant_user_id, department_id: request.department_id, amount: total, assessed_by: actor.id }, { returning: '*' });
         for (const fee of fees)
-          await db(
-            "INSERT INTO payment_order_items(payment_order_id,fee_code,description,amount,source,fee_type) VALUES(?,?,?,?,?,?)",
-            [order.id, fee.code, fee.description, fee.amount, fee.source,fee.fee_type],
-          );
-        await db(
-          "INSERT INTO request_actions(request_id,actor_user_id,action,metadata) VALUES(?,?,?,?::jsonb)",
-          [
-            id,
-            actor.id,
-            "assessment.adjusted",
-            JSON.stringify({
+          await tableRepository(db, 'payment_order_items').insert({ payment_order_id: order.id, fee_code: fee.code, description: fee.description, amount: fee.amount, source: fee.source, fee_type: fee.fee_type });
+        await tableRepository(db, 'request_actions').insert({ request_id: id, actor_user_id: actor.id, action: "assessment.adjusted", metadata: JSON.stringify({
               previous_order: old.id,
               order_id: order.id,
               fee_revision: service.version,
               reason,
-            }),
-          ],
-        );
-        await db(
-          "UPDATE service_requests SET version=version+1,updated_at=now() WHERE id=?",
-          [id],
-        );
+            }) });
+        await tableRepository(db, 'service_requests').update({ id }, { version: sqlIncrement(1), updated_at: sqlNow });
         await this.audit(
           db,
           actor,

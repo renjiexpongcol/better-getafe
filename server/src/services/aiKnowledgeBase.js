@@ -1,3 +1,4 @@
+import { sqlIncrement, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { openAiClient } from './openAiClient.js';
 import { getCmsPool } from './database.js';
@@ -67,7 +68,7 @@ function listFrom(value, keys = ['items', 'datasets', 'topics', 'results']) {
 async function searchLivePublicServices(tokens) {
   if (!tokens.length) return [];
   const pool = await getCmsPool();
-  const [policies] = await pool.execute(`SELECT enabled,approved,visibility FROM ai_knowledge_sources WHERE source_key='municipal_services'`);
+  const policies = await tableRepository(pool, 'ai_knowledge_sources').find({ select: ['enabled', 'approved', 'visibility'], where: { source_key: 'municipal_services' } });
   const policy = policies[0];
   if (!policy?.enabled || !policy.approved || policy.visibility !== 'public') return [];
 
@@ -110,7 +111,7 @@ async function sourceRecords(sourceKey, recordId = null) {
     let articles;
     if (recordId && recordId !== '*') {
       const pool = await getCmsPool();
-      const [rows] = await pool.execute('SELECT id,title,slug,excerpt,content,content_type,status,published_at FROM news WHERE id=?', [recordId]);
+      const rows = await tableRepository(pool, 'news').find({ select: ['id', 'title', 'slug', 'excerpt', 'content', 'content_type', 'status', 'published_at'], where: { id: recordId } });
       articles = rows;
     } else articles = await getNewsArticles();
     for (const item of articles) {
@@ -220,10 +221,10 @@ async function makeEmbeddings(texts) {
 
 async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = crypto.randomUUID() } = {}) {
   const pool = await getCmsPool();
-  const [policyRows] = await pool.execute('SELECT enabled, approved, visibility FROM ai_knowledge_sources WHERE source_key=?', [sourceKey]);
+  const policyRows = await tableRepository(pool, 'ai_knowledge_sources').find({ select: ['enabled', 'approved', 'visibility'], where: { source_key: sourceKey } });
   const policy = policyRows[0];
   if (!policy?.enabled || !policy.approved || policy.visibility !== 'public') {
-    await pool.execute('DELETE FROM ai_knowledge_documents WHERE source_key=?', [sourceKey]);
+    await tableRepository(pool, 'ai_knowledge_documents').delete({ source_key: sourceKey });
     return { indexed: 0, removed: true };
   }
   let pieces = records.flatMap(record => chunkText(record.content).map((content, chunkIndex) => ({ ...record, content, chunkIndex, contentHash: crypto.createHash('sha256').update(record.content).digest('hex') })));
@@ -231,8 +232,7 @@ async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = c
   let useVector = false;
   try { useVector = await vectorAvailable(); } catch { useVector = false; }
   if (!rebuild && records.length) {
-    const [existing] = await pool.execute(`SELECT source_record_id,chunk_index,content_hash,title,source_url,indexing_status,embedding_model_version
-      FROM ai_knowledge_documents WHERE source_key=? AND source_record_id=ANY(?::text[])`, [sourceKey, records.map(row => row.sourceRecordId)]);
+    const existing = await tableRepository(pool, 'ai_knowledge_documents').find({ select: ['source_record_id', 'chunk_index', 'content_hash', 'title', 'source_url', 'indexing_status', 'embedding_model_version'], where: [{ source_key: sourceKey }, sqlText`source_record_id=ANY(${records.map(row => row.sourceRecordId)}::text[])`] });
     const unchanged = new Set(records.filter(record => {
       const prior = existing.filter(row => row.source_record_id === record.sourceRecordId);
       const next = pieces.filter(piece => piece.sourceRecordId === record.sourceRecordId);
@@ -248,11 +248,11 @@ async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = c
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    if (rebuild) await connection.execute('DELETE FROM ai_knowledge_documents WHERE source_key=?', [sourceKey]);
+    if (rebuild) await tableRepository(connection, 'ai_knowledge_documents').delete({ source_key: sourceKey });
     for (const record of records) {
-      const [priorChunks] = await connection.execute('SELECT id, chunk_index FROM ai_knowledge_documents WHERE source_key=? AND source_record_id=?', [sourceKey, record.sourceRecordId]);
+      const priorChunks = await tableRepository(connection, 'ai_knowledge_documents').find({ select: ['id', 'chunk_index'], where: { source_key: sourceKey, source_record_id: record.sourceRecordId } });
       const nextChunks = new Set(chunkText(record.content).map((_, index) => index));
-      for (const old of priorChunks) if (!nextChunks.has(Number(old.chunk_index))) await connection.execute('DELETE FROM ai_knowledge_documents WHERE id=?', [old.id]);
+      for (const old of priorChunks) if (!nextChunks.has(Number(old.chunk_index))) await tableRepository(connection, 'ai_knowledge_documents').delete({ id: old.id });
     }
     for (let index = 0; index < pieces.length; index++) {
       const piece = pieces[index];
@@ -275,7 +275,7 @@ async function processJob(job) {
   }
   const current = await sourceRecords(job.source_key, job.source_record_id);
   if (!current.length) {
-    await (await getCmsPool()).execute('DELETE FROM ai_knowledge_documents WHERE source_key=? AND source_record_id=?', [job.source_key, job.source_record_id]);
+    await tableRepository(await getCmsPool(), 'ai_knowledge_documents').delete({ source_key: job.source_key, source_record_id: job.source_record_id });
     return { removed: true };
   }
   return indexRecords(job.source_key, current);
@@ -284,25 +284,25 @@ async function processJob(job) {
 export async function processAiKnowledgeJobs(limit = 3) {
   if(!await recoveryJobsAllowed())return 0;
   const pool = await getCmsPool();
-  await pool.execute(`UPDATE ai_knowledge_jobs SET status='pending',last_error='Recovered an interrupted indexing job.',started_at=NULL WHERE status='processing' AND started_at < CURRENT_TIMESTAMP - INTERVAL '10 minutes'`);
+  await tableRepository(pool, 'ai_knowledge_jobs').update([{ status: 'processing' }, sqlText`started_at < CURRENT_TIMESTAMP - INTERVAL '10 minutes'`], { status: 'pending', last_error: 'Recovered an interrupted indexing job.', started_at: null });
   const connection = await pool.getConnection();
   let jobs = [];
   try {
     await connection.beginTransaction();
-    const [rows] = await connection.execute(`SELECT id,source_key,source_record_id,operation,attempts,requested_by FROM ai_knowledge_jobs WHERE status='pending' ORDER BY requested_at,id LIMIT ? FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(10, Number(limit) || 3))]);
+    const rows = await tableRepository(connection, 'ai_knowledge_jobs').find({ select: ['id', 'source_key', 'source_record_id', 'operation', 'attempts', 'requested_by'], where: { status: 'pending' }, order: { requested_at: 'ASC', id: 'ASC' }, take: Math.max(1, Math.min(10, Number(limit) || 3)), lock: 'skip' });
     jobs = rows;
-    for (const job of jobs) await connection.execute(`UPDATE ai_knowledge_jobs SET status='processing',attempts=attempts+1,started_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=?`, [job.id]);
+    for (const job of jobs) await tableRepository(connection, 'ai_knowledge_jobs').update({ id: job.id }, { status: 'processing', attempts: sqlIncrement(1), started_at: sqlNow, last_error: null });
     await connection.commit();
   } catch (error) { await connection.rollback().catch(() => {}); throw error; }
   finally { connection.release(); }
   for (const job of jobs) {
     try {
       await processJob(job);
-      await pool.execute(`UPDATE ai_knowledge_jobs SET status='completed',completed_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=?`, [job.id]);
+      await tableRepository(pool, 'ai_knowledge_jobs').update({ id: job.id }, { status: 'completed', completed_at: sqlNow, last_error: null });
     } catch (error) {
       const attempts = Number(job.attempts || 0) + 1;
       const reason = dependencyReason(error);
-      await pool.execute(`UPDATE ai_knowledge_jobs SET status=?,last_error=?,completed_at=CASE WHEN ? >= 3 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?`, [attempts >= 3 ? 'failed' : 'pending', reason.slice(0, 240), attempts, job.id]);
+      await tableRepository(pool, 'ai_knowledge_jobs').update({ id: job.id }, { status: attempts >= 3 ? 'failed' : 'pending', last_error: reason.slice(0, 240), completed_at: sqlText`CASE WHEN ${attempts} >= 3 THEN CURRENT_TIMESTAMP ELSE NULL END` });
       console.error(JSON.stringify({ event: 'ai_knowledge_job_failed', pid: process.pid, job_id: job.id, source_key: job.source_key, attempts, code: workerFailureCode(error), reason }));
     }
   }
@@ -392,7 +392,7 @@ export async function stopAiKnowledgeWorker() {
 export async function queueKnowledgeSourceRebuild(sourceKeys, requestedBy = null) {
   const pool = await getCmsPool();
   const keys = [...new Set(sourceKeys)].filter(key => Object.hasOwn(SOURCE_LABELS, key));
-  for (const sourceKey of keys) await pool.execute(`INSERT INTO ai_knowledge_jobs (source_key,source_record_id,operation,status,requested_by) VALUES (?, '*','rebuild','pending',?) ON CONFLICT (source_key,source_record_id) WHERE status IN ('pending','processing') DO NOTHING`, [sourceKey, requestedBy]);
+  for (const sourceKey of keys) await tableRepository(pool, 'ai_knowledge_jobs').insert({ source_key: sourceKey, source_record_id: '*', operation: 'rebuild', status: 'pending', requested_by: requestedBy }, { conflict: ['source_key', 'source_record_id'], conflictWhere: sqlText`status IN ('pending','processing')` });
   if (keys.length && process.env.VERCEL === '1') {
     const { kickKnowledgeJobs } = await import('./serverlessJobs.js');
     kickKnowledgeJobs();
@@ -405,9 +405,9 @@ export async function queueKnowledgeDocuments(documentIds, requestedBy = null) {
   const ids = [...new Set(documentIds)].slice(0, 100);
   let queued = 0;
   for (const id of ids) {
-    const [rows] = await pool.execute('SELECT source_key,source_record_id FROM ai_knowledge_documents WHERE id=?', [id]);
+    const rows = await tableRepository(pool, 'ai_knowledge_documents').find({ select: ['source_key', 'source_record_id'], where: { id } });
     if (!rows[0]) continue;
-    const [inserted] = await pool.execute(`INSERT INTO ai_knowledge_jobs (source_key,source_record_id,operation,status,requested_by) VALUES (?,?,'sync','pending',?) ON CONFLICT (source_key,source_record_id) WHERE status IN ('pending','processing') DO NOTHING RETURNING id`, [rows[0].source_key, rows[0].source_record_id, requestedBy]);
+    const inserted = await tableRepository(pool, 'ai_knowledge_jobs').insert({ source_key: rows[0].source_key, source_record_id: rows[0].source_record_id, operation: 'sync', status: 'pending', requested_by: requestedBy }, { conflict: ['source_key', 'source_record_id'], conflictWhere: sqlText`status IN ('pending','processing')`, returning: ['id'] });
     if (inserted.length) queued++;
   }
   if (queued && process.env.VERCEL === '1') {
@@ -419,12 +419,12 @@ export async function queueKnowledgeDocuments(documentIds, requestedBy = null) {
 
 export async function knowledgeDashboard({ serverless = process.env.VERCEL === '1' } = {}) {
   const pool = await getCmsPool();
-  const [sources] = await pool.execute(`SELECT s.source_key AS "sourceKey",s.label,s.description,s.source_module AS "sourceModule",s.enabled,s.approved,s.visibility,s.approved_by AS "approvedBy",s.approved_at AS "approvedAt",s.updated_at AS "updatedAt",COUNT(DISTINCT d.source_record_id)::int AS "documentCount" FROM ai_knowledge_sources s LEFT JOIN ai_knowledge_documents d ON d.source_key=s.source_key AND d.indexing_status='indexed' GROUP BY s.source_key ORDER BY s.label`);
-  const [counts] = await pool.execute(`SELECT COUNT(DISTINCT (source_key,source_record_id)) FILTER (WHERE indexing_status='indexed' AND approved AND visibility='public' AND publication_status='published')::int AS "indexedDocuments",COUNT(*) FILTER (WHERE indexing_status='pending')::int AS "pendingDocuments",COUNT(*) FILTER (WHERE indexing_status='failed')::int AS "failedDocuments" FROM ai_knowledge_documents`);
-  const [jobCounts] = await pool.execute(`SELECT COUNT(*) FILTER (WHERE status='pending')::int AS "pendingJobs",COUNT(*) FILTER (WHERE status='processing')::int AS "processingJobs",COUNT(*) FILTER (WHERE status='failed')::int AS "failedJobs",MAX(completed_at) FILTER (WHERE status='completed') AS "lastSuccessfulSync" FROM ai_knowledge_jobs`);
-  const [failures] = await pool.execute(`SELECT id,source_key AS "sourceKey",source_record_id AS "sourceRecordId",attempts,last_error AS "lastError",requested_at AS "requestedAt" FROM ai_knowledge_jobs WHERE status='failed' ORDER BY completed_at DESC NULLS LAST LIMIT 20`);
-  const [documents] = await pool.execute(`SELECT d.id,d.source_key AS "sourceKey",s.label AS "sourceLabel",d.source_record_id AS "sourceRecordId",d.title,d.source_url AS "sourceUrl",d.visibility,d.publication_status AS "publicationStatus",d.approved,d.indexing_status AS "indexingStatus",d.updated_at AS "updatedAt" FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) ORDER BY d.updated_at DESC LIMIT 100`);
-  const [manualDocuments] = await pool.execute(`SELECT id,source_key AS "sourceKey",title,source_url AS "sourceUrl",visibility,publication_status AS "publicationStatus",approved,updated_at AS "updatedAt" FROM ai_knowledge_manual_documents ORDER BY updated_at DESC LIMIT 100`);
+  const sources = await tableRepository(pool, 'ai_knowledge_sources').find({ as: 's', select: [sqlText`s.source_key AS "sourceKey"`, sqlText`s.label`, sqlText`s.description`, sqlText`s.source_module AS "sourceModule"`, sqlText`s.enabled`, sqlText`s.approved`, sqlText`s.visibility`, sqlText`s.approved_by AS "approvedBy"`, sqlText`s.approved_at AS "approvedAt"`, sqlText`s.updated_at AS "updatedAt"`, sqlText`COUNT(DISTINCT d.source_record_id)::int AS "documentCount"`], join: [{ left: 'ai_knowledge_documents', as: 'd', on: sqlText`d.source_key=s.source_key AND d.indexing_status='indexed'` }], group: sqlText`s.source_key`, order: sqlText`s.label` });
+  const counts = await tableRepository(pool, 'ai_knowledge_documents').find({ select: [sqlText`COUNT(DISTINCT (source_key,source_record_id)) FILTER (WHERE indexing_status='indexed' AND approved AND visibility='public' AND publication_status='published')::int AS "indexedDocuments"`, sqlText`COUNT(*) FILTER (WHERE indexing_status='pending')::int AS "pendingDocuments"`, sqlText`COUNT(*) FILTER (WHERE indexing_status='failed')::int AS "failedDocuments"`] });
+  const jobCounts = await tableRepository(pool, 'ai_knowledge_jobs').find({ select: [sqlText`COUNT(*) FILTER (WHERE status='pending')::int AS "pendingJobs"`, sqlText`COUNT(*) FILTER (WHERE status='processing')::int AS "processingJobs"`, sqlText`COUNT(*) FILTER (WHERE status='failed')::int AS "failedJobs"`, sqlText`MAX(completed_at) FILTER (WHERE status='completed') AS "lastSuccessfulSync"`] });
+  const failures = await tableRepository(pool, 'ai_knowledge_jobs').find({ select: ['id', sqlText`source_key AS "sourceKey"`, sqlText`source_record_id AS "sourceRecordId"`, 'attempts', sqlText`last_error AS "lastError"`, sqlText`requested_at AS "requestedAt"`], where: { status: 'failed' }, order: sqlText`completed_at DESC NULLS LAST`, take: 20 });
+  const documents = await tableRepository(pool, 'ai_knowledge_documents').find({ as: 'd', select: [sqlText`d.id`, sqlText`d.source_key AS "sourceKey"`, sqlText`s.label AS "sourceLabel"`, sqlText`d.source_record_id AS "sourceRecordId"`, sqlText`d.title`, sqlText`d.source_url AS "sourceUrl"`, sqlText`d.visibility`, sqlText`d.publication_status AS "publicationStatus"`, sqlText`d.approved`, sqlText`d.indexing_status AS "indexingStatus"`, sqlText`d.updated_at AS "updatedAt"`], join: [{ inner: 'ai_knowledge_sources', as: 's', on: sqlText`d.source_key = s.source_key` }], order: sqlText`d.updated_at DESC`, take: 100 });
+  const manualDocuments = await tableRepository(pool, 'ai_knowledge_manual_documents').find({ select: ['id', sqlText`source_key AS "sourceKey"`, 'title', sqlText`source_url AS "sourceUrl"`, 'visibility', sqlText`publication_status AS "publicationStatus"`, 'approved', sqlText`updated_at AS "updatedAt"`], order: { updated_at: 'DESC' }, take: 100 });
   const [vectorRows] = await pool.execute(`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ai_knowledge_documents' AND column_name='embedding') AS available`);
   const worker = serverless
     ? { ...aiKnowledgeWorkerStatus(), state: 'scheduled', reason: null }
@@ -437,9 +437,9 @@ export async function updateKnowledgeSourcePolicy(sourceKey, body, actor) {
   if (typeof body?.enabled !== 'boolean' || typeof body?.approved !== 'boolean' || !['public','internal','private'].includes(body?.visibility)) throw Object.assign(new Error('Choose an approval state, enabled state, and visibility.'), { status: 422 });
   const enabled = body.enabled && body.approved && body.visibility === 'public';
   const pool = await getCmsPool();
-  const [rows] = await pool.execute(`UPDATE ai_knowledge_sources SET enabled=?,approved=?,visibility=?,approved_by=CASE WHEN ? THEN ? ELSE approved_by END,approved_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE approved_at END,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE source_key=? RETURNING source_key`, [enabled, body.approved, body.visibility, body.approved, actor.id, body.approved, actor.id, sourceKey]);
+  const rows = await tableRepository(pool, 'ai_knowledge_sources').update({ source_key: sourceKey }, { enabled, approved: body.approved, visibility: body.visibility, approved_by: sqlText`CASE WHEN ${body.approved} THEN ${actor.id} ELSE approved_by END`, approved_at: sqlText`CASE WHEN ${body.approved} THEN CURRENT_TIMESTAMP ELSE approved_at END`, updated_by: actor.id, updated_at: sqlNow }, { returning: ['source_key'] });
   if (!rows.length) throw Object.assign(new Error('Knowledge source was not found.'), { status: 404 });
-  await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.source.update','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey, enabled, approved: body.approved, visibility: body.visibility }), actor.ip || '']);
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actor.id, action: 'ai.knowledge.source.update', module_key: 'knowledge_base', details: JSON.stringify({ sourceKey, enabled, approved: body.approved, visibility: body.visibility }), ip_address: actor.ip || '' });
   await queueKnowledgeSourceRebuild([sourceKey], actor.id);
 }
 
@@ -455,19 +455,19 @@ export async function saveManualKnowledgeDocument(id, body, actor) {
   const approved = body.approved === true && visibility === 'public' && publicationStatus === 'published';
   const pool = await getCmsPool();
   if (id) {
-    const [rows] = await pool.execute(`UPDATE ai_knowledge_manual_documents SET source_key=?,title=?,source_url=?,content=?,visibility=?,publication_status=?,approved=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id`, [sourceKey,title,sourceUrl,content,visibility,publicationStatus,approved,actor.id,id]);
+    const rows = await tableRepository(pool, 'ai_knowledge_manual_documents').update({ id }, { source_key: sourceKey, title, source_url: sourceUrl, content, visibility, publication_status: publicationStatus, approved, updated_by: actor.id, updated_at: sqlNow }, { returning: ['id'] });
     if (!rows.length) throw Object.assign(new Error('Knowledge document was not found.'), { status: 404 });
   } else {
-    await pool.execute(`INSERT INTO ai_knowledge_manual_documents (source_key,title,source_url,content,visibility,publication_status,approved,created_by,updated_by) VALUES (?,?,?,?,?,?,?,?,?)`, [sourceKey,title,sourceUrl,content,visibility,publicationStatus,approved,actor.id,actor.id]);
+    await tableRepository(pool, 'ai_knowledge_manual_documents').insert({ source_key: sourceKey, title, source_url: sourceUrl, content, visibility, publication_status: publicationStatus, approved, created_by: actor.id, updated_by: actor.id });
   }
-  await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.document.save','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey, title, approved, visibility, publicationStatus }), actor.ip || '']);
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actor.id, action: 'ai.knowledge.document.save', module_key: 'knowledge_base', details: JSON.stringify({ sourceKey, title, approved, visibility, publicationStatus }), ip_address: actor.ip || '' });
 }
 
 export async function deleteManualKnowledgeDocument(id, actor) {
   const pool = await getCmsPool();
-  const [rows] = await pool.execute('DELETE FROM ai_knowledge_manual_documents WHERE id=? RETURNING id,source_key,title', [id]);
+  const rows = await tableRepository(pool, 'ai_knowledge_manual_documents').delete({ id }, { returning: ['id', 'source_key', 'title'] });
   if (!rows.length) throw Object.assign(new Error('Knowledge document was not found.'), { status: 404 });
-  await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.document.delete','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey: rows[0].source_key, title: rows[0].title }), actor.ip || '']);
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actor.id, action: 'ai.knowledge.document.delete', module_key: 'knowledge_base', details: JSON.stringify({ sourceKey: rows[0].source_key, title: rows[0].title }), ip_address: actor.ip || '' });
 }
 
 // `relevantPlacesOnly` leaves out place records the question is not about.
@@ -488,7 +488,7 @@ export async function retrieveKnowledge(query, history = [], { relevantPlacesOnl
   let semanticUsed = false;
   if (tokens.length) {
     try {
-      const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",s.source_key AS "sourceKey",ts_rank_cd(d.search_vector,to_tsquery('simple',?)) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' AND d.search_vector @@ to_tsquery('simple',?) ORDER BY score DESC,d.updated_at DESC LIMIT 10`, [tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | '), tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | ')]);
+      const rows = await tableRepository(pool, 'ai_knowledge_documents').find({ as: 'd', select: [sqlText`d.id`, sqlText`d.title`, sqlText`d.content`, sqlText`d.source_url AS "sourceUrl"`, sqlText`s.label AS "sourceLabel"`, sqlText`s.source_key AS "sourceKey"`, sqlText`ts_rank_cd(d.search_vector,to_tsquery('simple',${tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | ')})) AS score`], join: [{ inner: 'ai_knowledge_sources', as: 's', on: sqlText`d.source_key = s.source_key` }], where: [sqlText`s.enabled=TRUE`, sqlText`s.approved=TRUE`, sqlText`s.visibility='public'`, sqlText`d.approved=TRUE`, sqlText`d.visibility='public'`, sqlText`d.publication_status='published'`, sqlText`d.indexing_status='indexed'`, sqlText`d.search_vector @@ to_tsquery('simple',${tokens.map(word => word.replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).join(' | ')})`], order: sqlText`score DESC,d.updated_at DESC`, take: 10 });
       rows.forEach((row, index) => found.set(row.id, { title: row.title, text: row.content, url: row.sourceUrl, type: row.sourceLabel, sourceKey: row.sourceKey, lexicalRank: index + 1, semanticRank: null }));
     } catch (error) { console.warn(JSON.stringify({ event: 'ai_knowledge_lexical_search_failed', code: error?.code || 'search_error' })); }
     try {
