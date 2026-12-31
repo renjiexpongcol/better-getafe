@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { config } from '../config/index.js';
 import { deployment } from '../config/deployment.js';
 import { getCmsPool } from './database.js';
@@ -19,7 +19,7 @@ export async function infrastructureStatus() {
   try {
     const pool = await getCmsPool();
     if (!deployment.serverless) {
-      const [[row]] = await pool.execute('SELECT heartbeat_at AS heartbeat FROM managed_worker_state WHERE id=true');
+      const [row] = await tableRepository(pool, 'managed_worker_state').find({ select: [sqlText`heartbeat_at AS heartbeat`], where: { id: true } });
       const recent = row?.heartbeat && Date.now() - new Date(row.heartbeat).getTime() < 60000;
       workers = { provider: 'external Node worker', status: recent ? 'healthy' : 'unavailable', checkedAt: row?.heartbeat || null };
     }

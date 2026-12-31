@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { getPortalPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isPortalGcp, id, now } from './postgresCompatibility.js';
 import { hashPassword } from '../services/passwordHashing.js';
@@ -7,10 +7,7 @@ import { validatePasswordForStorage } from '../services/passwordPolicy.js';
 export async function getPortalUserByEmail(email) {
   const normalizedEmail = String(email).trim().toLowerCase();
   if (isPortalGcp()) {
-    try { const pool = await getPortalPool(); const [rows] = await pool.execute(
-      "SELECT id, name, email, password, role, mfa_enabled, mfa_secret_encrypted, mfa_recovery_codes, mfa_verified_at, email_verified_at, created_at, updated_at FROM portal_users WHERE lower(email) = ? LIMIT 2",
-      [normalizedEmail]
-    );
+    try { const pool = await getPortalPool(); const rows = await tableRepository(pool, 'portal_users').find({ select: ['id', 'name', 'email', 'password', 'role', 'mfa_enabled', 'mfa_secret_encrypted', 'mfa_recovery_codes', 'mfa_verified_at', 'email_verified_at', 'created_at', 'updated_at'], where: sqlText`lower(email) = ${normalizedEmail}`, take: 2 });
     if (rows.length > 1) throw new Error('Multiple resident accounts share this email address.');
     return rows[0] || null;
     } catch (error) { if (process.env.NODE_ENV === 'production' || process.env.AUTH_LOCAL_FALLBACK !== 'true') throw error; }

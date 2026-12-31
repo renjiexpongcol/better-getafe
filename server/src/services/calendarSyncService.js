@@ -1,3 +1,4 @@
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 
@@ -28,9 +29,9 @@ export async function syncMunicipalCalendar({ triggerType = 'scheduled', pool: i
   const pool = injectedPool || await getCmsPool()
   const runId = crypto.randomUUID()
   const years = [now.getFullYear(),now.getFullYear()+1]
-  const [settings] = await execute(pool,'SELECT automatic_sync_enabled FROM calendar_settings WHERE singleton=TRUE')
+  const [settings] = await tableRepository(pool, 'calendar_settings').find({ select: ['automatic_sync_enabled'], where: { singleton: true } })
   if (triggerType === 'scheduled' && settings?.automatic_sync_enabled === false) return { skipped:true,reason:'automatic_sync_disabled' }
-  await execute(pool,"INSERT INTO calendar_sync_runs(id,source_id,trigger_type,status,years_checked) VALUES($1,'nager-date',$2,'running',$3)",[runId,triggerType,years])
+  await tableRepository(pool, 'calendar_sync_runs').insert({ id: runId, source_id: 'nager-date', trigger_type: triggerType, status: 'running', years_checked: years })
   const failures=[]
   let found=0,added=0,updated=0,review=0
   try {
@@ -53,27 +54,22 @@ export async function syncMunicipalCalendar({ triggerType = 'scheduled', pool: i
         const externalId=`${candidate.date}:${candidate.localName || candidate.name}:${(candidate.types || []).join(',')}`
         const category=categoriesForType(candidate.types || [])
         const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
-        const sameDay=await execute(pool,"SELECT title,classification FROM municipal_calendar_records WHERE coverage_type='national' AND category_id='national-holiday' AND start_date=$1::date AND verification_status='verified' AND publication_status='published'",[candidate.date])
+        const sameDay=await tableRepository(pool, 'municipal_calendar_records').find({ select: ['title', 'classification'], where: { coverage_type: 'national', category_id: 'national-holiday', start_date: candidate.date, verification_status: 'verified', publication_status: 'published' } })
         if(sameDay.some(item=>normalize(item.title)===normalize(candidate.localName||candidate.name)))continue
-        const [existing]=await execute(pool,'SELECT id,verification_status,publication_status,admin_override,title,description,start_date,end_date,source_payload FROM municipal_calendar_records WHERE source_id=$1 AND source_external_id=$2 LIMIT 1',['nager-date',externalId])
+        const [existing]=await tableRepository(pool, 'municipal_calendar_records').find({ select: ['id', 'verification_status', 'publication_status', 'admin_override', 'title', 'description', 'start_date', 'end_date', 'source_payload'], where: { source_id: 'nager-date', source_external_id: externalId }, take: 1 })
         if (existing) {
           const overrides=typeof existing.admin_override==='string'?JSON.parse(existing.admin_override || '{}'):existing.admin_override || {}
           if (existing.verification_status==='verified' || Object.keys(overrides).length) { review++; continue }
-          await execute(pool,`UPDATE municipal_calendar_records SET title=$2,category_id=$3,classification='unclassified',start_date=$4::date,end_date=$4::date,applicable_year=$5,
-            source_payload=$6::jsonb,last_synchronized_at=$7,verification_status='review_required',publication_status='draft',updated_at=CURRENT_TIMESTAMP WHERE id=$1`,
-          [existing.id,candidate.localName || candidate.name,category,candidate.date,year,sourcePayload,now.toISOString()])
+          await tableRepository(pool, 'municipal_calendar_records').update({ id: existing.id }, { title: candidate.localName || candidate.name, category_id: category, classification: 'unclassified', start_date: candidate.date, end_date: candidate.date, applicable_year: year, source_payload: sourcePayload, last_synchronized_at: now.toISOString(), verification_status: 'review_required', publication_status: 'draft', updated_at: sqlNow })
           updated++; review++; continue
         }
-        await execute(pool,`INSERT INTO municipal_calendar_records(id,title,description,category_id,classification,start_date,end_date,all_day,coverage_type,coverage_name,source_id,source_url,source_external_id,source_payload,verification_status,publication_status,applicable_year,last_synchronized_at)
-          VALUES($1,$2,'', $3,'unclassified',$4::date,$4::date,TRUE,'national','Philippines','nager-date','https://date.nager.at/',$5,$6::jsonb,'review_required','draft',$7,$8)`,
-        [crypto.randomUUID(),candidate.localName || candidate.name,category,candidate.date,externalId,JSON.stringify({...JSON.parse(sourcePayload),candidate}),year,now.toISOString()])
+        await tableRepository(pool, 'municipal_calendar_records').insert({ id: crypto.randomUUID(), title: candidate.localName || candidate.name, description: '', category_id: category, classification: 'unclassified', start_date: candidate.date, end_date: candidate.date, all_day: true, coverage_type: 'national', coverage_name: 'Philippines', source_id: 'nager-date', source_url: 'https://date.nager.at/', source_external_id: externalId, source_payload: JSON.stringify({...JSON.parse(sourcePayload),candidate}), verification_status: 'review_required', publication_status: 'draft', applicable_year: year, last_synchronized_at: now.toISOString() })
         added++; review++
       }
     }
     const status=failures.length ? found ? 'partial' : 'failed' : 'succeeded'
-    await execute(pool,'UPDATE calendar_sync_runs SET status=$2,completed_at=CURRENT_TIMESTAMP,candidates_found=$3,records_added=$4,records_updated=$5,records_queued_for_review=$6,error_code=$7,summary=$8::jsonb WHERE id=$1',
-      [runId,status,found,added,updated,review,failures.length?'SOURCE_UNAVAILABLE':null,JSON.stringify({failures,official_matches:officialMatches.length,years})])
-    await execute(pool,"UPDATE calendar_sources SET last_checked_at=CURRENT_TIMESTAMP WHERE id IN ('nager-date','official-gazette')")
+    await tableRepository(pool, 'calendar_sync_runs').update({ id: runId }, { status, completed_at: sqlNow, candidates_found: found, records_added: added, records_updated: updated, records_queued_for_review: review, error_code: failures.length?'SOURCE_UNAVAILABLE':null, summary: JSON.stringify({failures,official_matches:officialMatches.length,years}) })
+    await tableRepository(pool, 'calendar_sources').update(sqlText`id IN ('nager-date','official-gazette')`, { last_checked_at: sqlNow })
     return {runId,status,years,candidatesFound:found,recordsAdded:added,recordsUpdated:updated,recordsQueuedForReview:review,failures}
   } catch (error) {
     const code=/^[A-Z][A-Z0-9_]{1,47}$/.test(String(error?.code || ''))?error.code:'CALENDAR_SYNC_FAILED'

@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js'
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
@@ -65,7 +65,7 @@ export function installQaTesterRoutes(app, admin) {
       const pool = await getCmsPool(), connection = await pool.getConnection(), id = crypto.randomUUID(), timestamp = new Date()
       try {
         await connection.beginTransaction()
-        const [[existing]] = await connection.execute('SELECT id,role FROM users WHERE lower(email)=? FOR UPDATE', [email])
+        const [existing] = await tableRepository(connection, 'users').find({ select: ['id', 'role'], where: sqlText`lower(email)=${email}`, lock: true })
         if (existing) { await connection.rollback(); return res.status(409).json({ error: 'An account already uses that email address.' }) }
         const mfaEnabled = config.get('authentication.authenticatorMfaEnabled') !== false
         await tableRepository(connection, 'users').insert({ id, name, email, password: await hashPassword(password), role: 'qa_tester', created_at: timestamp, updated_at: timestamp, password_setup_required: false, mfa_enabled: mfaEnabled, qa_active: true, qa_modules: JSON.stringify(modules), qa_expires_at: expiresAt })
@@ -94,7 +94,7 @@ export function installQaTesterRoutes(app, admin) {
         if (!target) { await connection.rollback(); return res.status(404).json({ error: 'Tester account not found.' }) }
         const next = { name: name ?? target.name, email: email ?? target.email, active: req.body.active ?? target.qa_active, modules: modules ?? target.qa_modules, expiresAt: expiresAt === undefined ? target.qa_expires_at : expiresAt }
         if (next.email !== target.email) {
-          const [[duplicate]] = await connection.execute('SELECT id FROM users WHERE lower(email)=? AND id<>?', [next.email, target.id])
+          const [duplicate] = await tableRepository(connection, 'users').find({ select: ['id'], where: [sqlText`lower(email)=${next.email}`, sqlText`id<>${target.id}`] })
           if (duplicate) { await connection.rollback(); return res.status(409).json({ error: 'An account already uses that email address.' }) }
         }
         await tableRepository(connection, 'users').update({ id: target.id }, { name: next.name, email: next.email, qa_active: next.active, qa_modules: JSON.stringify(next.modules), qa_expires_at: next.expiresAt, updated_at: sqlNow })

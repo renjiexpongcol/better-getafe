@@ -7,6 +7,12 @@ export const sqlNotNull = Symbol('IS NOT NULL');
 export const sqlIncrement = by => ({ [incrementBy]: by });
 const incrementBy = Symbol('increment');
 
+// A calculated value or condition, such as sqlText`COALESCE(read_at, ${date})`.
+// Everything in ${...} is sent as a parameter, never as SQL.
+export const sqlText = (strings, ...values) => ({ [textParts]: { strings, values } });
+const textParts = Symbol('text');
+const isText = value => Boolean(value?.[textParts]);
+
 const sources = new Map();
 let typeorm;
 
@@ -40,6 +46,10 @@ function checkColumns(table, names) {
 // dates and JSON text are not converted a second time.
 function valueSql(value, name, parameters) {
   if (value === sqlNow) return 'CURRENT_TIMESTAMP';
+  if (isText(value)) {
+    const { strings, values } = value[textParts];
+    return strings.slice(1).reduce((sql, part, index) => `${sql}${valueSql(values[index], `${name}_${index}`, parameters)}${part}`, strings[0]);
+  }
   parameters[name] = value === undefined ? null : value;
   return `:${name}`;
 }
@@ -52,8 +62,13 @@ function assignments(values, parameters) {
   }));
 }
 
+// Conditions are an object of column values, sqlText, or a list of both. All must match.
+const conditions = where => (Array.isArray(where) ? where : [where]).flatMap(item => isText(item) ? [[null, item]] : Object.entries(item));
+const columnsOf = where => conditions(where).map(([column]) => column).filter(column => column !== null);
+
 function applyWhere(builder, table, where, parameters) {
-  Object.entries(where).forEach(([column, value], index) => {
+  conditions(where).forEach(([column, value], index) => {
+    if (column === null) { builder.andWhere(valueSql(value, `w${index}`, parameters)); return; }
     // A null value matches nothing, as in SQL. Use sqlNull to look for empty values.
     const test = value === sqlNull ? 'IS NULL' : value === sqlNotNull ? 'IS NOT NULL' : `= ${valueSql(value, `w${index}`, parameters)}`;
     const target = builder.expressionMap.queryType === 'select' ? `"${table}"."${column}"` : `"${column}"`;
@@ -61,16 +76,18 @@ function applyWhere(builder, table, where, parameters) {
   });
 }
 
-async function send(executor, sql, parameters) {
+async function send(executor, sql, parameters, returnsRows) {
   // The application's connections number their placeholders themselves.
   const ordered = [];
   const text = sql.replace(/\$(\d+)/g, (_match, number) => { ordered.push(parameters[number - 1]); return '?'; });
+  // A function, or an object with read(), runs the SQL and returns only the rows.
+  if (typeof executor === 'function' || typeof executor.read === 'function') return { rows: await (executor.read ? executor.read(text, ordered) : executor(text, ordered)) };
   if (typeof executor.execute === 'function') {
     const [rows, result] = await executor.execute(text, ordered);
     return { rows, rowCount: result?.rowCount ?? 0 };
   }
   const statement = executor.prepare(text);
-  if (/^SELECT/.test(text)) return { rows: await statement.all(...ordered) };
+  if (returnsRows) return { rows: await statement.all(...ordered) };
   return { rowCount: (await statement.run(...ordered)).changes };
 }
 
@@ -80,35 +97,62 @@ async function send(executor, sql, parameters) {
  * work as they do for direct SQL.
  */
 export function tableRepository(executor, table) {
-  const run = async (names, build) => {
+  const run = async (names, build, returnsRows) => {
     const source = await sourceFor(table);
     checkColumns(table, names);
     const parameters = {};
     const builder = build(source.createQueryBuilder(), parameters);
-    return send(executor, ...builder.setParameters(parameters).getQueryAndParameters());
+    return send(executor, ...builder.setParameters(parameters).getQueryAndParameters(), returnsRows);
   };
-  const write = async (...options) => { const { rowCount } = await run(...options); return { rowCount, changes: rowCount }; };
-  const find = async ({ select, where = {}, order = {}, take, lock = false }) => (await run([...select, ...Object.keys(where), ...Object.keys(order)], (query, parameters) => {
-    const builder = query.select(select.map(column => `"${table}"."${column}" AS "${column}"`)).from(table, table);
-    applyWhere(builder, table, where, parameters);
-    for (const [column, direction] of Object.entries(order)) builder.addOrderBy(`"${table}"."${column}"`, direction);
-    if (take != null) builder.limit(Number(take));
-    if (lock) builder.setLock('pessimistic_write');
-    return builder;
-  })).rows;
+  // With returning, a change gives back its rows. Otherwise it gives the number of changed rows.
+  const write = async (names, build, returning) => {
+    const list = returning && (Array.isArray(returning) ? returning : [returning]);
+    const { rows, rowCount } = await run([...names, ...(list || []).filter(item => item !== '*' && !isText(item))], (query, parameters) => {
+      const builder = build(query, parameters);
+      return list ? builder.returning(list.map((item, index) => item === '*' ? '*' : isText(item) ? valueSql(item, `r${index}`, parameters) : `"${item}"`).join(', ')) : builder;
+    }, Boolean(list));
+    return list ? rows : { rowCount, changes: rowCount };
+  };
+  const find = async ({ select, distinct = false, where = {}, group, order = {}, take, skip, lock = false }) => {
+    const items = Array.isArray(select) ? select : [select];
+    const names = [...items.filter(item => item !== '*' && !isText(item)), ...columnsOf(where), ...(isText(order) ? [] : Object.keys(order))];
+    return (await run(names, (query, parameters) => {
+      const builder = query.select(items.map((item, index) => item === '*' ? `"${table}".*` : isText(item) ? valueSql(item, `s${index}`, parameters) : `"${table}"."${item}" AS "${item}"`)).from(table, table);
+      if (distinct) builder.distinct(true);
+      applyWhere(builder, table, where, parameters);
+      if (group) builder.groupBy(valueSql(group, 'g', parameters));
+      if (isText(order)) {
+        // TypeORM adds the last direction itself.
+        const [, text, direction = 'ASC', nulls] = valueSql(order, 'o', parameters).match(/^(.*?)(?:\s+(ASC|DESC))?(?:\s+(NULLS (?:FIRST|LAST)))?$/i);
+        builder.orderBy(text, direction.toUpperCase(), nulls?.toUpperCase());
+      }
+      else for (const [column, direction] of Object.entries(order)) builder.addOrderBy(`"${table}"."${column}"`, direction);
+      if (take != null) builder.limit(Number(take));
+      if (skip != null) builder.offset(Number(skip));
+      if (lock) builder.setLock('pessimistic_write');
+      if (lock === 'skip') builder.setOnLocked('skip_locked');
+      return builder;
+    }, true)).rows;
+  };
   return {
     find,
     async findOne(options) { return (await find(options))[0]; },
-    insert: values => write(Object.keys(values), (query, parameters) => query.insert().into(table, Object.keys(values)).values(assignments(values, parameters)).updateEntity(false)),
-    update: (where, values) => write([...Object.keys(where), ...Object.keys(values)], (query, parameters) => {
+    // conflict: true or a list of columns. An existing row is kept, or gets the new values of the overwrite columns.
+    insert: (values, { conflict, overwrite = [], returning } = {}) => write([...Object.keys(values), ...(Array.isArray(conflict) ? conflict : []), ...overwrite], (query, parameters) => {
+      const builder = query.insert().into(table, Object.keys(values)).values(assignments(values, parameters)).updateEntity(false);
+      if (conflict === true) builder.orIgnore();
+      else if (conflict) builder.orUpdate(overwrite, conflict);
+      return builder;
+    }, returning),
+    update: (where, values, { returning } = {}) => write([...columnsOf(where), ...Object.keys(values)], (query, parameters) => {
       const builder = query.update(table).set(assignments(values, parameters));
       applyWhere(builder, table, where, parameters);
       return builder;
-    }),
-    delete: where => write(Object.keys(where), (query, parameters) => {
+    }, returning),
+    delete: (where, { returning } = {}) => write(columnsOf(where), (query, parameters) => {
       const builder = query.delete().from(table);
       applyWhere(builder, table, where, parameters);
       return builder;
-    }),
+    }, returning),
   };
 }

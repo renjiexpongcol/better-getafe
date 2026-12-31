@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js'
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import express from 'express'
@@ -47,8 +47,7 @@ async function listGeography({ type, parentCode = '', query = '', limit = 100, o
     if (psaUnavailable && philAtlasEnabled) {
       const records = await getEffectiveGetafeBarangays()
       if (records.some(record => record.sourceKey === 'philatlas_reference')) {
-        const [officialRows] = await pool.execute(`SELECT id,official_code,correspondence_code,name FROM geo_entities
-          WHERE entity_type='barangay' AND parent_id=(SELECT id FROM geo_entities WHERE official_code='0701226000' AND status='active' LIMIT 1) AND status='active'`)
+        const officialRows = await tableRepository(pool, 'geo_entities').find({ select: ['id', 'official_code', 'correspondence_code', 'name'], where: [{ entity_type: 'barangay' }, sqlText`parent_id=(SELECT id FROM geo_entities WHERE official_code='0701226000' AND status='active' LIMIT 1)`, { status: 'active' }] })
         const officialByName = new Map(officialRows.map(item => [item.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), item]))
         const items = records.filter(record => record.geographicLevel === 'Bgy').map(record => {
           const normalized = record.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -85,7 +84,7 @@ async function publicOverview() {
   const entityRows = await tableRepository(pool, 'geo_entities').find({ select: ['id', 'official_code', 'name', 'properties', 'updated_at'], where: { entity_type: 'municipality', official_code: '0701226000', status: 'active' }, take: 1 })
   const entity = entityRows[0]
   if (!entity) throw new Error('The published Getafe municipal profile is not available yet.')
-  const [barangayRows] = await pool.execute("SELECT COUNT(*)::int AS count FROM geo_entities WHERE entity_type='barangay' AND parent_id=? AND status='active'", [entity.id])
+  const barangayRows = await tableRepository(pool, 'geo_entities').find({ select: [sqlText`COUNT(*)::int AS count`], where: { entity_type: 'barangay', parent_id: entity.id, status: 'active' } })
   const [observationRows] = await pool.execute(`SELECT DISTINCT ON (observation.field_key,observation.reference_period)
       observation.field_key,observation.value,observation.reference_period,observation.source_key,source.name AS source_name,
       observation.source_url,observation.source_version,observation.published_on,observation.published_at,observation.license_name
@@ -140,8 +139,7 @@ async function publishContribution(connection, submission, actorId) {
     const type = submission.category === 'facility' ? 'facility' : 'landmark'
     const lat = submission.latitude == null ? null : Number(submission.latitude)
     const lng = submission.longitude == null ? null : Number(submission.longitude)
-    const [inserted] = await connection.execute(`INSERT INTO geo_entities(entity_type,parent_id,name,slug,status,latitude,longitude,coordinates_source,properties)
-      VALUES(?,?,?,?,'active',?,?,?,?::jsonb) RETURNING id`, [type, entityId, name, name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''), lat, lng, lat == null ? '' : 'community_contribution', JSON.stringify({ verification: 'municipality_verified', source: submission.reference_number })])
+    const inserted = await tableRepository(connection, 'geo_entities').insert({ entity_type: type, parent_id: entityId, name, slug: name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''), status: 'active', latitude: lat, longitude: lng, coordinates_source: lat == null ? '' : 'community_contribution', properties: JSON.stringify({ verification: 'municipality_verified', source: submission.reference_number }) }, { returning: ['id'] })
     entityId = inserted[0].id
   }
   for (const [field, value] of fields) await connection.execute(`INSERT INTO geo_data_observations(entity_id,field_key,value,source_key,source_identifier,source_url,source_version,license_name,status,verified_by,verified_at,published_by,published_at)
@@ -333,8 +331,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         if (!target.length) return res.status(422).json({ error: 'Choose an active municipal or barangay record.' })
       }
       const ref = `GEO-${new Date().getFullYear()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
-      const [created] = await pool.execute(`INSERT INTO geo_community_submissions(reference_number,category,entity_id,proposed_data,explanation,source_urls,evidence_url,latitude,longitude,contributor_name,contributor_email)
-        VALUES(?,?,?,?::jsonb,? ,?::jsonb,?,?,?,?,?) RETURNING reference_number,status,created_at`, [ref, category, entityId, JSON.stringify(proposedData), explanation, JSON.stringify(sourceUrls), evidenceUrl, latitude, longitude, name, contactEmail])
+      const created = await tableRepository(pool, 'geo_community_submissions').insert({ reference_number: ref, category, entity_id: entityId, proposed_data: JSON.stringify(proposedData), explanation, source_urls: JSON.stringify(sourceUrls), evidence_url: evidenceUrl, latitude, longitude, contributor_name: name, contributor_email: contactEmail }, { returning: ['reference_number', 'status', 'created_at'] })
       let acknowledgementStatus = contactEmail ? 'disabled' : 'not_requested'
       let notificationStatus = 'disabled'
       if (config.get('email.enabled') === true) {
@@ -356,10 +353,10 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     try {
       const pool = await getCmsPool()
       if (!await hubAvailable(pool)) return res.status(503).json({ error: 'Municipal data hub migrations have not been applied.' })
-      const [entities] = await pool.execute('SELECT entity_type,COUNT(*)::int AS count FROM geo_entities GROUP BY entity_type ORDER BY entity_type')
+      const entities = await tableRepository(pool, 'geo_entities').find({ select: ['entity_type', sqlText`COUNT(*)::int AS count`], group: sqlText`entity_type`, order: { entity_type: 'ASC' } })
       const sourceRows = await tableRepository(pool, 'geo_data_sources').find({ select: ['source_key', 'name', 'source_type', 'source_url', 'authority_rank', 'enabled', 'reference_only', 'updated_at'], order: { authority_rank: 'ASC', name: 'ASC' } })
       const sources = sourceRows.map(source => source.source_key === 'philatlas_reference' ? { ...source, name: 'PhilAtlas Getafe profile', source_url: PHILATLAS_GETAFE_URL, reference_only: false } : source)
-      const [jobs] = await pool.execute('SELECT id,source_key,operation,status,requested_version,total_records AS record_count,total_records,accepted_records,rejected_records,conflict_count,error_code,error_message,created_at,completed_at FROM geo_import_jobs ORDER BY created_at DESC LIMIT 20')
+      const jobs = await tableRepository(pool, 'geo_import_jobs').find({ select: ['id', 'source_key', 'operation', 'status', 'requested_version', sqlText`total_records AS record_count`, 'total_records', 'accepted_records', 'rejected_records', 'conflict_count', 'error_code', 'error_message', 'created_at', 'completed_at'], order: { created_at: 'DESC' }, take: 20 })
       const [counts] = await pool.execute(`SELECT (SELECT COUNT(*)::int FROM geo_data_conflicts WHERE status='open') AS open_conflicts,
         (SELECT COUNT(*)::int FROM geo_community_submissions WHERE status IN ('submitted','pending_review','under_review','additional_information_required')) AS pending_contributions,
         (SELECT COUNT(*)::int FROM geo_data_observations WHERE status='published') AS published_observations`)
@@ -467,7 +464,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     if (!/^[a-z0-9_]{2,80}$/.test(sourceKey) || typeof enabled !== 'boolean') return res.status(422).json({ error: 'Choose a configured data source and provide an enabled state.' })
     try {
       const pool = await getCmsPool()
-      const [rows] = await pool.execute('UPDATE geo_data_sources SET enabled=?,updated_at=CURRENT_TIMESTAMP WHERE source_key=? RETURNING source_key,enabled', [enabled,sourceKey])
+      const rows = await tableRepository(pool, 'geo_data_sources').update({ source_key: sourceKey }, { enabled, updated_at: sqlNow }, { returning: ['source_key', 'enabled'] })
       if (!rows.length) return res.status(404).json({ error: 'Configured data source not found.' })
       await tableRepository(pool, 'geo_data_audit_logs').insert({ actor_id: req.admin.id, action: 'source.enabled.update', target_type: 'geo_data_source', target_id: sourceKey, details: JSON.stringify({enabled}) })
       return res.json(rows[0])
@@ -501,7 +498,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
       pool = await getCmsPool()
       connection = await pool.getConnection()
       await connection.beginTransaction()
-      const [rows] = await connection.execute('SELECT * FROM geo_community_submissions WHERE id=? FOR UPDATE', [id])
+      const rows = await tableRepository(connection, 'geo_community_submissions').find({ select: '*', where: { id }, lock: true })
       if (!rows.length) { await connection.rollback(); return res.status(404).json({ error: 'Contribution not found.' }) }
       const submission = rows[0]
       if (!transitions.has(status) || !allowedTransitions[submission.status]?.has(status)) { await connection.rollback(); return res.status(409).json({ error: 'This contribution cannot move to the selected status.' }) }
@@ -521,7 +518,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
         await connection.commit()
         return res.status(409).json({ error: `This contribution conflicts with a higher-authority published ${publicationConflict.replaceAll('_',' ')} value. The conflict has been recorded for reconciliation.`, conflictRecorded: true })
       }
-      await connection.execute('UPDATE geo_community_submissions SET status=?,updated_at=CURRENT_TIMESTAMP,published_at=CASE WHEN ?=\'published\' THEN CURRENT_TIMESTAMP ELSE published_at END WHERE id=?', [status, status, id])
+      await tableRepository(connection, 'geo_community_submissions').update({ id }, { status, updated_at: sqlNow, published_at: sqlText`CASE WHEN ${status}='published' THEN CURRENT_TIMESTAMP ELSE published_at END` })
       await tableRepository(connection, 'geo_submission_reviews').insert({ submission_id: id, actor_id: req.admin.id, action: reviewActions[status], previous_status: submission.status, new_status: status, note })
       await tableRepository(connection, 'geo_data_audit_logs').insert({ actor_id: req.admin.id, action: `contribution.${status}`, target_type: 'geo_community_submission', target_id: id, details: JSON.stringify({ reference: submission.reference_number, entityId, note }) })
       await connection.commit()
@@ -552,7 +549,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
     try {
       if (['resolved_incoming','resolved_custom'].includes(resolution) && !await hasAccess(req.admin, 'municipal_data.publish')) return res.status(403).json({ error: 'Publication permission is required to resolve a conflict with a new value.' })
       pool = await getCmsPool(); connection = await pool.getConnection(); await connection.beginTransaction()
-      const [rows] = await connection.execute('SELECT * FROM geo_data_conflicts WHERE id=? FOR UPDATE', [id])
+      const rows = await tableRepository(connection, 'geo_data_conflicts').find({ select: '*', where: { id }, lock: true })
       const conflict = rows[0]
       if (!conflict) { await connection.rollback(); return res.status(404).json({ error: 'Conflict not found.' }) }
       if (conflict.status !== 'open') { await connection.rollback(); return res.status(409).json({ error: 'This conflict has already been resolved.' }) }
@@ -570,8 +567,7 @@ export function installMunicipalDataRoutes(app, { admin, permission }) {
           ON CONFLICT(entity_id,field_key,source_key,source_version,reference_period) DO UPDATE SET value=EXCLUDED.value,status='published',verified_by=EXCLUDED.verified_by,verified_at=CURRENT_TIMESTAMP,published_by=EXCLUDED.published_by,published_at=CURRENT_TIMESTAMP`,
         [conflict.entity_id,conflict.field_key,JSON.stringify(value),conflict.incoming_submission_id || id,sourceVersion,req.admin.id,req.admin.id])
         await tableRepository(connection, 'geo_data_revisions').insert({ entity_id: conflict.entity_id, actor_id: req.admin.id, action: 'geographic_conflict_resolution', before_data: JSON.stringify(conflict.existing_value), after_data: JSON.stringify(value), source_key: 'getafe_municipality', source_version: sourceVersion })
-        if (resolution === 'resolved_custom' && conflict.incoming_submission_id) await connection.execute(`UPDATE geo_community_submissions
-          SET proposed_data=jsonb_set(proposed_data,ARRAY[?]::text[],?::jsonb,TRUE),updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='approved'`, [conflict.field_key,JSON.stringify(value),conflict.incoming_submission_id])
+        if (resolution === 'resolved_custom' && conflict.incoming_submission_id) await tableRepository(connection, 'geo_community_submissions').update({ id: conflict.incoming_submission_id, status: 'approved' }, { proposed_data: sqlText`jsonb_set(proposed_data,ARRAY[${conflict.field_key}]::text[],${JSON.stringify(value)}::jsonb,TRUE)`, updated_at: sqlNow })
       }
       const submissionStatus = resolution === 'resolved_existing' || resolution === 'dismissed' ? 'rejected' : undefined
       await tableRepository(connection, 'geo_data_conflicts').update({ id }, { status: resolution, resolution_note: note, resolved_by: req.admin.id, resolved_at: sqlNow })

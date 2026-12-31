@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { isGcp } from './postgresCompatibility.js';
 import { MEDIA_TYPES } from '../services/supportedMedia.js';
@@ -39,11 +39,7 @@ export async function getContentMediaBatch(contentType, contentIds) {
 export async function getMediaUsageCounts() {
   if (!isGcp()) return new Map();
   const pool = await getCmsPool();
-  const [rows] = await pool.execute(
-    `SELECT media_id, COUNT(DISTINCT content_type || ':' || content_id)::INTEGER AS usage_count
-     FROM content_media
-     GROUP BY media_id`,
-  );
+  const rows = await tableRepository(pool, 'content_media').find({ select: ['media_id', sqlText`COUNT(DISTINCT content_type || ':' || content_id)::INTEGER AS usage_count`], group: sqlText`media_id` });
   return new Map(rows.map((row) => [row.media_id, Number(row.usage_count || 0)]));
 }
 
@@ -57,10 +53,7 @@ export async function syncContentMediaWithConnection(connection, contentType, co
   const paths = uniquePaths(featuredImage, featuredVideo, galleryImages);
   const mediaByPath = new Map();
   if (paths.length) {
-    const [media] = await connection.execute(
-      'SELECT id, storage_path, content_type FROM media WHERE storage_path = ANY(?)',
-      [paths],
-    );
+    const media = await tableRepository(connection, 'media').find({ select: ['id', 'storage_path', 'content_type'], where: sqlText`storage_path = ANY(${paths})` });
     media.forEach((item) => mediaByPath.set(item.storage_path, item));
   }
 
@@ -94,10 +87,7 @@ export async function syncContentMediaWithConnection(connection, contentType, co
   });
 
   if (inlineIds.length) {
-    const [inline] = await connection.execute(
-      "SELECT id FROM media WHERE id = ANY(?) AND status = 'active' AND content_type = ANY(?)",
-      [inlineIds, MEDIA_TYPES],
-    );
+    const inline = await tableRepository(connection, 'media').find({ select: ['id'], where: [sqlText`id = ANY(${inlineIds})`, { status: 'active' }, sqlText`content_type = ANY(${MEDIA_TYPES})`] });
     const available = new Set(inline.map(item => item.id));
     inlineIds.forEach((id, index) => {
       if (available.has(id)) rows.push([contentType, contentId, id, 'inline', index, '', '']);

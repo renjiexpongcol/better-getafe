@@ -1,4 +1,4 @@
-import { sqlNull, tableRepository } from '../database/tableRepository.js'
+import { sqlNull, sqlText, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { requestMemo } from './requestScope.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
@@ -179,11 +179,11 @@ export async function seedAuthorizationData(db) {
       ON CONFLICT(id) DO UPDATE SET category=EXCLUDED.category,label=EXCLUDED.label,
         description=EXCLUDED.description,sensitive=EXCLUDED.sensitive`).run(JSON.stringify(permissions))
     for (const [name, description, permissions, systemGroup = false] of defaultGroups) {
-      let group = await db.prepare('SELECT * FROM auth_groups WHERE name = ?').get(name)
+      let group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { name } })
       let created = false
       if (!group) {
         const groupId = id()
-        const inserted = await db.prepare('INSERT INTO auth_groups (id,name,description,enabled,system_group,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING RETURNING id').get(groupId, name, description, true, systemGroup, timestamp, timestamp)
+        const inserted = (await tableRepository(db, 'auth_groups').insert({ id: groupId, name, description, enabled: true, system_group: systemGroup, created_at: timestamp, updated_at: timestamp }, { conflict: ['name'], returning: ['id'] }))[0]
         group = inserted || await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name } })
         created = Boolean(inserted)
       }
@@ -207,7 +207,7 @@ export async function ensureAuthorizationData() {
     pending = getPostgresRuntime('database').then(async db => {
       // Default permissions/groups are installed by db:seed, never by a cold
       // function handling a resident request. Missing setup remains fail-closed.
-      const present = await db.prepare('SELECT 1 FROM auth_permissions LIMIT 1').get()
+      const present = await tableRepository(db, 'auth_permissions').findOne({ select: [sqlText`1`], take: 1 })
       if (!present) throw Object.assign(new Error('Authorization setup requires the database maintenance workflow.'), { code: 'AUTHORIZATION_NOT_READY' })
     }).catch(error => {
       if (connection) authorizationBootstrap.delete(connection)
@@ -223,11 +223,11 @@ export async function ensureAuthorizationData() {
 export async function ensureBootstrapMembership(user) {
   const db = await ensureAuthorizationData()
   if (!user?.id || user.role === 'disabled') return db
-  const bootstrapped = await db.prepare('SELECT 1 FROM auth_user_bootstrap WHERE user_id = ?').get(user.id)
+  const bootstrapped = await tableRepository(db, 'auth_user_bootstrap').findOne({ select: [sqlText`1`], where: { user_id: user.id } })
   if (bootstrapped) {
     if (user.role === 'it_support') {
       const group = await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name: 'IT_Account_Support', enabled: true, archived_at: sqlNull } })
-      if (group) await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')
+      if (group) await tableRepository(db, 'auth_user_groups').insert({ user_id: user.id, group_id: group.id, created_at: now(), created_by: 'system-migration' }, { conflict: true })
     }
     return db
   }
@@ -237,9 +237,9 @@ export async function ensureBootstrapMembership(user) {
     for (const groupName of groupNames) {
       const group = await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { name: groupName } })
       if (!group) throw new Error(`Default authorization group unavailable: ${groupName}`)
-      await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(user.id, group.id, now(), 'system-migration')
+      await tableRepository(db, 'auth_user_groups').insert({ user_id: user.id, group_id: group.id, created_at: now(), created_by: 'system-migration' }, { conflict: true })
     }
-    await db.prepare('INSERT INTO auth_user_bootstrap (user_id,created_at) VALUES (?,?) ON CONFLICT DO NOTHING').run(user.id, now())
+    await tableRepository(db, 'auth_user_bootstrap').insert({ user_id: user.id, created_at: now() }, { conflict: true })
     await db.exec('COMMIT')
   } catch (error) { await db.exec('ROLLBACK'); throw error }
   return db

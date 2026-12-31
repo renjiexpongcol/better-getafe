@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
 import { getCmsPool } from './database.js';
@@ -64,25 +64,16 @@ const publicProvider = (row, defaultProvider) => ({
 
 export async function aiOverview() {
   const pool = await getCmsPool();
-  const [settingsRows] = await pool.execute('SELECT * FROM ai_settings WHERE id = 1');
+  const settingsRows = await tableRepository(pool, 'ai_settings').find({ select: '*', where: { id: 1 } });
   let moduleRows;
-  try { [moduleRows] = await pool.execute('SELECT module_key, enabled, model, provider, configuration, updated_at FROM ai_modules'); }
-  catch (error) { if (!missingRelation(error)) throw error; [moduleRows] = await pool.execute('SELECT module_key, enabled, model, configuration, updated_at FROM ai_modules'); }
-  const [providerConfigRows] = await pool.execute('SELECT * FROM ai_provider_config WHERE id = 1');
+  try { moduleRows = await tableRepository(pool, 'ai_modules').find({ select: ['module_key', 'enabled', 'model', 'provider', 'configuration', 'updated_at'] }); }
+  catch (error) { if (!missingRelation(error)) throw error; moduleRows = await tableRepository(pool, 'ai_modules').find({ select: ['module_key', 'enabled', 'model', 'configuration', 'updated_at'] }); }
+  const providerConfigRows = await tableRepository(pool, 'ai_provider_config').find({ select: '*', where: { id: 1 } });
   const { migrated, rows } = await providerRows(pool);
-  const [usageRows] = await pool.execute(`
-    SELECT COUNT(*)::int AS requests,
-      COUNT(*) FILTER (WHERE status = 'success')::int AS successful,
-      COUNT(*) FILTER (WHERE status = 'failed')::int AS failed,
-      COALESCE(SUM(input_tokens), 0)::int AS input_tokens,
-      COALESCE(SUM(output_tokens), 0)::int AS output_tokens,
-      COALESCE(SUM(estimated_cost_usd), 0)::numeric AS estimated_cost
-    FROM ai_usage_events
-    WHERE created_at >= date_trunc('month', CURRENT_TIMESTAMP)
-  `);
+  const usageRows = await tableRepository(pool, 'ai_usage_events').find({ select: [sqlText`COUNT(*)::int AS requests`, sqlText`COUNT(*) FILTER (WHERE status = 'success')::int AS successful`, sqlText`COUNT(*) FILTER (WHERE status = 'failed')::int AS failed`, sqlText`COALESCE(SUM(input_tokens), 0)::int AS input_tokens`, sqlText`COALESCE(SUM(output_tokens), 0)::int AS output_tokens`, sqlText`COALESCE(SUM(estimated_cost_usd), 0)::numeric AS estimated_cost`], where: sqlText`created_at >= date_trunc('month', CURRENT_TIMESTAMP)` });
   let recentRows;
-  try { [recentRows] = await pool.execute('SELECT id, module_key, provider, status, model, duration_ms, error_code, created_at FROM ai_usage_events ORDER BY created_at DESC LIMIT 20'); }
-  catch (error) { if (!missingRelation(error)) throw error; [recentRows] = await pool.execute('SELECT id, module_key, status, model, duration_ms, error_code, created_at FROM ai_usage_events ORDER BY created_at DESC LIMIT 20'); }
+  try { recentRows = await tableRepository(pool, 'ai_usage_events').find({ select: ['id', 'module_key', 'provider', 'status', 'model', 'duration_ms', 'error_code', 'created_at'], order: { created_at: 'DESC' }, take: 20 }); }
+  catch (error) { if (!missingRelation(error)) throw error; recentRows = await tableRepository(pool, 'ai_usage_events').find({ select: ['id', 'module_key', 'status', 'model', 'duration_ms', 'error_code', 'created_at'], order: { created_at: 'DESC' }, take: 20 }); }
   const auditRows = await tableRepository(pool, 'ai_audit_logs').find({ select: ['id', 'user_id', 'action', 'module_key', 'details', 'ip_address', 'created_at'], order: { created_at: 'DESC' }, take: 50 });
   const settings = settingsRows[0] || { enabled: false, default_model: DEFAULT_OPENAI_MODEL, default_provider: 'openai', monthly_budget_usd: 0 };
   const defaultProvider = isProviderKey(settings.default_provider) ? settings.default_provider : 'openai';
@@ -164,17 +155,11 @@ export async function updateAiModule(moduleKey, { enabled, model, provider, conf
   if (providerKey && EMBEDDING_ONLY_MODULES.has(moduleKey) && !PROVIDERS[providerKey].embeddings) throw fail(`${PROVIDERS[providerKey].label} does not offer embeddings, which the Knowledge Base needs. Choose OpenAI or Vercel AI Gateway.`);
   const modelName = String(model || '').trim().slice(0, 200);
   try {
-    await pool.execute(
-      `UPDATE ai_modules SET enabled = ?, model = NULLIF(?, ''), provider = ?, configuration = ?::jsonb, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE module_key = ?`,
-      [Boolean(enabled), modelName, providerKey, JSON.stringify(safeConfiguration), actor.id, moduleKey],
-    );
+    await tableRepository(pool, 'ai_modules').update({ module_key: moduleKey }, { enabled: Boolean(enabled), model: sqlText`NULLIF(${modelName}, '')`, provider: providerKey, configuration: JSON.stringify(safeConfiguration), updated_by: actor.id, updated_at: sqlNow });
   } catch (error) {
     if (!missingRelation(error)) throw error;
     if (providerKey && providerKey !== 'openai') throw fail('Apply database migration 076 before assigning other providers to modules.', 503);
-    await pool.execute(
-      `UPDATE ai_modules SET enabled = ?, model = NULLIF(?, ''), configuration = ?::jsonb, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE module_key = ?`,
-      [Boolean(enabled), modelName, JSON.stringify(safeConfiguration), actor.id, moduleKey],
-    );
+    await tableRepository(pool, 'ai_modules').update({ module_key: moduleKey }, { enabled: Boolean(enabled), model: sqlText`NULLIF(${modelName}, '')`, configuration: JSON.stringify(safeConfiguration), updated_by: actor.id, updated_at: sqlNow });
   }
   await audit(pool, actor, 'ai.module.update', { enabled: Boolean(enabled), provider: providerKey, model: modelName || null, configuration: { ...safeConfiguration, systemInstructions: safeConfiguration.systemInstructions ? `[${safeConfiguration.systemInstructions.length} characters]` : undefined } }, moduleKey);
   await cacheService.invalidate('ai-public-config');

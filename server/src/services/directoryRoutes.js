@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import { getCmsPool } from './database.js';
 import crypto from 'crypto';
@@ -208,9 +208,9 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
         const generationId = aiGenerations.get(String(item.id));
         let linked = [];
         if (generationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generationId)) {
-          [linked] = await aiPool.execute(`UPDATE ai_content_generations SET published_article_id=?,publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id`, [`barangay:${item.id}`, generationId, req.admin.id]);
+          linked = await tableRepository(aiPool, 'ai_content_generations').update({ id: generationId, user_id: req.admin.id }, { published_article_id: `barangay:${item.id}`, publication_status: 'published', reviewed_at: sqlText`COALESCE(reviewed_at,CURRENT_TIMESTAMP)`, published_at: sqlNow }, { returning: ['id'] });
         } else {
-          [linked] = await aiPool.execute(`UPDATE ai_content_generations SET publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE published_article_id=? AND publication_status<>'published' RETURNING id`, [`barangay:${item.id}`]);
+          linked = await tableRepository(aiPool, 'ai_content_generations').update([{ published_article_id: `barangay:${item.id}` }, sqlText`publication_status<>'published'`], { publication_status: 'published', reviewed_at: sqlText`COALESCE(reviewed_at,CURRENT_TIMESTAMP)`, published_at: sqlNow }, { returning: ['id'] });
         }
         if (linked.length) await tableRepository(aiPool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: req.admin.id, action: 'ai.content.published', module_key: null, details: JSON.stringify({ source: 'barangay_profile', barangayId: String(item.id), generationId: generationId || linked[0].id }), ip_address: req.ip || '' });
       }
@@ -294,7 +294,7 @@ export function registerDirectoryRoutes(app, { admin, permission }) {
       indexNow.announce(pagesBefore, barangayPages);
       if (typeof patch.ai_generation_id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patch.ai_generation_id)) try {
         const aiPool = await getCmsPool();
-        const [linked] = await aiPool.execute(`UPDATE ai_content_generations SET published_article_id=?,publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id`, [`barangay:${updated.id}`, patch.ai_generation_id, req.admin.id]);
+        const linked = await tableRepository(aiPool, 'ai_content_generations').update({ id: patch.ai_generation_id, user_id: req.admin.id }, { published_article_id: `barangay:${updated.id}`, publication_status: 'published', reviewed_at: sqlText`COALESCE(reviewed_at,CURRENT_TIMESTAMP)`, published_at: sqlNow }, { returning: ['id'] });
         if (linked.length) await tableRepository(aiPool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: req.admin.id, action: 'ai.content.published', module_key: null, details: JSON.stringify({ source: 'barangay_profile', barangayId: String(updated.id), generationId: patch.ai_generation_id }), ip_address: req.ip || '' });
       } catch (error) { console.error('Barangay AI publication link failed:', error.message); }
       try { await syncBarangayTerms([updated], req.admin.id); } catch (error) { console.error('Barangay official term sync failed:', error.message); }

@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { audit, choice, fail, fields, first, has, missing, requireSchool, rows, uuid, value } from './schoolAccess.js';
 
 const types = ['accounting','guidance','library','health','operations'];
@@ -33,8 +34,7 @@ export const staffWrites = {
     fields(input,'id','kind','learnerId','title','details','amount','status');
     const id = uuid(input.id,false);
     if (id) {
-      const record = await first(db,'UPDATE school_staff_records SET status=? WHERE id=? AND department_id=? AND kind=ANY(?::text[]) RETURNING id',
-        [choice(input.status,['open','resolved'],'status'),id,actor.departmentId,allowed]);
+      const record = (await tableRepository(db, 'school_staff_records').update([{ id, department_id: actor.departmentId }, sqlText`kind=ANY(${allowed}::text[])`], { status: choice(input.status,['open','resolved'],'status') }, { returning: ['id'] }))[0];
       if (!record) throw missing();
       await audit(db,actor,'department.record.status',id);
       return record;
@@ -46,8 +46,7 @@ export const staffWrites = {
     const amount = input.amount ?? null;
     if (kind === 'accounting' && (!Number.isFinite(amount) || amount < 0 || amount > 9999999999.99 || Number(amount.toFixed(2)) !== amount)) throw fail(422,'Enter a valid amount with at most two decimal places.');
     if (kind !== 'accounting' && amount != null) throw fail(422,'Only accounting records accept an amount.');
-    const result = await first(db,'INSERT INTO school_staff_records(learner_id,department_id,author_id,kind,title,details,amount) VALUES (?,?,?,?,?,?,?) RETURNING id',
-      [learnerId,actor.departmentId,actor.id,kind,value(input.title,'Title',180),value(input.details,'Details',2000),amount]);
+    const result = (await tableRepository(db, 'school_staff_records').insert({ learner_id: learnerId, department_id: actor.departmentId, author_id: actor.id, kind, title: value(input.title,'Title',180), details: value(input.details,'Details',2000), amount }, { returning: ['id'] }))[0];
     await audit(db,actor,'department.record.create',result.id);
     return result;
   },

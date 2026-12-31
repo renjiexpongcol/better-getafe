@@ -1,3 +1,4 @@
+import { sqlText, tableRepository } from '../../database/tableRepository.js';
 import { getCmsPool } from '../database.js';
 
 const ORIGIN = 'https://officials.bettergov.ph';
@@ -49,7 +50,7 @@ function validateContest(raw) {
 async function cached(cacheKey, force) {
   if (force) return null;
   const pool = await getCmsPool();
-  const [rows] = await pool.execute('SELECT payload, metadata FROM bettergov_cache WHERE cache_key = ? AND expires_at > CURRENT_TIMESTAMP LIMIT 1', [cacheKey]);
+  const rows = await tableRepository(pool, 'bettergov_cache').find({ select: ['payload', 'metadata'], where: [{ cache_key: cacheKey }, sqlText`expires_at > CURRENT_TIMESTAMP`], take: 1 });
   if (!rows[0]) return null;
   return { payload: typeof rows[0].payload === 'string' ? JSON.parse(rows[0].payload) : rows[0].payload, metadata: typeof rows[0].metadata === 'string' ? JSON.parse(rows[0].metadata) : rows[0].metadata, cached: true };
 }

@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { audit } from './authorizationService.js';
@@ -155,7 +155,7 @@ export async function findMediaReferences(objectKey) {
   });
   const destinations = await tableRepository(pool, 'destinations').find({ select: ['id', 'title'], where: { featured_image: objectKey } });
   destinations.forEach(item => addReference(references, { contentType: 'destination', contentId: item.id, title: item.title, role: 'Featured image' }));
-  const [pages] = await pool.execute('SELECT slug FROM site_pages WHERE content LIKE ?', [`%${objectKey}%`]);
+  const pages = await tableRepository(pool, 'site_pages').find({ select: ['slug'], where: sqlText`content LIKE ${`%${objectKey}%`}` });
   pages.forEach((page) => {
     if (!['barangays', 'officials'].includes(page.slug)) addReference(references, { contentType: 'page', contentId: page.slug, title: page.slug || 'CMS page', role: 'Page content' });
   });
@@ -174,7 +174,7 @@ export async function clearMediaReferences(objectKey) {
     const [newsVideoResult] = await connection.execute('UPDATE news SET featured_video = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_video = ?', ['', objectKey]);
     cleared += newsVideoResult.rowCount || newsVideoResult.affectedRows || 0;
 
-    const [galleryRows] = await connection.execute('SELECT id, gallery_images FROM news WHERE gallery_images::text LIKE ? FOR UPDATE', [`%${objectKey}%`]);
+    const galleryRows = await tableRepository(connection, 'news').find({ select: ['id', 'gallery_images'], where: sqlText`gallery_images::text LIKE ${`%${objectKey}%`}`, lock: true });
     for (const article of galleryRows) {
       const images = (Array.isArray(article.gallery_images) ? article.gallery_images : []).filter((image) => image.storage_path !== objectKey);
       if (images.length === article.gallery_images.length) continue;
@@ -182,7 +182,7 @@ export async function clearMediaReferences(objectKey) {
       cleared += 1;
     }
 
-    const [pages] = await connection.execute('SELECT slug, content FROM site_pages WHERE content LIKE ? FOR UPDATE', [`%${objectKey}%`]);
+    const pages = await tableRepository(connection, 'site_pages').find({ select: ['slug', 'content'], where: sqlText`content LIKE ${`%${objectKey}%`}`, lock: true });
     for (const page of pages) {
       const rawContent = String(page.content || '');
       let content = rawContent;

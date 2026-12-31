@@ -1,4 +1,4 @@
-import { sqlNotNull, sqlNow, sqlNull, tableRepository } from '../database/tableRepository.js';
+import { sqlIncrement, sqlNotNull, sqlNow, sqlNull, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { applyNewsletterTemplate, announcementNewsletterEmail, newsletterPreviewEmail } from '../email/templates/newsletter.js';
 import { config } from '../config/index.js';
@@ -50,8 +50,8 @@ export function createNewsletterDelivery({
   async function queuePublishedAnnouncements({ limit = 20 } = {}) {
     const portal = await getPortalPool();
     const cms = await getCmsPool();
-    const [settingRows] = await portal.execute('SELECT * FROM newsletter_settings WHERE id=TRUE');
-    const [templateRows] = await portal.execute('SELECT * FROM newsletter_templates');
+    const settingRows = await tableRepository(portal, 'newsletter_settings').find({ select: '*', where: { id: true } });
+    const templateRows = await tableRepository(portal, 'newsletter_templates').find({ select: '*' });
     const templates = Object.fromEntries(templateRows.map(row => [row.template_key, row]));
     const settings = settingRows[0] || {};
     if (settings.enabled === false || settings.send_announcements === false && settings.send_news === false && settings.send_events === false) return { campaigns: 0, recipients: 0 };
@@ -103,11 +103,8 @@ export function createNewsletterDelivery({
     const cms = await getCmsPool();
     const settingRows = await tableRepository(portal, 'newsletter_settings').find({ select: ['enabled', 'send_emergency_advisories'], where: { id: true } });
     if (settingRows[0]?.enabled === false || settingRows[0]?.send_emergency_advisories === false) return { campaigns: 0, recipients: 0 };
-    const [banners] = await cms.execute(`SELECT id,title,message,severity,action_label,action_destination,starts_at,ends_at
-      FROM emergency_banners WHERE active=TRUE AND (starts_at IS NULL OR starts_at<=NOW())
-      AND (ends_at IS NULL OR ends_at>NOW()) AND severity IN ('advisory','warning','critical')
-      ORDER BY created_at DESC LIMIT ?`, [Math.max(1, Math.min(50, limit))]);
-    const [templates] = await portal.execute('SELECT * FROM newsletter_templates WHERE template_key=\'emergency\'');
+    const banners = await tableRepository(cms, 'emergency_banners').find({ select: ['id', 'title', 'message', 'severity', 'action_label', 'action_destination', 'starts_at', 'ends_at'], where: [{ active: true }, sqlText`(starts_at IS NULL OR starts_at<=NOW())`, sqlText`(ends_at IS NULL OR ends_at>NOW())`, sqlText`severity IN ('advisory','warning','critical')`], order: { created_at: 'DESC' }, take: Math.max(1, Math.min(50, limit)) });
+    const templates = await tableRepository(portal, 'newsletter_templates').find({ select: '*', where: { template_key: 'emergency' } });
     let campaigns = 0, recipients = 0;
     const values = context();
     for (const banner of banners) {
@@ -141,7 +138,7 @@ export function createNewsletterDelivery({
     const values = context();
     try {
       await connection.beginTransaction();
-      const [campaignRows] = await connection.execute('SELECT * FROM newsletter_campaigns WHERE id=? FOR UPDATE', [campaignId]);
+      const campaignRows = await tableRepository(connection, 'newsletter_campaigns').find({ select: '*', where: { id: campaignId }, lock: true });
       const campaign = campaignRows[0];
       if (!campaign || campaign.status === 'cancelled' || campaign.sent_at || campaign.scheduled_at && new Date(campaign.scheduled_at) > now()) {
         await connection.commit();
@@ -149,21 +146,16 @@ export function createNewsletterDelivery({
       }
       if (campaign.fanout_complete) { await connection.commit(); return { recipients: 0, alreadyQueued: true, complete: true }; }
       const templateKey = campaign.campaign_type === 'event' ? 'event' : campaign.campaign_type === 'announcement' ? 'announcement' : campaign.campaign_type === 'emergency' ? 'emergency' : 'news';
-      const [templates] = await connection.execute('SELECT * FROM newsletter_templates WHERE template_key=?', [templateKey]);
+      const templates = await tableRepository(connection, 'newsletter_templates').find({ select: '*', where: { template_key: templateKey } });
       const template = templates[0];
-      const [subscribers] = await connection.execute(`SELECT id,email FROM newsletter_subscriptions WHERE status='active'
-        AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL AND suppressed_at IS NULL
-        AND COALESCE(consent_at,created_at)<=? AND (?::text IS NULL OR id>?) ORDER BY id LIMIT ?`, [campaign.created_at, campaign.fanout_cursor || null, campaign.fanout_cursor || null, Math.max(1, Math.min(500, pageSize))]);
+      const subscribers = await tableRepository(connection, 'newsletter_subscriptions').find({ select: ['id', 'email'], where: [{ status: 'active', confirmed_at: sqlNotNull, unsubscribed_at: sqlNull, suppressed_at: sqlNull }, sqlText`COALESCE(consent_at,created_at)<=${campaign.created_at}`, sqlText`(${campaign.fanout_cursor || null}::text IS NULL OR id>${campaign.fanout_cursor || null})`], order: { id: 'ASC' }, take: Math.max(1, Math.min(500, pageSize)) });
       for (const subscriber of subscribers) {
         const unsubscribeToken = crypto.randomBytes(32).toString('base64url');
         const unsubscribeHash = crypto.createHash('sha256').update(unsubscribeToken).digest('hex');
-        await connection.execute('INSERT INTO newsletter_unsubscribe_tokens(token_hash,subscription_id) VALUES(?,?) ON CONFLICT(token_hash) DO NOTHING', [unsubscribeHash, subscriber.id]);
+        await tableRepository(connection, 'newsletter_unsubscribe_tokens').insert({ token_hash: unsubscribeHash, subscription_id: subscriber.id }, { conflict: ['token_hash'] });
         const options = { ...values, title: campaign.title, excerpt: campaign.excerpt, publishedAt: campaign.created_at, imageUrl: campaign.featured_image, readUrl: campaign.source_url || values.websiteUrl, unsubscribeUrl: `${values.websiteUrl}/newsletter/unsubscribe/${encodeURIComponent(unsubscribeToken)}` };
         const message = applyNewsletterTemplate(template, options) || announcementNewsletterEmail(options);
-        await connection.execute(`INSERT INTO newsletter_deliveries
-          (id,campaign_id,subscription_id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body)
-          VALUES(?,?,?,'campaign',?,?,?,?,?) ON CONFLICT(idempotency_key) DO NOTHING`,
-        [createId(), campaign.id, subscriber.id, `campaign:${campaign.id}:${subscriber.id}`, subscriber.email, message.subject, message.text, message.html]);
+        await tableRepository(connection, 'newsletter_deliveries').insert({ id: createId(), campaign_id: campaign.id, subscription_id: subscriber.id, delivery_kind: 'campaign', idempotency_key: `campaign:${campaign.id}:${subscriber.id}`, recipient_email: subscriber.email, subject: message.subject, text_body: message.text, html_body: message.html }, { conflict: ['idempotency_key'] });
       }
       const complete = subscribers.length < Math.max(1, Math.min(500, pageSize));
       const cursor = subscribers.at(-1)?.id || campaign.fanout_cursor || null;
@@ -178,17 +170,14 @@ export function createNewsletterDelivery({
   }
 
   async function queueScheduledCampaigns({ limit = 10 } = {}) {
-    const [rows] = await (await getPortalPool()).execute(`SELECT id FROM newsletter_campaigns
-      WHERE status='scheduled' AND scheduled_at<=NOW() ORDER BY scheduled_at LIMIT ?`, [Math.max(1, Math.min(50, limit))]);
+    const rows = await tableRepository(await getPortalPool(), 'newsletter_campaigns').find({ select: ['id'], where: [{ status: 'scheduled' }, sqlText`scheduled_at<=NOW()`], order: { scheduled_at: 'ASC' }, take: Math.max(1, Math.min(50, limit)) });
     let queued = 0;
     for (const row of rows) queued += (await fanOutCampaign(row.id)).recipients || 0;
     return { campaigns: rows.length, recipients: queued };
   }
 
   async function queueIncompleteCampaigns({ limit = 10 } = {}) {
-    const [rows] = await (await getPortalPool()).execute(`SELECT id FROM newsletter_campaigns
-      WHERE status IN ('queued','sending') AND fanout_complete=FALSE AND (scheduled_at IS NULL OR scheduled_at<=NOW())
-      ORDER BY created_at LIMIT ?`, [Math.max(1, Math.min(50, limit))]);
+    const rows = await tableRepository(await getPortalPool(), 'newsletter_campaigns').find({ select: ['id'], where: [sqlText`status IN ('queued','sending')`, { fanout_complete: false }, sqlText`(scheduled_at IS NULL OR scheduled_at<=NOW())`], order: { created_at: 'ASC' }, take: Math.max(1, Math.min(50, limit)) });
     let recipients = 0;
     for (const row of rows) recipients += (await fanOutCampaign(row.id)).recipients || 0;
     return { campaigns: rows.length, recipients };
@@ -204,7 +193,7 @@ export function createNewsletterDelivery({
     const scheduledAt = data.scheduledAt ? new Date(data.scheduledAt) : null;
     if (scheduledAt && Number.isNaN(scheduledAt.getTime())) throw Object.assign(new Error('Enter a valid scheduled delivery date.'), { status: 422 });
     const id = createId();
-    const [templateRows] = await (await getPortalPool()).execute('SELECT * FROM newsletter_templates WHERE template_key=\'news\'');
+    const templateRows = await tableRepository(await getPortalPool(), 'newsletter_templates').find({ select: '*', where: { template_key: 'news' } });
     const message = applyNewsletterTemplate(templateRows[0], { ...values, title, excerpt, imageUrl, readUrl }) || announcementNewsletterEmail({ ...values, title, excerpt, imageUrl, readUrl });
     const status = scheduledAt && scheduledAt > now() ? 'scheduled' : 'queued';
     await tableRepository(await getPortalPool(), 'newsletter_campaigns').insert({ id, campaign_type: 'manual', title, subject: message.subject, excerpt, featured_image: imageUrl, source_url: readUrl, scheduled_at: scheduledAt, status, created_by: actorId });
@@ -229,8 +218,7 @@ export function createNewsletterDelivery({
           AND ((d.status='queued' AND d.available_at<=NOW()) OR (d.status='sending' AND d.lease_until<NOW()))
           AND d.attempts<5
         ORDER BY d.available_at,d.queued_at LIMIT ? FOR UPDATE OF d SKIP LOCKED`, [Math.max(1, Math.min(100, limit))]);
-      for (const row of rows) await connection.execute(`UPDATE newsletter_deliveries SET status='sending',attempts=attempts+1,
-        lease_until=NOW()+INTERVAL '2 minutes',updated_at=NOW() WHERE id=?`, [row.id]);
+      for (const row of rows) await tableRepository(connection, 'newsletter_deliveries').update({ id: row.id }, { status: 'sending', attempts: sqlIncrement(1), lease_until: sqlText`NOW()+INTERVAL '2 minutes'`, updated_at: sqlNow });
       await connection.commit();
       return rows.map(row => ({ ...row, attempts: Number(row.attempts || 0) + 1 }));
     } catch (error) {
@@ -250,7 +238,7 @@ export function createNewsletterDelivery({
     let sent = 0, failed = 0, suppressed = 0;
     for (const delivery of batch) {
       if (Date.now() >= deadline) {
-        await pool.execute(`UPDATE newsletter_deliveries SET status='queued',attempts=GREATEST(attempts-1,0),lease_until=NULL,updated_at=NOW() WHERE id=? AND status='sending'`, [delivery.id]);
+        await tableRepository(pool, 'newsletter_deliveries').update({ id: delivery.id, status: 'sending' }, { status: 'queued', attempts: sqlText`GREATEST(attempts-1,0)`, lease_until: null, updated_at: sqlNow });
         continue;
       }
       if (delivery.subscription_id && ['welcome', 'campaign'].includes(delivery.delivery_kind)) {
@@ -263,8 +251,7 @@ export function createNewsletterDelivery({
       }
       if (delivery.delivery_kind === 'confirmation' && delivery.subscription_id) {
         const hash = delivery.idempotency_key.split(':').at(-1);
-        const [active] = await pool.execute(`SELECT id FROM newsletter_subscriptions WHERE id=? AND status='pending'
-          AND confirmation_token_hash=? AND confirmation_expires_at>NOW() AND unsubscribed_at IS NULL`, [delivery.subscription_id, hash]);
+        const active = await tableRepository(pool, 'newsletter_subscriptions').find({ select: ['id'], where: [{ id: delivery.subscription_id, status: 'pending', confirmation_token_hash: hash }, sqlText`confirmation_expires_at>NOW()`, { unsubscribed_at: sqlNull }] });
         if (!active.length) {
           await tableRepository(pool, 'newsletter_deliveries').update({ id: delivery.id }, { status: 'suppressed', error_code: 'CONFIRMATION_EXPIRED', lease_until: null, updated_at: sqlNow });
           suppressed++;
@@ -273,10 +260,9 @@ export function createNewsletterDelivery({
       }
       if (delivery.campaign_type === 'emergency' && delivery.source_article_id) {
         const bannerId = String(delivery.source_article_id).replace(/^emergency:/, '');
-        const [activeBanner] = await (await getCmsPool()).execute(`SELECT id FROM emergency_banners WHERE id=? AND active=TRUE
-          AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW())`, [bannerId]);
+        const activeBanner = await tableRepository(await getCmsPool(), 'emergency_banners').find({ select: ['id'], where: [{ id: bannerId, active: true }, sqlText`(starts_at IS NULL OR starts_at<=NOW())`, sqlText`(ends_at IS NULL OR ends_at>NOW())`] });
         if (!activeBanner.length) {
-          await pool.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='ADVISORY_INACTIVE',lease_until=NULL,updated_at=NOW() WHERE campaign_id=? AND status IN ('queued','sending')`, [delivery.campaign_id]);
+          await tableRepository(pool, 'newsletter_deliveries').update([{ campaign_id: delivery.campaign_id }, sqlText`status IN ('queued','sending')`], { status: 'suppressed', error_code: 'ADVISORY_INACTIVE', lease_until: null, updated_at: sqlNow });
           await tableRepository(pool, 'newsletter_campaigns').update({ id: delivery.campaign_id }, { status: 'cancelled', updated_at: sqlNow });
           suppressed++;
           continue;
@@ -286,7 +272,7 @@ export function createNewsletterDelivery({
         const [publishedArticle] = await (await getCmsPool()).execute(`SELECT id FROM news WHERE id=? AND status='published'
           AND published_at IS NOT NULL AND published_at<=NOW() AND send_to_newsletter=TRUE AND content_type<>'resolution'`, [delivery.source_article_id]);
         if (!publishedArticle.length) {
-          await pool.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='ARTICLE_NOT_PUBLIC',lease_until=NULL,updated_at=NOW() WHERE campaign_id=? AND status IN ('queued','sending')`, [delivery.campaign_id]);
+          await tableRepository(pool, 'newsletter_deliveries').update([{ campaign_id: delivery.campaign_id }, sqlText`status IN ('queued','sending')`], { status: 'suppressed', error_code: 'ARTICLE_NOT_PUBLIC', lease_until: null, updated_at: sqlNow });
           await tableRepository(pool, 'newsletter_campaigns').update({ id: delivery.campaign_id }, { status: 'cancelled', updated_at: sqlNow });
           suppressed++;
           continue;
@@ -296,15 +282,14 @@ export function createNewsletterDelivery({
         const result = await sendEmail(delivery.recipient_email, delivery.subject, delivery.text_body, undefined, config.values, [], delivery.html_body,
           { purpose: delivery.campaign_type === 'emergency' ? 'alerts' : 'newsletter' });
         await tableRepository(pool, 'newsletter_deliveries').update({ id: delivery.id }, { status: 'sent', sent_at: sqlNow, lease_until: null, error_code: null, provider_message_id: String(result?.messageId || '').slice(0, 500) || null, updated_at: sqlNow });
-        if (delivery.delivery_kind === 'welcome' && delivery.subscription_id) await pool.execute('UPDATE newsletter_subscriptions SET welcome_sent_at=COALESCE(welcome_sent_at,NOW()) WHERE id=?', [delivery.subscription_id]);
-        if (delivery.campaign_id) await pool.execute(`UPDATE newsletter_campaigns SET status='sending',updated_at=NOW() WHERE id=? AND status IN ('queued','scheduled')`, [delivery.campaign_id]);
+        if (delivery.delivery_kind === 'welcome' && delivery.subscription_id) await tableRepository(pool, 'newsletter_subscriptions').update({ id: delivery.subscription_id }, { welcome_sent_at: sqlText`COALESCE(welcome_sent_at,NOW())` });
+        if (delivery.campaign_id) await tableRepository(pool, 'newsletter_campaigns').update([{ id: delivery.campaign_id }, sqlText`status IN ('queued','scheduled')`], { status: 'sending', updated_at: sqlNow });
         sent++;
       } catch (error) {
         const terminal = delivery.attempts >= 5;
         const delayMinutes = Math.min(1440, 2 ** delivery.attempts);
         const errorCode = String(error?.code || error?.name || 'EMAIL_DELIVERY_FAILED').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || 'EMAIL_DELIVERY_FAILED';
-        await pool.execute(`UPDATE newsletter_deliveries SET status=?,available_at=NOW()+(INTERVAL '1 minute' * ?),
-          lease_until=NULL,error_code=?,updated_at=NOW() WHERE id=?`, [terminal ? 'failed' : 'queued', delayMinutes, errorCode, delivery.id]);
+        await tableRepository(pool, 'newsletter_deliveries').update({ id: delivery.id }, { status: terminal ? 'failed' : 'queued', available_at: sqlText`NOW()+(INTERVAL '1 minute' * ${delayMinutes})`, lease_until: null, error_code: errorCode, updated_at: sqlNow });
         failed++;
       }
     }
@@ -334,7 +319,7 @@ export function createNewsletterDelivery({
     const readUrl = absoluteUrl(values.readUrl || defaults.websiteUrl, defaults.websiteUrl);
     const input = { ...defaults, ...values, readUrl, imageUrl: absoluteUrl(values.imageUrl, defaults.websiteUrl) };
     const key = ['announcement', 'news', 'event', 'emergency', 'welcome', 'unsubscribe'].includes(values.templateKey) ? values.templateKey : 'news';
-    const [templates] = await (await getPortalPool()).execute('SELECT * FROM newsletter_templates WHERE template_key=?', [key]);
+    const templates = await tableRepository(await getPortalPool(), 'newsletter_templates').find({ select: '*', where: { template_key: key } });
     let template = templates[0];
     const custom = ['subject', 'heading', 'body'].some(field => values[field] !== undefined);
     if (custom) {

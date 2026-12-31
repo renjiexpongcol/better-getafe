@@ -8,7 +8,7 @@ import { config } from '../config/index.js';
 export async function getEmployeeFieldOptions() {
   const pool = await getCmsPool();
   const departments = await tableRepository(pool, 'departments').find({ select: ['name'], where: { published: true }, order: { name: 'ASC' } });
-  const [saved] = await pool.execute('SELECT DISTINCT department,office_assignment,employment_type,employment_status FROM employee_profiles');
+  const saved = await tableRepository(pool, 'employee_profiles').find({ select: ['department', 'office_assignment', 'employment_type', 'employment_status'], distinct: true });
   const unique = values => [...new Set(values.filter(value => typeof value === 'string' && value.trim()))].sort((a, b) => a.localeCompare(b));
   return {
     departments: unique([...departments.map(item => item.name), ...saved.map(item => item.department)]),
@@ -94,7 +94,7 @@ export async function updateEmployeePersonnel(userId, values, actor) {
   const connection = await (await getCmsPool()).getConnection();
   try {
     await connection.beginTransaction();
-    const [previous] = await connection.execute('SELECT * FROM employee_profiles WHERE user_id=? FOR UPDATE', [userId]);
+    const previous = await tableRepository(connection, 'employee_profiles').find({ select: '*', where: { user_id: userId }, lock: true });
     if (!previous.length) throw Object.assign(new Error('Employee not found.'), { status:404 });
     for (const [field,value] of Object.entries(values)) await connection.execute(`UPDATE employee_profiles SET ${field}=? WHERE user_id=?`, [value || null,userId]);
     await tableRepository(connection, 'auth_audit_logs').insert({ id: crypto.randomUUID(), actor_id: actor.id, action: 'EMPLOYEE_PERSONNEL_UPDATED', target_type: 'user', target_id: userId, previous_value: JSON.stringify(Object.fromEntries(Object.keys(values).map(field => [field,previous[0][field]]))), new_value: JSON.stringify(values), correlation_id: crypto.randomUUID(), created_at: new Date() });

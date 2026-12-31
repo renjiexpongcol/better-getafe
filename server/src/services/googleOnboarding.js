@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js'
+import { sqlText, tableRepository } from '../database/tableRepository.js'
 import { getPortalPool } from './database.js'
 import { hashPassword } from './passwordHashing.js'
 import { validMobile } from '../../../src/data/residentContact.js'
@@ -11,14 +11,14 @@ export async function rememberGoogleProfile(user, profile) {
   const picture = typeof profile.picture === 'string' && profile.picture.startsWith('https://') ? profile.picture : null
   const pool = await getPortalPool()
   await pool.execute('INSERT INTO google_profiles (user_id, picture) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET picture=COALESCE(EXCLUDED.picture, google_profiles.picture)', [user.id, picture])
-  await pool.execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [user.id])
+  await tableRepository(pool, 'portal_users').update({ id: user.id }, { email_verified_at: sqlText`COALESCE(email_verified_at, CURRENT_TIMESTAMP)` })
 }
 
 export async function googleOnboarding(user) {
   const pool = await getPortalPool()
-  const [[google]] = await pool.execute('SELECT * FROM google_profiles WHERE user_id = ?', [user.id])
+  const [google] = await tableRepository(pool, 'google_profiles').find({ select: '*', where: { user_id: user.id } })
   if (!google) return { setupRequired: false }
-  const [[profile]] = await pool.execute('SELECT * FROM resident_profiles WHERE user_id = ?', [user.id])
+  const [profile] = await tableRepository(pool, 'resident_profiles').find({ select: '*', where: { user_id: user.id } })
   const avatar = profile?.avatar_storage_path ? '/api/citizen/profile/avatar' : google.picture
   const mobileVerificationRequired = Boolean(config.get('authentication.requireMobileVerification'))
   const complete = Boolean(profile?.full_name?.trim() && validMobile(profile?.mobile) && user.email && (!mobileVerificationRequired || profile.mobile_verified_at))

@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { id } from '../services/identifiers.js';
 import { asIsoDate, assignmentStatus, isCurrentOfficeholder, overlaps, resolveTermDates, validAssumptionType } from '../services/officials/termResolver.js';
@@ -174,15 +174,15 @@ export async function decorateLegacyOfficials(legacyContent) {
 
 async function findAssignment(pool, entry) {
   if (entry.person.assignment_id) {
-    const [rows] = await pool.execute('SELECT * FROM government_office_assignments WHERE id = ? LIMIT 1', [entry.person.assignment_id]);
+    const rows = await tableRepository(pool, 'government_office_assignments').find({ select: '*', where: { id: entry.person.assignment_id }, take: 1 });
     if (rows[0]) return rows[0];
   }
-  const [rows] = await pool.execute('SELECT * FROM government_office_assignments WHERE legacy_source_key = ? LIMIT 1', [entry.stableLegacyKey]);
+  const rows = await tableRepository(pool, 'government_office_assignments').find({ select: '*', where: { legacy_source_key: entry.stableLegacyKey }, take: 1 });
   return rows[0] || null;
 }
 
 async function ensurePosition(pool, fallback) {
-  const [existing] = await pool.execute('SELECT * FROM government_positions WHERE slug = ? LIMIT 1', [fallback.slug]);
+  const existing = await tableRepository(pool, 'government_positions').find({ select: '*', where: { slug: fallback.slug }, take: 1 });
   if (existing[0]) return existing[0];
   const position = { id: id(), name: fallback.name, slug: fallback.slug, jurisdictionType: fallback.jurisdictionType, cardinality: fallback.cardinality || 'single' };
   await tableRepository(pool, 'government_positions').insert({ id: position.id, name: position.name, slug: position.slug, jurisdiction_type: position.jurisdictionType, cardinality: position.cardinality, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
@@ -197,10 +197,7 @@ async function assertNoExclusiveOverlap(pool, assignment, position, dates) {
   if (position.cardinality !== 'single' || !dates.serviceStart && !dates.termStart) return;
   const start = dates.serviceStart || dates.termStart;
   const end = dates.serviceEnd || dates.termEnd;
-  const [rows] = await pool.execute(
-    'SELECT id, service_start, service_end, term_start, term_end FROM government_office_assignments WHERE position_id=? AND jurisdiction_type=? AND COALESCE(jurisdiction_id, \'\')=COALESCE(?, \'\') AND id<>?',
-    [position.id, assignment?.jurisdiction_type || position.jurisdiction_type, assignment?.jurisdiction_id || null, assignment?.id || ''],
-  );
+  const rows = await tableRepository(pool, 'government_office_assignments').find({ select: ['id', 'service_start', 'service_end', 'term_start', 'term_end'], where: [{ position_id: position.id, jurisdiction_type: assignment?.jurisdiction_type || position.jurisdiction_type }, sqlText`COALESCE(jurisdiction_id, '')=COALESCE(${assignment?.jurisdiction_id || null}, '')`, sqlText`id<>${assignment?.id || ''}`] });
   const conflict = rows.find(row => {
     const otherStart = iso(row.service_start) || iso(row.term_start);
     const otherEnd = iso(row.service_end) || iso(row.term_end);
@@ -274,7 +271,7 @@ export async function syncLegacyOfficials(legacyContent, actorId = null) {
 export async function syncBarangayTerms(records, actorId = null) {
   if (!await tablesAvailable()) return;
   const pool = await getCmsPool();
-  const [positions] = await pool.execute('SELECT * FROM government_positions WHERE slug=? LIMIT 1', ['punong-barangay']);
+  const positions = await tableRepository(pool, 'government_positions').find({ select: '*', where: { slug: 'punong-barangay' }, take: 1 });
   const position = positions[0];
   if (!position) return;
   for (const barangay of records || []) {
@@ -348,10 +345,7 @@ export async function connectElectionRecord(assignmentId, { personId, contestId,
     throw error;
   }
   const dates = resolveTermDates({ termStart: iso(assignment.term_start), termEnd: iso(assignment.term_end), serviceStart: iso(assignment.service_start), serviceEnd: iso(assignment.service_end), electionYear: candidate.contest.year, electionType: assignment.election_type || 'regular', assumptionType: assignment.assumption_type === 'unknown' ? 'elected' : assignment.assumption_type, jurisdictionType: assignment.jurisdiction_type, positionSlug: assignment.position_slug });
-  await pool.execute(`UPDATE government_office_assignments SET term_start=COALESCE(term_start,?),term_end=COALESCE(term_end,?),election_year=?,election_type=COALESCE(election_type,'regular'),assumption_type=?,source_type='mixed',source_provider='BetterGov',source_person_id=?,source_contest_id=?,external_match_confidence=?,local_match_confidence=?,verification_status='verified',election_result='winner',election_party=?,election_votes=?,election_vote_link=?,source_data_vintage=?,source_api_version=?,source_last_synced_at=CURRENT_TIMESTAMP,source_verified_at=CURRENT_TIMESTAMP,source_verified_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`, [
-    dates.termStart, dates.termEnd, candidate.contest.year, dates.assumptionType, candidate.person_id, candidate.contest.id, candidate.match_confidence, candidate.local_match_confidence,
-    candidate.party, candidate.votes, candidate.vote_link, candidates.meta.data_vintage, candidates.meta.api_version, actorId, canonicalAssignmentId,
-  ]);
+  await tableRepository(pool, 'government_office_assignments').update({ id: canonicalAssignmentId }, { term_start: sqlText`COALESCE(term_start,${dates.termStart})`, term_end: sqlText`COALESCE(term_end,${dates.termEnd})`, election_year: candidate.contest.year, election_type: sqlText`COALESCE(election_type,'regular')`, assumption_type: dates.assumptionType, source_type: 'mixed', source_provider: 'BetterGov', source_person_id: candidate.person_id, source_contest_id: candidate.contest.id, external_match_confidence: candidate.match_confidence, local_match_confidence: candidate.local_match_confidence, verification_status: 'verified', election_result: 'winner', election_party: candidate.party, election_votes: candidate.votes, election_vote_link: candidate.vote_link, source_data_vintage: candidates.meta.data_vintage, source_api_version: candidates.meta.api_version, source_last_synced_at: sqlNow, source_verified_at: sqlNow, source_verified_by: actorId, updated_at: sqlNow });
   return getOfficeholder(assignmentId);
 }
 
@@ -393,7 +387,7 @@ export async function officialsDataQuality() {
   if (!await tablesAvailable()) return { available: false, municipal_officials: 0, current: 0, missing_term_dates: 0, bettergov_connected: 0, unverified_matches: 0, historical_records: 0, review_required: 0 };
   const rows = await assignmentRows();
   const pool = await getCmsPool();
-  const [reviews] = await pool.execute("SELECT COUNT(*)::INTEGER AS count FROM official_external_sync_reviews WHERE status='pending'");
+  const reviews = await tableRepository(pool, 'official_external_sync_reviews').find({ select: [sqlText`COUNT(*)::INTEGER AS count`], where: { status: 'pending' } });
   const municipal = rows.filter(row => row.jurisdiction_type === 'municipal');
   return {
     available: true,
@@ -422,7 +416,7 @@ export async function createHistoricalOfficeAssignment(input, actorId) {
   const assumptionType = validAssumptionType(input?.assumptionType) ? input.assumptionType : 'unknown';
   const pool = await getCmsPool();
   const people = await tableRepository(pool, 'government_people').find({ select: ['id'], where: { id: personId }, take: 1 });
-  const [positions] = await pool.execute('SELECT * FROM government_positions WHERE slug=? LIMIT 1', [positionSlug]);
+  const positions = await tableRepository(pool, 'government_positions').find({ select: '*', where: { slug: positionSlug }, take: 1 });
   if (!people[0] || !positions[0] || positions[0].jurisdiction_type !== jurisdictionType) throw new Error('Choose a valid existing person and office.');
   const dates = resolveTermDates({ termStart: input.termStart, termEnd: input.termEnd, serviceStart: input.serviceStart, serviceEnd: input.serviceEnd, assumptionType, jurisdictionType, positionSlug });
   if (!dates.termStart && !dates.serviceStart) throw new Error('A historical assignment needs a term or service start date.');
