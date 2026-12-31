@@ -1,105 +1,42 @@
-import { getCmsPool } from '../services/database.js';
-import { getLocalDb, saveLocalDb, isGcp, id, slugify, now } from './postgresCompatibility.js';
+import { withRepository } from '../database/orm.js';
+import { Category } from '../entities/index.js';
+import { id, slugify } from './postgresCompatibility.js';
+
+const timestampText = date => date.toISOString().replace('T', ' ').substring(0, 23);
+
+function availableSlug(categories, value, ownId) {
+  const base = slugify(value) || 'untitled';
+  let slug = base;
+  for (let n = 2; categories.some(category => category.slug === slug && category.id !== ownId); n++) slug = `${base}-${n}`;
+  return slug;
+}
 
 export async function getCategories() {
-  if (isGcp()) {
-    const pool = await getCmsPool();
-    const [rows] = await pool.execute('SELECT * FROM categories');
-    return rows;
-  } else {
-    const db = await getLocalDb();
-    return db.categories;
-  }
+  return withRepository(Category, categories => categories.find());
 }
 
 export async function getCategoryById(categoryId) {
-  if (isGcp()) {
-    const pool = await getCmsPool();
-    const [rows] = await pool.execute('SELECT * FROM categories WHERE id = ?', [categoryId]);
-    return rows[0] || null;
-  } else {
-    const db = await getLocalDb();
-    return db.categories.find(c => c.id === categoryId) || null;
-  }
+  if (categoryId == null) return null;
+  return withRepository(Category, categories => categories.findOneBy({ id: categoryId }));
 }
 
 export async function createCategory(name, customSlug = null) {
-  const created = now();
-  const newId = id();
-  const allCategories = await getCategories();
-  
-  let baseSlug = slugify(customSlug || name) || "untitled";
-  let finalSlug = baseSlug;
-  let n = 2;
-  while (allCategories.some((x) => x.slug === finalSlug)) {
-    finalSlug = `${baseSlug}-${n++}`;
-  }
-
-  const item = {
-    id: newId,
-    name,
-    slug: finalSlug,
-    created_at: created,
-    updated_at: created,
-  };
-
-  if (isGcp()) {
-    const pool = await getCmsPool();
-    await pool.execute(
-      "INSERT INTO categories (id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-      [item.id, item.name, item.slug, item.created_at, item.updated_at]
-    );
-  } else {
-    const db = await getLocalDb();
-    db.categories.push(item);
-    await saveLocalDb(db);
-  }
-
-  return item;
+  const created = new Date();
+  const item = { id: id(), name, slug: availableSlug(await getCategories(), customSlug || name) };
+  await withRepository(Category, categories => categories.insert({ ...item, created_at: created, updated_at: created }));
+  return { ...item, created_at: timestampText(created), updated_at: timestampText(created) };
 }
 
 export async function updateCategory(categoryId, name, customSlug = null) {
-  const allCategories = await getCategories();
-  const existing = allCategories.find(c => c.id === categoryId);
+  const all = await getCategories();
+  const existing = all.find(category => category.id === categoryId);
   if (!existing) return null;
-
-  let baseSlug = slugify(customSlug || name) || "untitled";
-  let finalSlug = baseSlug;
-  let n = 2;
-  while (allCategories.some((x) => x.slug === finalSlug && x.id !== categoryId)) {
-    finalSlug = `${baseSlug}-${n++}`;
-  }
-  
-  const updated = now();
-
-  if (isGcp()) {
-    const pool = await getCmsPool();
-    await pool.execute(
-      "UPDATE categories SET name=?, slug=?, updated_at=? WHERE id=?",
-      [name, finalSlug, updated, categoryId]
-    );
-  } else {
-    const db = await getLocalDb();
-    const index = db.categories.findIndex(c => c.id === categoryId);
-    db.categories[index] = { ...db.categories[index], name, slug: finalSlug, updated_at: updated };
-    await saveLocalDb(db);
-  }
-
-  return { ...existing, name, slug: finalSlug, updated_at: updated };
+  const slug = availableSlug(all, customSlug || name, categoryId);
+  const updated = new Date();
+  await withRepository(Category, categories => categories.update({ id: categoryId }, { name, slug, updated_at: updated }));
+  return { ...existing, name, slug, updated_at: timestampText(updated) };
 }
 
 export async function deleteCategory(categoryId) {
-  if (isGcp()) {
-    const pool = await getCmsPool();
-    await pool.execute("DELETE FROM categories WHERE id=?", [categoryId]);
-  } else {
-    const db = await getLocalDb();
-    const index = db.categories.findIndex(c => c.id === categoryId);
-    if (index >= 0) {
-      db.categories.splice(index, 1);
-      await saveLocalDb(db);
-    }
-  }
+  await withRepository(Category, categories => categories.delete({ id: categoryId }));
 }
-
-

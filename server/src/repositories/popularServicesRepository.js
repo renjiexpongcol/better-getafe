@@ -1,13 +1,11 @@
-import { getCmsPool } from '../services/database.js';
+import { withRepository } from '../database/orm.js';
+import { PopularService } from '../entities/index.js';
 
 export async function getPopularServices(limit = 3) {
-  const pool = await getCmsPool();
-  const [rows] = await pool.execute(`
-    SELECT id, label, href
-    FROM popular_services
-    WHERE is_active = TRUE
-    ORDER BY popularity_score DESC, updated_at DESC, id ASC
-    LIMIT ?
-  `, [limit]);
-  return rows;
+  return withRepository(PopularService, services => services.find({
+    select: { id: true, label: true, href: true },
+    where: { is_active: true },
+    order: { popularity_score: 'DESC', updated_at: 'DESC', id: 'ASC' },
+    take: limit,
+  }));
 }

@@ -49,7 +49,9 @@ function facade(category) {
 }
 const cms = facade('database');
 const portal = facade('portalDatabase');
+/** @deprecated Raw SQL access. New code uses withRepository or withTransaction from database/orm.js. See docs/TYPEORM_MIGRATION.md. */
 export async function getCmsPool() { return cms; }
+/** @deprecated Raw SQL access. New code uses withRepository or withTransaction from database/orm.js. See docs/TYPEORM_MIGRATION.md. */
 export async function getPortalPool() { return portal; }
 export function getActiveDatabaseConnectionOptions(category) {
   return active.get(category)?.pool.options;

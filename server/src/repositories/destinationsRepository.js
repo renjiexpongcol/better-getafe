@@ -1,42 +1,40 @@
 import { randomUUID } from 'node:crypto';
-import { getCmsPool } from '../services/database.js';
-const fields = { title: 'title', slug: 'slug', shortDescription: 'short_description', fullDescription: 'full_description', featuredImage: 'featured_image', imageAlt: 'image_alt', location: 'location', category: 'category', latitude: 'latitude', longitude: 'longitude', elevationMeters: 'elevation_meters', coordinateSource: 'coordinate_source', sources: 'sources', published: 'published', featured: 'featured', displayOrder: 'display_order' };
-const select = `id, ${Object.entries(fields).map(([key, column]) => `${column} AS "${key}"`).join(', ')}, created_at AS "createdAt", updated_at AS "updatedAt"`;
+import { withRepository } from '../database/orm.js';
+import { Destination, DestinationLegacyRoute } from '../entities/index.js';
+
+const fields = Object.keys(Destination.columns).filter(name => !['id', 'createdAt', 'updatedAt'].includes(name));
+const findOne = where => withRepository(Destination, async destinations => (await destinations.findOneBy(where)) ?? undefined);
+
 export async function listDestinations({ admin = false, featured = false, limit = 100, offset = 0 } = {}) {
-  const pool = await getCmsPool();
-  const where = admin ? '' : `WHERE published = TRUE${featured ? ' AND featured = TRUE' : ''}`;
-  const [items] = await pool.execute(`SELECT ${select} FROM destinations ${where} ORDER BY display_order, id LIMIT ? OFFSET ?`, [limit, offset]);
-  const [counts] = await pool.execute(`SELECT COUNT(*)::int AS total FROM destinations ${admin ? '' : 'WHERE published = TRUE'}`);
-  return { items, total: counts[0].total };
+  return withRepository(Destination, async destinations => {
+    const published = admin ? {} : { published: true };
+    const items = await destinations.find({
+      where: !admin && featured ? { ...published, featured: true } : published,
+      order: { displayOrder: 'ASC', id: 'ASC' }, take: limit, skip: offset,
+    });
+    return { items, total: await destinations.countBy(published) };
+  });
 }
-export async function findDestination(slug) {
-  const pool = await getCmsPool();
-  const [rows] = await pool.execute(`SELECT ${select} FROM destinations WHERE slug = ? AND published = TRUE`, [slug]);
-  return rows[0];
-}
-export async function findDestinationById(id) {
-  const pool = await getCmsPool();
-  const [rows] = await pool.execute(`SELECT ${select} FROM destinations WHERE id = ?`, [id]);
-  return rows[0];
-}
+
+export async function findDestination(slug) { return findOne({ slug, published: true }); }
+export async function findDestinationById(id) { return findOne({ id }); }
+
 export async function saveDestination(data, id) {
-  const pool = await getCmsPool();
-  const values = Object.keys(fields).map(key => key === 'sources' ? JSON.stringify(data[key] || []) : data[key]);
-  const [rows] = id
-    ? await pool.execute(`UPDATE destinations SET ${Object.values(fields).map(column => `${column} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING ${select}`, [...values, id])
-    : await pool.execute(`INSERT INTO destinations (id, ${Object.values(fields).join(', ')}) VALUES (?, ${values.map(() => '?').join(', ')}) RETURNING ${select}`, [randomUUID(), ...values]);
-  return rows[0];
+  // TypeORM skips undefined values, so a cleared field is saved as null.
+  const values = Object.fromEntries(fields.map(field => [field, field === 'sources' ? data.sources || [] : data[field] ?? null]));
+  const key = id || randomUUID();
+  await withRepository(Destination, destinations => id
+    ? destinations.update({ id }, { ...values, updatedAt: () => 'CURRENT_TIMESTAMP' })
+    : destinations.insert({ id: key, ...values }));
+  return findDestinationById(key);
 }
+
 export async function deleteDestination(id) {
-  const pool = await getCmsPool();
-  const [rows] = await pool.execute('DELETE FROM destinations WHERE id = ? RETURNING id', [id]);
-  return rows.length > 0;
+  const { affected } = await withRepository(Destination, destinations => destinations.delete({ id }));
+  return affected > 0;
 }
 
 export async function findLegacyDestination(key) {
-  const pool = await getCmsPool();
-  const [aliases] = await pool.execute('SELECT destination_id FROM destination_legacy_routes WHERE legacy_key = ?', [key]);
-  if (!aliases[0]) return undefined;
-  const [rows] = await pool.execute(`SELECT ${select} FROM destinations WHERE id = ? AND published = TRUE`, [aliases[0].destination_id]);
-  return rows[0];
+  const alias = await withRepository(DestinationLegacyRoute, routes => routes.findOneBy({ legacy_key: key }));
+  return alias ? findOne({ id: alias.destination_id, published: true }) : undefined;
 }
