@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { getCmsPool } from './database.js'
 
 export async function saveCmsMfa(userId,{enabled,secret,recoveryCodes,verifiedAt,expectedUpdatedAt,expectedEnabled}) {
@@ -9,12 +10,12 @@ export async function consumeCmsRecoveryCode(userId,code,matches) {
   const connection=await (await getCmsPool()).getConnection()
   try {
     await connection.beginTransaction()
-    const [[user]]=await connection.execute('SELECT mfa_recovery_codes FROM users WHERE id=? AND mfa_enabled=TRUE FOR UPDATE',[userId])
+    const [user]=await tableRepository(connection, 'users').find({ select: ['mfa_recovery_codes'], where: { id: userId, mfa_enabled: true }, lock: true })
     const codes=Array.isArray(user?.mfa_recovery_codes)?user.mfa_recovery_codes:[]
     const index=codes.findIndex(hash=>matches(code,hash))
     if(index<0){await connection.commit();return false}
     codes.splice(index,1)
-    await connection.execute('UPDATE users SET mfa_recovery_codes=?::jsonb WHERE id=?',[JSON.stringify(codes),userId])
+    await tableRepository(connection, 'users').update({ id: userId }, { mfa_recovery_codes: JSON.stringify(codes) })
     await connection.commit();return true
   } catch(error){await connection.rollback();throw error} finally{connection.release()}
 }

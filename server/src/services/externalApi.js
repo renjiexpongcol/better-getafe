@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js';
@@ -99,7 +100,7 @@ export async function createExternalApiKey(input, actor, ip) {
   const rowId = id();
   try {
     const row = await db.prepare(`INSERT INTO external_api_keys(id,key_id,key_prefix,name,description,scopes,ip_allowlist,secret_hash,expires_at,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`).get(rowId, credential.keyId, credential.prefix, name, safeText(input?.description, 500), JSON.stringify(scopes), JSON.stringify(normalizeIpAllowlist(input?.ipAllowlist)), digest(credential.secret), expiresAt?.toISOString() || null, actor, now(), now());
-    await db.prepare(`INSERT INTO external_api_key_audit(id,api_key_id,actor_id,action,ip_address,metadata) VALUES (?,?,?,?,?,?)`).run(id(), rowId, actor, 'created', ip || null, JSON.stringify({ scopes }));
+    await tableRepository(db, 'external_api_key_audit').insert({ id: id(), api_key_id: rowId, actor_id: actor, action: 'created', ip_address: ip || null, metadata: JSON.stringify({ scopes }) });
     return oneTime(row, credential);
   } catch (error) {
     if (error?.code === '23505') throw Object.assign(new Error('An API key with that name already exists.'), { status: 409 });
@@ -115,17 +116,17 @@ export async function updateExternalApiKey(idValue, input, actor, ip) {
   const enabled = input?.enabled === undefined ? row.enabled : Boolean(input.enabled);
   const scopes = input?.scopes === undefined ? row.scopes : normalizeApiScopes(input.scopes);
   if (!scopes.length) throw Object.assign(new Error('Select at least one API scope.'), { status: 422 });
-  await db.prepare('UPDATE external_api_keys SET description=?,scopes=?,ip_allowlist=?,enabled=?,updated_at=? WHERE id=?').run(safeText(input?.description ?? row.description, 500), JSON.stringify(scopes), JSON.stringify(input?.ipAllowlist === undefined ? row.ip_allowlist : normalizeIpAllowlist(input.ipAllowlist)), enabled, now(), idValue);
-  await db.prepare('INSERT INTO external_api_key_audit(id,api_key_id,actor_id,action,ip_address,metadata) VALUES (?,?,?,?,?,?)').run(id(), idValue, actor, enabled ? 'enabled' : 'disabled', ip || null, JSON.stringify({ scopes }));
+  await tableRepository(db, 'external_api_keys').update({ id: idValue }, { description: safeText(input?.description ?? row.description, 500), scopes: JSON.stringify(scopes), ip_allowlist: JSON.stringify(input?.ipAllowlist === undefined ? row.ip_allowlist : normalizeIpAllowlist(input.ipAllowlist)), enabled, updated_at: now() });
+  await tableRepository(db, 'external_api_key_audit').insert({ id: id(), api_key_id: idValue, actor_id: actor, action: enabled ? 'enabled' : 'disabled', ip_address: ip || null, metadata: JSON.stringify({ scopes }) });
   return db.prepare('SELECT id,key_id,key_prefix,name,description,scopes,ip_allowlist,enabled,revoked_at,expires_at,last_used_at,created_at,updated_at FROM external_api_keys WHERE id=?').get(idValue);
 }
 
 export async function revokeExternalApiKey(idValue, actor, ip) {
   const db = await getPostgresRuntime('database');
-  const row = await db.prepare('SELECT id FROM external_api_keys WHERE id=?').get(idValue);
+  const row = await tableRepository(db, 'external_api_keys').findOne({ select: ['id'], where: { id: idValue } });
   if (!row) throw Object.assign(new Error('API key not found.'), { status: 404 });
-  await db.prepare('UPDATE external_api_keys SET enabled=FALSE,revoked_at=?,updated_at=? WHERE id=?').run(now(), now(), idValue);
-  await db.prepare('INSERT INTO external_api_key_audit(id,api_key_id,actor_id,action,ip_address) VALUES (?,?,?,?,?)').run(id(), idValue, actor, 'revoked', ip || null);
+  await tableRepository(db, 'external_api_keys').update({ id: idValue }, { enabled: false, revoked_at: now(), updated_at: now() });
+  await tableRepository(db, 'external_api_key_audit').insert({ id: id(), api_key_id: idValue, actor_id: actor, action: 'revoked', ip_address: ip || null });
   return { revoked: true };
 }
 
@@ -136,7 +137,7 @@ export async function rotateExternalApiKey(idValue, actor, ip) {
   const credential = createCredential();
   const rotated = now();
   const row = await db.prepare('UPDATE external_api_keys SET key_id=?,key_prefix=?,secret_hash=?,enabled=TRUE,revoked_at=NULL,created_at=?,updated_at=? WHERE id=? RETURNING *').get(credential.keyId, credential.prefix, digest(credential.secret), rotated, rotated, idValue);
-  await db.prepare('INSERT INTO external_api_key_audit(id,api_key_id,actor_id,action,ip_address) VALUES (?,?,?,?,?)').run(id(), idValue, actor, 'rotated', ip || null);
+  await tableRepository(db, 'external_api_key_audit').insert({ id: id(), api_key_id: idValue, actor_id: actor, action: 'rotated', ip_address: ip || null });
   return oneTime(row, credential);
 }
 
@@ -156,7 +157,7 @@ export async function authenticateExternalApi(req, requiredScope) {
   if (requiredScope && !scopes.includes(requiredScope)) return { status: 403, error: 'The API key is not authorized for this operation.' };
   const allowedIps = Array.isArray(row.ip_allowlist) ? row.ip_allowlist : JSON.parse(row.ip_allowlist || '[]');
   if (allowedIps.length && !ipAllowlistMatches(req.ip, allowedIps)) return { status: 403, error: 'The API key is not allowed from this network.' };
-  await db.prepare('UPDATE external_api_keys SET last_used_at=?,last_used_ip=?,updated_at=? WHERE id=?').run(now(), req.ip || null, now(), row.id);
+  await tableRepository(db, 'external_api_keys').update({ id: row.id }, { last_used_at: now(), last_used_ip: req.ip || null, updated_at: now() });
   return { row, scopes };
 }
 

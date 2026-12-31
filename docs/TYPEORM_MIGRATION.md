@@ -2,10 +2,23 @@
 
 New database code uses TypeORM. Raw SQL through `getCmsPool`, `getPortalPool`, `getPostgresRuntime` and `postgresCompatibility.js` is deprecated: it still works, and is replaced one module at a time.
 
+## The command
+
+```
+npm run typeorm:check     # show what can be moved, change nothing
+npm run typeorm:update    # move it, and refresh the table definitions
+```
+
+Run `typeorm:update` after adding a migration or new SQL, then review the changes, run the tests and commit. It edits code only. It never connects to the real database and never changes saved data.
+
+It moves plain one-table SELECT, INSERT, UPDATE and DELETE statements. Each one is changed only when PostgreSQL plans the old and new versions identically, in an in-memory database built from the SQL migrations. Everything else stays as it is and is counted in the output.
+
 | File | Purpose |
 | --- | --- |
-| `server/src/entities/index.js` | Table definitions |
-| `server/src/database/orm.js` | `withRepository` and `withTransaction` |
+| `scripts/typeorm-update.mjs` | The command |
+| `server/src/entities/tables.js` | Every table, written by the command. Do not edit |
+| `server/src/database/tableRepository.js` | `tableRepository(connection, 'table')`, used by moved statements. Works on a pool, a connection or inside an existing transaction |
+| `server/src/entities/index.js`, `server/src/database/orm.js` | Hand-written entities with `withRepository` and `withTransaction` |
 
 ## Rules
 
@@ -17,17 +30,10 @@ New database code uses TypeORM. Raw SQL through `getCmsPool`, `getPortalPool`, `
 - **Clearing a value:** pass `null`. TypeORM ignores `undefined`.
 - **Special SQL:** advisory locks, `SKIP LOCKED` queues and search may use `manager.query` inside `withTransaction`.
 
-## Progress
+## What stays as SQL
 
-Moved: categories, popular services, contact messages, departments, destinations, managed content.
-
-Still on raw SQL, in suggested order:
-
-1. Officials, content media, media library, barangays, news
-2. Newsletter, calendar, streaming, notifications, AI, integrations, schools
-3. E-services, payments, accounts, sign-in and permissions
-4. The Getafe Pass service, which has its own connection
-
-The migration, backup and repair tools in `server/src/database` and `scripts` stay on `pg`: they manage the schema itself.
-
-Remove the deprecated functions when nothing uses them. Compare the old and new results of each module against a database built from the SQL files before releasing it.
+- **Joins, upserts, queues, `RETURNING` and calculated values:** move these by hand, or keep them.
+- **`SELECT *`:** kept on purpose. It keeps working while a migration that adds a column is waiting to be applied; a list of columns would fail.
+- **Files listed in `waitingForTests` in the command:** their tests compare the exact SQL text. Update the tests, remove the file from the list and run the command again.
+- **`server/src/database`, `server/src/config` and the connection code:** they manage the schema and the connection itself.
+- **The Getafe Pass service:** it has its own connection.

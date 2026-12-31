@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { now } from './identifiers.js'
 
@@ -70,7 +71,7 @@ export function validatePreferencePatch(input = {}) {
 
 export async function getResidentPreferences(userId) {
   const db = await getPostgresRuntime('portal')
-  const row = await db.prepare('SELECT appearance, locale FROM portal_user_preferences WHERE user_id = ?').get(userId)
+  const row = await tableRepository(db, 'portal_user_preferences').findOne({ select: ['appearance', 'locale'], where: { user_id: userId } })
   return normalizePreferences(row || {})
 }
 

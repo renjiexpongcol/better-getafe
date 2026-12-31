@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from './src/database/tableRepository.js';
 import { createSessionEndpoint } from './src/services/sessionEndpoint.js';
 import { deployment } from './src/config/deployment.js';
 import { runtimeDatabaseInspection,missingEndpointTables } from './src/database/runtime.js';
@@ -624,7 +625,7 @@ const setSessionCookie = async (res, token, remember, recordLogin = false) => {
   if (!payload.sid) throw new Error('Session registry is unavailable.');
   const metadata = { userId: payload.id, kind: payload.kind, role: payload.role, updatedAt: payload.updatedAt, createdAt: payload.iat, lastActivityAt: payload.iat, expiresAt: payload.exp, idleTimeoutEnabled: config.get('authentication.sessionIdleEnabled') !== false };
   await registerSession(payload, metadata, res.getHeader('X-Request-Id'));
-  if (recordLogin && payload.kind === 'cms') await (await getCmsPool()).execute('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?', [payload.id]);
+  if (recordLogin && payload.kind === 'cms') await tableRepository(await getCmsPool(), 'users').update({ id: payload.id }, { last_login_at: sqlNow });
   writeSessionCookie(res, token, remember ? Math.max(1, Math.ceil((payload.exp - Date.now()) / 1000)) : undefined);
   console.info(JSON.stringify({ event: 'session_created', request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind }));
 };
@@ -784,10 +785,7 @@ const markAiContentPublished = async (body, article, actorId) => {
     [linked] = await pool.execute(`UPDATE ai_content_generations SET publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE published_article_id=? AND publication_status<>'published' RETURNING id`, [String(article.id)]);
   }
   if (!linked.length) return;
-  await pool.execute(
-    `INSERT INTO ai_audit_logs (id, user_id, action, module_key, details, ip_address) VALUES (?, ?, 'ai.content.published', NULL, ?::jsonb, '')`,
-    [crypto.randomUUID(), actorId, JSON.stringify({ articleId: String(article.id), generationId: generationId || linked[0].id })],
-  );
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actorId, action: 'ai.content.published', module_key: null, details: JSON.stringify({ articleId: String(article.id), generationId: generationId || linked[0].id }), ip_address: '' });
 };
 
 function kickNewsletterForPublishedArticle(article) {
@@ -799,7 +797,7 @@ const linkAiContentDraft = async (body, article, actorId) => {
   const generationId = String(body?.ai_generation_id || '').trim();
   if (!article?.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(generationId)) return;
   const pool = await getCmsPool();
-  await pool.execute(`UPDATE ai_content_generations SET published_article_id=? WHERE id=? AND user_id=? AND publication_status='pending_review'`, [String(article.id), generationId, actorId]);
+  await tableRepository(pool, 'ai_content_generations').update({ id: generationId, user_id: actorId, publication_status: 'pending_review' }, { published_article_id: String(article.id) });
 };
 
 function validateDraft(body, res) {
@@ -2354,11 +2352,11 @@ app.patch('/api/admin/privacy-requests/:id', admin, privacyAdmin, async (req, re
   const status = String(req.body?.status || ''), note = String(req.body?.note || '').trim().slice(0, 2000);
   if (!allowed.has(status)) return res.status(422).json({ error: 'Choose a valid privacy request status.' });
   if (!note) return res.status(422).json({ error: 'Add an internal or citizen-facing explanation for this update.' });
-  const pool = await getPortalPool(), [requests] = await pool.execute('SELECT id FROM privacy_requests WHERE id = ?', [req.params.id]), request = requests[0];
+  const pool = await getPortalPool(), requests = await tableRepository(pool, 'privacy_requests').find({ select: ['id'], where: { id: req.params.id } }), request = requests[0];
   if (!request) return res.status(404).json({ error: 'Privacy request not found.' });
   const updated = dbNow();
-  await pool.execute('UPDATE privacy_requests SET status = ?, updated_at = ?, review_note = ? WHERE id = ?', [status, updated, note, request.id]);
-  await pool.execute('INSERT INTO privacy_request_events (id,request_id,actor_id,actor_type,event,note,created_at) VALUES (?,?,?,?,?,?,?)', [createId(), request.id, req.admin.id, 'admin', `status:${status}`, note, updated]);
+  await tableRepository(pool, 'privacy_requests').update({ id: request.id }, { status, updated_at: updated, review_note: note });
+  await tableRepository(pool, 'privacy_request_events').insert({ id: createId(), request_id: request.id, actor_id: req.admin.id, actor_type: 'admin', event: `status:${status}`, note, created_at: updated });
   res.json({ ok: true, status, updated_at: updated });
 });
 app.post('/api/admin/integrations/test', admin, permission('system.settings.manage'), async (req, res) => {

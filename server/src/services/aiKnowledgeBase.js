@@ -1,3 +1,4 @@
+import { sqlIncrement, sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { openAiClient } from './openAiClient.js';
 import { getCmsPool } from './database.js';
@@ -67,7 +68,7 @@ function listFrom(value, keys = ['items', 'datasets', 'topics', 'results']) {
 async function searchLivePublicServices(tokens) {
   if (!tokens.length) return [];
   const pool = await getCmsPool();
-  const [policies] = await pool.execute(`SELECT enabled,approved,visibility FROM ai_knowledge_sources WHERE source_key='municipal_services'`);
+  const policies = await tableRepository(pool, 'ai_knowledge_sources').find({ select: ['enabled', 'approved', 'visibility'], where: { source_key: 'municipal_services' } });
   const policy = policies[0];
   if (!policy?.enabled || !policy.approved || policy.visibility !== 'public') return [];
 
@@ -110,7 +111,7 @@ async function sourceRecords(sourceKey, recordId = null) {
     let articles;
     if (recordId && recordId !== '*') {
       const pool = await getCmsPool();
-      const [rows] = await pool.execute('SELECT id,title,slug,excerpt,content,content_type,status,published_at FROM news WHERE id=?', [recordId]);
+      const rows = await tableRepository(pool, 'news').find({ select: ['id', 'title', 'slug', 'excerpt', 'content', 'content_type', 'status', 'published_at'], where: { id: recordId } });
       articles = rows;
     } else articles = await getNewsArticles();
     for (const item of articles) {
@@ -220,10 +221,10 @@ async function makeEmbeddings(texts) {
 
 async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = crypto.randomUUID() } = {}) {
   const pool = await getCmsPool();
-  const [policyRows] = await pool.execute('SELECT enabled, approved, visibility FROM ai_knowledge_sources WHERE source_key=?', [sourceKey]);
+  const policyRows = await tableRepository(pool, 'ai_knowledge_sources').find({ select: ['enabled', 'approved', 'visibility'], where: { source_key: sourceKey } });
   const policy = policyRows[0];
   if (!policy?.enabled || !policy.approved || policy.visibility !== 'public') {
-    await pool.execute('DELETE FROM ai_knowledge_documents WHERE source_key=?', [sourceKey]);
+    await tableRepository(pool, 'ai_knowledge_documents').delete({ source_key: sourceKey });
     return { indexed: 0, removed: true };
   }
   let pieces = records.flatMap(record => chunkText(record.content).map((content, chunkIndex) => ({ ...record, content, chunkIndex, contentHash: crypto.createHash('sha256').update(record.content).digest('hex') })));
@@ -248,11 +249,11 @@ async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = c
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    if (rebuild) await connection.execute('DELETE FROM ai_knowledge_documents WHERE source_key=?', [sourceKey]);
+    if (rebuild) await tableRepository(connection, 'ai_knowledge_documents').delete({ source_key: sourceKey });
     for (const record of records) {
-      const [priorChunks] = await connection.execute('SELECT id, chunk_index FROM ai_knowledge_documents WHERE source_key=? AND source_record_id=?', [sourceKey, record.sourceRecordId]);
+      const priorChunks = await tableRepository(connection, 'ai_knowledge_documents').find({ select: ['id', 'chunk_index'], where: { source_key: sourceKey, source_record_id: record.sourceRecordId } });
       const nextChunks = new Set(chunkText(record.content).map((_, index) => index));
-      for (const old of priorChunks) if (!nextChunks.has(Number(old.chunk_index))) await connection.execute('DELETE FROM ai_knowledge_documents WHERE id=?', [old.id]);
+      for (const old of priorChunks) if (!nextChunks.has(Number(old.chunk_index))) await tableRepository(connection, 'ai_knowledge_documents').delete({ id: old.id });
     }
     for (let index = 0; index < pieces.length; index++) {
       const piece = pieces[index];
@@ -275,7 +276,7 @@ async function processJob(job) {
   }
   const current = await sourceRecords(job.source_key, job.source_record_id);
   if (!current.length) {
-    await (await getCmsPool()).execute('DELETE FROM ai_knowledge_documents WHERE source_key=? AND source_record_id=?', [job.source_key, job.source_record_id]);
+    await tableRepository(await getCmsPool(), 'ai_knowledge_documents').delete({ source_key: job.source_key, source_record_id: job.source_record_id });
     return { removed: true };
   }
   return indexRecords(job.source_key, current);
@@ -291,14 +292,14 @@ export async function processAiKnowledgeJobs(limit = 3) {
     await connection.beginTransaction();
     const [rows] = await connection.execute(`SELECT id,source_key,source_record_id,operation,attempts,requested_by FROM ai_knowledge_jobs WHERE status='pending' ORDER BY requested_at,id LIMIT ? FOR UPDATE SKIP LOCKED`, [Math.max(1, Math.min(10, Number(limit) || 3))]);
     jobs = rows;
-    for (const job of jobs) await connection.execute(`UPDATE ai_knowledge_jobs SET status='processing',attempts=attempts+1,started_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=?`, [job.id]);
+    for (const job of jobs) await tableRepository(connection, 'ai_knowledge_jobs').update({ id: job.id }, { status: 'processing', attempts: sqlIncrement(1), started_at: sqlNow, last_error: null });
     await connection.commit();
   } catch (error) { await connection.rollback().catch(() => {}); throw error; }
   finally { connection.release(); }
   for (const job of jobs) {
     try {
       await processJob(job);
-      await pool.execute(`UPDATE ai_knowledge_jobs SET status='completed',completed_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=?`, [job.id]);
+      await tableRepository(pool, 'ai_knowledge_jobs').update({ id: job.id }, { status: 'completed', completed_at: sqlNow, last_error: null });
     } catch (error) {
       const attempts = Number(job.attempts || 0) + 1;
       const reason = dependencyReason(error);
@@ -405,7 +406,7 @@ export async function queueKnowledgeDocuments(documentIds, requestedBy = null) {
   const ids = [...new Set(documentIds)].slice(0, 100);
   let queued = 0;
   for (const id of ids) {
-    const [rows] = await pool.execute('SELECT source_key,source_record_id FROM ai_knowledge_documents WHERE id=?', [id]);
+    const rows = await tableRepository(pool, 'ai_knowledge_documents').find({ select: ['source_key', 'source_record_id'], where: { id } });
     if (!rows[0]) continue;
     const [inserted] = await pool.execute(`INSERT INTO ai_knowledge_jobs (source_key,source_record_id,operation,status,requested_by) VALUES (?,?,'sync','pending',?) ON CONFLICT (source_key,source_record_id) WHERE status IN ('pending','processing') DO NOTHING RETURNING id`, [rows[0].source_key, rows[0].source_record_id, requestedBy]);
     if (inserted.length) queued++;
@@ -439,7 +440,7 @@ export async function updateKnowledgeSourcePolicy(sourceKey, body, actor) {
   const pool = await getCmsPool();
   const [rows] = await pool.execute(`UPDATE ai_knowledge_sources SET enabled=?,approved=?,visibility=?,approved_by=CASE WHEN ? THEN ? ELSE approved_by END,approved_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE approved_at END,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE source_key=? RETURNING source_key`, [enabled, body.approved, body.visibility, body.approved, actor.id, body.approved, actor.id, sourceKey]);
   if (!rows.length) throw Object.assign(new Error('Knowledge source was not found.'), { status: 404 });
-  await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.source.update','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey, enabled, approved: body.approved, visibility: body.visibility }), actor.ip || '']);
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actor.id, action: 'ai.knowledge.source.update', module_key: 'knowledge_base', details: JSON.stringify({ sourceKey, enabled, approved: body.approved, visibility: body.visibility }), ip_address: actor.ip || '' });
   await queueKnowledgeSourceRebuild([sourceKey], actor.id);
 }
 
@@ -458,16 +459,16 @@ export async function saveManualKnowledgeDocument(id, body, actor) {
     const [rows] = await pool.execute(`UPDATE ai_knowledge_manual_documents SET source_key=?,title=?,source_url=?,content=?,visibility=?,publication_status=?,approved=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id`, [sourceKey,title,sourceUrl,content,visibility,publicationStatus,approved,actor.id,id]);
     if (!rows.length) throw Object.assign(new Error('Knowledge document was not found.'), { status: 404 });
   } else {
-    await pool.execute(`INSERT INTO ai_knowledge_manual_documents (source_key,title,source_url,content,visibility,publication_status,approved,created_by,updated_by) VALUES (?,?,?,?,?,?,?,?,?)`, [sourceKey,title,sourceUrl,content,visibility,publicationStatus,approved,actor.id,actor.id]);
+    await tableRepository(pool, 'ai_knowledge_manual_documents').insert({ source_key: sourceKey, title, source_url: sourceUrl, content, visibility, publication_status: publicationStatus, approved, created_by: actor.id, updated_by: actor.id });
   }
-  await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.document.save','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey, title, approved, visibility, publicationStatus }), actor.ip || '']);
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actor.id, action: 'ai.knowledge.document.save', module_key: 'knowledge_base', details: JSON.stringify({ sourceKey, title, approved, visibility, publicationStatus }), ip_address: actor.ip || '' });
 }
 
 export async function deleteManualKnowledgeDocument(id, actor) {
   const pool = await getCmsPool();
   const [rows] = await pool.execute('DELETE FROM ai_knowledge_manual_documents WHERE id=? RETURNING id,source_key,title', [id]);
   if (!rows.length) throw Object.assign(new Error('Knowledge document was not found.'), { status: 404 });
-  await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.knowledge.document.delete','knowledge_base',?::jsonb,?)`, [crypto.randomUUID(), actor.id, JSON.stringify({ sourceKey: rows[0].source_key, title: rows[0].title }), actor.ip || '']);
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actor.id, action: 'ai.knowledge.document.delete', module_key: 'knowledge_base', details: JSON.stringify({ sourceKey: rows[0].source_key, title: rows[0].title }), ip_address: actor.ip || '' });
 }
 
 // `relevantPlacesOnly` leaves out place records the question is not about.

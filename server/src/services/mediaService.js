@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { audit } from './authorizationService.js';
@@ -152,7 +153,7 @@ export async function findMediaReferences(objectKey) {
       role: item.role,
     });
   });
-  const [destinations] = await pool.execute('SELECT id, title FROM destinations WHERE featured_image = ?', [objectKey]);
+  const destinations = await tableRepository(pool, 'destinations').find({ select: ['id', 'title'], where: { featured_image: objectKey } });
   destinations.forEach(item => addReference(references, { contentType: 'destination', contentId: item.id, title: item.title, role: 'Featured image' }));
   const [pages] = await pool.execute('SELECT slug FROM site_pages WHERE content LIKE ?', [`%${objectKey}%`]);
   pages.forEach((page) => {
@@ -167,7 +168,7 @@ export async function clearMediaReferences(objectKey) {
   let cleared = 0;
   try {
     await connection.beginTransaction();
-    await connection.execute("UPDATE destinations SET featured_image = '', published = FALSE, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?", [objectKey]);
+    await tableRepository(connection, 'destinations').update({ featured_image: objectKey }, { featured_image: '', published: false, updated_at: sqlNow });
     const [newsResult] = await connection.execute('UPDATE news SET featured_image = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?', ['', objectKey]);
     cleared += newsResult.rowCount || newsResult.affectedRows || 0;
     const [newsVideoResult] = await connection.execute('UPDATE news SET featured_video = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_video = ?', ['', objectKey]);
@@ -177,7 +178,7 @@ export async function clearMediaReferences(objectKey) {
     for (const article of galleryRows) {
       const images = (Array.isArray(article.gallery_images) ? article.gallery_images : []).filter((image) => image.storage_path !== objectKey);
       if (images.length === article.gallery_images.length) continue;
-      await connection.execute('UPDATE news SET gallery_images = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [JSON.stringify(images.map((image, index) => ({ ...image, position: index }))), article.id]);
+      await tableRepository(connection, 'news').update({ id: article.id }, { gallery_images: JSON.stringify(images.map((image, index) => ({ ...image, position: index }))), updated_at: sqlNow });
       cleared += 1;
     }
 
@@ -193,7 +194,7 @@ export async function clearMediaReferences(objectKey) {
         content = rawContent.split(objectKey).join('');
       }
       if (content === rawContent) continue;
-      await connection.execute('UPDATE site_pages SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ?', [content, page.slug]);
+      await tableRepository(connection, 'site_pages').update({ slug: page.slug }, { content, updated_at: sqlNow });
       cleared += 1;
     }
     const [canonicalResult] = await connection.execute(

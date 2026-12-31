@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { barangays } from '../../../src/data/barangays.js'
 import { getCmsPool } from './database.js'
@@ -142,7 +143,7 @@ const result = work => async (req,res) => {
 async function invalidateCalendar() { await cacheService.invalidate('municipal-calendar-public'); await purgePublicCache('municipal-calendar-public') }
 async function require(actor, permission) { if (!await hasAccess(actor,permission)) throw Object.assign(new Error('You do not have permission for this calendar action.'),{status:403,permission}) }
 async function audit(pool, req, action, recordId, before, after) {
-  await pool.execute('INSERT INTO calendar_audit_logs(id,actor_id,action,record_id,previous_data,new_data,created_at) VALUES(?,?,?,?,?::jsonb,?::jsonb,CURRENT_TIMESTAMP)', [crypto.randomUUID(),req.admin?.id || null,action,recordId,before ? JSON.stringify(before) : null,after ? JSON.stringify(after) : null])
+  await tableRepository(pool, 'calendar_audit_logs').insert({ id: crypto.randomUUID(), actor_id: req.admin?.id || null, action, record_id: recordId, previous_data: before ? JSON.stringify(before) : null, new_data: after ? JSON.stringify(after) : null, created_at: sqlNow })
 }
 
 export function registerCalendarRoutes(app, { admin } = {}) {

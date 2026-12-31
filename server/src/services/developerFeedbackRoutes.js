@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
@@ -50,11 +51,7 @@ export function installDeveloperFeedbackRoutes(app, admin) {
       }
       const id = crypto.randomUUID()
       const pool = await getCmsPool()
-      await pool.execute(
-        `INSERT INTO developer_feedback (id,submitter_id,submitter_name,submitter_email,category,title,area,priority,description,steps,expected_result,actual_result,environment,test_result)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [id, req.admin.id, text(req.admin.name, 160) || 'Team member', text(req.admin.email, 254), category, title, area, priority, description, steps, expectedResult, actualResult, environment, testResult],
-      )
+      await tableRepository(pool, 'developer_feedback').insert({ id, submitter_id: req.admin.id, submitter_name: text(req.admin.name, 160) || 'Team member', submitter_email: text(req.admin.email, 254), category, title, area, priority, description, steps, expected_result: expectedResult, actual_result: actualResult, environment, test_result: testResult })
       return res.status(201).json({ id, message: 'Feedback submitted.' })
     } catch (error) { noteCause(error); return res.status(error.status || 503).json({ error: safeError(error) }) }
   })
@@ -66,9 +63,9 @@ export function installDeveloperFeedbackRoutes(app, admin) {
       const reviewerNote = text(req.body?.reviewerNote, 2000)
       if (!statuses.has(status)) return res.status(422).json({ error: 'Choose a valid triage status.' })
       const pool = await getCmsPool()
-      const [[previous]] = await pool.execute('SELECT status,reviewer_note FROM developer_feedback WHERE id=?', [req.params.id])
+      const [previous] = await tableRepository(pool, 'developer_feedback').find({ select: ['status', 'reviewer_note'], where: { id: req.params.id } })
       if (!previous) return res.status(404).json({ error: 'Feedback item not found.' })
-      await pool.execute('UPDATE developer_feedback SET status=?,reviewer_note=?,reviewed_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?', [status, reviewerNote, req.admin.id, req.params.id])
+      await tableRepository(pool, 'developer_feedback').update({ id: req.params.id }, { status, reviewer_note: reviewerNote, reviewed_by: req.admin.id, updated_at: sqlNow })
       const db = await ensureAuthorizationData()
       await audit(db, req.admin.id, 'DEVELOPER_FEEDBACK_TRIAGED', 'developer_feedback', req.params.id, previous, { status, reviewer_note: reviewerNote })
       return res.json({ id: req.params.id, status, reviewerNote })

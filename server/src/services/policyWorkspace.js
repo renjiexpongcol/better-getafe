@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js'
 import { getCmsUserById } from '../repositories/cmsUserRepository.js'
 import { effectiveAccessFor, audit, ensureAuthorizationData, hasAccess, requireAccess } from './authorizationService.js'
 import { id } from './identifiers.js'
@@ -52,7 +53,7 @@ export function installPolicyWorkspace(app, validateCondition) {
     const {user_id,permission,resource} = req.body || {}
     if (typeof user_id !== 'string' || !user_id || typeof permission !== 'string' || !permission) fail(422,'Choose an employee and permission to evaluate.')
     if (!resource || typeof resource !== 'object' || Array.isArray(resource)) fail(422,'Enter a resource context.')
-    if (!await db.prepare('SELECT id FROM auth_permissions WHERE id=?').get(permission)) fail(422,'Unknown permission.')
+    if (!await tableRepository(db, 'auth_permissions').findOne({ select: ['id'], where: { id: permission } })) fail(422,'Unknown permission.')
     const target=await getCmsUserById(user_id)
     if (!target) fail(404,'Employee unavailable.')
     if (target.role==='disabled') return {allowed:false,reason:'Account disabled',sources:[]}
@@ -69,10 +70,10 @@ export function installPolicyWorkspace(app, validateCondition) {
     if (!String(reason || '').trim()) fail(422,'Enter a reason for this change.')
     if (group_id && (!Number.isFinite(Date.parse(expires_at)) || Date.parse(expires_at)<=Date.now())) fail(422,'Choose a future expiry date.')
     const previous=await db.prepare('SELECT * FROM auth_policy_editors WHERE policy_id=?').get(policy.id)
-    await db.prepare('DELETE FROM auth_policy_editors WHERE policy_id=?').run(policy.id)
+    await tableRepository(db, 'auth_policy_editors').delete({ policy_id: policy.id })
     if (group_id) {
       if (!await db.prepare('SELECT id FROM auth_groups WHERE id=? AND enabled AND archived_at IS NULL').get(group_id)) fail(422,'Choose an active group.')
-      await db.prepare('INSERT INTO auth_policy_editors(policy_id,group_id,expires_at,granted_by,reason) VALUES(?,?,?,?,?)').run(policy.id,group_id,expires_at,actor.id,reason)
+      await tableRepository(db, 'auth_policy_editors').insert({ policy_id: policy.id, group_id, expires_at, granted_by: actor.id, reason })
     }
     await audit(db,actor.id,'POLICY_DELEGATION_CHANGED','policy',policy.id,previous,{group_id,expires_at,reason})
     return {saved:true}
@@ -86,7 +87,7 @@ export function installPolicyWorkspace(app, validateCondition) {
     if (!name?.trim() || name.length>120 || typeof description!=='string' || description.length>1000 || !reason?.trim() || !['allow','deny'].includes(effect) || typeof enabled!=='boolean' || !condition || typeof condition!=='object' || Array.isArray(condition)) fail(422,'Check the policy fields and enter a justification.')
     validateCondition(condition)
     const proposal=id()
-    await db.prepare('INSERT INTO auth_policy_proposals(id,policy_id,author_id,base_version,before_value,proposed_value,reason) VALUES(?,?,?,?,?,?,?)').run(proposal,p.id,actor.id,p.updated_at,JSON.stringify(p),JSON.stringify({name,description,effect,enabled,condition}),reason)
+    await tableRepository(db, 'auth_policy_proposals').insert({ id: proposal, policy_id: p.id, author_id: actor.id, base_version: p.updated_at, before_value: JSON.stringify(p), proposed_value: JSON.stringify({name,description,effect,enabled,condition}), reason })
     await audit(db,actor.id,'POLICY_SUBMITTED','policy',p.id,null,{proposal,reason})
     return {id:proposal}
   }))
@@ -106,7 +107,7 @@ export function installPolicyWorkspace(app, validateCondition) {
       if (!result.changes) fail(409,'The policy has changed since this revision was submitted.')
     }
     const status=accept?'published':'rejected'
-    await db.prepare('UPDATE auth_policy_proposals SET status=?,reviewer_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?').run(status,actor.id,r.id)
+    await tableRepository(db, 'auth_policy_proposals').update({ id: r.id }, { status, reviewer_id: actor.id, reviewed_at: sqlNow })
     await audit(db,actor.id,'POLICY_REVIEWED','policy',r.policy_id,r.before_value,{revision:r.id,status})
     return {status}
   }))

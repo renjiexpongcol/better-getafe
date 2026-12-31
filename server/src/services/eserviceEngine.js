@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import { permissionQueryScope, eservicePolicyFields, validatedStaffQuery } from './staffQueryScope.js';
 import { createStaffNotification } from './staffNotifications.js';
 import { getCmsUserById } from '../repositories/cmsUserRepository.js';
@@ -117,7 +118,7 @@ export class EserviceEngine {
     correlation = crypto.randomUUID(),
   ) {
     if (actor.kind !== 'resident' && actor.role) {
-      const [rows] = await (await getCmsPool()).execute('SELECT eid FROM employee_profiles WHERE user_id=?',[actor.id]);
+      const rows = await tableRepository(await getCmsPool(), 'employee_profiles').find({ select: ['eid'], where: { user_id: actor.id } });
       metadata = { ...metadata, actor_eid: rows[0]?.eid || actor.eid || null };
     }
     await db(
@@ -301,11 +302,7 @@ export class EserviceEngine {
     if (settings.workflow_type === 'APPOINTMENT') data={...data,appointment_required:true};
     if (billing) data = { ...data, payment_required:true, declaration:data.declaration || 'I confirm that I am authorized to transact for this business and that the submitted information is correct.' };
     if (data.hero_image) {
-      const [media] = await (
-        await getCmsPool()
-      ).execute("SELECT status,content_type FROM media WHERE storage_path=?", [
-        text(data.hero_image, 1024),
-      ]);
+      const media = await tableRepository(await getCmsPool(), 'media').find({ select: ['status', 'content_type'], where: { storage_path: text(data.hero_image, 1024) } });
       if (
         !media[0] ||
         media[0].status !== "active" ||

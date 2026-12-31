@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { managedContentRepository } from '../repositories/managedContentRepository.js'
 import { getMediaById } from '../repositories/mediaRepository.js'
@@ -165,7 +166,7 @@ export function registerManagedContentRoutes(app, { admin, permission, repositor
       const [linked] = await pool.execute(`UPDATE ai_content_generations SET publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE published_article_id=? AND publication_status<>'published' RETURNING id`, [sourceRef])
       publishedGeneration = linked.length > 0
     }
-    if (publishedGeneration) await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.content.published',NULL,?::jsonb,?)`, [crypto.randomUUID(), actorId, JSON.stringify({ source: 'managed_public_content', contentKey: req.params.key, generationId: generatedId || null }), req.ip || ''])
+    if (publishedGeneration) await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: actorId, action: 'ai.content.published', module_key: null, details: JSON.stringify({ source: 'managed_public_content', contentKey: req.params.key, generationId: generatedId || null }), ip_address: req.ip || '' })
     res.json({ item })
   }))
 }

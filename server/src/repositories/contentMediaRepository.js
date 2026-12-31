@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { isGcp } from './postgresCompatibility.js';
 import { MEDIA_TYPES } from '../services/supportedMedia.js';
@@ -48,10 +49,7 @@ export async function getMediaUsageCounts() {
 
 export async function deleteContentMediaForContent(connection, contentType, contentId) {
   if (!isGcp() || !contentType || !contentId) return;
-  await connection.execute(
-    'DELETE FROM content_media WHERE content_type = ? AND content_id = ?',
-    [contentType, contentId],
-  );
+  await tableRepository(connection, 'content_media').delete({ content_type: contentType, content_id: contentId });
 }
 
 export async function syncContentMediaWithConnection(connection, contentType, contentId, { featuredImage = '', featuredVideo = '', galleryImages = [], inlineIds = [] } = {}) {

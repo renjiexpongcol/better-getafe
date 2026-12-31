@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
@@ -27,10 +28,7 @@ const accountView = row => ({
   mfaEnrolled: Boolean(row.mfa_secret_encrypted && row.mfa_verified_at),
 })
 const audit = async (connection, actorId, action, targetId, previousValue, newValue) => {
-  await connection.execute(
-    'INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,previous_value,new_value,correlation_id,created_at) VALUES (?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)',
-    [crypto.randomUUID(), actorId, action, 'qa_tester', targetId, previousValue == null ? null : JSON.stringify(previousValue), JSON.stringify(newValue || {}), crypto.randomUUID()],
-  )
+  await tableRepository(connection, 'auth_audit_logs').insert({ id: crypto.randomUUID(), actor_id: actorId, action, target_type: 'qa_tester', target_id: targetId, previous_value: previousValue == null ? null : JSON.stringify(previousValue), new_value: JSON.stringify(newValue || {}), correlation_id: crypto.randomUUID(), created_at: sqlNow })
 }
 const loadTester = async (connection, id, lock = false) => {
   const [rows] = await connection.execute(`SELECT id,name,email,role,qa_active,qa_modules,qa_expires_at,created_at,updated_at,last_login_at,mfa_enabled,mfa_secret_encrypted,mfa_verified_at FROM users WHERE id=?${lock ? ' FOR UPDATE' : ''}`, [id])
@@ -45,7 +43,7 @@ export function installQaTesterRoutes(app, admin) {
 
   app.get('/api/admin/qa-testers', async (_req, res) => {
     try {
-      const [rows] = await (await getCmsPool()).execute("SELECT id,name,email,role,qa_active,qa_modules,qa_expires_at,created_at,updated_at,last_login_at,mfa_enabled,mfa_secret_encrypted,mfa_verified_at FROM users WHERE role='qa_tester' ORDER BY name,id")
+      const rows = await tableRepository(await getCmsPool(), 'users').find({ select: ['id', 'name', 'email', 'role', 'qa_active', 'qa_modules', 'qa_expires_at', 'created_at', 'updated_at', 'last_login_at', 'mfa_enabled', 'mfa_secret_encrypted', 'mfa_verified_at'], where: { role: 'qa_tester' }, order: { name: 'ASC', id: 'ASC' } })
       res.set('Cache-Control', 'no-store, private').json({ testers: rows.map(accountView), modules: qaTesterModules })
     } catch (error) { noteCause(error); res.status(503).json({ error: 'Tester accounts are temporarily unavailable.' }) }
   })
@@ -70,7 +68,7 @@ export function installQaTesterRoutes(app, admin) {
         const [[existing]] = await connection.execute('SELECT id,role FROM users WHERE lower(email)=? FOR UPDATE', [email])
         if (existing) { await connection.rollback(); return res.status(409).json({ error: 'An account already uses that email address.' }) }
         const mfaEnabled = config.get('authentication.authenticatorMfaEnabled') !== false
-        await connection.execute('INSERT INTO users(id,name,email,password,role,created_at,updated_at,password_setup_required,mfa_enabled,qa_active,qa_modules,qa_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb,?)', [id, name, email, await hashPassword(password), 'qa_tester', timestamp, timestamp, false, mfaEnabled, true, JSON.stringify(modules), expiresAt])
+        await tableRepository(connection, 'users').insert({ id, name, email, password: await hashPassword(password), role: 'qa_tester', created_at: timestamp, updated_at: timestamp, password_setup_required: false, mfa_enabled: mfaEnabled, qa_active: true, qa_modules: JSON.stringify(modules), qa_expires_at: expiresAt })
         await audit(connection, req.admin.id, 'QA_TESTER_CREATED', id, null, { name, email, modules, expiresAt, mfaEnabled })
         await connection.commit()
         res.status(201).json({ saved: true, tester: { id, name, email, active: true, modules, expiresAt, mfaEnabled, mfaEnrolled: false } })
@@ -99,7 +97,7 @@ export function installQaTesterRoutes(app, admin) {
           const [[duplicate]] = await connection.execute('SELECT id FROM users WHERE lower(email)=? AND id<>?', [next.email, target.id])
           if (duplicate) { await connection.rollback(); return res.status(409).json({ error: 'An account already uses that email address.' }) }
         }
-        await connection.execute('UPDATE users SET name=?,email=?,qa_active=?,qa_modules=?::jsonb,qa_expires_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?', [next.name, next.email, next.active, JSON.stringify(next.modules), next.expiresAt, target.id])
+        await tableRepository(connection, 'users').update({ id: target.id }, { name: next.name, email: next.email, qa_active: next.active, qa_modules: JSON.stringify(next.modules), qa_expires_at: next.expiresAt, updated_at: sqlNow })
         await audit(connection, req.admin.id, 'QA_TESTER_UPDATED', target.id, { name: target.name, email: target.email, active: target.qa_active, modules: target.qa_modules, expiresAt: target.qa_expires_at }, next)
         await connection.commit()
         const updated = await loadTester(connection, target.id)
@@ -121,7 +119,7 @@ export function installQaTesterRoutes(app, admin) {
         if (!target) { await connection.rollback(); return res.status(404).json({ error: 'Tester account not found.' }) }
         const throttle = await actionThrottle('qa-tester-password-reset', `${req.admin.id}:${target.id}`, 5, 60 * 60 * 1000)
         if (!throttle.allowed) { await connection.rollback(); return res.status(429).json({ error: 'A password was recently reset for this tester. Try again later.', retryAfter: throttle.retryAfter }) }
-        await connection.execute('UPDATE users SET password=?,password_setup_required=FALSE,updated_at=CURRENT_TIMESTAMP WHERE id=?', [await hashPassword(password), target.id])
+        await tableRepository(connection, 'users').update({ id: target.id }, { password: await hashPassword(password), password_setup_required: false, updated_at: sqlNow })
         await audit(connection, req.admin.id, 'QA_TESTER_PASSWORD_RESET', target.id, null, { passwordChanged: true })
         await connection.commit()
         res.json({ saved: true, sessionsRevoked: true })
@@ -133,9 +131,9 @@ export function installQaTesterRoutes(app, admin) {
   app.get('/api/admin/qa-testers/:id/activity', async (req, res) => {
     try {
       const pool = await getCmsPool()
-      const [[tester]] = await pool.execute("SELECT id FROM users WHERE id=? AND role='qa_tester'", [req.params.id])
+      const [tester] = await tableRepository(pool, 'users').find({ select: ['id'], where: { id: req.params.id, role: 'qa_tester' } })
       if (!tester) return res.status(404).json({ error: 'Tester account not found.' })
-      const [items] = await pool.execute("SELECT action,previous_value,new_value,created_at FROM auth_audit_logs WHERE target_type='qa_tester' AND target_id=? ORDER BY created_at DESC LIMIT 100", [tester.id])
+      const items = await tableRepository(pool, 'auth_audit_logs').find({ select: ['action', 'previous_value', 'new_value', 'created_at'], where: { target_type: 'qa_tester', target_id: tester.id }, order: { created_at: 'DESC' }, take: 100 })
       res.set('Cache-Control', 'no-store, private').json({ activity: items })
     } catch (error) { noteCause(error); res.status(503).json({ error: 'Tester activity is temporarily unavailable.' }) }
   })
@@ -149,7 +147,7 @@ export function installQaTesterRoutes(app, admin) {
         if (!target) { await connection.rollback(); return res.status(404).json({ error: 'Tester account not found.' }) }
         if (target.id === req.admin.id) { await connection.rollback(); return res.status(403).json({ error: 'You cannot delete your own tester account.' }) }
         await audit(connection, req.admin.id, 'QA_TESTER_DELETED', target.id, { name: target.name, email: target.email, active: target.qa_active, modules: target.qa_modules }, { deleted: true })
-        await connection.execute("DELETE FROM users WHERE id=? AND role='qa_tester'", [target.id])
+        await tableRepository(connection, 'users').delete({ id: target.id, role: 'qa_tester' })
         await connection.commit()
         res.json({ deleted: true, sessionsRevoked: true })
       } catch (error) { await connection.rollback().catch(() => {}); throw error }

@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { validatedStaffQuery } from './staffQueryScope.js'
 import express from 'express'
@@ -68,7 +69,7 @@ const readApplication = async (db, application) => {
       ? JSON.parse(application.details || '{}')
       : application.details || {}
   } catch { /* Keep malformed legacy details empty. */ }
-  const history = await db.prepare('SELECT id,status,note,created_at,previous_status,new_status,fulfillment_note,changed_by,changed_at,completion_date,closed_at,visibility FROM application_status_history WHERE application_id = ? ORDER BY created_at DESC').all(application.id)
+  const history = await tableRepository(db, 'application_status_history').find({ select: ['id', 'status', 'note', 'created_at', 'previous_status', 'new_status', 'fulfillment_note', 'changed_by', 'changed_at', 'completion_date', 'closed_at', 'visibility'], where: { application_id: application.id }, order: { created_at: 'DESC' } })
   const documents = await db.prepare('SELECT id,name,document_kind,verification_status,created_at,CASE WHEN storage_path IS NOT NULL AND storage_path != \'\' THEN 1 ELSE 0 END AS downloadable FROM application_documents WHERE application_id = ? ORDER BY created_at DESC').all(application.id)
   return { ...application, resident_name: resident?.name || 'Resident', resident_email: resident?.email || '', details, history, documents }
 }
@@ -80,7 +81,7 @@ export function installStaffRoutes(app, admin) {
     try {
       await ensureStaffPermission(req.admin, 'notifications.view')
       const db = await getLocalSqlite()
-      const items = await db.prepare('SELECT id,title,message,application_id,request_id,created_at,read_at FROM staff_notifications WHERE user_id = ? ORDER BY created_at DESC,id DESC LIMIT 100').all(req.admin.id)
+      const items = await tableRepository(db, 'staff_notifications').find({ select: ['id', 'title', 'message', 'application_id', 'request_id', 'created_at', 'read_at'], where: { user_id: req.admin.id }, order: { created_at: 'DESC', id: 'DESC' }, take: 100 })
       res.json({ items })
     } catch (error) {
       if (Number(error?.status) === 403) return res.status(403).json({ error: 'You do not have permission to view staff notifications.' })
@@ -283,7 +284,7 @@ export function installStaffRoutes(app, admin) {
           return res.status(409).json({ error: 'This request changed while you were updating it. Refresh the request and try again.' })
         }
         if (status !== previousStatus || historyNote) {
-          await db.prepare('INSERT INTO application_status_history (id,application_id,status,note,created_at,previous_status,new_status,fulfillment_note,changed_by,changed_at,completion_date,closed_at,visibility) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(historyId, application.id, status, historyNote || null, timestamp, previousStatus, status, historyNote || null, req.admin.id, timestamp, status === 'completed' ? completionDate : null, closedAt, visibility)
+          await tableRepository(db, 'application_status_history').insert({ id: historyId, application_id: application.id, status, note: historyNote || null, created_at: timestamp, previous_status: previousStatus, new_status: status, fulfillment_note: historyNote || null, changed_by: req.admin.id, changed_at: timestamp, completion_date: status === 'completed' ? completionDate : null, closed_at: closedAt, visibility })
           if (status !== previousStatus || visibility === 'public') {
             const type = status === 'approved' ? 'request.approved' : status === 'rejected' ? 'request.rejected' : status === 'completed' ? 'request.completed' : 'request.status_changed'
             notification = await createInAppNotification({ db, userId: application.user_id, title: `Request update · ${application.service_name}`, message: visibility === 'public' && historyNote ? historyNote : `Your request status is now ${status.replace(/_/g, ' ')}.`, applicationId: application.id, type, eventKey: notificationEventKey(type, { applicationId: application.id }, historyId) })

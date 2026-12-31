@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { syncGetafePsgc } from './psgcSyncService.js';
@@ -49,12 +50,12 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
     // request-triggered worker). That is a successful no-op for cron: the
     // existing worker owns the lock and will process the queue.
     if (result?.busy) {
-      await pool.execute("UPDATE scheduled_job_runs SET status='succeeded',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_key=?", [key]);
+      await tableRepository(pool, 'scheduled_job_runs').update({ run_key: key }, { status: 'succeeded', last_error: null, updated_at: sqlNow });
       return { accepted: true, completed: false, reason: 'already_running' };
     }
     if (result?.paused) throw Object.assign(new Error('Scheduled job is paused.'), { code: result.reason || 'JOB_PAUSED' });
     if (result?.error || result?.failed > 0) throw Object.assign(new Error('Scheduled dependency failed.'), { code: 'DEPENDENCY_UNAVAILABLE' });
-    await pool.execute("UPDATE scheduled_job_runs SET status='succeeded',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE run_key=?", [key]);
+    await tableRepository(pool, 'scheduled_job_runs').update({ run_key: key }, { status: 'succeeded', last_error: null, updated_at: sqlNow });
     return { accepted: true, completed: true };
   } catch (error) {
     const safeCode = /^[A-Z][A-Z0-9_]{1,47}$/.test(String(error?.code || '')) ? error.code : 'DEPENDENCY_UNAVAILABLE';
