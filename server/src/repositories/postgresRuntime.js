@@ -18,6 +18,7 @@ function statement(runtime, sql) {
   };
 }
 
+/** @deprecated Raw SQL access. New code uses withRepository or withTransaction from database/orm.js. See docs/TYPEORM_MIGRATION.md. */
 export async function getPostgresRuntime(category = 'portal') {
   const pool = category === 'database' ? await getCmsPool() : await getPortalPool();
   const runtime = { pool, connection: null };

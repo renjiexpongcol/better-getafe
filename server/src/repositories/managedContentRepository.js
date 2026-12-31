@@ -1,31 +1,29 @@
-import { getCmsPool } from '../services/database.js'
+import { withRepository, withTransaction } from '../database/orm.js'
+import { ManagedContent, ManagedContentAudit } from '../entities/index.js'
 
-export function managedContentRepository(poolFactory = getCmsPool) {
+const summary = { key: true, title: true, kind: true, published: true, version: true, updated_at: true }
+const full = { ...summary, content: true }
+
+export function managedContentRepository() {
   return {
     async list() {
-      const [rows] = await (await poolFactory()).execute('SELECT key,title,kind,published,version,updated_at FROM managed_public_content ORDER BY title,key')
-      return rows
+      return withRepository(ManagedContent, contents => contents.find({ select: summary, order: { title: 'ASC', key: 'ASC' } }))
     },
     async find(key, admin = false) {
-      const [rows] = await (await poolFactory()).execute(`SELECT key,title,kind,content,published,version,updated_at FROM managed_public_content WHERE key=? ${admin ? '' : 'AND published=TRUE'}`, [key])
-      return rows[0] || null
+      return withRepository(ManagedContent, contents => contents.findOne({ select: full, where: admin ? { key } : { key, published: true } }))
     },
     async save(key, data, actorId) {
-      const connection = await (await poolFactory()).getConnection()
-      try {
-        await connection.beginTransaction()
+      return withTransaction(async manager => {
+        const contents = manager.getRepository(ManagedContent.name)
         // A per-key advisory lock also serializes concurrent first-time creates.
-        await connection.execute('SELECT pg_advisory_xact_lock(hashtext(?))', [`managed-content:${key}`])
-        const [rows] = await connection.execute('SELECT * FROM managed_public_content WHERE key=? FOR UPDATE', [key])
-        const old = rows[0]
+        await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`managed-content:${key}`])
+        const old = await contents.findOne({ where: { key }, lock: { mode: 'pessimistic_write' } })
         if (Number(data.version) !== (old?.version || 0)) throw Object.assign(new Error('This content changed. Reload it before saving.'), { status: 409 })
         const version = (old?.version || 0) + 1
-        const [saved] = await connection.execute(`INSERT INTO managed_public_content(key,title,kind,content,published,version,updated_by) VALUES(?,?,?,?::jsonb,?,?,?) ON CONFLICT(key) DO UPDATE SET title=EXCLUDED.title,kind=EXCLUDED.kind,content=EXCLUDED.content,published=EXCLUDED.published,version=EXCLUDED.version,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP RETURNING key,title,kind,content,published,version,updated_at`, [key, data.title, data.kind, JSON.stringify(data.content), data.published, version, actorId])
-        await connection.execute('INSERT INTO managed_public_content_audit(content_key,actor_id,action,version,previous_content) VALUES(?,?,?,?,?::jsonb)', [key, actorId, old ? 'updated' : 'created', version, old ? JSON.stringify(old) : null])
-        await connection.commit()
-        return saved[0]
-      } catch (error) { await connection.rollback(); throw error }
-      finally { connection.release() }
+        await contents.upsert({ key, title: data.title, kind: data.kind, content: data.content, published: data.published, version, updated_by: actorId, updated_at: () => 'CURRENT_TIMESTAMP' }, ['key'])
+        await manager.insert(ManagedContentAudit.name, { content_key: key, actor_id: actorId, action: old ? 'updated' : 'created', version, previous_content: old })
+        return contents.findOne({ select: full, where: { key } })
+      })
     },
   }
 }
