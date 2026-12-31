@@ -278,7 +278,7 @@ export async function syncBarangayTerms(records, actorId = null) {
     if (!barangay?.captain || (!Object.hasOwn(barangay, 'termStart') && !Object.hasOwn(barangay, 'termEnd'))) continue;
     const dates = resolveTermDates({ termStart: barangay.termStart, termEnd: barangay.termEnd, jurisdictionType: 'barangay', positionSlug: position.slug, assumptionType: 'unknown' });
     const jurisdictionId = slugify(barangay.id || barangay.name);
-    const [found] = await pool.execute(`SELECT a.* FROM government_office_assignments a JOIN government_people p ON p.id=a.person_id WHERE a.position_id=? AND a.jurisdiction_type='barangay' AND a.jurisdiction_id=? AND lower(p.display_name)=lower(?) ORDER BY a.created_at DESC LIMIT 1`, [position.id, jurisdictionId, barangay.captain]);
+    const found = await tableRepository(pool, 'government_office_assignments').find({ as: 'a', select: [sqlText`a.*`], join: [{ inner: 'government_people', as: 'p', on: sqlText`p.id=a.person_id` }], where: [sqlText`a.position_id=${position.id}`, sqlText`a.jurisdiction_type='barangay'`, sqlText`a.jurisdiction_id=${jurisdictionId}`, sqlText`lower(p.display_name)=lower(${barangay.captain})`], order: sqlText`a.created_at DESC`, take: 1 });
     const existing = found[0];
     await assertNoExclusiveOverlap(pool, existing, position, dates);
     if (existing) {

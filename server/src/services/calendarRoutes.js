@@ -85,21 +85,8 @@ async function publicCalendar(query) {
   const cacheKey = JSON.stringify({ start,end,category,barangay })
   const load = async () => {
     const pool = await getCmsPool()
-    const local = await rows(pool, `SELECT r.*,c.label AS category_label FROM municipal_calendar_records r JOIN calendar_categories c ON c.id=r.category_id
-      WHERE r.publication_status='published' AND r.verification_status='verified' AND ((r.start_date <= ?::date AND r.end_date >= ?::date) OR r.recurrence->>'frequency'='yearly')
-      AND (r.coverage_type IN ('national','municipality') OR (r.coverage_type='province' AND lower(r.coverage_name)='bohol') OR (r.coverage_type='barangay' AND r.barangay_id=ANY(?::text[])))
-      AND (?::text IS NULL OR r.category_id=?) AND (?::text IS NULL OR r.barangay_id IS NULL OR r.barangay_id=?)
-      ORDER BY r.start_date,r.title`, [end,start,barangay ? [barangay] : [...barangayIds],category,category,barangay,barangay])
-    const cms = await rows(pool, `SELECT n.id,n.title,n.slug,n.excerpt,n.content_type,n.event_start_at,n.event_end_at,
-      (n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text AS start_date,
-      COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date::text,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text) AS end_date,
-      n.featured_image,COALESCE(to_jsonb(n)->>'event_location','') AS location,COALESCE(to_jsonb(n)->>'event_location','') AS venue,c.name AS cms_category
-      FROM news n LEFT JOIN categories c ON c.id=n.category_id
-      WHERE n.status='published' AND n.published_at <= CURRENT_TIMESTAMP AND n.content_type <> 'resolution'
-      AND (n.show_in_events=TRUE OR n.show_in_upcoming=TRUE) AND n.event_start_at IS NOT NULL
-      AND COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date) >= ?::date
-      AND (n.event_start_at AT TIME ZONE 'Asia/Manila')::date <= ?::date
-      ORDER BY n.event_start_at,n.title`, [start,end])
+    const local = await tableRepository(pool, 'municipal_calendar_records').find({ as: 'r', select: [sqlText`r.*`, sqlText`c.label AS category_label`], join: [{ inner: 'calendar_categories', as: 'c', on: sqlText`c.id=r.category_id` }], where: [sqlText`r.publication_status='published'`, sqlText`r.verification_status='verified'`, sqlText`((r.start_date <= ${end}::date AND r.end_date >= ${start}::date) OR r.recurrence->>'frequency'='yearly')`, sqlText`(r.coverage_type IN ('national','municipality') OR (r.coverage_type='province' AND lower(r.coverage_name)='bohol') OR (r.coverage_type='barangay' AND r.barangay_id=ANY(${barangay ? [barangay] : [...barangayIds]}::text[])))`, sqlText`(${category}::text IS NULL OR r.category_id=${category})`, sqlText`(${barangay}::text IS NULL OR r.barangay_id IS NULL OR r.barangay_id=${barangay})`], order: sqlText`r.start_date,r.title` })
+    const cms = await tableRepository(pool, 'news').find({ as: 'n', select: [sqlText`n.id`, sqlText`n.title`, sqlText`n.slug`, sqlText`n.excerpt`, sqlText`n.content_type`, sqlText`n.event_start_at`, sqlText`n.event_end_at`, sqlText`(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text AS start_date`, sqlText`COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date::text,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date::text) AS end_date`, sqlText`n.featured_image`, sqlText`COALESCE(to_jsonb(n)->>'event_location','') AS location`, sqlText`COALESCE(to_jsonb(n)->>'event_location','') AS venue`, sqlText`c.name AS cms_category`], join: [{ left: 'categories', as: 'c', on: sqlText`c.id=n.category_id` }], where: [sqlText`n.status='published'`, sqlText`n.published_at <= CURRENT_TIMESTAMP`, sqlText`n.content_type <> 'resolution'`, sqlText`(n.show_in_events=TRUE OR n.show_in_upcoming=TRUE)`, sqlText`n.event_start_at IS NOT NULL`, sqlText`COALESCE((n.event_end_at AT TIME ZONE 'Asia/Manila')::date,(n.event_start_at AT TIME ZONE 'Asia/Manila')::date) >= ${start}::date`, sqlText`(n.event_start_at AT TIME ZONE 'Asia/Manila')::date <= ${end}::date`], order: sqlText`n.event_start_at,n.title` })
     const associatedNews = new Set(cms.map(item => String(item.id)))
     const entries = local.filter(item => !item.related_news_id || !associatedNews.has(String(item.related_news_id))).flatMap(record=>calendarOccurrences(record,start,end)).map(calendarDto).map(item=>({...item,id:`calendar:${item.record_id}:${item.start_date}`}))
     const filteredCms = cms.map(cmsDto).filter(item=>(!category||item.category===category)&&(!barangay||item.barangay_id===barangay||!item.barangay_id))
@@ -165,7 +152,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
     await require(req.admin,'calendar.view')
     const pool=await getCmsPool()
     const [records,sources,runs,cats,settings,cmsEvents]=await Promise.all([
-      rows(pool,'SELECT r.*,c.label AS category_label FROM municipal_calendar_records r JOIN calendar_categories c ON c.id=r.category_id ORDER BY r.start_date DESC,r.updated_at DESC LIMIT 500'),
+      tableRepository(pool, 'municipal_calendar_records').find({ as: 'r', select: [sqlText`r.*`, sqlText`c.label AS category_label`], join: [{ inner: 'calendar_categories', as: 'c', on: sqlText`c.id=r.category_id` }], order: sqlText`r.start_date DESC,r.updated_at DESC`, take: 500 }),
       tableRepository(pool, 'calendar_sources').find({ select: '*', order: { name: 'ASC' } }),
       tableRepository(pool, 'calendar_sync_runs').find({ select: '*', order: { started_at: 'DESC' }, take: 50 }),
       tableRepository(pool, 'calendar_categories').find({ select: '*', order: { display_order: 'ASC' } }),

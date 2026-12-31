@@ -67,9 +67,9 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
 
   app.get('/api/citizen/dashboard', resident, async (req, res) => {
     const db = await database(), userId = req.resident.id
-    const applications = await db.prepare(`SELECT a.*, (SELECT note FROM application_status_history WHERE application_id = a.id AND COALESCE(visibility, 'public') = 'public' ORDER BY created_at DESC LIMIT 1) AS latest_note FROM applications a WHERE user_id = ? ORDER BY last_updated DESC`).all(userId)
+    const applications = await tableRepository(db, 'applications').find({ as: 'a', select: [sqlText`a.*`, sqlText`(SELECT note FROM application_status_history WHERE application_id = a.id AND COALESCE(visibility, 'public') = 'public' ORDER BY created_at DESC LIMIT 1) AS latest_note`], where: sqlText`user_id = ${userId}`, order: sqlText`last_updated DESC` })
     const documents = await tableRepository(db, 'application_documents').find({ select: ['id', 'application_id', 'name', 'verification_status', 'document_kind', 'created_at', sqlText`CASE WHEN storage_path IS NOT NULL AND storage_path != '' THEN 1 ELSE 0 END AS downloadable`], where: { user_id: userId }, order: { created_at: 'DESC' } })
-    const payments = await db.prepare('SELECT p.*, a.service_name FROM payments p LEFT JOIN applications a ON a.id = p.application_id AND a.user_id = p.user_id WHERE p.user_id = ? ORDER BY p.created_at DESC').all(userId)
+    const payments = await tableRepository(db, 'payments').find({ as: 'p', select: [sqlText`p.*`, sqlText`a.service_name`], join: [{ left: 'applications', as: 'a', on: sqlText`a.id = p.application_id AND a.user_id = p.user_id` }], where: sqlText`p.user_id = ${userId}`, order: sqlText`p.created_at DESC` })
     const settlements = await tableRepository(db, 'settlement_requests').find({ select: '*', where: { user_id: userId }, order: { created_at: 'DESC' } })
     const privacyRequests = await tableRepository(db, 'privacy_requests').find({ select: ['id', 'request_type', 'scope', 'status', 'created_at', 'updated_at', 'review_note'], where: { user_id: userId }, order: { created_at: 'DESC' } })
     const appointments = await tableRepository(db, 'appointments').find({ select: '*', where: { user_id: userId }, order: { appointment_at: 'ASC' } })
@@ -178,9 +178,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       if (body.smsNotifications !== undefined) {
         const profile = await tableRepository(await database(), 'resident_profiles').findOne({ select: '*', where: { user_id: req.resident.id } })
         const db = await database()
-        await db.prepare(`INSERT INTO resident_profiles (user_id, full_name, mobile, sms_notifications, municipality, province, verification_status, updated_at)
-          VALUES (?, ?, ?, ?, 'Getafe', 'Bohol', 'unverified', ?)
-          ON CONFLICT(user_id) DO UPDATE SET sms_notifications=excluded.sms_notifications, updated_at=excluded.updated_at`).run(req.resident.id, profile?.full_name || req.resident.name, profile?.mobile || '', smsNotifications ? 1 : 0, now())
+        await tableRepository(db, 'resident_profiles').insert({ user_id: req.resident.id, full_name: profile?.full_name || req.resident.name, mobile: profile?.mobile || '', sms_notifications: smsNotifications ? 1 : 0, municipality: 'Getafe', province: 'Bohol', verification_status: 'unverified', updated_at: now() }, { conflict: ['user_id'], overwrite: ['sms_notifications', 'updated_at'] })
       }
       res.json({ ok: true, ...preferences, emailNotifications: preferences.emailEnabled, ...(smsNotifications === undefined ? {} : { smsNotifications }) })
     } catch (error) { noteCause(error); console.error('Notification preferences update failed:', error.message); res.status(503).json({ error: 'Notification preferences could not be saved.' }) }

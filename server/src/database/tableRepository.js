@@ -54,6 +54,9 @@ function valueSql(value, name, parameters) {
   return `:${name}`;
 }
 
+// Without the quotes, TypeORM would rename m.title to m_title in the result.
+const resultColumn = sql => sql.replace(/^(\w+)\.(\w+)(?:\s+AS\s+(\w+|"\w+"))?$/i, (_match, table, column, name = column) => `"${table}"."${column}" AS "${name.replaceAll('"', '')}"`);
+
 function assignments(values, parameters) {
   return Object.fromEntries(Object.entries(values).map(([column, value], index) => {
     const by = value?.[incrementBy];
@@ -113,23 +116,31 @@ export function tableRepository(executor, table) {
     }, Boolean(list));
     return list ? rows : { rowCount, changes: rowCount };
   };
-  const find = async ({ select, distinct = false, where = {}, group, order = {}, take, skip, lock = false }) => {
+  // as and join: `join: [{ left: 'media', as: 'm', on: sqlText\`m.id = cm.media_id\` }]`, or inner in place of left.
+  // lock: true, 'skip' to pass over locked rows, 'share', or { of: 'alias' } for one table of a join.
+  const find = async ({ select, as = table, join = [], distinct = false, where = {}, group, order = {}, take, skip, lock = false }) => {
     const items = Array.isArray(select) ? select : [select];
     const names = [...items.filter(item => item !== '*' && !isText(item)), ...columnsOf(where), ...(isText(order) ? [] : Object.keys(order))];
     return (await run(names, (query, parameters) => {
-      const builder = query.select(items.map((item, index) => item === '*' ? `"${table}".*` : isText(item) ? valueSql(item, `s${index}`, parameters) : `"${table}"."${item}" AS "${item}"`)).from(table, table);
-      if (distinct) builder.distinct(true);
-      applyWhere(builder, table, where, parameters);
+      const builder = query.select(items.map((item, index) => item === '*' ? `"${as}".*` : isText(item) ? resultColumn(valueSql(item, `s${index}`, parameters)) : `"${as}"."${item}" AS "${item}"`)).from(table, as);
+      join.forEach((item, index) => {
+        const joined = item.left || item.inner;
+        if (!tables[joined]) throw new Error(`Unknown table: ${joined}`);
+        builder[item.left ? 'leftJoin' : 'innerJoin'](joined, item.as, valueSql(item.on, `j${index}`, parameters));
+      });
+      if (isText(distinct)) builder.distinctOn([valueSql(distinct, 'd', parameters)]);
+      else if (distinct) builder.distinct(true);
+      applyWhere(builder, as, where, parameters);
       if (group) builder.groupBy(valueSql(group, 'g', parameters));
       if (isText(order)) {
         // TypeORM adds the last direction itself.
         const [, text, direction = 'ASC', nulls] = valueSql(order, 'o', parameters).match(/^(.*?)(?:\s+(ASC|DESC))?(?:\s+(NULLS (?:FIRST|LAST)))?$/i);
         builder.orderBy(text, direction.toUpperCase(), nulls?.toUpperCase());
       }
-      else for (const [column, direction] of Object.entries(order)) builder.addOrderBy(`"${table}"."${column}"`, direction);
+      else for (const [column, direction] of Object.entries(order)) builder.addOrderBy(`"${as}"."${column}"`, direction);
       if (take != null) builder.limit(Number(take));
       if (skip != null) builder.offset(Number(skip));
-      if (lock) builder.setLock('pessimistic_write');
+      if (lock) builder.setLock(lock === 'share' ? 'pessimistic_read' : 'pessimistic_write', undefined, lock.of && [lock.of]);
       if (lock === 'skip') builder.setOnLocked('skip_locked');
       return builder;
     }, true)).rows;
@@ -138,10 +149,11 @@ export function tableRepository(executor, table) {
     find,
     async findOne(options) { return (await find(options))[0]; },
     // conflict: true or a list of columns. An existing row is kept, or gets the new values of the overwrite columns.
-    insert: (values, { conflict, overwrite = [], returning } = {}) => write([...Object.keys(values), ...(Array.isArray(conflict) ? conflict : []), ...overwrite], (query, parameters) => {
+    // conflictWhere is the condition of a partial unique index.
+    insert: (values, { conflict, conflictWhere, overwrite = [], returning } = {}) => write([...Object.keys(values), ...(Array.isArray(conflict) ? conflict : []), ...overwrite], (query, parameters) => {
       const builder = query.insert().into(table, Object.keys(values)).values(assignments(values, parameters)).updateEntity(false);
       if (conflict === true) builder.orIgnore();
-      else if (conflict) builder.orUpdate(overwrite, conflict);
+      else if (conflict) builder.orUpdate(overwrite, conflict, { indexPredicate: conflictWhere && valueSql(conflictWhere, 'c', parameters) });
       return builder;
     }, returning),
     update: (where, values, { returning } = {}) => write([...columnsOf(where), ...Object.keys(values)], (query, parameters) => {

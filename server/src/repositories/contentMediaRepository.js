@@ -14,23 +14,13 @@ const cleanText = (value) => typeof value === 'string' ? value.trim().slice(0, 5
 export async function getContentMedia(contentType, contentId) {
   if (!isGcp() || !contentType || !contentId) return [];
   const pool = await getCmsPool();
-  const [rows] = await pool.execute(
-    `SELECT cm.*, m.storage_path, m.storage_bucket, m.storage_provider, m.status AS media_status, m.original_filename, m.content_type, m.file_size
-     FROM content_media cm
-     JOIN media m ON m.id = cm.media_id
-     WHERE cm.content_type = ? AND cm.content_id = ?
-     ORDER BY cm.role, cm.position, cm.created_at`,
-    [contentType, contentId],
-  );
+  const rows = await tableRepository(pool, 'content_media').find({ as: 'cm', select: [sqlText`cm.*`, sqlText`m.storage_path`, sqlText`m.storage_bucket`, sqlText`m.storage_provider`, sqlText`m.status AS media_status`, sqlText`m.original_filename`, sqlText`m.content_type`, sqlText`m.file_size`], join: [{ inner: 'media', as: 'm', on: sqlText`m.id = cm.media_id` }], where: [sqlText`cm.content_type = ${contentType}`, sqlText`cm.content_id = ${contentId}`], order: sqlText`cm.role, cm.position, cm.created_at` });
   return rows;
 }
 
 export async function getContentMediaBatch(contentType, contentIds) {
   if (!isGcp() || !contentIds.length) return new Map();
-  const [rows] = await (await getCmsPool()).execute(`SELECT cm.*,m.storage_path,m.storage_bucket,m.storage_provider,
-    m.status AS media_status,m.original_filename,m.content_type,m.file_size
-    FROM content_media cm JOIN media m ON m.id=cm.media_id
-    WHERE cm.content_type=? AND cm.content_id=ANY(?::text[]) ORDER BY cm.role,cm.position,cm.created_at`, [contentType, contentIds]);
+  const rows = await tableRepository(await getCmsPool(), 'content_media').find({ as: 'cm', select: [sqlText`cm.*`, sqlText`m.storage_path`, sqlText`m.storage_bucket`, sqlText`m.storage_provider`, sqlText`m.status AS media_status`, sqlText`m.original_filename`, sqlText`m.content_type`, sqlText`m.file_size`], join: [{ inner: 'media', as: 'm', on: sqlText`m.id=cm.media_id` }], where: [sqlText`cm.content_type=${contentType}`, sqlText`cm.content_id=ANY(${contentIds}::text[])`], order: sqlText`cm.role,cm.position,cm.created_at` });
   const grouped = new Map();
   for (const row of rows) { if (!grouped.has(row.content_id)) grouped.set(row.content_id, []); grouped.get(row.content_id).push(row); }
   return grouped;

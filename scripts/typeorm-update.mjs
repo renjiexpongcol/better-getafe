@@ -6,8 +6,9 @@
 // Every Vercel build also runs it (see scripts/verify-deployment.mjs).
 //
 // A statement is changed only when PostgreSQL plans the old and new versions
-// identically in an in-memory database built from the SQL migrations. Statements
-// that use several tables, locks or queues are left alone and counted.
+// identically in an in-memory database built from the SQL migrations. The names
+// of the result columns must match too. Statements that TypeORM cannot write, and SQL
+// built at run time, are left alone and counted.
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -97,7 +98,8 @@ function readSql(source, tables) {
     if (parts.some(part => !part.length)) throw new Unsupported('SQL form')
     return parts
   }
-  const isColumn = range => range.length === 1 && isName(range[0].text) && Object.hasOwn(tables[table], range[0].text.toLowerCase())
+  let alias = null
+  const isColumn = range => !alias && range.length === 1 && isName(range[0].text) && Object.hasOwn(tables[table], range[0].text.toLowerCase())
   const text = range => {
     const strings = ['']
     const parameters = []
@@ -159,7 +161,7 @@ function readSql(source, tables) {
       const start = index + name.split(' ').length
       const end = Math.min(...order.map(clause => { for (let next = nextClause(start, clause.split(' ')[0]); ; next = nextClause(next + 1, clause.split(' ')[0])) if (next === tokens.length || at(next, ...clause.split(' '))) return next }), tokens.length)
       result[name] = tokens.slice(start, end)
-      if (!result[name].length && name !== 'FOR UPDATE') throw new Unsupported('SQL form')
+      if (!result[name].length && !name.startsWith('FOR ')) throw new Unsupported('SQL form')
       index = end
     }
     return result
@@ -170,11 +172,46 @@ function readSql(source, tables) {
     const from = nextClause(1, 'FROM')
     if (from === tokens.length) throw new Unsupported('SQL form')
     readTable(from + 1)
-    const distinct = at(1, 'DISTINCT')
-    if (at(2, 'ON') && distinct) throw new Unsupported('SQL form')
-    const found = clauses(from + 2, ['WHERE', 'GROUP BY', 'ORDER BY', 'LIMIT', 'OFFSET', 'FOR UPDATE'])
+    let next = from + 2
+    const clause = /^(JOIN|LEFT|INNER|CROSS|RIGHT|FULL|NATURAL|WHERE|GROUP|ORDER|LIMIT|OFFSET|FOR|ON|USING|HAVING|UNION|INTERSECT|EXCEPT|WINDOW)$/
+    const readAlias = fallback => { if (tokens[next]?.word === 'AS') next++; return isName(tokens[next]?.text) && !clause.test(tokens[next].word) ? tokens[next++].text.toLowerCase() : fallback }
+    alias = readAlias(null)
+    const join = []
+    const main = table
+    while (['JOIN', 'INNER', 'LEFT', 'CROSS'].includes(tokens[next]?.word)) {
+      const type = tokens[next].word
+      if (type !== 'JOIN') next++
+      if (type === 'LEFT' && at(next, 'OUTER')) next++
+      if (!at(next++, 'JOIN')) throw new Unsupported('SQL form')
+      const previous = join.at(-1)?.as || alias || main
+      readTable(next++)
+      const item = { type: type === 'LEFT' ? 'left' : 'inner', table, as: readAlias(table) }
+      if (type === 'CROSS') item.on = { text: ['TRUE'], parameters: [] }
+      else if (at(next, 'USING', '(') && tokens[next + 3]?.text === ')' && join.length === 0) {
+        const name = tokens[next + 2].text
+        item.on = { text: [`${previous}.${name} = ${item.as}.${name}`], parameters: [] }
+        next += 4
+      } else {
+        if (!at(next, 'ON')) throw new Unsupported('several tables')
+        const end = tokens.findIndex((token, index) => index > next && token.depth === 0 && clause.test(token.word) && token.word !== 'ON')
+        item.on = text(tokens.slice(next + 1, end < 0 ? tokens.length : end))
+        next = end < 0 ? tokens.length : end
+      }
+      join.push(item)
+    }
+    table = main
+    if (join.length) alias ||= main
+    if (alias && [alias, ...join.map(item => item.as)].some((name, index, all) => all.indexOf(name) !== index)) throw new Unsupported('SQL form')
+    let distinct = at(1, 'DISTINCT')
+    let fields = distinct ? 2 : 1
+    if (distinct && at(2, 'ON', '(')) {
+      const close = tokens.findIndex((token, index) => index > 3 && token.text === ')' && token.depth === 0)
+      distinct = text(tokens.slice(4, close))
+      fields = close + 1
+    }
+    const found = clauses(next, ['WHERE', 'GROUP BY', 'ORDER BY', 'LIMIT', 'OFFSET', 'FOR UPDATE', 'FOR SHARE'])
     if (tokens.some(token => token.depth === 0 && /^(HAVING|UNION|INTERSECT|EXCEPT|WINDOW)$/.test(token.word))) throw new Unsupported('SQL form')
-    result = { kind: 'select', select: list(tokens.slice(distinct ? 2 : 1, from)), distinct, where: found.WHERE ? where(found.WHERE) : [], order: [] }
+    result = { kind: 'select', select: list(tokens.slice(fields, from)), as: alias, join, distinct, where: found.WHERE ? where(found.WHERE) : [], order: [] }
     if (found['GROUP BY']) result.group = text(found['GROUP BY'])
     if (found['ORDER BY']) {
       const parts = split(found['ORDER BY'], ',')
@@ -197,6 +234,13 @@ function readSql(source, tables) {
     if (conflict) {
       result.conflict = true
       if (conflict[0].text === '(') {
+        const nested = conflict.findIndex((token, index) => token.word === 'WHERE' && token.depth === 0 && conflict[index - 1].text === ')')
+        const action = conflict.findIndex(token => token.word === 'DO' && token.depth === 0)
+        if (nested > 0 && nested < action) {
+          result.conflictWhere = text(conflict.slice(nested + 1, action))
+          if (result.conflictWhere.parameters.length) throw new Unsupported('special upsert')
+          conflict = [...conflict.slice(0, nested), ...conflict.slice(action)]
+        }
         const last = conflict.findIndex(token => token.text === ')' && token.depth === 0)
         result.conflict = names(conflict.slice(1, last))
         conflict = conflict.slice(last + 1)
@@ -233,10 +277,12 @@ function readSql(source, tables) {
   const lock = tokens.findIndex((token, index) => token.depth === 0 && at(index, 'FOR'))
   if (lock >= 0) {
     const words = tokens.slice(lock).map(token => token.word).join(' ')
-    if (words !== 'FOR UPDATE' && words !== 'FOR UPDATE SKIP LOCKED') throw new Unsupported('SQL form')
-    result.lock = words === 'FOR UPDATE' ? true : 'skip'
+    const only = words.match(/^FOR UPDATE OF ([A-Z_]\w*)$/)
+    if (only && alias) result.lock = { of: only[1].toLowerCase() }
+    else if (['FOR UPDATE', 'FOR UPDATE SKIP LOCKED', 'FOR SHARE'].includes(words)) result.lock = words === 'FOR UPDATE' ? true : words === 'FOR SHARE' ? 'share' : 'skip'
+    else throw new Unsupported('SQL form')
   }
-  const pieces = [...(result.values || []).map(entry => entry[1]), ...(result.where || []).flatMap(part => Array.isArray(part) ? part.map(entry => entry[1]) : part), ...(result.select || []), ...(result.returning || []), ...(result.group ? [result.group] : []), ...(result.order?.text ? [result.order] : [])]
+  const pieces = [...(result.values || []).map(entry => entry[1]), ...(result.where || []).flatMap(part => Array.isArray(part) ? part.map(entry => entry[1]) : part), ...(result.select || []), ...(result.returning || []), ...(result.group ? [result.group] : []), ...(result.order?.text ? [result.order] : []), ...(result.join || []).map(item => item.on), ...(result.distinct?.text ? [result.distinct] : []), ...(result.conflictWhere ? [result.conflictWhere] : [])]
   const used = tokens.filter(token => token.parameter !== undefined).map(token => token.parameter)
   if (new Set(used).size !== count) throw new Unsupported('argument list')
   return {
@@ -257,6 +303,7 @@ function callSource(query, receiver, argument, method) {
   const options = []
   if (query.kind !== 'select') {
     if (query.conflict) options.push(`conflict: ${query.conflict === true ? true : list(query.conflict)}`)
+    if (query.conflictWhere) options.push(`conflictWhere: ${text(query.conflictWhere)}`)
     if (query.overwrite) options.push(`overwrite: ${list(query.overwrite)}`)
     if (query.returning) options.push(`returning: ${fields(query.returning)}`)
   }
@@ -266,14 +313,16 @@ function callSource(query, receiver, argument, method) {
   if (query.kind === 'update') return `${repository}.update(${where()}, ${object(query.values)}${last})`
   if (query.kind === 'delete') return `${repository}.delete(${where()}${last})`
   options.push(`select: ${fields(query.select)}`)
-  if (query.distinct) options.push('distinct: true')
+  if (query.as) options.unshift(`as: '${query.as}'`)
+  if (query.join.length) options.push(`join: [${query.join.map(item => `{ ${item.type}: '${item.table}', as: '${item.as}', on: ${text(item.on)} }`).join(', ')}]`)
+  if (query.distinct) options.push(`distinct: ${query.distinct === true ? true : text(query.distinct)}`)
   if (query.where.length) options.push(`where: ${where()}`)
   if (query.group) options.push(`group: ${text(query.group)}`)
   if (query.order.text) options.push(`order: ${text(query.order)}`)
   else if (query.order.length) options.push(`order: { ${query.order.map(([name, direction]) => `${name}: '${direction}'`).join(', ')} }`)
   if (query.take) options.push(`take: ${value(query.take)}`)
   if (query.skip) options.push(`skip: ${value(query.skip)}`)
-  if (query.lock) options.push(`lock: ${query.lock === true ? true : "'skip'"}`)
+  if (query.lock) options.push(`lock: ${query.lock === true ? true : query.lock.of ? `{ of: '${query.lock.of}' }` : `'${query.lock}'`}`)
   return `${repository}.${method}({ ${options.join(', ')} })`
 }
 
@@ -284,7 +333,8 @@ async function planner() {
   await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE TABLE schema_migrations(version text primary key, applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, checksum text)')
   for (const migration of await migrationFiles()) await db.exec(`BEGIN;${migration.sql};COMMIT;`)
   const plan = async sql => (await db.exec(`EXPLAIN (VERBOSE, COSTS OFF, GENERIC_PLAN) ${sql}`))[0].rows.map(row => row['QUERY PLAN']).join('\n')
-  // The stored form of a statement. It also shows upserts and row locks, which plans do not.
+  // The stored form of a statement. It also shows upserts, row locks and the names of
+  // the result columns, which plans do not.
   const stored = async (sql, types) => {
     await db.exec(`CREATE FUNCTION typeorm_check(${types.join(', ')}) RETURNS void LANGUAGE sql BEGIN ATOMIC ${sql}; END`)
     const { rows } = await db.query("SELECT pg_get_functiondef('typeorm_check'::regproc) AS source")
@@ -307,13 +357,19 @@ async function planner() {
       const original = sql.trim().replace(/;$/, '').replace(/'(?:[^']|'')*'|\?|\$\d+/g, token => token === '?' ? text(markers[index++]) : token[0] === '$' ? text(markers[token.slice(1) - 1]) : token)
       // now() and CURRENT_TIMESTAMP are the same value, but plans print them differently.
       const same = (one, other) => one.replaceAll('now()', 'CURRENT_TIMESTAMP') === other.replaceAll('now()', 'CURRENT_TIMESTAMP')
-      if (!same(await plan(original), await plan(rebuilt))) return false
-      if (!query.conflict && !query.lock) return true
+      if (!same(await plan(original), await plan(rebuilt))) { if (process.env.SHOW) console.log('DIFF', original, '\n   =>', rebuilt); return false }
+      if (query.kind !== 'select' && !query.conflict && !query.returning) return true
       await db.exec(`PREPARE typeorm_types AS ${original}`)
       const { rows } = await db.query("SELECT parameter_types::text[] AS types FROM pg_prepared_statements WHERE name = 'typeorm_types'")
       await db.exec('DEALLOCATE typeorm_types')
-      // TypeORM repeats the table name as its alias, which means the same.
-      return same(await stored(original, rows[0].types), (await stored(rebuilt, rows[0].types)).replace(`FROM ${query.table} ${query.table}\n`, `FROM ${query.table}\n`))
+      // TypeORM repeats the table name as its alias, which means the same. The plan has
+      // already compared the inserted values and the conditions of the joins.
+      const tidy = source => source.replace(/\s+/g, ' ').replace(/\b(FROM|JOIN) (\w+) \2\b/g, '$1 $2')
+        .replace(/(INSERT INTO \w+) .*?(?= ON CONFLICT| RETURNING|; END)/, '$1')
+        .replace(/ USING \(\w+\)| ON \(\(\w+\.(\w+) = \w+\.\1\)\)| ON \(true\)/g, '').replaceAll('CROSS JOIN', 'JOIN')
+      const [one, other] = [tidy(await stored(original, rows[0].types)), tidy(await stored(rebuilt, rows[0].types))]
+      if (process.env.SHOW && !same(one, other)) console.log('DIFF', one, '\n   =>', other)
+      return same(one, other)
     },
     close: () => db.close(),
   }

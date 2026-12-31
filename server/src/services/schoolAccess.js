@@ -50,7 +50,7 @@ const email = input => {
   return result;
 };
 const bootstrapEligible = (session, account) => session.kind === 'cms' && account.role === 'super_admin';
-const builtinExists = db => first(db, "SELECT 1 FROM school_user_roles u JOIN school_roles r ON r.id=u.role_id WHERE r.key='super-administrator' LIMIT 1");
+const builtinExists = db => tableRepository(db, 'school_user_roles').findOne({ as: 'u', select: [sqlText`1`], join: [{ inner: 'school_roles', as: 'r', on: sqlText`r.id=u.role_id` }], where: sqlText`r.key='super-administrator'`, take: 1 });
 const roleSelect = 'SELECT r.id,r.key,r.name,r.entity,r.department_id,coalesce(array_agg(p.permission_id ORDER BY p.permission_id) FILTER (WHERE p.permission_id IS NOT NULL),ARRAY[]::text[]) AS permissions FROM school_roles r LEFT JOIN school_role_permissions p ON p.role_id=r.id';
 const rolesFor = (db, id) => rows(db, roleSelect + ' JOIN school_user_roles u ON u.role_id=r.id WHERE u.account_id=? GROUP BY r.id ORDER BY r.name', [id]);
 const accountSelect = 'SELECT id,entity,full_name,email,status,created_at FROM school_accounts';
@@ -98,7 +98,7 @@ export async function entry(db, action, session, account, input) {
   fields(input, 'token');
   const token = typeof input.token === 'string' ? input.token.trim().toLowerCase() : '';
   if (!/^[a-f0-9]{64}$/.test(token)) throw fail(422, 'Paste the full 64-character invitation code.');
-  const invite = await first(db, "SELECT i.id,i.account_id,a.email FROM school_invitations i JOIN school_accounts a ON a.id=i.account_id WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.expires_at>clock_timestamp() AND a.status='pending' AND a.identity_id IS NULL", [hash(token)]);
+  const invite = await tableRepository(db, 'school_invitations').findOne({ as: 'i', select: [sqlText`i.id`, sqlText`i.account_id`, sqlText`a.email`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=i.account_id` }], where: [sqlText`i.token_hash=${hash(token)}`, sqlText`i.accepted_at IS NULL`, sqlText`i.expires_at>clock_timestamp()`, sqlText`a.status='pending'`, sqlText`a.identity_id IS NULL`] });
   if (!invite || email(account.email) !== invite.email) {
     throw fail(404, 'This invitation could not be accepted. Check the code and sign-in email, or ask your school administrator for a new invitation.');
   }
@@ -172,7 +172,7 @@ async function createAccount(db, actor, input) {
 
 async function protectLastAdministrator(db, roles, losingAccess) {
   if (!losingAccess || !roles.some(role => role.key === 'super-administrator')) return;
-  const { total } = await first(db, "SELECT count(*)::int AS total FROM school_roles r JOIN school_user_roles u ON u.role_id=r.id JOIN school_accounts a ON a.id=u.account_id WHERE r.key='super-administrator' AND a.status='active'");
+  const { total } = await tableRepository(db, 'school_roles').findOne({ as: 'r', select: [sqlText`count(*)::int AS total`], join: [{ inner: 'school_user_roles', as: 'u', on: sqlText`u.role_id=r.id` }, { inner: 'school_accounts', as: 'a', on: sqlText`a.id=u.account_id` }], where: [sqlText`r.key='super-administrator'`, sqlText`a.status='active'`] });
   if (total <= 1) throw fail(409, 'Keep at least one active school super administrator.');
 }
 
@@ -282,12 +282,12 @@ export const accessReads = {
   invitations: async (db, actor) => {
     requireSchool(actor,'accounts.manage');
     await audit(db,actor,'invitations.read');
-    return rows(db,'SELECT i.account_id,a.email,i.expires_at,i.accepted_at FROM school_invitations i JOIN school_accounts a ON a.id=i.account_id ORDER BY i.expires_at DESC LIMIT 200');
+    return tableRepository(db, 'school_invitations').find({ as: 'i', select: [sqlText`i.account_id`, sqlText`a.email`, sqlText`i.expires_at`, sqlText`i.accepted_at`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=i.account_id` }], order: sqlText`i.expires_at DESC`, take: 200 });
   },
   audit: async (db, actor) => {
     requireSchool(actor,'audit.read');
     await audit(db,actor,'audit.read');
-    return rows(db,'SELECT l.id,a.full_name,r.name AS role,l.action,l.record_id,l.created_at FROM school_audit l JOIN school_accounts a ON a.id=l.actor_id LEFT JOIN school_roles r ON r.id=l.role_id ORDER BY l.created_at DESC LIMIT 200');
+    return tableRepository(db, 'school_audit').find({ as: 'l', select: [sqlText`l.id`, sqlText`a.full_name`, sqlText`r.name AS role`, sqlText`l.action`, sqlText`l.record_id`, sqlText`l.created_at`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=l.actor_id` }, { left: 'school_roles', as: 'r', on: sqlText`r.id=l.role_id` }], order: sqlText`l.created_at DESC`, take: 200 });
   },
   departments: (db, actor) => tableRepository(db, 'school_departments').find({ select: ['id', 'name'], where: sqlText`(${actor.departmentId}::uuid IS NULL OR id=${actor.departmentId})`, order: { name: 'ASC' }, take: 200 }),
   system: async (db, actor) => {

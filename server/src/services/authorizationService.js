@@ -288,7 +288,7 @@ export async function effectiveAccessFor(user, resource = null) {
 }
 async function loadEffectiveAccess(user, resource) {
   const db = await ensureBootstrapMembership(user)
-  const groups = await db.prepare('SELECT g.* FROM auth_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? AND g.enabled=TRUE AND g.archived_at IS NULL ORDER BY g.name').all(user.id)
+  const groups = await tableRepository(db, 'auth_groups').find({ as: 'g', select: [sqlText`g.*`], join: [{ inner: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }], where: [sqlText`ug.user_id=${user.id}`, sqlText`g.enabled=TRUE`, sqlText`g.archived_at IS NULL`], order: sqlText`g.name` })
   const entries = new Map()
   const ids = groups.map(group => group.id)
   const placeholders = ids.map(() => '?').join(',')
@@ -329,7 +329,7 @@ async function loadEffectiveAccess(user, resource) {
     }
   }
   try {
-    const direct = await db.prepare(`SELECT p.* FROM auth_permissions p JOIN streaming_user_permissions up ON up.permission_id=p.id WHERE up.user_id=?`).all(user.id)
+    const direct = await tableRepository(db, 'auth_permissions').find({ as: 'p', select: [sqlText`p.*`], join: [{ inner: 'streaming_user_permissions', as: 'up', on: sqlText`up.permission_id=p.id` }], where: sqlText`up.user_id=${user.id}` })
     for (const permission of direct) {
       const current = entries.get(permission.id) || { id: permission.id, category: permission.category, label: permission.label, description: permission.description, allowed: false, denied: false, sources: [] }
       current.allowed = true
