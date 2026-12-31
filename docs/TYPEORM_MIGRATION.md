@@ -38,7 +38,6 @@ It moves SELECT, INSERT, UPDATE and DELETE statements on one table. Calculated p
 ## What stays as SQL
 
 - **Several tables, SQL built at run time, and upserts with calculated values:** move these by hand, or keep them.
-- **Statements listed in `waitingForTests` in the command:** their tests compare the exact SQL text. Update the tests, remove the entry and run the command again.
 - **Statements sent through a local function that `rowFunctions` in the command does not list:** the command does not see or count them.
 - **`server/src/database`, `server/src/config` and the connection code:** they manage the schema and the connection itself.
 - **The Getafe Pass service:** it has its own connection.

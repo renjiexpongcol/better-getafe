@@ -25,7 +25,7 @@ test('a duplicate durable claim does not execute the job', async () => {
 
 test('completion is recorded only after execution and failures retain retry state', async () => {
   const events = [];
-  const pool = { execute: async sql => { events.push(sql.includes('INSERT') ? 'claim' : sql.includes("status='failed'") ? 'failed' : 'succeeded'); return [[{ attempts: 1 }]]; } };
+  const pool = { execute: async (sql, values = []) => { events.push(sql.includes('INSERT') ? 'claim' : values.includes('failed') ? 'failed' : 'succeeded'); return [[{ attempts: 1 }]]; } };
   const result = await runScheduledJob('psgc', { pool, work: async () => { await Promise.resolve(); events.push('work'); } });
   assert.equal(result.completed, true);
   assert.deepEqual(events, ['claim', 'work', 'succeeded']);

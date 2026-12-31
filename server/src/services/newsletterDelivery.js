@@ -55,11 +55,7 @@ export function createNewsletterDelivery({
     const templates = Object.fromEntries(templateRows.map(row => [row.template_key, row]));
     const settings = settingRows[0] || {};
     if (settings.enabled === false || settings.send_announcements === false && settings.send_news === false && settings.send_events === false) return { campaigns: 0, recipients: 0 };
-    const [articles] = await cms.execute(`SELECT id,title,slug,excerpt,featured_image,published_at,content_type,is_important,show_in_news,show_in_events,show_in_upcoming,send_to_newsletter
-      FROM news WHERE status='published' AND content_type<>'resolution' AND send_to_newsletter=TRUE
-      AND published_at IS NOT NULL AND published_at<=NOW()
-      AND NOT EXISTS (SELECT 1 FROM newsletter_campaigns c WHERE c.source_article_id=news.id)
-      ORDER BY published_at ASC LIMIT ?`, [Math.max(1, Math.min(100, limit))]);
+    const articles = await tableRepository(cms, 'news').find({ select: ['id', 'title', 'slug', 'excerpt', 'featured_image', 'published_at', 'content_type', 'is_important', 'show_in_news', 'show_in_events', 'show_in_upcoming', 'send_to_newsletter'], where: [{ status: 'published' }, sqlText`content_type<>'resolution'`, { send_to_newsletter: true, published_at: sqlNotNull }, sqlText`published_at<=NOW()`, sqlText`NOT EXISTS (SELECT 1 FROM newsletter_campaigns c WHERE c.source_article_id=news.id)`], order: { published_at: 'ASC' }, take: Math.max(1, Math.min(100, limit)) });
     let campaigns = 0, recipients = 0;
     const values = context();
 
@@ -269,8 +265,7 @@ export function createNewsletterDelivery({
         }
       }
       if (['announcement', 'news', 'event'].includes(delivery.campaign_type) && delivery.source_article_id) {
-        const [publishedArticle] = await (await getCmsPool()).execute(`SELECT id FROM news WHERE id=? AND status='published'
-          AND published_at IS NOT NULL AND published_at<=NOW() AND send_to_newsletter=TRUE AND content_type<>'resolution'`, [delivery.source_article_id]);
+        const publishedArticle = await tableRepository(await getCmsPool(), 'news').find({ select: ['id'], where: [{ id: delivery.source_article_id, status: 'published', published_at: sqlNotNull }, sqlText`published_at<=NOW()`, { send_to_newsletter: true }, sqlText`content_type<>'resolution'`] });
         if (!publishedArticle.length) {
           await tableRepository(pool, 'newsletter_deliveries').update([{ campaign_id: delivery.campaign_id }, sqlText`status IN ('queued','sending')`], { status: 'suppressed', error_code: 'ARTICLE_NOT_PUBLIC', lease_until: null, updated_at: sqlNow });
           await tableRepository(pool, 'newsletter_campaigns').update({ id: delivery.campaign_id }, { status: 'cancelled', updated_at: sqlNow });

@@ -11,7 +11,7 @@
 // the module (configuration.fallbackProvider + fallbackModel), and only after
 // a retryable provider failure (rate limit, timeout, outage). Nothing switches
 // provider silently: each attempt is recorded in usage with its provider.
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
 import { getCmsPool } from './database.js';
@@ -26,7 +26,7 @@ const fail = (message, status, code) => Object.assign(new Error(message), { stat
 // like the single-provider release: OpenAI only, legacy status row.
 export async function providerRows(pool) {
   try {
-    const [rows] = await pool.execute('SELECT * FROM ai_providers');
+    const rows = await tableRepository(pool, 'ai_providers').find({ select: '*' });
     return { migrated: true, rows: PROVIDER_KEYS.map(key => rows.find(row => row.provider_key === key) || { provider_key: key, enabled: false, status: 'not_configured', selected_models: [], model_pricing: {} }) };
   } catch (error) {
     if (!missingRelation(error)) throw error;
@@ -54,7 +54,7 @@ export const aiFeaturesOn = () => config.get('features.ai') !== false;
 export async function resolveModuleRoute(moduleKey, { requireStructured = false } = {}) {
   if (!aiFeaturesOn()) throw fail('Artificial Intelligence is disabled.', 403, 'ai_disabled');
   const pool = await getCmsPool();
-  const [settingsRows] = await pool.execute('SELECT * FROM ai_settings WHERE id = 1');
+  const settingsRows = await tableRepository(pool, 'ai_settings').find({ select: '*', where: { id: 1 } });
   const settings = settingsRows[0] || {};
   if (!settings.enabled) throw fail('Artificial Intelligence is disabled.', 403, 'ai_disabled');
   const module = await moduleRow(pool, moduleKey);
@@ -91,17 +91,17 @@ export async function enforceLimits(route) {
   const { configuration, moduleKey, settings } = route;
   const requestLimit = Math.max(0, Math.min(10_000_000, Number(configuration.monthlyRequestLimit) || 0));
   if (requestLimit) {
-    const [rows] = await pool.execute("SELECT COUNT(*)::int AS count FROM ai_usage_events WHERE module_key = ? AND created_at >= date_trunc('month', CURRENT_TIMESTAMP)", [moduleKey]);
+    const rows = await tableRepository(pool, 'ai_usage_events').find({ select: [sqlText`COUNT(*)::int AS count`], where: [{ module_key: moduleKey }, sqlText`created_at >= date_trunc('month', CURRENT_TIMESTAMP)`] });
     if (Number(rows[0]?.count || 0) >= requestLimit) throw fail('This feature has reached its monthly AI request limit.', 429, 'module_request_limit');
   }
   const moduleBudget = Math.max(0, Number(configuration.monthlyBudgetUsd) || 0);
   if (moduleBudget) {
-    const [rows] = await pool.execute("SELECT COALESCE(SUM(estimated_cost_usd), 0)::numeric AS cost FROM ai_usage_events WHERE module_key = ? AND created_at >= date_trunc('month', CURRENT_TIMESTAMP)", [moduleKey]);
+    const rows = await tableRepository(pool, 'ai_usage_events').find({ select: [sqlText`COALESCE(SUM(estimated_cost_usd), 0)::numeric AS cost`], where: [{ module_key: moduleKey }, sqlText`created_at >= date_trunc('month', CURRENT_TIMESTAMP)`] });
     if (Number(rows[0]?.cost || 0) >= moduleBudget) throw fail('This feature has reached its monthly AI budget.', 429, 'module_budget');
   }
   const budget = Number(settings?.monthly_budget_usd || 0);
   if (budget > 0) {
-    const [rows] = await pool.execute("SELECT COALESCE(SUM(estimated_cost_usd), 0)::numeric AS cost FROM ai_usage_events WHERE created_at >= date_trunc('month', CURRENT_TIMESTAMP)");
+    const rows = await tableRepository(pool, 'ai_usage_events').find({ select: [sqlText`COALESCE(SUM(estimated_cost_usd), 0)::numeric AS cost`], where: sqlText`created_at >= date_trunc('month', CURRENT_TIMESTAMP)` });
     if (Number(rows[0]?.cost || 0) >= budget) throw fail('The monthly AI budget has been reached.', 429, 'global_budget');
   }
 }
@@ -144,8 +144,8 @@ export async function markProviderHealth(providerKey, { ok, error = null, latenc
   const status = ok ? 'connected' : normalized?.kind === 'auth' || normalized?.kind === 'unavailable' || normalized?.kind === 'timeout' ? 'unavailable' : normalized?.kind === 'rate_limit' ? 'degraded' : null;
   const detail = ok ? 'Last request succeeded' : String(normalized?.message || 'The provider request failed').slice(0, 300);
   try {
-    if (ok) await pool.execute("UPDATE ai_providers SET status = 'connected', status_detail = ?, last_success_at = CURRENT_TIMESTAMP, last_latency_ms = ?, updated_at = CURRENT_TIMESTAMP, updated_by = COALESCE(?, updated_by) WHERE provider_key = ?", [detail, latencyMs, actorId, providerKey]);
-    else await pool.execute('UPDATE ai_providers SET status = COALESCE(?, status), status_detail = ?, last_error = ?, last_failure_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE provider_key = ?', [status, detail, `${normalized?.code || 'provider_error'}: ${detail}`.slice(0, 400), providerKey]);
+    if (ok) await tableRepository(pool, 'ai_providers').update({ provider_key: providerKey }, { status: 'connected', status_detail: detail, last_success_at: sqlNow, last_latency_ms: latencyMs, updated_at: sqlNow, updated_by: sqlText`COALESCE(${actorId}, updated_by)` });
+    else await tableRepository(pool, 'ai_providers').update({ provider_key: providerKey }, { status: sqlText`COALESCE(${status}, status)`, status_detail: detail, last_error: `${normalized?.code || 'provider_error'}: ${detail}`.slice(0, 400), last_failure_at: sqlNow, updated_at: sqlNow });
   } catch (dbError) { if (!missingRelation(dbError)) console.warn(JSON.stringify({ event: 'ai_provider_health_update_failed', provider: providerKey })); }
   if (providerKey === 'openai') {
     // Keep the legacy single-provider status row in step for older screens.

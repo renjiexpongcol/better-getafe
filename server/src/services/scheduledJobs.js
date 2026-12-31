@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { syncGetafePsgc } from './psgcSyncService.js';
@@ -59,8 +59,7 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
     return { accepted: true, completed: true };
   } catch (error) {
     const safeCode = /^[A-Z][A-Z0-9_]{1,47}$/.test(String(error?.code || '')) ? error.code : 'DEPENDENCY_UNAVAILABLE';
-    await pool.execute(`UPDATE scheduled_job_runs SET status='failed',last_error=?,
-      lease_until=CURRENT_TIMESTAMP,available_at=CURRENT_TIMESTAMP + (INTERVAL '1 minute' * power(2,attempts)),updated_at=CURRENT_TIMESTAMP WHERE run_key=?`, [safeCode, key]);
+    await tableRepository(pool, 'scheduled_job_runs').update({ run_key: key }, { status: 'failed', last_error: safeCode, lease_until: sqlNow, available_at: sqlText`CURRENT_TIMESTAMP + (INTERVAL '1 minute' * power(2,attempts))`, updated_at: sqlNow });
     throw Object.assign(new Error('Scheduled job could not complete.'), { status: 503, code: safeCode });
   }
 }

@@ -9,7 +9,8 @@ let member, current, events, commands
 const db = {
   exec: async command => commands.push(command),
   prepare: sql => ({
-    get: async () => sql.includes('FROM auth_policy_proposals') ? revision : sql.includes('FROM auth_policies') ? policy : member,
+    get: async () => member,
+    all: async () => [sql.includes('FROM "auth_policy_proposals"') ? revision : sql.includes('FROM "auth_policies"') ? policy : member].filter(Boolean),
     run: async () => ({changes: current ? 1 : 0}),
   }),
 }

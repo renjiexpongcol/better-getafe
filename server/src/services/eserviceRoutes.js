@@ -867,7 +867,7 @@ export async function drainEserviceOutbox(engine = new EserviceEngine(), {
         data: { title: event.title, message: event.message, applicationId: event.request_id },
         eventId: `eservices:${event.id}`, retryFailed: true });
       if (delivery.status === 'failed') fail('Notification delivery requires retry.', 503);
-      await engine.read('UPDATE eservice_notification_outbox SET delivered_at=now() WHERE id=? AND attempts=?', [event.id, event.attempts]);
+      await tableRepository(engine, 'eservice_notification_outbox').update({ id: event.id, attempts: event.attempts }, { delivered_at: sqlNow });
     } catch {
       await tableRepository(engine, 'eservice_notification_outbox').update({ id: event.id, attempts: event.attempts }, { available_at: sqlText`now()+(LEAST(3600,30*power(2,LEAST(attempts,7)))::text||' seconds')::interval` });
       console.error(JSON.stringify({ event: 'eservices.notification.retry', correlation_id: event.id, attempts: event.attempts }));

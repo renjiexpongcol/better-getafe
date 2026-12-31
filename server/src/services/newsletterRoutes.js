@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { applyNewsletterTemplate, newsletterConfirmationEmail, newsletterUnsubscribeEmail, newsletterWelcomeEmail } from '../email/templates/newsletter.js';
 
@@ -37,14 +37,11 @@ function contextFor({ origin, getPortalName, getLogoUrl, getContactEmail, getPri
 }
 
 async function queueDelivery(connection, { id, subscriptionId, kind, key, email, message }) {
-  await connection.execute(`INSERT INTO newsletter_deliveries
-    (id,subscription_id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body)
-    VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(idempotency_key) DO NOTHING`,
-  [id, subscriptionId, kind, key, email, message.subject, message.text, message.html]);
+  await tableRepository(connection, 'newsletter_deliveries').insert({ id, subscription_id: subscriptionId, delivery_kind: kind, idempotency_key: key, recipient_email: email, subject: message.subject, text_body: message.text, html_body: message.html }, { conflict: ['idempotency_key'] });
 }
 
 async function renderConfiguredTemplate(connection, key, context, values, fallback) {
-  const [rows] = await connection.execute('SELECT * FROM newsletter_templates WHERE template_key=?', [key]);
+  const rows = await tableRepository(connection, 'newsletter_templates').find({ select: '*', where: { template_key: key } });
   return applyNewsletterTemplate(rows[0], { ...context, ...values }) || fallback;
 }
 
@@ -83,14 +80,14 @@ export function createNewsletterHandlers({
       const context = getContext();
       connection = await pool.getConnection();
       await connection.beginTransaction();
-      const [settingRows] = await connection.execute('SELECT * FROM newsletter_settings WHERE id=TRUE');
+      const settingRows = await tableRepository(connection, 'newsletter_settings').find({ select: '*', where: { id: true } });
       const settings = settingRows[0] || {};
       if (!valueFromSettings(settings, 'enabled', true)) {
         await connection.rollback();
         return res.status(503).json({ error: 'Newsletter subscriptions are temporarily unavailable.' });
       }
 
-      const [existingRows] = await connection.execute('SELECT * FROM newsletter_subscriptions WHERE email=? FOR UPDATE', [email]);
+      const existingRows = await tableRepository(connection, 'newsletter_subscriptions').find({ select: '*', where: { email }, lock: true });
       let subscriber = existingRows[0] || null;
       let isNew = !subscriber;
       const nowValue = now();
@@ -126,23 +123,16 @@ export function createNewsletterHandlers({
         }
         subscriber = inserted[0];
       } else if (subscriber.status === 'unsubscribed' || subscriber.unsubscribed_at) {
-        const [updated] = await connection.execute(`UPDATE newsletter_subscriptions SET status=?,confirmed_at=NULL,unsubscribed_at=NULL,
-          confirmation_token_hash=?,confirmation_expires_at=CASE WHEN ? THEN NOW()+INTERVAL '24 hours' ELSE NULL END,
-          unsubscribe_token_hash=?,confirmation_sent_at=NULL,consent_at=NULL,source='website'
-          WHERE id=? RETURNING *`,
-        [verificationRequired ? 'pending' : 'active', confirmationHash, verificationRequired, unsubscribeHash, subscriber.id]);
+        const updated = await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { status: verificationRequired ? 'pending' : 'active', confirmed_at: null, unsubscribed_at: null, confirmation_token_hash: confirmationHash, confirmation_expires_at: sqlText`CASE WHEN ${verificationRequired} THEN NOW()+INTERVAL '24 hours' ELSE NULL END`, unsubscribe_token_hash: unsubscribeHash, confirmation_sent_at: null, consent_at: null, source: 'website' }, { returning: '*' });
         subscriber = updated[0];
         if (!verificationRequired) await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { confirmed_at: nowValue, consent_at: nowValue });
       } else {
-        const [updated] = await connection.execute(`UPDATE newsletter_subscriptions SET status=?,
-          confirmation_token_hash=?,confirmation_expires_at=CASE WHEN ? THEN NOW()+INTERVAL '24 hours' ELSE NULL END,
-          unsubscribe_token_hash=?,confirmation_sent_at=NULL WHERE id=? RETURNING *`,
-        [verificationRequired ? 'pending' : 'active', confirmationHash, verificationRequired, unsubscribeHash, subscriber.id]);
+        const updated = await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { status: verificationRequired ? 'pending' : 'active', confirmation_token_hash: confirmationHash, confirmation_expires_at: sqlText`CASE WHEN ${verificationRequired} THEN NOW()+INTERVAL '24 hours' ELSE NULL END`, unsubscribe_token_hash: unsubscribeHash, confirmation_sent_at: null }, { returning: '*' });
         subscriber = updated[0];
         if (!verificationRequired) await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { confirmed_at: nowValue, consent_at: nowValue });
       }
       if (!subscriber) throw new Error('Newsletter subscription could not be stored.');
-      await connection.execute('INSERT INTO newsletter_unsubscribe_tokens(token_hash,subscription_id) VALUES(?,?) ON CONFLICT(token_hash) DO NOTHING', [unsubscribeHash, subscriber.id]);
+      await tableRepository(connection, 'newsletter_unsubscribe_tokens').insert({ token_hash: unsubscribeHash, subscription_id: subscriber.id }, { conflict: ['token_hash'] });
 
       if (verificationRequired) {
         const confirmUrl = `${context.websiteUrl}/newsletter/subscribe/${encodeURIComponent(confirmationToken)}`;
@@ -174,21 +164,19 @@ export function createNewsletterHandlers({
       const context = getContext();
       connection = await pool.getConnection();
       await connection.beginTransaction();
-      const [rows] = await connection.execute(`SELECT * FROM newsletter_subscriptions
-        WHERE confirmation_token_hash=? AND confirmation_expires_at>NOW() FOR UPDATE`, [hashToken(token)]);
+      const rows = await tableRepository(connection, 'newsletter_subscriptions').find({ select: '*', where: [{ confirmation_token_hash: hashToken(token) }, sqlText`confirmation_expires_at>NOW()`], lock: true });
       const subscriber = rows[0];
       if (!subscriber || subscriber.unsubscribed_at || subscriber.suppressed_at) {
         await connection.rollback();
         return res.status(410).type('text').send('This confirmation link is invalid or expired. Please subscribe again.');
       }
       if (subscriber.status !== 'active') {
-        await connection.execute(`UPDATE newsletter_subscriptions SET status='active',confirmed_at=COALESCE(confirmed_at,NOW()),
-          consent_at=COALESCE(consent_at,NOW()) WHERE id=?`, [subscriber.id]);
+        await tableRepository(connection, 'newsletter_subscriptions').update({ id: subscriber.id }, { status: 'active', confirmed_at: sqlText`COALESCE(confirmed_at,NOW())`, consent_at: sqlText`COALESCE(consent_at,NOW())` });
         const settingRows = await tableRepository(connection, 'newsletter_settings').find({ select: ['send_welcome'], where: { id: true } });
         if (valueFromSettings(settingRows[0], 'send_welcome', true)) {
           const unsubscribeToken = createToken();
           const unsubscribeHash = hashToken(unsubscribeToken);
-          await connection.execute('INSERT INTO newsletter_unsubscribe_tokens(token_hash,subscription_id) VALUES(?,?) ON CONFLICT(token_hash) DO NOTHING', [unsubscribeHash, subscriber.id]);
+          await tableRepository(connection, 'newsletter_unsubscribe_tokens').insert({ token_hash: unsubscribeHash, subscription_id: subscriber.id }, { conflict: ['token_hash'] });
           const unsubscribeUrl = `${context.websiteUrl}/newsletter/unsubscribe/${encodeURIComponent(unsubscribeToken)}`;
           const message = await renderConfiguredTemplate(connection, 'welcome', context, { unsubscribeUrl }, newsletterWelcomeEmail({ ...context, unsubscribeUrl }));
           await queueDelivery(connection, { id: createId(), subscriptionId: subscriber.id, kind: 'welcome', key: `welcome:${subscriber.id}:${hashToken(token)}`, email: subscriber.email, message });
@@ -215,15 +203,13 @@ export function createNewsletterHandlers({
       connection = await pool.getConnection();
       await connection.beginTransaction();
       const tokenHash = hashToken(token);
-      const [rows] = await connection.execute(`UPDATE newsletter_subscriptions SET status='unsubscribed',unsubscribed_at=COALESCE(unsubscribed_at,NOW()),
-        confirmation_token_hash=NULL,confirmation_expires_at=NULL WHERE unsubscribe_token_hash=? OR id=(SELECT subscription_id FROM newsletter_unsubscribe_tokens WHERE token_hash=? AND used_at IS NULL) RETURNING id,email`, [tokenHash, tokenHash]);
+      const rows = await tableRepository(connection, 'newsletter_subscriptions').update(sqlText`unsubscribe_token_hash=${tokenHash} OR id=(SELECT subscription_id FROM newsletter_unsubscribe_tokens WHERE token_hash=${tokenHash} AND used_at IS NULL)`, { status: 'unsubscribed', unsubscribed_at: sqlText`COALESCE(unsubscribed_at,NOW())`, confirmation_token_hash: null, confirmation_expires_at: null }, { returning: ['id', 'email'] });
       const subscriber = rows[0];
       if (!subscriber) {
         await connection.rollback();
         return res.status(410).type('text').send('This unsubscribe link is invalid or has been replaced.');
       }
-      await connection.execute(`UPDATE newsletter_deliveries SET status='suppressed',updated_at=NOW(),error_code='UNSUBSCRIBED'
-        WHERE subscription_id=? AND status IN ('queued','failed') AND delivery_kind IN ('welcome','campaign')`, [subscriber.id]);
+      await tableRepository(connection, 'newsletter_deliveries').update([{ subscription_id: subscriber.id }, sqlText`status IN ('queued','failed')`, sqlText`delivery_kind IN ('welcome','campaign')`], { status: 'suppressed', updated_at: sqlNow, error_code: 'UNSUBSCRIBED' });
       await tableRepository(connection, 'newsletter_unsubscribe_tokens').update({ token_hash: tokenHash }, { used_at: sqlNow });
       await tableRepository(connection, 'newsletter_audit_log').insert({ id: createId(), event: 'subscription.unsubscribed', subscription_id: subscriber.id });
       const message = await renderConfiguredTemplate(connection, 'unsubscribe', context, {}, newsletterUnsubscribeEmail(context));

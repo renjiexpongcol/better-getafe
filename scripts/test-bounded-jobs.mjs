@@ -25,7 +25,7 @@ test('outbox commits a fenced lease before nested notification work', async () =
     notify: async () => { assert.equal(claimed, true); }, queue: async () => ({ status: 'queued' }) });
   assert.equal(processed, 1);
   assert.match(operations[0].sql, /FOR UPDATE SKIP LOCKED/);
-  assert.match(operations[1].sql, /delivered_at=now\(\).*attempts=\?/);
+  assert.match(operations[1].sql, /"delivered_at" = CURRENT_TIMESTAMP.*"attempts" = \?/);
   assert.deepEqual(operations[1].parameters, ['synthetic-event',2]);
 });
 test('knowledge rebuild persists bounded continuations instead of indexing all records', async () => {
