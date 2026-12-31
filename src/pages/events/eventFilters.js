@@ -5,6 +5,7 @@ export const DATE_FILTERS = [
   { value: 'today', label: 'Today' },
   { value: 'weekend', label: 'This weekend' },
   { value: 'week', label: 'This week' },
+  { value: 'nextweek', label: 'Next week' },
   { value: 'month', label: 'This month' },
 ]
 
@@ -21,11 +22,20 @@ export function filterRange(value, today = municipalDayKey()) {
   if (value === 'today') return { from: today, to: today }
   if (value === 'weekend') return { from: shiftDay(sunday, -1), to: sunday }
   if (value === 'week') return { from: shiftDay(sunday, -6), to: sunday }
+  if (value === 'nextweek') return { from: shiftDay(sunday, 1), to: shiftDay(sunday, 7) }
   if (value === 'month') {
     const [year, month] = today.split('-').map(Number)
     return { from: `${today.slice(0, 7)}-01`, to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) }
   }
   return null
+}
+
+const validDay = value => /^20\d{2}-\d{2}-\d{2}$/.test(value || '') && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ? value : ''
+
+// Dates a visitor picked. Either one may be left open.
+export function customRange(from, to) {
+  const start = validDay(from), end = validDay(to)
+  return start || end ? { from: start || '0000-01-01', to: end || '9999-12-31' } : null
 }
 
 // An event that runs for several days matches when any of them is in the range.
