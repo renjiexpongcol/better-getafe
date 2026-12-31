@@ -1,4 +1,4 @@
-import { sqlIncrement, sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlIncrement, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { connector } from './registry.js';
 import { HubError, hash, safeRequest } from './security.js';
@@ -23,11 +23,11 @@ export class GoogleAuthorization {
   async start(id, actor) {
     const redirect = redirectUri(this.env), state = crypto.randomBytes(32).toString('base64url'), proof = pkce();
     return this.repo.transaction(async db => {
-      const installation = await db.prepare('SELECT * FROM integration_installations WHERE id=? FOR UPDATE').get(id);
+      const installation = await tableRepository(db, 'integration_installations').findOne({ select: '*', where: { id }, lock: true });
       if (!installation || installation.connector_id !== 'google-calendar') throw new HubError('oauth_not_supported');
       if (!installation.credential) throw new HubError('credentials_required', 409);
-      await db.prepare('DELETE FROM integration_oauth_states WHERE installation_id=? OR expires_at<now()').run(id);
-      await db.prepare("INSERT INTO integration_oauth_states(state_hash,installation_id,actor_id,verifier,revision,expires_at) VALUES (?,?,?,?,?,now()+interval '10 minutes')").run(hash(state), id, actor, JSON.stringify(this.vault.seal(id, { verifier: proof.verifier, redirect })), installation.revision);
+      await tableRepository(db, 'integration_oauth_states').delete(sqlText`installation_id=${id} OR expires_at<now()`);
+      await tableRepository(db, 'integration_oauth_states').insert({ state_hash: hash(state), installation_id: id, actor_id: actor, verifier: JSON.stringify(this.vault.seal(id, { verifier: proof.verifier, redirect })), revision: installation.revision, expires_at: sqlText`now()+interval '10 minutes'` });
       await tableRepository(db, 'integration_installations').update({ id }, { status: 'pending_authorization' });
       await this.repo.audit(db, id, actor, 'oauth.start');
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -41,7 +41,7 @@ export class GoogleAuthorization {
     const saved = await this.repo.transaction(db => db.prepare('DELETE FROM integration_oauth_states WHERE state_hash=? AND actor_id=? AND expires_at>now() RETURNING *').get(hash(state), actor));
     if (!saved) throw new HubError('invalid_oauth_state', 400);
     return this.repo.transaction(async db => {
-      const installation = await db.prepare('SELECT * FROM integration_installations WHERE id=? FOR UPDATE').get(saved.installation_id);
+      const installation = await tableRepository(db, 'integration_installations').findOne({ select: '*', where: { id: saved.installation_id }, lock: true });
       if (installation.revision !== saved.revision || !installation.credential) throw new HubError('authorization_superseded', 409);
       const proof = this.vault.open(installation.id, saved.verifier), credentials = this.vault.open(installation.id, installation.credential);
       if (proof.redirect !== redirectUri(this.env)) throw new HubError('invalid_oauth_redirect');

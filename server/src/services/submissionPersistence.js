@@ -17,7 +17,7 @@ export async function persistDocument(db, { applicationId, userId, name, bytes, 
     // Keep the lock through cleanup so a failing request cannot delete the
     // object being uploaded by a concurrent retry of the same document.
     await db.prepare('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))').get('document-upload', documentId)
-    const existing = await db.prepare('SELECT * FROM application_documents WHERE id = ?').get(documentId)
+    const existing = await tableRepository(db, 'application_documents').findOne({ select: '*', where: { id: documentId } })
     if (existing) {
       await db.exec('COMMIT')
       return { document: existing, created: false }

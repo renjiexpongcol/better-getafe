@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js'
+import { sqlIncrement, sqlText, tableRepository } from '../database/tableRepository.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { getCmsUserById } from '../repositories/cmsUserRepository.js'
 import { config } from '../config/index.js'
@@ -6,7 +6,7 @@ import { enqueueEmail } from './redisInfrastructure.js'
 import {recoveryJobsAllowed} from '../database/workerRecovery.js'
 
 export async function createStaffNotification(db, { userId, eventKey, title, message, applicationId = null, requestId = null }) {
-  await db('INSERT INTO staff_notifications(user_id,event_key,title,message,application_id,request_id) VALUES(?,?,?,?,?,?) ON CONFLICT(event_key) DO NOTHING',[userId,eventKey,title,message,applicationId,requestId])
+  await tableRepository(db, 'staff_notifications').insert({ user_id: userId, event_key: eventKey, title, message, application_id: applicationId, request_id: requestId }, { conflict: ['event_key'] })
 }
 
 // The inbox is committed with the business event. Email can retry independently
@@ -14,9 +14,7 @@ export async function createStaffNotification(db, { userId, eventKey, title, mes
 export async function drainStaffNotifications({enqueue=enqueueEmail,lookup=getCmsUserById,emailEnabled=()=>config.get('notifications.enabled')&&config.get('notifications.emailEnabled'),limit=20,budgetMs=15000}={}) {
   if (!await recoveryJobsAllowed()) return 0
   const runtime = await getPostgresRuntime('portal')
-  const events = await runtime.prepare(`UPDATE staff_notifications SET available_at=now()+interval '2 minutes',attempts=attempts+1
-    WHERE id IN (SELECT id FROM staff_notifications WHERE email_status IN ('PENDING','FAILED') AND available_at<=now()
-    ORDER BY created_at LIMIT ? FOR UPDATE SKIP LOCKED) RETURNING *`).all(Math.max(1,Math.min(20,limit)))
+  const events = await tableRepository(runtime, 'staff_notifications').update(sqlText`id IN (SELECT id FROM staff_notifications WHERE email_status IN ('PENDING','FAILED') AND available_at<=now() ORDER BY created_at LIMIT ${Math.max(1,Math.min(20,limit))} FOR UPDATE SKIP LOCKED)`, { available_at: sqlText`now()+interval '2 minutes'`, attempts: sqlIncrement(1) }, { returning: '*' })
   const deadline=Date.now()+Math.min(30000,Math.max(1000,budgetMs))
   let processed=0
   for (const event of events) {
@@ -31,7 +29,7 @@ export async function drainStaffNotifications({enqueue=enqueueEmail,lookup=getCm
       }
     } catch {
       console.warn(JSON.stringify({event:'staff_notification_email_deferred',notification_id:event.id,code:'DEPENDENCY_UNAVAILABLE'}))
-      await runtime.prepare(`UPDATE staff_notifications SET email_status='FAILED',available_at=now()+(LEAST(3600,30*power(2,LEAST(attempts,7)))::text||' seconds')::interval WHERE id=? AND attempts=?`).run(event.id,event.attempts)
+      await tableRepository(runtime, 'staff_notifications').update({ id: event.id, attempts: event.attempts }, { email_status: 'FAILED', available_at: sqlText`now()+(LEAST(3600,30*power(2,LEAST(attempts,7)))::text||' seconds')::interval` })
     }
     processed++
   }
@@ -41,7 +39,7 @@ export async function drainStaffNotifications({enqueue=enqueueEmail,lookup=getCm
 export async function markStaffEmailDelivery(id,sent) {
   if(!id)return;
   const runtime=await getPostgresRuntime('portal');
-  await runtime.prepare("UPDATE staff_notifications SET email_status=?,available_at=now()+interval '1 hour' WHERE id=? AND email_status<>'SENT'").run(sent?'SENT':'FAILED',id);
+  await tableRepository(runtime, 'staff_notifications').update([{ id }, sqlText`email_status<>'SENT'`], { email_status: sent?'SENT':'FAILED', available_at: sqlText`now()+interval '1 hour'` });
 }
 
 export async function validateStaffEmailDelivery(id,email) {

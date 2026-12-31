@@ -1,3 +1,4 @@
+import { sqlNow, sqlNull, sqlText, tableRepository } from '../database/tableRepository.js';
 import { fail, uuid, text, cents, decimal } from "./eserviceValidation.js";
 import { PAYMENT_METHODS } from "../../../src/data/businessBillingWorkflow.js";
 
@@ -23,10 +24,7 @@ export const businessBillingMethods = {
       AND o.status NOT IN ('CANCELLED','EXPIRED') AND NOT EXISTS(SELECT 1 FROM request_business_billing other WHERE other.selected_order_id=o.id AND other.request_id<>?) ORDER BY o.created_at DESC`,
       [actor.id, request.department_id, requestId, business.id, requestId],
     );
-    const [link] = await this.read(
-      "SELECT * FROM request_business_billing WHERE request_id=?",
-      [requestId],
-    );
+    const [link] = await tableRepository(this, 'request_business_billing').find({ select: '*', where: { request_id: requestId } });
     const active = orders.find(
       (o) => o.id === link.selected_order_id || o.request_id === requestId,
     );
@@ -55,10 +53,7 @@ export const businessBillingMethods = {
         this.stale(request, data.version);
         if (request.status !== "SUBMITTED")
           fail("Submit the transaction before selecting an assessment.", 409);
-        const [link] = await db(
-          "SELECT * FROM request_business_billing WHERE request_id=? FOR UPDATE",
-          [requestId],
-        );
+        const [link] = await tableRepository(db, 'request_business_billing').find({ select: '*', where: { request_id: requestId }, lock: true });
         if (!link || link.selected_order_id)
           fail(
             "This transaction already has an assessment or is not a billing transaction.",
@@ -66,10 +61,7 @@ export const businessBillingMethods = {
           );
         if (
           !(
-            await db(
-              "SELECT 1 FROM business_owners WHERE business_id=? AND user_id=? AND effective_until IS NULL",
-              [link.business_id, actor.id],
-            )
+            await tableRepository(db, 'business_owners').find({ select: [sqlText`1`], where: { business_id: link.business_id, user_id: actor.id, effective_until: sqlNull } })
           ).length
         )
           fail("Business access required.", 403);
@@ -91,17 +83,11 @@ export const businessBillingMethods = {
           fail("Choose an eligible unpaid assessment.", 409);
         if (
           (
-            await db(
-              "SELECT 1 FROM payment_orders WHERE request_id=? AND status NOT IN ('CANCELLED','EXPIRED')",
-              [requestId],
-            )
+            await tableRepository(db, 'payment_orders').find({ select: [sqlText`1`], where: [{ request_id: requestId }, sqlText`status NOT IN ('CANCELLED','EXPIRED')`] })
           ).length
         )
           fail("An assessment has already been prepared.", 409);
-        await db(
-          "UPDATE request_business_billing SET selected_order_id=? WHERE request_id=?",
-          [order.id, requestId],
-        );
+        await tableRepository(db, 'request_business_billing').update({ request_id: requestId }, { selected_order_id: order.id });
         return this.change(
           db,
           { ...actor, kind: "resident" },
@@ -124,33 +110,21 @@ export const businessBillingMethods = {
         const request = await this.owned(db, actor, requestId, true);
         if (request.status !== "AWAITING_PAYMENT" || data.confirmed !== true)
           fail("Confirm that you have reviewed the assessment.", 409);
-        const [link] = await db(
-          "SELECT * FROM request_business_billing WHERE request_id=?",
-          [requestId],
-        );
+        const [link] = await tableRepository(db, 'request_business_billing').find({ select: '*', where: { request_id: requestId } });
         if (!link) fail("Billing transaction not found.", 404);
         if (
           !(
-            await db(
-              "SELECT 1 FROM business_owners WHERE business_id=? AND user_id=? AND effective_until IS NULL",
-              [link.business_id, actor.id],
-            )
+            await tableRepository(db, 'business_owners').find({ select: [sqlText`1`], where: { business_id: link.business_id, user_id: actor.id, effective_until: sqlNull } })
           ).length
         )
           fail("Business access required.", 403);
-        const [order] = await db(
-          "SELECT * FROM payment_orders WHERE id=? AND user_id=? AND (request_id=? OR id=?) AND status IN ('UNPAID','ISSUED','PARTIALLY_PAID')",
-          [uuid(data.order_id), actor.id, requestId, link.selected_order_id],
-        );
+        const [order] = await tableRepository(db, 'payment_orders').find({ select: '*', where: [{ id: uuid(data.order_id), user_id: actor.id }, sqlText`(request_id=${requestId} OR id=${link.selected_order_id})`, sqlText`status IN ('UNPAID','ISSUED','PARTIALLY_PAID')`] });
         if (!order)
           fail(
             "Assessment changed. Refresh and review the latest assessment.",
             409,
           );
-        await db(
-          "UPDATE request_business_billing SET reviewed_order_id=?,reviewed_at=now() WHERE request_id=?",
-          [order.id, requestId],
-        );
+        await tableRepository(db, 'request_business_billing').update({ request_id: requestId }, { reviewed_order_id: order.id, reviewed_at: sqlNow });
         await this.audit(
           db,
           actor,
@@ -170,10 +144,7 @@ export const businessBillingMethods = {
       key,
       data,
       async (db) => {
-        const [order] = await db(
-          "SELECT * FROM payment_orders WHERE id=? AND user_id=? FOR UPDATE",
-          [orderId, actor.id],
-        );
+        const [order] = await tableRepository(db, 'payment_orders').find({ select: '*', where: { id: orderId, user_id: actor.id }, lock: true });
         if (
           !order ||
           !["UNPAID", "ISSUED", "PARTIALLY_PAID"].includes(order.status) ||
@@ -182,10 +153,7 @@ export const businessBillingMethods = {
           fail("This assessment is not available for payment.", 409);
         if (
           (
-            await db(
-              "SELECT 1 FROM payment_gateway_checkouts WHERE payment_order_id=? AND status='PENDING'",
-              [orderId],
-            )
+            await tableRepository(db, 'payment_gateway_checkouts').find({ select: [sqlText`1`], where: { payment_order_id: orderId, status: 'PENDING' } })
           ).length
         )
           fail(
@@ -208,10 +176,7 @@ export const businessBillingMethods = {
           );
         if (
           !(
-            await db(
-              "SELECT 1 FROM business_owners WHERE business_id=? AND user_id=? AND effective_until IS NULL",
-              [request.business_id, actor.id],
-            )
+            await tableRepository(db, 'business_owners').find({ select: [sqlText`1`], where: { business_id: request.business_id, user_id: actor.id, effective_until: sqlNull } })
           ).length
         )
           fail("Business access required.", 403);
@@ -240,21 +205,11 @@ export const businessBillingMethods = {
           fail(
             "This service requires payment of the full outstanding balance.",
           );
-        const [attempt] = await db(
-          "INSERT INTO payment_attempts(payment_order_id,user_id,method,payer_reference,amount) VALUES(?,?,?,?,?) RETURNING *",
-          [orderId, actor.id, data.method, reference, decimal(amount)],
-        );
-        await db(
-          "INSERT INTO request_actions(request_id,actor_user_id,action,metadata) VALUES(?,?,'payment.submitted',?::jsonb)",
-          [
-            request.id,
-            actor.id,
-            JSON.stringify({
+        const [attempt] = await tableRepository(db, 'payment_attempts').insert({ payment_order_id: orderId, user_id: actor.id, method: data.method, payer_reference: reference, amount: decimal(amount) }, { returning: '*' });
+        await tableRepository(db, 'request_actions').insert({ request_id: request.id, actor_user_id: actor.id, action: 'payment.submitted', metadata: JSON.stringify({
               reference: attempt.reference,
               amount: attempt.amount,
-            }),
-          ],
-        );
+            }) });
         await this.audit(
           db,
           actor,
@@ -284,28 +239,19 @@ export const businessBillingMethods = {
       key,
       data,
       async (db) => {
-        const [order] = await db(
-          "SELECT * FROM payment_orders WHERE id=? FOR UPDATE",
-          [orderId],
-        );
+        const [order] = await tableRepository(db, 'payment_orders').find({ select: '*', where: { id: orderId }, lock: true });
         if (!order) fail("Payment order not found.", 404);
         await this.authorize(actor, "payments.verify", order);
         if (
           !(
-            await db(
-              "SELECT 1 FROM eservice_department_members WHERE user_id=? AND department_id=?",
-              [actor.id, order.department_id],
-            )
+            await tableRepository(db, 'eservice_department_members').find({ select: [sqlText`1`], where: { user_id: actor.id, department_id: order.department_id } })
           ).length
         )
           fail("Department access required.", 403);
         const reason = text(data.reason || "", 1000);
         if (!reason)
           fail("Enter a reason so the resident can correct the payment.");
-        const [attempt] = await db(
-          "UPDATE payment_attempts SET status='REJECTED',reason=?,resolved_by=?,resolved_at=now() WHERE id=? AND payment_order_id=? AND status='PENDING' RETURNING *",
-          [reason, actor.id, uuid(data.attempt_id), orderId],
-        );
+        const [attempt] = await tableRepository(db, 'payment_attempts').update({ id: uuid(data.attempt_id), payment_order_id: orderId, status: 'PENDING' }, { status: 'REJECTED', reason, resolved_by: actor.id, resolved_at: sqlNow }, { returning: '*' });
         if (!attempt) fail("Payment submission was already processed.", 409);
         await this.audit(
           db,
@@ -326,18 +272,12 @@ export const businessBillingMethods = {
       key,
       data,
       async (db) => {
-        const [order] = await db(
-          "SELECT * FROM payment_orders WHERE id=? FOR UPDATE",
-          [orderId],
-        );
+        const [order] = await tableRepository(db, 'payment_orders').find({ select: '*', where: { id: orderId }, lock: true });
         if (!order) fail("Payment order not found.", 404);
         await this.authorize(actor, "payments.verify", order);
         if (
           !(
-            await db(
-              "SELECT 1 FROM eservice_department_members WHERE user_id=? AND department_id=?",
-              [actor.id, order.department_id],
-            )
+            await tableRepository(db, 'eservice_department_members').find({ select: [sqlText`1`], where: { user_id: actor.id, department_id: order.department_id } })
           ).length
         )
           fail("Department access required.", 403);
@@ -348,20 +288,14 @@ export const businessBillingMethods = {
         if (!payment) fail("Choose a verified payment.", 409);
         if (
           (
-            await db(
-              "SELECT 1 FROM payment_receipts WHERE payment_id=? AND kind='OFFICIAL'",
-              [payment.id],
-            )
+            await tableRepository(db, 'payment_receipts').find({ select: [sqlText`1`], where: { payment_id: payment.id, kind: 'OFFICIAL' } })
           ).length
         )
           fail("An official receipt is already recorded.", 409);
         const number = text(data.official_number || "", 100);
         if (!number)
           fail("Enter the official receipt number issued by Treasury.");
-        const [receipt] = await db(
-          "INSERT INTO payment_receipts(payment_id,kind,official_number) VALUES(?,'OFFICIAL',?) RETURNING *",
-          [payment.id, number],
-        );
+        const [receipt] = await tableRepository(db, 'payment_receipts').insert({ payment_id: payment.id, kind: 'OFFICIAL', official_number: number }, { returning: '*' });
         await this.audit(
           db,
           actor,
@@ -375,10 +309,7 @@ export const businessBillingMethods = {
           [order.request_id, orderId],
         );
         if (request) {
-          await db(
-            "INSERT INTO request_actions(request_id,actor_user_id,action,metadata) VALUES(?,?,'receipt.issued',?::jsonb)",
-            [request.id, actor.id, JSON.stringify({ official_number: number })],
-          );
+          await tableRepository(db, 'request_actions').insert({ request_id: request.id, actor_user_id: actor.id, action: 'receipt.issued', metadata: JSON.stringify({ official_number: number }) });
           await this.notify(
             db,
             request,

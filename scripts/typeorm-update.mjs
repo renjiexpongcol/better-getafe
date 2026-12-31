@@ -6,8 +6,8 @@
 // Every Vercel build also runs it (see scripts/verify-deployment.mjs).
 //
 // A statement is changed only when PostgreSQL plans the old and new versions
-// identically in an in-memory database built from the SQL migrations. Joins,
-// queues, upserts and other special SQL are left alone and counted.
+// identically in an in-memory database built from the SQL migrations. Statements
+// that use several tables, locks or queues are left alone and counted.
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -21,6 +21,38 @@ const tablesFile = path.join(root, 'server/src/entities/tables.js')
 const helperFile = path.join(root, 'server/src/database/tableRepository.js')
 // These manage the schema or the connection itself, so they stay on direct SQL.
 const excluded = /^server\/src\/(database\/|config\/|services\/(database|databaseConnectionTest|postgres|postgresPool|databaseReadiness)\.js$|repositories\/postgres)/
+
+// Tests compare the exact text of these statements. Update those tests first, then
+// remove the entry here and run the command again.
+const waitingForTests = {
+  'server/src/repositories/barangaysRepository.js': /./,
+  'server/src/repositories/newsPage.js': /to_char/,
+  'server/src/services/aiExecution.js': /./,
+  'server/src/services/eserviceRoutes.js': /SET delivered_at/,
+  'server/src/services/newsletterDelivery.js': /FROM news\b/,
+  'server/src/services/newsletterRoutes.js': /./,
+  'server/src/services/policyWorkspace.js': /./,
+  'server/src/services/scheduledJobs.js': /./,
+}
+
+// Local functions called as name(connection, sql, values) that return the rows,
+// the first row, or the same result as connection.execute. The ones marked
+// "query" are called as name(sql, values), and "read" as name.read(sql, values).
+const rowFunctions = {
+  'server/src/services/calendarRoutes.js': { rows: 'rows' },
+  'server/src/services/calendarSyncService.js': { execute: 'rows' },
+  'server/src/services/emergencyRoutes.js': { rows: 'rows', execute: 'execute' },
+  'server/src/services/schoolAcademics.js': { rows: 'rows', first: 'first' },
+  'server/src/services/schoolAccess.js': { rows: 'rows', first: 'first' },
+  'server/src/services/schoolStaffRecords.js': { rows: 'rows', first: 'first' },
+  'server/src/services/streamingRoutes.js': { rows: 'rows' },
+  'server/src/services/businessBilling.js': { db: 'query', read: 'read' },
+  'server/src/services/eserviceEngine.js': { db: 'query', read: 'read' },
+  'server/src/services/eserviceRoutes.js': { db: 'query', read: 'read' },
+  'server/src/services/staffNotifications.js': { db: 'query' },
+  'server/src/services/staffOperations.js': { read: 'read' },
+  'server/src/services/staffRoutes.js': { db: 'query', read: 'read' },
+}
 
 async function tableDefinitions() {
   const { catalog } = await expectedSchema()
@@ -41,115 +73,220 @@ const tablesSource = tables => `// Written by npm run typeorm:update from databa
 // --- SQL -------------------------------------------------------------------
 
 class Unsupported extends Error {}
-const words = /\s*('(?:[^']|'')*'|[A-Za-z_]\w*|\d+|::|[?(),=*+;.<>]|\S)/gy
+const tokenPattern = /'(?:[^']|'')*'|"[^"]*"|\$\d+|[A-Za-z_]\w*|\d+(?:\.\d+)?|::|[^\s]/g
+const isName = token => /^[a-z_]\w*$/i.test(token || '')
 
-// Reads one plain SELECT, INSERT, UPDATE or DELETE. Anything else is refused.
-function readSql(sql, tables) {
-  const tokens = [...sql.trim().matchAll(words)].map(match => match[1])
-  let position = 0, parameter = 0
-  const upper = () => tokens[position]?.toUpperCase()
-  const accept = word => upper() === word ? Boolean(++position) : false
-  const expect = word => { if (!accept(word)) throw new Unsupported('SQL form') }
+// Reads one SELECT, INSERT, UPDATE or DELETE on one table. Calculated parts are
+// kept word for word. Anything else is refused.
+function readSql(source, tables) {
+  const sql = source.trim().replace(/;$/, '')
+  if (/--|\/\*|\\/.test(sql)) throw new Unsupported('SQL form')
+  const tokens = [...sql.matchAll(tokenPattern)].map(match => ({ text: match[0], word: match[0].toUpperCase(), start: match.index, end: match.index + match[0].length }))
+  if (tokens.some(token => /^['"].*[?$]/.test(token.text))) throw new Unsupported('SQL form')
+  let count = 0
+  for (const token of tokens) if (token.text === '?') token.parameter = count++
+  const numbered = tokens.filter(token => /^\$/.test(token.text))
+  if (numbered.length && count) throw new Unsupported('argument list')
+  for (const token of numbered) { token.parameter = Number(token.text.slice(1)) - 1; count = Math.max(count, token.parameter + 1) }
+  let depth = 0
+  for (const token of tokens) {
+    if (/^(\)|\]|END)$/.test(token.word)) depth--
+    token.depth = depth
+    if (/^(\(|\[|CASE)$/.test(token.word)) depth++
+  }
+
   let table
-  const column = () => {
-    const name = tokens[position++]?.toLowerCase()
-    if (!name || !Object.hasOwn(tables[table], name)) throw new Unsupported('column expression')
-    return name
-  }
-  const readTable = () => {
-    table = tokens[position++]?.toLowerCase()
-    if (!Object.hasOwn(tables, table)) throw new Unsupported('table')
-  }
-  const value = () => {
-    const token = tokens[position++]
-    if (token === '?') {
-      if (accept('::') && !['JSONB', 'UUID', 'TEXT', 'TIMESTAMPTZ', 'DATE'].includes(tokens[position++]?.toUpperCase())) throw new Unsupported('cast')
-      return { parameter: parameter++ }
+  const at = (index, ...expected) => expected.every((word, offset) => tokens[index + offset]?.word === word)
+  const nextClause = (from, word) => { const index = tokens.findIndex((token, position) => position >= from && token.depth === 0 && token.word === word && !(word === 'FROM' && tokens[position - 1]?.word === 'DISTINCT')); return index < 0 ? tokens.length : index }
+  const split = (range, word) => {
+    const parts = [[]]
+    let between = false
+    for (const token of range) {
+      if (token.depth === range[0].depth && token.word === 'BETWEEN') between = true
+      else if (token.depth === range[0].depth && token.word === word && between) between = false
+      else if (token.depth === range[0].depth && token.word === word) { parts.push([]); continue }
+      parts.at(-1).push(token)
     }
-    if (/^'/.test(token || '')) return { literal: token.slice(1, -1).replaceAll("''", "'") }
-    if (/^\d+$/.test(token || '')) return { literal: Number(token) }
-    const word = token?.toUpperCase()
-    if (word === 'TRUE' || word === 'FALSE') return { literal: word === 'TRUE' }
-    if (word === 'NULL') return { literal: null }
-    if (word === 'CURRENT_TIMESTAMP') return { helper: 'sqlNow' }
-    if (word === 'NOW' && accept('(')) { expect(')'); return { helper: 'sqlNow' } }
-    throw new Unsupported('value expression')
+    if (parts.some(part => !part.length)) throw new Unsupported('SQL form')
+    return parts
   }
-  const list = read => { const items = [read()]; while (accept(',')) items.push(read()); return items }
+  const isColumn = range => range.length === 1 && isName(range[0].text) && Object.hasOwn(tables[table], range[0].text.toLowerCase())
+  const text = range => {
+    const strings = ['']
+    const parameters = []
+    let end = range[0].start
+    for (const token of range) {
+      strings[strings.length - 1] += sql.slice(end, token.start).replace(/\s+/g, ' ')
+      if (token.parameter === undefined) strings[strings.length - 1] += token.text
+      else { parameters.push(token.parameter); strings.push('') }
+      end = token.end
+    }
+    return { text: strings, parameters }
+  }
+  const value = range => {
+    const [first, ...rest] = range
+    const tail = rest.map(token => token.word).join('')
+    if (first.parameter !== undefined && (!tail || /^::(JSONB|UUID|TEXT|TIMESTAMPTZ|DATE)$/.test(tail))) return { parameter: first.parameter }
+    if (first.word === 'CURRENT_TIMESTAMP' && !tail || first.word === 'NOW' && tail === '()') return { helper: 'sqlNow' }
+    if (tail) return text(range)
+    if (/^'/.test(first.text)) return { literal: first.text.slice(1, -1).replaceAll("''", "'") }
+    if (/^\d+$/.test(first.text)) return { literal: Number(first.text) }
+    if (first.word === 'TRUE' || first.word === 'FALSE') return { literal: first.word === 'TRUE' }
+    if (first.word === 'NULL') return { literal: null }
+    return text(range)
+  }
+  const list = range => split(range, ',').map(part => isColumn(part) ? part[0].text.toLowerCase() : part.length === 1 && part[0].text === '*' ? '*' : text(part))
+  const names = range => list(range).map(name => { if (typeof name !== 'string' || name === '*') throw new Unsupported('SQL form'); return name })
   const unique = entries => { if (new Set(entries.map(entry => entry[0])).size !== entries.length) throw new Unsupported('repeated column'); return entries }
-  const where = () => {
-    const entries = []
-    do {
-      const name = column()
-      if (accept('IS')) { const not = accept('NOT'); expect('NULL'); entries.push([name, { helper: not ? 'sqlNotNull' : 'sqlNull' }]) }
-      else {
-        expect('=')
-        const test = value()
-        if (test.literal === null) throw new Unsupported('comparison with NULL')
-        entries.push([name, test])
+  // A list of column values and calculated conditions, in their original order.
+  const where = range => {
+    if (range.some(token => token.depth === 0 && token.word === 'OR')) return [text(range)]
+    const parts = []
+    for (const part of split(range, 'AND')) {
+      const words = part.slice(1).map(token => token.word).join(' ')
+      let entry
+      if (isColumn(part.slice(0, 1))) {
+        if (words === 'IS NULL' || words === 'IS NOT NULL') entry = { helper: words === 'IS NULL' ? 'sqlNull' : 'sqlNotNull' }
+        else if (part[1]?.text === '=' && part.length > 2) { entry = value(part.slice(2)); if (entry.text || entry.literal === null) entry = null }
       }
-    } while (accept('AND'))
-    return unique(entries)
+      if (!entry) { parts.push(text(part)); continue }
+      const name = part[0].text.toLowerCase()
+      if (!Array.isArray(parts.at(-1)) || parts.at(-1).some(([other]) => other === name)) parts.push([])
+      parts.at(-1).push([name, entry])
+    }
+    return parts
   }
+  const readTable = index => {
+    table = tokens[index]?.text.toLowerCase()
+    if (!isName(table) || !Object.hasOwn(tables, table)) throw new Unsupported('table')
+  }
+  const single = range => { const result = range.length ? value(range) : {}; if (result.parameter === undefined && typeof result.literal !== 'number') throw new Unsupported('SQL form'); return result }
+  // Splits the rest of a statement at its clauses, which must come in this order.
+  const clauses = (from, order) => {
+    const result = {}
+    let index = from
+    while (index < tokens.length) {
+      const name = order.find(clause => at(index, ...clause.split(' ')))
+      if (!name) throw new Unsupported(tokens.some(token => token.depth === 0 && token.word === 'JOIN') ? 'several tables' : 'SQL form')
+      order = order.slice(order.indexOf(name) + 1)
+      const start = index + name.split(' ').length
+      const end = Math.min(...order.map(clause => { for (let next = nextClause(start, clause.split(' ')[0]); ; next = nextClause(next + 1, clause.split(' ')[0])) if (next === tokens.length || at(next, ...clause.split(' '))) return next }), tokens.length)
+      result[name] = tokens.slice(start, end)
+      if (!result[name].length && name !== 'FOR UPDATE') throw new Unsupported('SQL form')
+      index = end
+    }
+    return result
+  }
+
   let result
-  if (accept('SELECT')) {
-    // SELECT * stays: it keeps working while a migration that adds a column is pending.
-    const from = tokens.findIndex(token => token.toUpperCase() === 'FROM')
-    if (from < 0) throw new Unsupported('SQL form')
-    table = tokens[from + 1]?.toLowerCase()
-    if (!Object.hasOwn(tables, table)) throw new Unsupported('table')
-    if (upper() === '*') throw new Unsupported('SELECT *')
-    const select = list(column)
-    expect('FROM'); readTable()
-    result = { kind: 'select', table, select, where: [], order: [] }
-    if (new Set(select).size !== select.length) throw new Unsupported('repeated column')
-    if (accept('WHERE')) result.where = where()
-    if (accept('ORDER')) { expect('BY'); result.order = unique(list(() => { const name = column(); return [name, accept('DESC') ? 'DESC' : (accept('ASC'), 'ASC')] })) }
-    if (accept('LIMIT')) result.take = value()
-    if (accept('FOR')) { expect('UPDATE'); result.lock = true }
-  } else if (accept('INSERT')) {
-    expect('INTO'); readTable(); expect('(')
-    const names = list(column)
-    expect(')'); expect('VALUES'); expect('(')
-    const values = list(value)
-    expect(')')
-    if (names.length !== values.length) throw new Unsupported('column count')
-    result = { kind: 'insert', table, values: unique(names.map((name, index) => [name, values[index]])) }
-  } else if (accept('UPDATE')) {
-    readTable(); expect('SET')
-    const values = unique(list(() => {
-      const name = column()
-      expect('=')
-      if (tokens[position]?.toLowerCase() === name && tokens[position + 1] === '+' && /^\d+$/.test(tokens[position + 2] || '')) {
-        position += 3
-        return [name, { helper: 'sqlIncrement', by: tokens[position - 1] }]
+  if (at(0, 'SELECT')) {
+    const from = nextClause(1, 'FROM')
+    if (from === tokens.length) throw new Unsupported('SQL form')
+    readTable(from + 1)
+    const distinct = at(1, 'DISTINCT')
+    if (at(2, 'ON') && distinct) throw new Unsupported('SQL form')
+    const found = clauses(from + 2, ['WHERE', 'GROUP BY', 'ORDER BY', 'LIMIT', 'OFFSET', 'FOR UPDATE'])
+    if (tokens.some(token => token.depth === 0 && /^(HAVING|UNION|INTERSECT|EXCEPT|WINDOW)$/.test(token.word))) throw new Unsupported('SQL form')
+    result = { kind: 'select', select: list(tokens.slice(distinct ? 2 : 1, from)), distinct, where: found.WHERE ? where(found.WHERE) : [], order: [] }
+    if (found['GROUP BY']) result.group = text(found['GROUP BY'])
+    if (found['ORDER BY']) {
+      const parts = split(found['ORDER BY'], ',')
+      const simple = parts.every(part => isColumn(part.slice(0, 1)) && (part.length === 1 || part.length === 2 && /^(ASC|DESC)$/.test(part[1].word)))
+      result.order = simple && new Set(parts.map(part => part[0].word)).size === parts.length ? parts.map(part => [part[0].text.toLowerCase(), part[1]?.word || 'ASC']) : text(found['ORDER BY'])
+    }
+    if (found.LIMIT) result.take = single(found.LIMIT)
+    if (found.OFFSET) result.skip = single(found.OFFSET)
+  } else if (at(0, 'INSERT', 'INTO')) {
+    readTable(2)
+    const close = tokens.findIndex((token, index) => index > 3 && token.text === ')' && token.depth === 0)
+    if (!at(3, '(') || !at(close + 1, 'VALUES', '(')) throw new Unsupported('SQL form')
+    const end = tokens.findIndex((token, index) => index > close + 2 && token.text === ')' && token.depth === 0)
+    const columns = names(tokens.slice(4, close))
+    const values = split(tokens.slice(close + 3, end), ',').map(value)
+    if (columns.length !== values.length) throw new Unsupported('column count')
+    const found = clauses(end + 1, ['ON CONFLICT', 'RETURNING'])
+    result = { kind: 'insert', values: unique(columns.map((name, index) => [name, values[index]])), returning: found.RETURNING && list(found.RETURNING) }
+    let conflict = found['ON CONFLICT']
+    if (conflict) {
+      result.conflict = true
+      if (conflict[0].text === '(') {
+        const last = conflict.findIndex(token => token.text === ')' && token.depth === 0)
+        result.conflict = names(conflict.slice(1, last))
+        conflict = conflict.slice(last + 1)
       }
-      return [name, value()]
+      const action = conflict.map(token => token.word).join(' ')
+      if (/^DO UPDATE SET /.test(action) && Array.isArray(result.conflict)) {
+        result.overwrite = split(conflict.slice(3), ',').map(part => {
+          const name = part[0].text.toLowerCase()
+          if (part.map(token => token.text.toLowerCase()).join(' ') !== `${name} = excluded . ${name}`) throw new Unsupported('special upsert')
+          return name
+        })
+      } else if (action !== 'DO NOTHING') throw new Unsupported('special upsert')
+    }
+  } else if (at(0, 'UPDATE')) {
+    readTable(1)
+    const found = clauses(2, ['SET', 'FROM', 'WHERE', 'RETURNING'])
+    if (found.FROM) throw new Unsupported('several tables')
+    if (!found.SET || !found.WHERE) throw new Unsupported('SQL form')
+    const values = unique(split(found.SET, ',').map(part => {
+      if (!isColumn(part.slice(0, 1)) || part[1]?.text !== '=' || part.length < 3) throw new Unsupported('SQL form')
+      const name = part[0].text.toLowerCase()
+      const increment = part.slice(2).map(token => token.text.toLowerCase())
+      if (increment.length === 3 && increment[0] === name && increment[1] === '+' && /^\d+$/.test(increment[2])) return [name, { helper: 'sqlIncrement', by: increment[2] }]
+      return [name, value(part.slice(2))]
     }))
-    expect('WHERE')
-    result = { kind: 'update', table, values, where: where() }
-  } else if (accept('DELETE')) {
-    expect('FROM'); readTable(); expect('WHERE')
-    result = { kind: 'delete', table, where: where() }
+    result = { kind: 'update', values, where: where(found.WHERE), returning: found.RETURNING && list(found.RETURNING) }
+  } else if (at(0, 'DELETE', 'FROM')) {
+    readTable(2)
+    const found = clauses(3, ['WHERE', 'RETURNING'])
+    if (!found.WHERE) throw new Unsupported('SQL form')
+    result = { kind: 'delete', where: where(found.WHERE), returning: found.RETURNING && list(found.RETURNING) }
   } else throw new Unsupported('SQL form')
-  accept(';')
-  if (position !== tokens.length) throw new Unsupported('SQL form')
-  return { ...result, parameters: parameter, helpers: new Set([...(result.values || []), ...(result.where || [])].map(entry => entry[1].helper).filter(Boolean)) }
+
+  const lock = tokens.findIndex((token, index) => token.depth === 0 && at(index, 'FOR'))
+  if (lock >= 0) {
+    const words = tokens.slice(lock).map(token => token.word).join(' ')
+    if (words !== 'FOR UPDATE' && words !== 'FOR UPDATE SKIP LOCKED') throw new Unsupported('SQL form')
+    result.lock = words === 'FOR UPDATE' ? true : 'skip'
+  }
+  const pieces = [...(result.values || []).map(entry => entry[1]), ...(result.where || []).flatMap(part => Array.isArray(part) ? part.map(entry => entry[1]) : part), ...(result.select || []), ...(result.returning || []), ...(result.group ? [result.group] : []), ...(result.order?.text ? [result.order] : [])]
+  const used = tokens.filter(token => token.parameter !== undefined).map(token => token.parameter)
+  if (new Set(used).size !== count) throw new Unsupported('argument list')
+  return {
+    ...result, table, parameters: count, repeated: new Set(used.filter((item, index) => used.indexOf(item) !== index)),
+    helpers: new Set(pieces.map(piece => piece.text ? 'sqlText' : piece.helper).filter(Boolean)),
+  }
 }
 
 function callSource(query, receiver, argument, method) {
-  const value = item => item.helper === 'sqlIncrement' ? `sqlIncrement(${item.by})` : item.helper
-    || (item.parameter === undefined ? (typeof item.literal === 'string' ? `'${item.literal.replace(/[\\']/g, '\\$&').replaceAll('\n', '\\n')}'` : String(item.literal)) : argument(item.parameter))
-  const object = entries => entries.length ? `{ ${entries.map(([name, item]) => { const text = value(item); return text === name ? name : `${name}: ${text}` }).join(', ')} }` : '{}'
+  const text = item => `sqlText\`${item.text.map((part, index) => part.replace(/[`\\]|\$\{/g, '\\$&') + (index < item.parameters.length ? `\${${argument(item.parameters[index])}}` : '')).join('')}\``
+  const quote = value => `'${value.replace(/[\\']/g, '\\$&').replaceAll('\n', '\\n')}'`
+  const value = item => item.text ? text(item) : item.helper === 'sqlIncrement' ? `sqlIncrement(${item.by})` : item.helper
+    || (item.parameter === undefined ? (typeof item.literal === 'string' ? quote(item.literal) : String(item.literal)) : argument(item.parameter))
+  const object = entries => entries.length ? `{ ${entries.map(([name, item]) => { const source = value(item); return source === name ? name : `${name}: ${source}` }).join(', ')} }` : '{}'
+  const list = items => `[${items.map(item => typeof item === 'string' ? `'${item}'` : text(item)).join(', ')}]`
+  const fields = items => items.length === 1 && items[0] === '*' ? "'*'" : list(items)
+  const where = () => { const parts = query.where.map(part => Array.isArray(part) ? object(part) : text(part)); return parts.length === 1 ? parts[0] : `[${parts.join(', ')}]` }
+  const options = []
+  if (query.kind !== 'select') {
+    if (query.conflict) options.push(`conflict: ${query.conflict === true ? true : list(query.conflict)}`)
+    if (query.overwrite) options.push(`overwrite: ${list(query.overwrite)}`)
+    if (query.returning) options.push(`returning: ${fields(query.returning)}`)
+  }
+  const last = options.length ? `, { ${options.join(', ')} }` : ''
   const repository = `tableRepository(${receiver}, '${query.table}')`
-  if (query.kind === 'insert') return `${repository}.insert(${object(query.values)})`
-  if (query.kind === 'update') return `${repository}.update(${object(query.where)}, ${object(query.values)})`
-  if (query.kind === 'delete') return `${repository}.delete(${object(query.where)})`
-  const options = [`select: [${query.select.map(name => `'${name}'`).join(', ')}]`]
-  if (query.where.length) options.push(`where: ${object(query.where)}`)
-  if (query.order.length) options.push(`order: { ${query.order.map(([name, direction]) => `${name}: '${direction}'`).join(', ')} }`)
+  if (query.kind === 'insert') return `${repository}.insert(${object(query.values)}${last})`
+  if (query.kind === 'update') return `${repository}.update(${where()}, ${object(query.values)}${last})`
+  if (query.kind === 'delete') return `${repository}.delete(${where()}${last})`
+  options.push(`select: ${fields(query.select)}`)
+  if (query.distinct) options.push('distinct: true')
+  if (query.where.length) options.push(`where: ${where()}`)
+  if (query.group) options.push(`group: ${text(query.group)}`)
+  if (query.order.text) options.push(`order: ${text(query.order)}`)
+  else if (query.order.length) options.push(`order: { ${query.order.map(([name, direction]) => `${name}: '${direction}'`).join(', ')} }`)
   if (query.take) options.push(`take: ${value(query.take)}`)
-  if (query.lock) options.push('lock: true')
+  if (query.skip) options.push(`skip: ${value(query.skip)}`)
+  if (query.lock) options.push(`lock: ${query.lock === true ? true : "'skip'"}`)
   return `${repository}.${method}({ ${options.join(', ')} })`
 }
 
@@ -160,12 +297,19 @@ async function planner() {
   await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE TABLE schema_migrations(version text primary key, applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, checksum text)')
   for (const migration of await migrationFiles()) await db.exec(`BEGIN;${migration.sql};COMMIT;`)
   const plan = async sql => (await db.exec(`EXPLAIN (VERBOSE, COSTS OFF, GENERIC_PLAN) ${sql}`))[0].rows.map(row => row['QUERY PLAN']).join('\n')
+  // The stored form of a statement. It also shows upserts and row locks, which plans do not.
+  const stored = async (sql, types) => {
+    await db.exec(`CREATE FUNCTION typeorm_check(${types.join(', ')}) RETURNS void LANGUAGE sql BEGIN ATOMIC ${sql}; END`)
+    const { rows } = await db.query("SELECT pg_get_functiondef('typeorm_check'::regproc) AS source")
+    await db.exec('DROP FUNCTION typeorm_check')
+    return rows[0].source
+  }
   const helpers = await import(pathToFileURL(helperFile).href)
   return {
     async same(sql, query) {
       // Each argument becomes a numbered marker, so a swapped argument also shows.
-      const limit = query.take?.parameter
-      const markers = Array.from({ length: query.parameters }, (_, index) => index === limit ? 7 : { marker: index + 1 })
+      const limits = [query.take?.parameter, query.skip?.parameter]
+      const markers = Array.from({ length: query.parameters }, (_, index) => limits.includes(index) ? 7 + limits.indexOf(index) : { marker: index + 1 })
       const text = item => item?.marker ? `$${item.marker}` : typeof item === 'string' ? `'${item.replaceAll("'", "''")}'` : String(item)
       let rebuilt
       const recorder = { async execute(statement, values) { let index = 0; rebuilt = statement.replace(/\?/g, () => text(values[index++])); return [[], { rowCount: 0 }] } }
@@ -173,10 +317,16 @@ async function planner() {
       const source = callSource(query, 'recorder', index => `markers[${index}]`, 'find')
       await new Function('recorder', 'markers', ...names, `return ${source}`)(recorder, markers, ...names.map(name => helpers[name]))
       let index = 0
-      const original = sql.replace(/'(?:[^']|'')*'|\?/g, token => token === '?' ? text(markers[index++]) : token)
+      const original = sql.trim().replace(/;$/, '').replace(/'(?:[^']|'')*'|\?|\$\d+/g, token => token === '?' ? text(markers[index++]) : token[0] === '$' ? text(markers[token.slice(1) - 1]) : token)
       // now() and CURRENT_TIMESTAMP are the same value, but plans print them differently.
-      const steps = async statement => (await plan(statement)).replaceAll('now()', 'CURRENT_TIMESTAMP')
-      return await steps(original) === await steps(rebuilt)
+      const same = (one, other) => one.replaceAll('now()', 'CURRENT_TIMESTAMP') === other.replaceAll('now()', 'CURRENT_TIMESTAMP')
+      if (!same(await plan(original), await plan(rebuilt))) return false
+      if (!query.conflict && !query.lock) return true
+      await db.exec(`PREPARE typeorm_types AS ${original}`)
+      const { rows } = await db.query("SELECT parameter_types::text[] AS types FROM pg_prepared_statements WHERE name = 'typeorm_types'")
+      await db.exec('DEALLOCATE typeorm_types')
+      // TypeORM repeats the table name as its alias, which means the same.
+      return same(await stored(original, rows[0].types), (await stored(rebuilt, rows[0].types)).replace(`FROM ${query.table} ${query.table}\n`, `FROM ${query.table}\n`))
     },
     close: () => db.close(),
   }
@@ -194,25 +344,38 @@ const staticText = node => node?.type === 'Literal' && typeof node.value === 'st
   : node?.type === 'TemplateLiteral' && !node.expressions.length ? node.quasis[0].value.cooked : null
 const isCall = (node, name) => node?.type === 'CallExpression' && node.callee.type === 'MemberExpression' && !node.callee.computed && node.callee.property.name === name
 
-// Finds the piece of source to replace, and how its result is used.
-function usage(call, parents, query, source) {
+// Finds the pieces of source to replace. `method` is the call that returns the same result.
+function usage({ node: call, parents, form }, query, source) {
+  const returnsRows = query.kind === 'select' || Boolean(query.returning)
   const awaited = parents[0]?.type === 'AwaitExpression' ? parents[0] : null
-  if (!awaited) throw new Unsupported('result use')
-  if (isCall(call, 'execute')) {
-    const [, next] = parents
-    if (next?.type === 'ExpressionStatement') return { node: call, method: 'find' }
-    if (next?.type === 'VariableDeclarator' && next.id.type === 'ArrayPattern') {
-      const { elements } = next.id
-      if (query.kind === 'select' && elements.length === 1 && elements[0]) return { node: call, method: 'find', pattern: next.id, target: elements[0] }
-      if (query.kind !== 'select' && elements.length === 2 && !elements[0] && elements[1]?.type === 'Identifier') return { node: call, pattern: next.id, target: elements[1] }
-    }
-    // (await pool.execute(...))[0] already means the rows, so the [0] goes.
-    if (query.kind === 'select' && next?.type === 'MemberExpression' && /^\s*\)\s*\[0\]$/.test(source.slice(awaited.end, next.end))) return { node: call, method: 'find', remove: [source.indexOf(')', awaited.end) + 1, next.end] }
-    throw new Unsupported('result use')
+  const unused = awaited && parents[1]?.type === 'ExpressionStatement'
+  if (form !== 'execute') {
+    if (returnsRows ? form === 'run' : form !== 'run' && !unused) throw new Unsupported('result use')
+    if (form !== 'get' && form !== 'first' || !returnsRows) return { node: call, method: 'find' }
+    if (query.kind === 'select') return { node: call, method: 'findOne' }
+    if (!awaited || unused) throw new Unsupported('result use')
+    return { node: awaited, wrap: text => `(await ${text})[0]` }
   }
-  const method = call.callee.property.name
-  if ((method === 'run') === (query.kind === 'select')) throw new Unsupported('result use')
-  return { node: call, method: method === 'get' ? 'findOne' : 'find' }
+  if (unused) return { node: call, method: 'find' }
+  // The first item of the result is the rows, the second one has the number of changed rows.
+  const target = pattern => {
+    if (pattern?.type !== 'ArrayPattern') return null
+    const { elements } = pattern
+    const item = returnsRows && elements.length === 1 ? elements[0] : !returnsRows && elements.length === 2 && !elements[0] && elements[1]?.type === 'Identifier' ? elements[1] : null
+    return item && !['AssignmentPattern', 'RestElement'].includes(item.type) ? { node: call, method: 'find', pattern, target: item } : null
+  }
+  let found = null
+  if (awaited) {
+    const next = parents[1]
+    if (next?.type === 'VariableDeclarator') found = target(next.id)
+    else if (next?.type === 'AssignmentExpression' && parents[2]?.type === 'ExpressionStatement') found = target(next.left)
+    // (await pool.execute(...))[0] already means the rows, so the [0] goes.
+    else if (returnsRows && next?.type === 'MemberExpression' && /^\s*\)\s*\[0\]$/.test(source.slice(awaited.end, next.end))) found = { node: call, method: 'find', remove: [source.indexOf(')', awaited.end) + 1, next.end] }
+  } else if (parents[0]?.type === 'ArrayExpression' && isCall(parents[1], 'all') && parents[1].callee.object.name === 'Promise' && parents[2]?.type === 'AwaitExpression' && parents[3]?.type === 'VariableDeclarator' && parents[3].id.type === 'ArrayPattern') {
+    found = target(parents[3].id.elements[parents[0].elements.indexOf(call)])
+  }
+  if (!found) throw new Unsupported('result use')
+  return found
 }
 
 async function convertFile(file, tables, proof, report) {
@@ -220,10 +383,16 @@ async function convertFile(file, tables, proof, report) {
   const program = parse(original, { ecmaVersion: 'latest', sourceType: 'module' })
   const found = []
   walk(program, (node, parents) => {
-    if (isCall(node, 'execute')) found.push({ node, parents, sql: node.arguments[0], receiver: node.callee.object, values: node.arguments[1] })
+    if (isCall(node, 'execute')) found.push({ node, parents, form: 'execute', sql: node.arguments[0], receiver: node.callee.object, values: node.arguments[1] })
     else if (['get', 'all', 'run'].some(name => isCall(node, name)) && isCall(node.callee.object, 'prepare')) {
       const prepared = node.callee.object
-      found.push({ node, parents, sql: prepared.arguments[0], receiver: prepared.callee.object, values: { type: 'ArrayExpression', elements: node.arguments } })
+      found.push({ node, parents, form: node.callee.property.name, sql: prepared.arguments[0], receiver: prepared.callee.object, values: { type: 'ArrayExpression', elements: node.arguments } })
+    } else if (node.type === 'CallExpression' && Object.hasOwn(rowFunctions[file] || {}, node.callee.name)) {
+      const form = rowFunctions[file][node.callee.name]
+      const [receiver, sql, values] = form === 'query' ? [node.callee, ...node.arguments] : node.arguments
+      found.push({ node, parents, form, sql, receiver, values })
+    } else if (rowFunctions[file]?.read && isCall(node, 'read') && /^\s*(SELECT|INSERT|UPDATE|DELETE)\b/.test(staticText(node.arguments[0]) || '')) {
+      found.push({ node, parents, form: 'read', sql: node.arguments[0], receiver: node.callee.object, values: node.arguments[1] })
     }
   })
   const edits = [], helpers = new Set()
@@ -233,17 +402,21 @@ async function convertFile(file, tables, proof, report) {
   for (const item of found) {
     const line = original.slice(0, item.node.start).split('\n').length
     try {
-      const sql = staticText(item.sql)
-      if (sql === null) throw new Unsupported('SQL built at run time')
+      // The connection code makes the same replacement.
+      const sql = staticText(item.sql)?.replace(/UTC_TIMESTAMP\(\d+\)/gi, 'CURRENT_TIMESTAMP')
+      if (sql === undefined) throw new Unsupported('SQL built at run time')
       const query = readSql(sql, tables)
       const values = item.values?.type === 'ArrayExpression' ? item.values.elements : item.values ? null : []
       if (!values || values.length !== query.parameters || values.some(value => !value || value.type === 'SpreadElement')) throw new Unsupported('argument list')
+      if ([...query.repeated].some(index => !/^[\w.]+$/.test(original.slice(values[index].start, values[index].end)))) throw new Unsupported('argument list')
       if (['tableRepository', ...query.helpers].some(name => taken.has(name))) throw new Unsupported('name already used')
-      const use = usage(item.node, item.parents, query, original)
+      const use = usage(item, query, original)
       if (found.some(other => other !== item && other.node.start > item.node.start && other.node.end < item.node.end)) throw new Unsupported('nested statement')
       const text = node => original.slice(node.start, node.end)
       if (!await proof.same(sql, query)) throw new Unsupported('different plan')
-      edits.push([use.node.start, use.node.end, callSource(query, text(item.receiver), index => text(values[index]), use.method)])
+      if (waitingForTests[file]?.test(sql)) throw new Unsupported('ready, waiting for its tests to be updated')
+      const replacement = callSource(query, text(item.receiver), index => text(values[index]), use.method)
+      edits.push([use.node.start, use.node.end, use.wrap ? use.wrap(replacement) : replacement])
       if (use.pattern) edits.push([use.pattern.start, use.pattern.end, text(use.target)])
       if (use.remove) edits.push([...use.remove, ''])
       query.helpers.forEach(name => helpers.add(name))

@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import crypto from 'crypto';
 import { getLocalDb, saveLocalDb, isGcp } from './postgresCompatibility.js';
@@ -122,7 +122,7 @@ export async function getMediaById(mediaId) {
     return (db.media || []).find((item) => item.id === mediaId) || null;
   }
   const pool = await getCmsPool();
-  const [rows] = await pool.execute('SELECT * FROM media WHERE id = ?', [mediaId]);
+  const rows = await tableRepository(pool, 'media').find({ select: '*', where: { id: mediaId } });
   return rows[0] || null;
 }
 
@@ -132,7 +132,7 @@ export async function getMediaByStoragePath(storagePath) {
     return (db.media || []).find((item) => item.storage_path === storagePath) || null;
   }
   const pool = await getCmsPool();
-  const [rows] = await pool.execute('SELECT * FROM media WHERE storage_path = ?', [storagePath]);
+  const rows = await tableRepository(pool, 'media').find({ select: '*', where: { storage_path: storagePath } });
   return rows[0] || null;
 }
 
@@ -142,14 +142,7 @@ export async function getMediaByStorageIdentity(storageProvider, storageBucket, 
     return (db.media || []).find(item => item.storage_path === storagePath && (item.storage_bucket || '') === (storageBucket || '') && item.storage_provider === storageProvider) || null;
   }
   const pool = await getCmsPool();
-  const [rows] = await pool.execute(
-    `SELECT * FROM media
-     WHERE storage_path = ? AND storage_bucket = ?
-       AND (storage_provider = ? OR storage_provider IS NULL)
-     ORDER BY CASE WHEN storage_provider = ? THEN 0 ELSE 1 END
-     LIMIT 1`,
-    [storagePath, storageBucket, storageProvider, storageProvider],
-  );
+  const rows = await tableRepository(pool, 'media').find({ select: '*', where: [{ storage_path: storagePath, storage_bucket: storageBucket }, sqlText`(storage_provider = ${storageProvider} OR storage_provider IS NULL)`], order: sqlText`CASE WHEN storage_provider = ${storageProvider} THEN 0 ELSE 1 END`, take: 1 });
   return rows[0] || null;
 }
 
@@ -171,13 +164,7 @@ export async function getMediaByChecksum(checksumSha256, storageProvider = null,
     return (db.media || []).find((item) => item.checksum_sha256 === checksumSha256 && (!storageProvider || item.storage_provider === storageProvider) && (!storageBucket || (item.storage_bucket || '') === storageBucket)) || null;
   }
   const pool = await getCmsPool();
-  const [rows] = await pool.execute(
-    `SELECT * FROM media WHERE checksum_sha256 = ?
-       AND (?::text IS NULL OR storage_provider = ? OR storage_provider IS NULL)
-       AND (?::text IS NULL OR storage_bucket = ?)
-     ORDER BY CASE WHEN storage_provider = ? THEN 0 ELSE 1 END LIMIT 1`,
-    [checksumSha256, storageProvider, storageProvider, storageBucket, storageBucket, storageProvider],
-  );
+  const rows = await tableRepository(pool, 'media').find({ select: '*', where: [{ checksum_sha256: checksumSha256 }, sqlText`(${storageProvider}::text IS NULL OR storage_provider = ${storageProvider} OR storage_provider IS NULL)`, sqlText`(${storageBucket}::text IS NULL OR storage_bucket = ${storageBucket})`], order: sqlText`CASE WHEN storage_provider = ${storageProvider} THEN 0 ELSE 1 END`, take: 1 });
   return rows[0] || null;
 }
 
@@ -217,12 +204,7 @@ export async function getPendingUpload(storagePath, uploadedBy, storageProvider 
   const pool = await getCmsPool();
   // Each placeholder becomes a separate PostgreSQL parameter. The NULL
   // probes need a type even though the following comparisons are typed.
-  const [rows] = await pool.execute(
-    `SELECT * FROM media_uploads WHERE storage_path = ? AND uploaded_by = ? AND status = 'pending' AND expires_at > UTC_TIMESTAMP(3)
-       AND (?::text IS NULL OR storage_provider = ? OR storage_provider IS NULL)
-       AND (?::text IS NULL OR storage_bucket = ? OR storage_bucket IS NULL)`,
-    [storagePath, uploadedBy, storageProvider, storageProvider, storageBucket, storageBucket]
-  );
+  const rows = await tableRepository(pool, 'media_uploads').find({ select: '*', where: [{ storage_path: storagePath, uploaded_by: uploadedBy, status: 'pending' }, sqlText`expires_at > CURRENT_TIMESTAMP`, sqlText`(${storageProvider}::text IS NULL OR storage_provider = ${storageProvider} OR storage_provider IS NULL)`, sqlText`(${storageBucket}::text IS NULL OR storage_bucket = ${storageBucket} OR storage_bucket IS NULL)`] });
   return rows[0] || null;
 }
 
@@ -287,18 +269,14 @@ export async function finalizePendingUpload(upload, media) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [existing] = await connection.execute('SELECT * FROM media WHERE storage_path = ? FOR UPDATE', [media.storagePath]);
+    const existing = await tableRepository(connection, 'media').find({ select: '*', where: { storage_path: media.storagePath }, lock: true });
     if (existing[0]) {
       await tableRepository(connection, 'media_uploads').update({ storage_path: upload.storagePath, uploaded_by: upload.uploadedBy, status: 'pending' }, { status: 'completed', completed_at: sqlNow });
       await connection.commit();
       return { ...existing[0], reused: true };
     }
     if (media.checksumSha256) {
-      const [sameFile] = await connection.execute(
-        `SELECT * FROM media WHERE checksum_sha256 = ? AND storage_bucket = ?
-           AND (storage_provider = ? OR storage_provider IS NULL) FOR UPDATE`,
-        [media.checksumSha256, media.storageBucket, media.storageProvider || 'azure'],
-      );
+      const sameFile = await tableRepository(connection, 'media').find({ select: '*', where: [{ checksum_sha256: media.checksumSha256, storage_bucket: media.storageBucket }, sqlText`(storage_provider = ${media.storageProvider || 'azure'} OR storage_provider IS NULL)`], lock: true });
       if (sameFile[0]) {
         await tableRepository(connection, 'media_uploads').update({ storage_path: upload.storagePath, uploaded_by: upload.uploadedBy, status: 'pending' }, { status: 'completed', completed_at: sqlNow });
         await connection.commit();
@@ -314,21 +292,12 @@ export async function finalizePendingUpload(upload, media) {
       [media.id, media.originalFilename, media.storageProvider || 'azure', media.storageBucket, media.storagePath, media.contentType, media.fileSize, media.uploadedBy, media.relatedRecordId, media.checksumSha256 || null, media.createdAt]
     );
     if (!inserted[0]) {
-      const [raced] = await connection.execute(
-        `SELECT * FROM media WHERE storage_path = ? OR
-           (checksum_sha256 IS NOT NULL AND checksum_sha256 = ? AND storage_bucket = ?
-            AND (storage_provider = ? OR storage_provider IS NULL))
-         ORDER BY CASE WHEN storage_path = ? THEN 0 ELSE 1 END LIMIT 1`,
-        [media.storagePath, media.checksumSha256 || '', media.storageBucket, media.storageProvider || 'azure', media.storagePath],
-      );
+      const raced = await tableRepository(connection, 'media').find({ select: '*', where: sqlText`storage_path = ${media.storagePath} OR (checksum_sha256 IS NOT NULL AND checksum_sha256 = ${media.checksumSha256 || ''} AND storage_bucket = ${media.storageBucket} AND (storage_provider = ${media.storageProvider || 'azure'} OR storage_provider IS NULL))`, order: sqlText`CASE WHEN storage_path = ${media.storagePath} THEN 0 ELSE 1 END`, take: 1 });
       if (!raced[0]) throw new Error('The media record could not be finalized.');
       await connection.commit();
       return { ...raced[0], reused: true };
     }
-    await connection.execute(
-      "UPDATE media_uploads SET status = 'completed', completed_at = UTC_TIMESTAMP(3) WHERE storage_path = ? AND uploaded_by = ? AND status = 'pending'",
-      [upload.storagePath, upload.uploadedBy]
-    );
+    await tableRepository(connection, 'media_uploads').update({ storage_path: upload.storagePath, uploaded_by: upload.uploadedBy, status: 'pending' }, { status: 'completed', completed_at: sqlNow });
     await connection.commit();
     return inserted[0];
   } catch (error) {

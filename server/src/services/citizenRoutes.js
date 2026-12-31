@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js'
+import { sqlNotNull, sqlNow, sqlNull, sqlText, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { googleOnboarding, completeGoogleOnboarding, validMobile, setGoogleInitialPassword, markGoogleIdentityVerified } from './googleOnboarding.js'
 import express from 'express'
@@ -27,7 +27,7 @@ import { normalizeMobile } from '../../../src/data/residentContact.js'
 export function installCitizenRoutes(app, resident, safeUser, { rotateSession } = {}) {
   app.use('/api/citizen', (req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
   const database = () => getPostgresRuntime('portal')
-  const ownedApplication = async (db, req, applicationId) => await db.prepare('SELECT * FROM applications WHERE id = ? AND user_id = ?').get(applicationId, req.resident.id)
+  const ownedApplication = async (db, req, applicationId) => await tableRepository(db, 'applications').findOne({ select: '*', where: { id: applicationId, user_id: req.resident.id } })
   const notify = async (db, userId, title, message, applicationId = null, documentId = null, options = {}) => createInAppNotification({
     db, userId, title, message, applicationId, documentId,
     type: options.type || (documentId ? 'document.received' : applicationId ? 'request.status_changed' : 'account.update'),
@@ -68,19 +68,19 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   app.get('/api/citizen/dashboard', resident, async (req, res) => {
     const db = await database(), userId = req.resident.id
     const applications = await db.prepare(`SELECT a.*, (SELECT note FROM application_status_history WHERE application_id = a.id AND COALESCE(visibility, 'public') = 'public' ORDER BY created_at DESC LIMIT 1) AS latest_note FROM applications a WHERE user_id = ? ORDER BY last_updated DESC`).all(userId)
-    const documents = await db.prepare('SELECT id,application_id,name,verification_status,document_kind,created_at,CASE WHEN storage_path IS NOT NULL AND storage_path != \'\' THEN 1 ELSE 0 END AS downloadable FROM application_documents WHERE user_id = ? ORDER BY created_at DESC').all(userId)
+    const documents = await tableRepository(db, 'application_documents').find({ select: ['id', 'application_id', 'name', 'verification_status', 'document_kind', 'created_at', sqlText`CASE WHEN storage_path IS NOT NULL AND storage_path != '' THEN 1 ELSE 0 END AS downloadable`], where: { user_id: userId }, order: { created_at: 'DESC' } })
     const payments = await db.prepare('SELECT p.*, a.service_name FROM payments p LEFT JOIN applications a ON a.id = p.application_id AND a.user_id = p.user_id WHERE p.user_id = ? ORDER BY p.created_at DESC').all(userId)
-    const settlements = await db.prepare('SELECT * FROM settlement_requests WHERE user_id = ? ORDER BY created_at DESC').all(userId)
+    const settlements = await tableRepository(db, 'settlement_requests').find({ select: '*', where: { user_id: userId }, order: { created_at: 'DESC' } })
     const privacyRequests = await tableRepository(db, 'privacy_requests').find({ select: ['id', 'request_type', 'scope', 'status', 'created_at', 'updated_at', 'review_note'], where: { user_id: userId }, order: { created_at: 'DESC' } })
-    const appointments = await db.prepare('SELECT * FROM appointments WHERE user_id = ? ORDER BY appointment_at').all(userId)
-    const notifications = await db.prepare('SELECT * FROM notifications WHERE user_id = ? AND archived_at IS NULL ORDER BY created_at DESC').all(userId)
-    const profile = await usableProfile(db, await db.prepare('SELECT * FROM resident_profiles WHERE user_id = ?').get(userId)) || { full_name: req.resident.name }
+    const appointments = await tableRepository(db, 'appointments').find({ select: '*', where: { user_id: userId }, order: { appointment_at: 'ASC' } })
+    const notifications = await tableRepository(db, 'notifications').find({ select: '*', where: { user_id: userId, archived_at: sqlNull }, order: { created_at: 'DESC' } })
+    const profile = await usableProfile(db, await tableRepository(db, 'resident_profiles').findOne({ select: '*', where: { user_id: userId } })) || { full_name: req.resident.name }
     const preferences = await getNotificationPreferences(userId)
     const profilePayload = profileView(profile)
     res.json({ user: safeUser(req.resident), profile: { ...profilePayload, email_notifications: preferences.emailEnabled, email_verified: preferences.emailVerified, avatar_url: profilePayload?.avatar_url || (await googleOnboarding(req.resident)).avatar_url || null }, applications, documents, payments, settlements, privacyRequests, appointments, notifications })
   })
   app.get('/api/citizen/profile', resident, async (req, res) => {
-    const db = await database(), profile = await usableProfile(db, await db.prepare('SELECT * FROM resident_profiles WHERE user_id = ?').get(req.resident.id))
+    const db = await database(), profile = await usableProfile(db, await tableRepository(db, 'resident_profiles').findOne({ select: '*', where: { user_id: req.resident.id } }))
     const onboarding = await googleOnboarding(req.resident)
     res.json({ ...profileView(profile || { user_id: req.resident.id, full_name: req.resident.name, verification_status: 'unverified' }), email: req.resident.email, ...onboarding })
   })
@@ -88,7 +88,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     const db = await database(), timestamp = now(), body = req.body || {}
     const googleAccount = (await googleOnboarding(req.resident)).googleAccount
     const result = await db.transaction(async connection => {
-      const [[previous]] = await connection.execute('SELECT * FROM resident_profiles WHERE user_id = ? FOR UPDATE', [req.resident.id])
+      const [previous] = await tableRepository(connection, 'resident_profiles').find({ select: '*', where: { user_id: req.resident.id }, lock: true })
       const fields = { full_name: 160, mobile: 32, gender: 16, barangay: 160, house_lot: 160, street: 160, purok_sitio: 160, municipality: 100, province: 100, zip_code: 16 }
       const profile = { full_name: req.resident.name, municipality: 'Getafe', province: 'Bohol', ...previous }
       for (const [field, limit] of Object.entries(fields)) {
@@ -107,7 +107,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       await connection.execute(`INSERT INTO resident_profiles (user_id, ${Object.keys(fields).join(', ')}, mobile_verified_at, verification_status, updated_at)
         VALUES (?, ${values.map(() => '?').join(', ')}, ?, 'unverified', ?)
         ON CONFLICT(user_id) DO UPDATE SET ${Object.keys(fields).map(field => `${field}=excluded.${field}`).join(', ')}, mobile_verified_at=excluded.mobile_verified_at, updated_at=excluded.updated_at`, [req.resident.id, ...values, verifiedAt, timestamp])
-      const [[saved]] = await connection.execute('SELECT * FROM resident_profiles WHERE user_id = ?', [req.resident.id])
+      const [saved] = await tableRepository(connection, 'resident_profiles').find({ select: '*', where: { user_id: req.resident.id } })
       return { profile: saved }
     })
     if (result.error) return res.status(422).json(result)
@@ -170,13 +170,13 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       let smsNotifications
       if (body.smsNotifications !== undefined) {
         if (typeof body.smsNotifications !== 'boolean') return res.status(422).json({ error: 'SMS notification preference must be a boolean.' })
-        const profile = await (await database()).prepare('SELECT * FROM resident_profiles WHERE user_id = ?').get(req.resident.id)
+        const profile = await tableRepository(await database(), 'resident_profiles').findOne({ select: '*', where: { user_id: req.resident.id } })
         if (body.smsNotifications && (!smsConfigured() || !validMobile(profile?.mobile))) return res.status(422).json({ error: smsConfigured() ? 'Save a valid mobile number before enabling SMS notifications.' : 'SMS notifications are not configured yet.' })
         smsNotifications = body.smsNotifications
       }
       const preferences = await saveNotificationPreferences(req.resident.id, input)
       if (body.smsNotifications !== undefined) {
-        const profile = await (await database()).prepare('SELECT * FROM resident_profiles WHERE user_id = ?').get(req.resident.id)
+        const profile = await tableRepository(await database(), 'resident_profiles').findOne({ select: '*', where: { user_id: req.resident.id } })
         const db = await database()
         await db.prepare(`INSERT INTO resident_profiles (user_id, full_name, mobile, sms_notifications, municipality, province, verification_status, updated_at)
           VALUES (?, ?, ?, ?, 'Getafe', 'Bohol', 'unverified', ?)
@@ -214,7 +214,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       const payload = await verifyCode(String(req.body?.challengeId || ''), String(req.body?.code || ''), 'email-verification')
       if (!payload || payload.userId !== req.resident.id) return res.status(401).json({ error: 'Invalid or expired verification code.' })
       await putState(stateKey('verified', req.resident.id), true, 3153600000000)
-      await (await getPortalPool()).execute('UPDATE portal_users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', [req.resident.id])
+      await tableRepository(await getPortalPool(), 'portal_users').update({ id: req.resident.id }, { email_verified_at: sqlText`COALESCE(email_verified_at, CURRENT_TIMESTAMP)` })
       res.json({ ok: true, ...(await getNotificationPreferences(req.resident.id)) })
     } catch (error) { noteCause(error); console.error('Email verification confirmation failed:', error.message); res.status(503).json({ error: 'Email verification is temporarily unavailable.' }) }
   })
@@ -270,7 +270,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     await writeCitizenFile(key, bytes, type)
     try {
       const timestamp = now()
-      await db.prepare(`INSERT INTO resident_profiles (user_id, full_name, avatar_storage_path, verification_status, updated_at) VALUES (?, ?, ?, 'unverified', ?) ON CONFLICT(user_id) DO UPDATE SET avatar_storage_path=excluded.avatar_storage_path, updated_at=excluded.updated_at`).run(req.resident.id, req.resident.name, key, timestamp)
+      await tableRepository(db, 'resident_profiles').insert({ user_id: req.resident.id, full_name: req.resident.name, avatar_storage_path: key, verification_status: 'unverified', updated_at: timestamp }, { conflict: ['user_id'], overwrite: ['avatar_storage_path', 'updated_at'] })
     } catch (error) {
       await deleteCitizenFile(key).catch(() => console.error(JSON.stringify({ event: 'avatar_cleanup_required', uploadId })))
       throw error
@@ -301,7 +301,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
         // A database row can outlive a local upload after a storage reset or
         // manual cleanup. Clear the stale pointer so future profile metadata
         // resolves to initials instead of an invalid image URL.
-        await db.prepare('UPDATE resident_profiles SET avatar_storage_path = NULL WHERE user_id = ? AND avatar_storage_path = ?').run(req.resident.id, profile.avatar_storage_path).catch(() => {})
+        await tableRepository(db, 'resident_profiles').update({ user_id: req.resident.id, avatar_storage_path: profile.avatar_storage_path }, { avatar_storage_path: null }).catch(() => {})
         res.set('Cache-Control', 'private, max-age=60')
         return res.sendStatus(404)
       }
@@ -366,7 +366,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   app.get('/api/citizen/applications/:id', resident, async (req, res) => {
     const db = await database(), application = await ownedApplication(db, req, req.params.id)
     if (!application) return res.status(404).json({ error: 'Application not found.' })
-    res.json({ ...application, history: await db.prepare("SELECT * FROM application_status_history WHERE application_id = ? AND COALESCE(visibility, 'public') = 'public' ORDER BY created_at DESC").all(application.id) })
+    res.json({ ...application, history: await tableRepository(db, 'application_status_history').find({ select: '*', where: [{ application_id: application.id }, sqlText`COALESCE(visibility, 'public') = 'public'`], order: { created_at: 'DESC' } }) })
   })
   app.post('/api/citizen/applications', resident, async (req, res) => {
     const service = (await new EserviceEngine().catalog()).find(item => item.name === req.body?.service_name)
@@ -399,7 +399,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     const attachmentPath = attachmentBytes ? `citizen-private/concerns/${req.resident.id}/${attachmentId}` : null
     // Persist required storage before committing a request. Otherwise a failed
     // upload reports failure after the application has already been created.
-    const routing = await db.prepare('SELECT department_id FROM services WHERE lower(name)=lower(?) AND department_id IS NOT NULL AND (SELECT count(*) FROM services WHERE lower(name)=lower(?))=1').get(service?.name || 'Report a Concern',service?.name || 'Report a Concern')
+    const routing = await tableRepository(db, 'services').findOne({ select: ['department_id'], where: [sqlText`lower(name)=lower(${service?.name || 'Report a Concern'})`, { department_id: sqlNotNull }, sqlText`(SELECT count(*) FROM services WHERE lower(name)=lower(${service?.name || 'Report a Concern'}))=1`] })
     if (attachmentBytes) await writeCitizenFile(attachmentPath, attachmentBytes, attachment.type)
     await db.exec('BEGIN')
     try {
@@ -451,7 +451,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     await db.exec('BEGIN')
     try {
       await db.prepare('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))').get('settlement-submission', settlementId)
-      const existing = await db.prepare('SELECT * FROM settlement_requests WHERE id = ? AND user_id = ?').get(settlementId, req.resident.id)
+      const existing = await tableRepository(db, 'settlement_requests').findOne({ select: '*', where: { id: settlementId, user_id: req.resident.id } })
       if (existing) {
         const previous = [existing.category, existing.reference_number, Number(existing.amount).toFixed(2), existing.payment_method, existing.notes || '']
         if (JSON.stringify(previous) !== JSON.stringify(values)) {
@@ -494,13 +494,13 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   })
   app.patch('/api/citizen/notifications/:id/read', resident, async (req, res) => {
     const db = await database()
-    const result = await db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ?').run(now(), req.params.id, req.resident.id)
+    const result = await tableRepository(db, 'notifications').update({ id: req.params.id, user_id: req.resident.id }, { read_at: sqlText`COALESCE(read_at, ${now()})` })
     if (!result.changes) return res.status(404).json({ error: 'Notification not found.' })
     res.json({ ok: true })
   })
   app.patch('/api/citizen/notifications/read-all', resident, async (req, res) => {
     const db = await database()
-    const result = await db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE user_id = ? AND read_at IS NULL').run(now(), req.resident.id)
+    const result = await tableRepository(db, 'notifications').update({ user_id: req.resident.id, read_at: sqlNull }, { read_at: sqlText`COALESCE(read_at, ${now()})` })
     res.json({ ok: true, updated: result.changes })
   })
   app.get('/api/citizen/appointments/availability', resident, async (req, res) => {
@@ -554,7 +554,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     res.status(201).json({ id: appointmentId, reference_number: reference, status: 'requested', barangay_portal_url: integration.portal_url || null })
   })
   app.get('/api/citizen/documents/:id/download', resident, async (req, res) => {
-    const db = await database(), document = await db.prepare('SELECT * FROM application_documents WHERE id = ? AND user_id = ?').get(req.params.id, req.resident.id)
+    const db = await database(), document = await tableRepository(db, 'application_documents').findOne({ select: '*', where: { id: req.params.id, user_id: req.resident.id } })
     if (!document?.storage_path) return res.status(404).json({ error: 'This document is not available for download.' })
     try {
       const bytes = await readCitizenFile(document.storage_path)

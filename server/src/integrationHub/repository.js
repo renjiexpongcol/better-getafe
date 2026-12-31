@@ -1,4 +1,4 @@
-import { sqlNotNull, sqlNow, tableRepository } from '../database/tableRepository.js';
+import { sqlIncrement, sqlNotNull, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js';
 import { HubError } from './security.js';
@@ -11,8 +11,8 @@ export class HubRepository {
     try { const result = await work(db); await db.exec('COMMIT'); return result; }
     catch (error) { await db.exec('ROLLBACK').catch(() => {}); throw error; }
   }
-  async list() { return (await this.database()).prepare('SELECT id,connector_id,configuration,enabled,status,revision,last_success_at,last_health_at,credential IS NOT NULL AS credentials_configured FROM integration_installations ORDER BY created_at').all(); }
-  async get(id, db) { const row = await (db || await this.database()).prepare('SELECT * FROM integration_installations WHERE id=?').get(id); if (!row) throw new HubError('installation_not_found', 404); return row; }
+  async list() { return tableRepository(await this.database(), 'integration_installations').find({ select: ['id', 'connector_id', 'configuration', 'enabled', 'status', 'revision', 'last_success_at', 'last_health_at', sqlText`credential IS NOT NULL AS credentials_configured`], order: { created_at: 'ASC' } }); }
+  async get(id, db) { const row = await tableRepository(db || await this.database(), 'integration_installations').findOne({ select: '*', where: { id } }); if (!row) throw new HubError('installation_not_found', 404); return row; }
   async audit(db, installationId, actor, action) { await tableRepository(db, 'integration_audit').insert({ id: crypto.randomUUID(), installation_id: installationId, actor_id: actor, action }); }
   async history(id) {
     const db = await this.database();
@@ -21,26 +21,18 @@ export class HubRepository {
   }
   async usage() {
     const db = await this.database();
-    return db.prepare(`SELECT installation_id, count(*)::integer AS requests,
-      count(*) FILTER(WHERE outcome='succeeded')::integer AS successful,
-      count(*) FILTER(WHERE outcome='failed')::integer AS failed,
-      count(*) FILTER(WHERE error_code='provider_timeout')::integer AS timeouts,
-      count(*) FILTER(WHERE error_code='provider_rate_limit')::integer AS rate_limits,
-      count(*) FILTER(WHERE attempt>1)::integer AS retries,
-      round(avg(latency_ms))::integer AS average_latency_ms, sum(bytes)::text AS bytes,
-      max(created_at) FILTER(WHERE outcome='succeeded') AS last_success
-      FROM integration_executions WHERE created_at>now()-interval '24 hours' GROUP BY installation_id`).all();
+    return tableRepository(db, 'integration_executions').find({ select: ['installation_id', sqlText`count(*)::integer AS requests`, sqlText`count(*) FILTER(WHERE outcome='succeeded')::integer AS successful`, sqlText`count(*) FILTER(WHERE outcome='failed')::integer AS failed`, sqlText`count(*) FILTER(WHERE error_code='provider_timeout')::integer AS timeouts`, sqlText`count(*) FILTER(WHERE error_code='provider_rate_limit')::integer AS rate_limits`, sqlText`count(*) FILTER(WHERE attempt>1)::integer AS retries`, sqlText`round(avg(latency_ms))::integer AS average_latency_ms`, sqlText`sum(bytes)::text AS bytes`, sqlText`max(created_at) FILTER(WHERE outcome='succeeded') AS last_success`], where: sqlText`created_at>now()-interval '24 hours'`, group: sqlText`installation_id` });
   }
   async workerHealth() { return (await this.database()).prepare("SELECT EXISTS(SELECT 1 FROM integration_workers WHERE heartbeat_at>now()-interval '30 seconds') AS ready").get(); }
   async maintenance(env = process.env) {
     const days = Math.min(3650, Math.max(1, Number(env.INTEGRATION_HISTORY_RETENTION_DAYS) || 90));
     const cutoff = new Date(Date.now() - days * 86400000).toISOString();
     return this.transaction(async db => {
-      await db.prepare('DELETE FROM integration_oauth_states WHERE expires_at<now()').run();
-      await db.prepare("DELETE FROM integration_workers WHERE heartbeat_at<now()-interval '1 day'").run();
-      await db.prepare('DELETE FROM integration_executions WHERE created_at<?').run(cutoff);
-      await db.prepare("UPDATE integration_webhook_events SET event='{\"processingStatus\":\"expired\"}'::jsonb WHERE received_at<? AND event->>'processingStatus'='processed'").run(cutoff);
-      await db.prepare("DELETE FROM integration_jobs WHERE status IN ('succeeded','cancelled') AND finished_at<?").run(cutoff);
+      await tableRepository(db, 'integration_oauth_states').delete(sqlText`expires_at<now()`);
+      await tableRepository(db, 'integration_workers').delete(sqlText`heartbeat_at<now()-interval '1 day'`);
+      await tableRepository(db, 'integration_executions').delete(sqlText`created_at<${cutoff}`);
+      await tableRepository(db, 'integration_webhook_events').update([sqlText`received_at<${cutoff}`, sqlText`event->>'processingStatus'='processed'`], { event: sqlText`'{"processingStatus":"expired"}'::jsonb` });
+      await tableRepository(db, 'integration_jobs').delete([sqlText`status IN ('succeeded','cancelled')`, sqlText`finished_at<${cutoff}`]);
       // Keep event IDs/digests to prevent replay after payload retention expires.
       // Audit and dead-letter records require an approved records-retention policy.
     }, { waitForMigration: false });
@@ -60,9 +52,8 @@ export class HubRepository {
   }
   async enqueue(db, installation, operation, key, actor) {
     if (typeof key !== 'string' || !/^[\w.:-]{8,160}$/.test(key)) throw new HubError('idempotency_key_required', 400);
-    const row = await db.prepare(`INSERT INTO integration_jobs(id,installation_id,operation,idempotency_key,revision,created_by)
-      VALUES (?,?,?,?,?,?) ON CONFLICT(installation_id,idempotency_key) DO NOTHING RETURNING id,status`).get(crypto.randomUUID(), installation.id, operation, key, installation.revision, actor);
-    return row || db.prepare('SELECT id,status FROM integration_jobs WHERE installation_id=? AND idempotency_key=?').get(installation.id, key);
+    const row = (await tableRepository(db, 'integration_jobs').insert({ id: crypto.randomUUID(), installation_id: installation.id, operation, idempotency_key: key, revision: installation.revision, created_by: actor }, { conflict: ['installation_id', 'idempotency_key'], returning: ['id', 'status'] }))[0];
+    return row || tableRepository(db, 'integration_jobs').findOne({ select: ['id', 'status'], where: { installation_id: installation.id, idempotency_key: key } });
   }
   async claim(workerId) {
     if(!await recoveryJobsAllowed())return null;
@@ -80,7 +71,7 @@ export class HubRepository {
       await tableRepository(db, 'integration_jobs').findOne({ select: ['id'], where: { id: job.id }, lock: true });
       if (job.attempts >= 4) { await tableRepository(db, 'integration_jobs').update({ id: job.id }, { status: 'dead', error_code: 'worker_recovery_exhausted', finished_at: sqlNow }); await tableRepository(db, 'integration_installations').update({ id: job.installation_id }, { status: 'failed' }); return null; }
       const token = crypto.randomUUID();
-      await db.prepare("UPDATE integration_jobs SET status='running',attempts=attempts+1,lease_token=?,lease_until=now()+interval '60 seconds' WHERE id=?").run(token, job.id);
+      await tableRepository(db, 'integration_jobs').update({ id: job.id }, { status: 'running', attempts: sqlIncrement(1), lease_token: token, lease_until: sqlText`now()+interval '60 seconds'` });
       return { ...job, attempts: job.attempts + 1, lease_token: token };
     }, { waitForMigration: false });
   }

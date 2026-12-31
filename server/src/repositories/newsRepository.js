@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isGcp, id, slugify, now } from './postgresCompatibility.js';
 import { getCategories } from './categoryRepository.js';
@@ -64,7 +64,7 @@ export async function getNewsArticles() {
   let rows;
   if (isGcp()) {
     const pool = await getCmsPool();
-    [rows] = await pool.execute('SELECT * FROM news');
+    rows = await tableRepository(pool, 'news').find({ select: '*' });
   } else {
     const db = await getLocalDb();
     rows = db.news;
@@ -199,7 +199,7 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null, 
     };
     if (important) {
       await withNewsTransaction(async (connection) => {
-        await connection.execute('UPDATE news SET is_important=FALSE WHERE is_important=TRUE AND id<>?', [articleId]);
+        await tableRepository(connection, 'news').update([{ is_important: true }, sqlText`id<>${articleId}`], { is_important: false });
         await update(connection);
       });
     } else await withNewsTransaction(async (connection) => update(connection));

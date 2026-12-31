@@ -1,4 +1,4 @@
-import { sqlIncrement, tableRepository } from '../database/tableRepository.js'
+import { sqlIncrement, sqlText, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { id, now } from './identifiers.js'
@@ -108,7 +108,7 @@ export async function recordDiagnosticError({ req, error, status, context = cont
     const db = await getPostgresRuntime('database')
     const retentionDays = Math.max(30, Math.min(3650, Number(process.env.ERROR_LOG_RETENTION_DAYS) || 90))
     const retentionCutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString()
-    await db.prepare("DELETE FROM system_error_groups WHERE state='resolved' AND last_seen < ?").run(retentionCutoff)
+    await tableRepository(db, 'system_error_groups').delete([{ state: 'resolved' }, sqlText`last_seen < ${retentionCutoff}`])
     const existing = await tableRepository(db, 'system_error_groups').findOne({ select: ['reference_id'], where: { fingerprint: values.fingerprint } })
     if (existing) {
       await tableRepository(db, 'system_error_groups').update({ fingerprint: values.fingerprint }, { last_seen: values.lastSeen, occurrence_count: sqlIncrement(1), status: values.status, internal_code: values.internalCode, technical_message: values.technicalMessage, stack_trace: values.stackTrace, upstream_dependency: values.upstreamDependency || null, request_id: values.requestId, user_id: values.userId, context_json: values.context, updated_at: values.lastSeen })

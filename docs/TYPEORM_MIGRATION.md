@@ -15,7 +15,7 @@ Vercel converts only the copy it deploys, not the repository. To save the conver
 
 The command edits code only. It never connects to the real database and never changes saved data.
 
-It moves plain one-table SELECT, INSERT, UPDATE and DELETE statements. Each one is changed only when PostgreSQL plans the old and new versions identically, in an in-memory database built from the SQL migrations. Everything else stays as it is and is counted in the output.
+It moves SELECT, INSERT, UPDATE and DELETE statements on one table. Calculated parts, such as `COALESCE(...)`, are kept word for word in `sqlText`, and values inside `${...}` are always sent as parameters. Each one is changed only when PostgreSQL plans the old and new versions identically, in an in-memory database built from the SQL migrations. Everything else stays as it is and is counted in the output.
 
 | File | Purpose |
 | --- | --- |
@@ -32,11 +32,13 @@ It moves plain one-table SELECT, INSERT, UPDATE and DELETE statements. Each one 
 - **New columns:** TypeORM names every column it reads. Apply the migration before releasing the entity change.
 - **Dates:** pass `Date` objects. TypeORM reads text without a time zone as local time.
 - **Clearing a value:** pass `null`. TypeORM ignores `undefined`.
+- **Every column:** use `select: '*'` with `tableRepository`. It keeps working while a migration that adds a column is waiting to be applied.
 - **Special SQL:** advisory locks, `SKIP LOCKED` queues and search may use `manager.query` inside `withTransaction`.
 
 ## What stays as SQL
 
-- **Joins, upserts, queues, `RETURNING` and calculated values:** move these by hand, or keep them.
-- **`SELECT *`:** kept on purpose. It keeps working while a migration that adds a column is waiting to be applied; a list of columns would fail.
+- **Several tables, SQL built at run time, and upserts with calculated values:** move these by hand, or keep them.
+- **Statements listed in `waitingForTests` in the command:** their tests compare the exact SQL text. Update the tests, remove the entry and run the command again.
+- **Statements sent through a local function that `rowFunctions` in the command does not list:** the command does not see or count them.
 - **`server/src/database`, `server/src/config` and the connection code:** they manage the schema and the connection itself.
 - **The Getafe Pass service:** it has its own connection.
