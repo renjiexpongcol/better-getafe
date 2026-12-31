@@ -1,20 +1,20 @@
 /* Consistency for inner public pages; the restored homepage retains its layout. */
 .page-shell main:not(#home) :is(.page-title,.page-header h1) { letter-spacing:-.025em; line-height:1.2; overflow-wrap:anywhere; }
 .page-shell main:not(#home) :is(.page-subtitle,.service-intro) { line-height:1.65; max-width:70ch; }
-.page-shell main:not(#home) :is(.news-controls,.events-heading,.directory-search,.ui-toolbar) { gap:16px; }
-.page-shell main:not(#home) :is(.list-state-card,.events-empty,.news-empty,.homepage-state) { border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-surface); padding:24px; color:var(--color-text-secondary); line-height:1.6; overflow-wrap:anywhere; }
-.page-shell main:not(#home) :is(.list-state-card,.events-empty,.homepage-state) :is(strong,h3) { color:var(--color-text); }
+.page-shell main:not(#home) :is(.news-controls,.directory-search,.ui-toolbar) { gap:16px; }
+.page-shell main:not(#home) :is(.list-state-card,.news-empty,.homepage-state) { border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-surface); padding:24px; color:var(--color-text-secondary); line-height:1.6; overflow-wrap:anywhere; }
+.page-shell main:not(#home) :is(.list-state-card,.homepage-state) :is(strong,h3) { color:var(--color-text); }
 .page-shell main:not(#home) :is(.pagination,.media-pagination) { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.page-shell main:not(#home) :is(.pagination,.media-pagination,.list-state-card,.events-empty,.homepage-state) button,.public-calendar-toggle { min-height:44px; min-width:44px; padding:8px 16px; border-radius:var(--radius-control); font:inherit; cursor:pointer; }
+.page-shell main:not(#home) :is(.pagination,.media-pagination,.list-state-card,.homepage-state) button { min-height:44px; min-width:44px; padding:8px 16px; border-radius:var(--radius-control); font:inherit; cursor:pointer; }
 .page-shell main:not(#home) button:disabled { cursor:not-allowed; }
 .page-shell main:not(#home) :is(.news-controls,.contact-form,.directory-search) :is(input:not([type=checkbox]):not([type=radio]),textarea,select) { min-height:44px; font-size:1rem; border-radius:var(--radius-control); }
 .page-shell main:not(#home) :is(.ui-search,.ui-loading,.ui-empty,.ui-alert) { margin-block:16px; }
 .page-shell main:not(#home) .news-controls > .ui-search { flex:1; margin:0; }
-@media(max-width:600px) { .page-shell main:not(#home) .news-controls { display:flex; flex-direction:column; align-items:stretch; }.page-shell main:not(#home) .news-controls > * { width:100%; min-width:0; }.page-shell main:not(#home) .events-heading > .ui-search { width:100%; }.page-shell main:not(#home) :is(.list-state-card,.events-empty,.homepage-state) { padding:20px 16px; } }
+@media(max-width:600px) { .page-shell main:not(#home) .news-controls { display:flex; flex-direction:column; align-items:stretch; }.page-shell main:not(#home) .news-controls > * { width:100%; min-width:0; }.page-shell main:not(#home) :is(.list-state-card,.homepage-state) { padding:20px 16px; } }
 
 /* Events page calendar shares the same control sizes and mobile rhythm. */
 .public-event-calendar { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1fr); gap: 32px; margin-block: 24px 40px; padding: 24px; border: 1px solid var(--border, #cbd8e6); border-radius: var(--radius-panel, 8px); background: var(--color-surface, #fff); }
-.public-calendar-toggle, .public-calendar-head button, .public-event-calendar button { box-sizing: border-box; min-height: 44px; border: 1px solid #9eb1c6; border-radius: var(--radius-control, 6px); background: #fff; color: #123452; padding: 8px; font: inherit; cursor: pointer; }
+.public-calendar-head button, .public-event-calendar button { box-sizing: border-box; min-height: 44px; border: 1px solid #9eb1c6; border-radius: var(--radius-control, 6px); background: #fff; color: #123452; padding: 8px; font: inherit; cursor: pointer; }
 .public-calendar-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .public-calendar-head h3 { margin: 0; }
 .public-calendar-head > div { display: flex; gap: 8px; }

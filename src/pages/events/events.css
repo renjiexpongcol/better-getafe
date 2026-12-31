@@ -1,0 +1,57 @@
+/* Events page: search band, filter chips and a photo-led card grid. */
+.page-shell .events-page { background: var(--color-surface); color: var(--color-text); }
+
+.page-shell .events-hero { background: var(--color-brand-strong); color: #fff; }
+.page-shell .events-hero .container { padding-block: 56px; }
+.page-shell .events-hero h1 { margin: 0; font-size: clamp(2.25rem, 5vw, 3.5rem); font-weight: 700; line-height: 1.1; letter-spacing: -.03em; text-wrap: balance; }
+.page-shell .events-hero p { max-width: 60ch; margin: 12px 0 0; color: #d2e7f6; font-size: 1.0625rem; line-height: 1.6; }
+.page-shell main.events-page:not(#home) .events-hero .ui-search { max-width: 720px; min-height: 56px; margin: 28px 0 0; }
+
+.page-shell .events-filters { border-bottom: 1px solid var(--color-border); background: var(--color-brand-muted); }
+.page-shell .events-filters .container { display: grid; gap: 12px; padding-block: 20px; }
+.events-filter { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; gap: 12px; }
+.events-filter-label { font-size: .9375rem; font-weight: 700; }
+.events-filter-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.page-shell .events-filter button,
+.page-shell .events-view button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 8px 18px; border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-brand-primary); box-shadow: none; font: inherit; font-size: .9375rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.page-shell .events-filter button { border-radius: 999px; }
+.page-shell :is(.events-filter, .events-view) button:hover { border-color: var(--color-brand-primary); background: var(--color-bg-subtle); }
+.page-shell :is(.events-filter, .events-view) button[aria-pressed="true"] { border-color: var(--color-brand-primary); background: var(--color-brand-primary); color: var(--color-on-brand); }
+
+.page-shell .events-content { padding-block: 28px 72px; }
+.events-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 44px; }
+.events-count { margin: 0; color: var(--color-text-secondary); font-weight: 600; }
+.page-shell .events-clear { min-height: 44px; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--color-brand-primary); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.events-view { display: flex; margin-left: auto; }
+.page-shell .events-view button:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.page-shell .events-view button:last-child { margin-left: -1px; border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+
+.page-shell .events-content .event-group-title { margin: 32px 0 20px; font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; }
+.event-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 28px; margin: 0; padding: 0; list-style: none; }
+.event-card { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.event-card-photo { overflow: hidden; border-radius: var(--radius-panel); background: var(--color-brand-muted); }
+.event-card-photo img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.event-card-body { display: grid; justify-items: start; align-content: start; gap: 8px; padding-top: 16px; }
+.event-card-body p { margin: 0; line-height: 1.5; }
+.event-card .event-card-category { padding: 2px 10px; border-radius: 4px; background: var(--color-brand-muted); color: var(--color-brand-primary); font-size: .8125rem; font-weight: 700; }
+.event-card h3 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.event-card h3 a { color: var(--color-text); text-decoration: none; }
+/* The whole card opens the event, with the title as its only link. */
+.event-card h3 a::after { position: absolute; inset: 0; border-radius: var(--radius-panel); content: ""; }
+.event-card:hover h3 a { color: var(--color-brand-primary); text-decoration: underline; text-underline-offset: 3px; }
+.event-card-date { color: var(--color-text); font-weight: 600; }
+.event-card-date span { display: block; color: var(--color-text-secondary); font-weight: 400; }
+.event-card-place { display: flex; align-items: flex-start; gap: 6px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.event-card-place svg { flex: none; margin-top: 4px; }
+.event-card-price { color: var(--color-brand-primary); font-weight: 700; }
+.event-card-excerpt { display: -webkit-box; overflow: hidden; color: var(--color-text-secondary); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
+@media (max-width: 960px) { .event-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .page-shell .events-hero .container { padding-block: 36px; }
+  .events-filter { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  /* One swipeable row keeps the first event within reach. */
+  .events-filter-options { flex-wrap: nowrap; margin-inline: -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
+  .events-filter-options button { flex: none; }
+  .event-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
