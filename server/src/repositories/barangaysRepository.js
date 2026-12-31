@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js';
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from '../services/database.js';
 import { syncContentMedia } from './contentMediaRepository.js';
@@ -55,7 +55,7 @@ export async function getBarangays(poolFactory = getCmsPool) {
 }
 export async function saveBarangays(content) {
     const pool = await getCmsPool();
-    await pool.execute('INSERT INTO site_pages (slug, content, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT (slug) DO UPDATE SET content=EXCLUDED.content, updated_at=EXCLUDED.updated_at', ['barangays', JSON.stringify(content)]);
+    await tableRepository(pool, 'site_pages').insert({ slug: 'barangays', content: JSON.stringify(content), updated_at: sqlNow }, { conflict: ['slug'], overwrite: ['content', 'updated_at'] });
     await syncContentMedia('site_page', 'barangays', {
       galleryImages: (Array.isArray(content) ? content : []).filter((item) => item?.cover_image).map((item, position) => ({ storage_path: item.cover_image, position, alt: item.cover_image_alt || '' })),
     });
@@ -73,10 +73,7 @@ async function readLockedRecords(connection) {
 }
 
 async function writeRecords(connection, records) {
-  await connection.execute(
-    'INSERT INTO site_pages (slug,content,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT (slug) DO UPDATE SET content=EXCLUDED.content,updated_at=EXCLUDED.updated_at',
-    ['barangays', JSON.stringify(records)],
-  );
+  await tableRepository(connection, 'site_pages').insert({ slug: 'barangays', content: JSON.stringify(records), updated_at: sqlNow }, { conflict: ['slug'], overwrite: ['content', 'updated_at'] });
 }
 
 export async function getAdminBarangays(poolFactory = getCmsPool) {
