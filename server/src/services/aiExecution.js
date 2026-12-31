@@ -11,6 +11,7 @@
 // the module (configuration.fallbackProvider + fallbackModel), and only after
 // a retryable provider failure (rate limit, timeout, outage). Nothing switches
 // provider silently: each attempt is recorded in usage with its provider.
+import { tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
 import { getCmsPool } from './database.js';
@@ -40,8 +41,8 @@ const asArray = value => Array.isArray(value) ? value : typeof value === 'string
 const asObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : typeof value === 'string' ? (() => { try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } })() : {};
 
 async function moduleRow(pool, moduleKey) {
-  try { const [rows] = await pool.execute('SELECT enabled, model, provider, configuration FROM ai_modules WHERE module_key = ?', [moduleKey]); return rows[0] || null; }
-  catch (error) { if (!missingRelation(error)) throw error; const [rows] = await pool.execute('SELECT enabled, model, configuration FROM ai_modules WHERE module_key = ?', [moduleKey]); return rows[0] || null; }
+  try { const rows = await tableRepository(pool, 'ai_modules').find({ select: ['enabled', 'model', 'provider', 'configuration'], where: { module_key: moduleKey } }); return rows[0] || null; }
+  catch (error) { if (!missingRelation(error)) throw error; const rows = await tableRepository(pool, 'ai_modules').find({ select: ['enabled', 'model', 'configuration'], where: { module_key: moduleKey } }); return rows[0] || null; }
 }
 
 // The AI features flag turns every module off at once, whatever AI

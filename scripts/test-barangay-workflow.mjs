@@ -12,7 +12,7 @@ function memoryPool(seed) {
     async rollback() { state.rollbacks += 1 },
     release() {},
     async execute(sql, parameters = []) {
-      if (/SELECT content FROM site_pages/i.test(sql)) return [state.content ? [{ content: state.content }] : [], []]
+      if (/SELECT .*"content" FROM "site_pages"/i.test(sql)) return [state.content ? [{ content: state.content }] : [], []]
       if (/INSERT INTO site_pages/i.test(sql)) { state.content = JSON.parse(parameters[1]); return [[], []] }
       return [[], []]
     },

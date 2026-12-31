@@ -9,7 +9,7 @@ const state = { docs: [], configuration: {}, provider: 'openai', throttled: new 
 const pool = {
   async execute(sql, params = []) {
     if (/FROM ai_settings/.test(sql)) return [[{ enabled: true, default_provider: state.provider, default_model: 'model-test', monthly_budget_usd: 0 }]]
-    if (/FROM ai_modules/.test(sql)) return [[{ enabled: true, model: 'model-test', provider: state.provider, configuration: state.configuration }]]
+    if (/FROM "ai_modules"/.test(sql)) return [[{ enabled: true, model: 'model-test', provider: state.provider, configuration: state.configuration }]]
     if (/FROM ai_providers/.test(sql)) return [['openai', 'anthropic', 'vercel_gateway'].map(key => ({ provider_key: key, enabled: true, selected_models: [], model_pricing: {} }))]
     if (/INSERT INTO ai_usage_events/.test(sql)) { state.usage.push(params); return [{}] }
     if (/FROM ai_knowledge_sources/.test(sql)) return [[]]
