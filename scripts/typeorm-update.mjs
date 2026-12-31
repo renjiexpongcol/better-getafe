@@ -23,13 +23,6 @@ const helperFile = path.join(root, 'server/src/database/tableRepository.js')
 // These manage the schema or the connection itself, so they stay on direct SQL.
 const excluded = /^server\/src\/(database\/|config\/|services\/(database|databaseConnectionTest|postgres|postgresPool|databaseReadiness)\.js$|repositories\/postgres)/
 
-// Tests compare the exact text of these statements. Update those tests first, then
-// remove the entry here and run the command again.
-const waitingForTests = {
-  'server/src/services/emergencyRoutes.js': /WHERE a\.published AND a\.archived_at IS NULL ORDER BY/,
-  'server/src/services/newsletterRoutes.js': /^\s*INSERT INTO newsletter_subscriptions/,
-}
-
 // Local functions called as name(connection, sql, values) that return the rows,
 // the first row, or the same result as connection.execute. The ones marked
 // "query" are called as name(sql, values), and "read" as name.read(sql, values).
@@ -464,7 +457,6 @@ async function convertFile(file, tables, proof, report) {
       if (found.some(other => other !== item && other.node.start > item.node.start && other.node.end < item.node.end)) throw new Unsupported('nested statement')
       const text = node => original.slice(node.start, node.end)
       if (!await proof.same(sql, query)) throw new Unsupported('different plan')
-      if (waitingForTests[file]?.test(sql)) throw new Unsupported('ready, waiting for its tests to be updated')
       const replacement = callSource(query, text(item.receiver), index => text(values[index]), use.method)
       edits.push([use.node.start, use.node.end, use.wrap ? use.wrap(replacement) : replacement])
       if (use.pattern) edits.push([use.pattern.start, use.pattern.end, text(use.target)])

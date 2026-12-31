@@ -112,11 +112,7 @@ export function createNewsletterHandlers({
       const unsubscribeHash = hashToken(unsubscribeToken);
       if (isNew) {
         const id = createId();
-        const [inserted] = await connection.execute(`INSERT INTO newsletter_subscriptions
-          (id,email,created_at,status,confirmed_at,confirmation_token_hash,confirmation_expires_at,unsubscribe_token_hash,consent_at,source)
-          VALUES(?,?,NOW(),?,?,?,CASE WHEN ? THEN NOW()+INTERVAL '24 hours' ELSE NULL END,?,?, 'website')
-          ON CONFLICT(email) DO NOTHING RETURNING *`,
-        [id, email, verificationRequired ? 'pending' : 'active', verificationRequired ? null : nowValue, confirmationHash, verificationRequired, unsubscribeHash, verificationRequired ? null : nowValue]);
+        const inserted = await tableRepository(connection, 'newsletter_subscriptions').insert({ id, email, created_at: sqlNow, status: verificationRequired ? 'pending' : 'active', confirmed_at: verificationRequired ? null : nowValue, confirmation_token_hash: confirmationHash, confirmation_expires_at: sqlText`CASE WHEN ${verificationRequired} THEN NOW()+INTERVAL '24 hours' ELSE NULL END`, unsubscribe_token_hash: unsubscribeHash, consent_at: verificationRequired ? null : nowValue, source: 'website' }, { conflict: ['email'], returning: '*' });
         if (!inserted[0]) {
           await connection.rollback();
           return publicResponse(res);

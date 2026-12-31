@@ -155,8 +155,12 @@ function makeHarness({ captchaValid = true } = {}) {
       if (/SELECT "newsletter_settings"\.\* FROM/.test(sql)) return [[{ enabled: true, require_verification: true, send_welcome: true }], {}];
       if (/SELECT .*"send_welcome" FROM "newsletter_settings"/.test(sql)) return [[{ send_welcome: true }], {}];
       if (/FROM "newsletter_subscriptions" .*"email" = \? FOR UPDATE/.test(sql)) return [[state.subscriber?.email === values[0] ? state.subscriber : null].filter(Boolean), {}];
-      if (/INSERT INTO newsletter_subscriptions/.test(sql)) {
-        const [id, email, status, confirmedAt, confirmationHash, _verification, unsubscribeHash, consentAt] = values;
+      if (/INSERT INTO "newsletter_subscriptions"/.test(sql)) {
+        assert.match(sql, /ON CONFLICT \( "email" \) DO NOTHING/);
+        const [, columns, expressions] = sql.match(/\(([^)]*)\) VALUES \((.*)\) ON CONFLICT/);
+        let index = 0;
+        const row = Object.fromEntries(columns.replaceAll('"', '').split(', ').map((column, position) => [column, expressions.split(', ')[position].includes('?') ? values[index++] : null]));
+        const { id, email, status, confirmed_at: confirmedAt, confirmation_token_hash: confirmationHash, unsubscribe_token_hash: unsubscribeHash, consent_at: consentAt } = row;
         state.subscriber = { id, email, status, confirmed_at: confirmedAt, confirmation_token_hash: confirmationHash, confirmation_expires_at: confirmationHash ? new Date(Date.now() + 86_400_000) : null, unsubscribe_token_hash: unsubscribeHash, consent_at: consentAt, unsubscribed_at: null, suppressed_at: null };
         return [[state.subscriber], {}];
       }

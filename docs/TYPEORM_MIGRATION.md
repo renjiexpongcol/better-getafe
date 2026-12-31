@@ -39,7 +39,6 @@ It moves INSERT, UPDATE and DELETE statements on one table, and SELECT statement
 
 - **SQL built at run time:** the command cannot compare it. Move it by hand when you change that code.
 - **SQL that the TypeORM query builder cannot write:** upserts with calculated values, `WITH` queries, `INSERT ... SELECT`, advisory locks and checks of the database itself.
-- **Statements listed in `waitingForTests` in the command:** their tests compare the exact SQL text. Update the tests, remove the entry and run the command again.
 - **Statements sent through a local function that `rowFunctions` in the command does not list:** the command does not see or count them.
 - **`server/src/database`, `server/src/config` and the connection code:** they manage the schema and the connection itself.
 - **The Getafe Pass service:** it has its own connection.
