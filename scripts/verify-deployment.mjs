@@ -18,6 +18,12 @@ const run = (name, args, { quiet = false } = {}) => {
 try {
   const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
   if (nodeMajor !== 24 || nodeMinor < 7) throw new Error('Deployment validation requires Node 24.7 or later within Node 24.');
+  // First, so every check below covers the converted code. If it fails, the code
+  // is unchanged and still works, so the deployment continues.
+  if (env.VERCEL) {
+    try { run('TypeORM conversion', ['scripts/typeorm-update.mjs']); }
+    catch { console.warn('[Build] TypeORM conversion failed. Deploying the code as committed.'); }
+  }
   run('application/API/SQL dependency discovery', ['scripts/discover-system.mjs']);
   run('complete schema reference and migration checksum binding', ['scripts/check-schema-manifest.mjs']);
   run('source, export, dependency, casing and ignore audit', ['scripts/audit-dependencies.mjs']);

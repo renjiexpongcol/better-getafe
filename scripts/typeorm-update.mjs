@@ -3,11 +3,12 @@
 //   npm run typeorm:check    show what would change
 //   npm run typeorm:update   make the changes
 //
+// Every Vercel build also runs it (see scripts/verify-deployment.mjs).
+//
 // A statement is changed only when PostgreSQL plans the old and new versions
 // identically in an in-memory database built from the SQL migrations. Joins,
 // queues, upserts and other special SQL are left alone and counted.
-import { execFileSync } from 'node:child_process'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse } from 'espree'
@@ -281,21 +282,24 @@ async function convertFile(file, tables, proof, report) {
     source = `${source.slice(0, at)}${statement}${!first || original[first.end - 1] === ';' ? ';' : ''}${newline}${source.slice(at)}`
   }
   parse(source, { ecmaVersion: 'latest', sourceType: 'module' })
-  if (!checkOnly) await writeFile(path.join(root, file), source)
+  report.writes.push([path.join(root, file), source])
 }
 
 const tables = await tableDefinitions()
 const definitions = tablesSource(tables)
 const outdated = (await readFile(tablesFile, 'utf8').catch(() => '')).replaceAll('\r\n', '\n') !== definitions
 if (outdated && checkOnly) { console.error('Table definitions are out of date. Run npm run typeorm:update.'); process.exit(1) }
-if (outdated) await writeFile(tablesFile, definitions)
 
-const files = execFileSync('git', ['ls-files', 'server'], { cwd: root, encoding: 'utf8' }).split('\n')
+// Read from disk, because a Vercel build has no git history.
+const files = (await readdir(path.join(root, 'server'), { recursive: true })).map(file => `server/${file.replaceAll('\\', '/')}`).sort()
+  .filter(file => !/^server\/(node_modules|data|\.cache)\//.test(file))
   .filter(file => /\.m?js$/.test(file) && !excluded.test(file))
 const proof = await planner()
-const report = { converted: [], kept: new Map() }
+const report = { converted: [], kept: new Map(), writes: outdated ? [[tablesFile, definitions]] : [] }
 for (const file of files) await convertFile(file, tables, proof, report)
 await proof.close()
+// Written last, so a failure above leaves every file as it was.
+if (!checkOnly) for (const [file, source] of report.writes) await writeFile(file, source)
 console.log(`${Object.keys(tables).length} tables defined.`)
 console.log(`${report.converted.length} statements ${checkOnly ? 'can be moved' : 'moved'} to TypeORM.`)
 if (process.argv.includes('--list')) console.log(report.converted.join('\n'))

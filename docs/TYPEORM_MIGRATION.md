@@ -9,7 +9,11 @@ npm run typeorm:check     # show what can be moved, change nothing
 npm run typeorm:update    # move it, and refresh the table definitions
 ```
 
-Run `typeorm:update` after adding a migration or new SQL, then review the changes, run the tests and commit. It edits code only. It never connects to the real database and never changes saved data.
+Every Vercel build runs `typeorm:update` first, so new code is converted without anyone running it. The build checks then run on the converted code. If the conversion itself fails, the build log says so and the code is deployed as committed.
+
+Vercel converts only the copy it deploys, not the repository. To save the conversion in the repository, run `typeorm:update`, review the changes, run the tests and commit.
+
+The command edits code only. It never connects to the real database and never changes saved data.
 
 It moves plain one-table SELECT, INSERT, UPDATE and DELETE statements. Each one is changed only when PostgreSQL plans the old and new versions identically, in an in-memory database built from the SQL migrations. Everything else stays as it is and is counted in the output.
 
