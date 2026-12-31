@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { isAiOperationEnabled } from './aiManagement.js';
@@ -63,9 +64,9 @@ async function assistantRouteReady() {
 
 export async function residentAssistantPublicConfig() {
   const pool = await getCmsPool();
-  const [globalRows] = await pool.execute('SELECT enabled, default_model FROM ai_settings WHERE id = 1');
-  const [moduleRows] = await pool.execute('SELECT enabled, model, configuration FROM ai_modules WHERE module_key = ?', ['resident_assistant']);
-  const [knowledgeRows] = await pool.execute('SELECT enabled FROM ai_modules WHERE module_key = ?', ['knowledge_base']);
+  const globalRows = await tableRepository(pool, 'ai_settings').find({ select: ['enabled', 'default_model'], where: { id: 1 } });
+  const moduleRows = await tableRepository(pool, 'ai_modules').find({ select: ['enabled', 'model', 'configuration'], where: { module_key: 'resident_assistant' } });
+  const knowledgeRows = await tableRepository(pool, 'ai_modules').find({ select: ['enabled'], where: { module_key: 'knowledge_base' } });
   const module = moduleRows[0];
   const config = publicSettings(module);
   return { ...config, enabled: Boolean(globalRows[0]?.enabled && module?.enabled && config.enabled && knowledgeRows[0]?.enabled && await assistantRouteReady()), languageCodes: [...langs] };
@@ -277,5 +278,5 @@ Conversational style, which never overrides the accuracy rules below:
 export async function recordAssistantFeedback(body) {
   if (!['helpful', 'not_helpful'].includes(body?.rating) || typeof body.requestId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.requestId)) throw Object.assign(new Error('Invalid assistant feedback.'), { status: 400 });
   const pool = await getCmsPool();
-  await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,NULL,'ai.assistant.feedback','resident_assistant',?::jsonb,'')`, [crypto.randomUUID(), JSON.stringify({ requestId: body.requestId, rating: body.rating })]);
+  await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: null, action: 'ai.assistant.feedback', module_key: 'resident_assistant', details: JSON.stringify({ requestId: body.requestId, rating: body.rating }), ip_address: '' });
 }

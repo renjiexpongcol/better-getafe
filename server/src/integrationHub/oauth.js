@@ -1,3 +1,4 @@
+import { sqlIncrement, sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { connector } from './registry.js';
 import { HubError, hash, safeRequest } from './security.js';
@@ -27,7 +28,7 @@ export class GoogleAuthorization {
       if (!installation.credential) throw new HubError('credentials_required', 409);
       await db.prepare('DELETE FROM integration_oauth_states WHERE installation_id=? OR expires_at<now()').run(id);
       await db.prepare("INSERT INTO integration_oauth_states(state_hash,installation_id,actor_id,verifier,revision,expires_at) VALUES (?,?,?,?,?,now()+interval '10 minutes')").run(hash(state), id, actor, JSON.stringify(this.vault.seal(id, { verifier: proof.verifier, redirect })), installation.revision);
-      await db.prepare("UPDATE integration_installations SET status='pending_authorization' WHERE id=?").run(id);
+      await tableRepository(db, 'integration_installations').update({ id }, { status: 'pending_authorization' });
       await this.repo.audit(db, id, actor, 'oauth.start');
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       url.search = new URLSearchParams({ client_id: installation.configuration.clientId, redirect_uri: redirect, response_type: 'code', scope: connector('google-calendar').scopes.join(' '), state, code_challenge: proof.challenge, code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent' });
@@ -47,7 +48,7 @@ export class GoogleAuthorization {
       const token = await tokenRequest({ code, client_id: installation.configuration.clientId, client_secret: credentials.clientSecret, redirect_uri: proof.redirect, grant_type: 'authorization_code', code_verifier: proof.verifier }, this.request);
       const next = { ...credentials, ...token };
       if (!next.refreshToken) throw new HubError('offline_authorization_required');
-      await db.prepare("UPDATE integration_installations SET credential=?,enabled=TRUE,status='configured',revision=revision+1,failures=0,circuit_until=NULL,updated_at=now() WHERE id=?").run(JSON.stringify(this.vault.seal(installation.id, next)), installation.id);
+      await tableRepository(db, 'integration_installations').update({ id: installation.id }, { credential: JSON.stringify(this.vault.seal(installation.id, next)), enabled: true, status: 'configured', revision: sqlIncrement(1), failures: 0, circuit_until: null, updated_at: sqlNow });
       await this.repo.audit(db, installation.id, actor, 'oauth.authorized');
     });
   }

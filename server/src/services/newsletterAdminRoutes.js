@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 
@@ -69,7 +70,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
       }
       const [after] = await connection.execute(`UPDATE newsletter_subscriptions SET status=?,unsubscribed_at=?,suppressed_at=?,suppression_reason=?
         WHERE id=? RETURNING id,email,status`, [status, status === 'unsubscribed' ? new Date() : null, status === 'suppressed' ? new Date() : null, status === 'suppressed' ? 'administrator' : null, req.params.id]);
-      await connection.execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,subscription_id,details) VALUES(?,?,?,?,?::jsonb)`, [crypto.randomUUID(), req.admin.id, 'subscriber.status_changed', req.params.id, JSON.stringify({ from: before[0].status, to: status })]);
+      await tableRepository(connection, 'newsletter_audit_log').insert({ id: crypto.randomUUID(), actor_id: req.admin.id, event: 'subscriber.status_changed', subscription_id: req.params.id, details: JSON.stringify({ from: before[0].status, to: status }) });
       if (status !== 'active') await connection.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='ADMIN_SUPPRESSED',updated_at=NOW() WHERE subscription_id=? AND status IN ('queued','failed') AND delivery_kind IN ('welcome','campaign')`, [req.params.id]);
       await connection.commit();
       res.json({ item: after[0] });
@@ -78,8 +79,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
   }));
 
   app.get('/api/admin/newsletter/subscribers/export', ...guard, handle(async (_req, res) => {
-    const [rows] = await (await getPortalPool()).execute(`SELECT email,status,created_at,confirmed_at,consent_at,unsubscribed_at,suppressed_at,source
-      FROM newsletter_subscriptions ORDER BY created_at DESC LIMIT 100000`);
+    const rows = await tableRepository(await getPortalPool(), 'newsletter_subscriptions').find({ select: ['email', 'status', 'created_at', 'confirmed_at', 'consent_at', 'unsubscribed_at', 'suppressed_at', 'source'], order: { created_at: 'DESC' }, take: 100000 });
     const cell = value => {
       const text = String(value ?? '');
       const safe = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
@@ -103,7 +103,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
 
   app.post('/api/admin/newsletter/campaigns', ...guard, handle(async (req, res) => {
     const result = await delivery.createManualCampaign(req.body || {}, req.admin.id);
-    await (await getPortalPool()).execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,campaign_id,details) VALUES(?,?,'campaign.created',?,?::jsonb)`, [crypto.randomUUID(), req.admin.id, result.id, JSON.stringify({ status: result.status })]);
+    await tableRepository(await getPortalPool(), 'newsletter_audit_log').insert({ id: crypto.randomUUID(), actor_id: req.admin.id, event: 'campaign.created', campaign_id: result.id, details: JSON.stringify({ status: result.status }) });
     if (result.status === 'queued') Promise.resolve(afterQueue()).catch(() => {});
     res.status(201).json(result);
   }));
@@ -116,8 +116,8 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
       const [rows] = await connection.execute(`UPDATE newsletter_campaigns SET status='cancelled',updated_at=NOW()
         WHERE id=? AND status IN ('draft','scheduled','queued') RETURNING id`, [req.params.id]);
       if (!rows.length) { await connection.rollback(); return res.status(409).json({ error: 'This campaign can no longer be cancelled.' }); }
-      await connection.execute(`UPDATE newsletter_deliveries SET status='suppressed',error_code='CAMPAIGN_CANCELLED',updated_at=NOW() WHERE campaign_id=? AND status='queued'`, [req.params.id]);
-      await connection.execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,campaign_id) VALUES(?,?,'campaign.cancelled',?)`, [crypto.randomUUID(), req.admin.id, req.params.id]);
+      await tableRepository(connection, 'newsletter_deliveries').update({ campaign_id: req.params.id, status: 'queued' }, { status: 'suppressed', error_code: 'CAMPAIGN_CANCELLED', updated_at: sqlNow });
+      await tableRepository(connection, 'newsletter_audit_log').insert({ id: crypto.randomUUID(), actor_id: req.admin.id, event: 'campaign.cancelled', campaign_id: req.params.id });
       await connection.commit();
       res.json({ ok: true });
     } catch (error) { await connection.rollback().catch(() => {}); throw error; }
@@ -129,8 +129,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
     if (!emailPattern.test(to) || to.length > 254) return res.status(422).json({ error: 'Enter a valid test recipient email.' });
     const message = await delivery.previewCampaign({ ...req.body, title: req.body?.title || 'Newsletter test', excerpt: req.body?.excerpt || 'This is a test preview of the Getafe newsletter email.' });
     const pool = await getPortalPool();
-    await pool.execute(`INSERT INTO newsletter_deliveries(id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body)
-      VALUES(?,'test',?,?,?,?,?)`, [crypto.randomUUID(), `test:${crypto.randomUUID()}`, to, message.subject, message.text, message.html]);
+    await tableRepository(pool, 'newsletter_deliveries').insert({ id: crypto.randomUUID(), delivery_kind: 'test', idempotency_key: `test:${crypto.randomUUID()}`, recipient_email: to, subject: message.subject, text_body: message.text, html_body: message.html });
     Promise.resolve(afterQueue()).catch(() => {});
     res.status(202).json({ ok: true, message: 'The test email has been queued.' });
   }));
@@ -141,7 +140,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
   }));
 
   app.get('/api/admin/newsletter/templates', ...guard, handle(async (_req, res) => {
-    const [items] = await (await getPortalPool()).execute('SELECT template_key,label,subject_template,heading_template,body_template,updated_at FROM newsletter_templates ORDER BY template_key');
+    const items = await tableRepository(await getPortalPool(), 'newsletter_templates').find({ select: ['template_key', 'label', 'subject_template', 'heading_template', 'body_template', 'updated_at'], order: { template_key: 'ASC' } });
     res.json({ items });
   }));
   app.put('/api/admin/newsletter/templates/:key', ...guard, handle(async (req, res) => {
@@ -150,7 +149,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
     const [rows] = await (await getPortalPool()).execute(`UPDATE newsletter_templates SET subject_template=?,heading_template=?,body_template=?,updated_by=?,updated_at=NOW()
       WHERE template_key=? RETURNING template_key,label,subject_template,heading_template,body_template,updated_at`, [subject.trim(), heading.trim(), body.trim(), req.admin.id, req.params.key]);
     if (!rows.length) return res.sendStatus(404);
-    await (await getPortalPool()).execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,details) VALUES(?,?,'template.updated',?::jsonb)`, [crypto.randomUUID(), req.admin.id, JSON.stringify({ templateKey: req.params.key })]);
+    await tableRepository(await getPortalPool(), 'newsletter_audit_log').insert({ id: crypto.randomUUID(), actor_id: req.admin.id, event: 'template.updated', details: JSON.stringify({ templateKey: req.params.key }) });
     res.json({ item: rows[0] });
   }));
 
@@ -166,7 +165,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
     const assignments = keys.map(key => `${key}=?`).join(',');
     const pool = await getPortalPool();
     const [rows] = await pool.execute(`UPDATE newsletter_settings SET ${assignments},updated_by=?,updated_at=NOW() WHERE id=TRUE RETURNING *`, [...values, req.admin.id]);
-    await pool.execute(`INSERT INTO newsletter_audit_log(id,actor_id,event,details) VALUES(?,?,'settings.updated',?::jsonb)`, [crypto.randomUUID(), req.admin.id, JSON.stringify(patch)]);
+    await tableRepository(pool, 'newsletter_audit_log').insert({ id: crypto.randomUUID(), actor_id: req.admin.id, event: 'settings.updated', details: JSON.stringify(patch) });
     res.json({ settings: rows[0] });
   }));
 
@@ -187,7 +186,7 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
     const [rows] = await pool.execute(`UPDATE newsletter_deliveries SET status='queued',attempts=0,available_at=NOW(),lease_until=NULL,error_code=NULL,updated_at=NOW()
       WHERE id=? AND status='failed' RETURNING id,campaign_id`, [req.params.id]);
     if (!rows.length) return res.status(409).json({ error: 'Only failed deliveries can be retried.' });
-    if (rows[0].campaign_id) await pool.execute(`UPDATE newsletter_campaigns SET status='queued',sent_at=NULL,updated_at=NOW() WHERE id=? AND status='failed'`, [rows[0].campaign_id]);
+    if (rows[0].campaign_id) await tableRepository(pool, 'newsletter_campaigns').update({ id: rows[0].campaign_id, status: 'failed' }, { status: 'queued', sent_at: null, updated_at: sqlNow });
     Promise.resolve(afterQueue()).catch(() => {});
     res.json({ ok: true });
   }));

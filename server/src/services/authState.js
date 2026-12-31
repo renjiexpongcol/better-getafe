@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -36,12 +37,12 @@ export function stateTransaction(key, work) {
     try {
       await connection.beginTransaction();
       await connection.execute(pool.driver === 'postgresql' ? 'INSERT INTO auth_state (state_key,value,expires_at) VALUES (?, ?, 0) ON CONFLICT (state_key) DO NOTHING' : 'INSERT IGNORE INTO auth_state (state_key,value,expires_at) VALUES (?, ?, 0)', [key, 'null']);
-      const [[row]] = await connection.execute('SELECT value,expires_at FROM auth_state WHERE state_key=? FOR UPDATE', [key]);
+      const [row] = await tableRepository(connection, 'auth_state').find({ select: ['value', 'expires_at'], where: { state_key: key }, lock: true });
       const result = await work(Number(row.expires_at) > Date.now() ? parseStateValue(row.value) : null);
       // Keep a tombstone so every replica locks the same row, including when
       // two requests race to consume a previously absent or consumed key.
-      if (result.value === null) await connection.execute('UPDATE auth_state SET value=?, expires_at=0 WHERE state_key=?', ['null', key]);
-      else await connection.execute('UPDATE auth_state SET value=?, expires_at=? WHERE state_key=?', [JSON.stringify(result.value), result.expires, key]);
+      if (result.value === null) await tableRepository(connection, 'auth_state').update({ state_key: key }, { value: 'null', expires_at: 0 });
+      else await tableRepository(connection, 'auth_state').update({ state_key: key }, { value: JSON.stringify(result.value), expires_at: result.expires });
       await connection.commit();
       // Redis is only a mirror. A stale cache can never authorize a read or
       // consume, and mirror failure cannot undo the committed transition.
@@ -74,6 +75,6 @@ export async function readState(key) {
       return entry?.expires > Date.now() ? entry.value : null;
     } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   }
-  const [[row]] = await pool.execute('SELECT value,expires_at FROM auth_state WHERE state_key=?', [key]);
+  const [row] = await tableRepository(pool, 'auth_state').find({ select: ['value', 'expires_at'], where: { state_key: key } });
   return row && Number(row.expires_at) > Date.now() ? parseStateValue(row.value) : null;
 }

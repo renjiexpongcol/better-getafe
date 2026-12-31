@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
 import { getCmsPool } from './database.js';
@@ -82,7 +83,7 @@ export async function aiOverview() {
   let recentRows;
   try { [recentRows] = await pool.execute('SELECT id, module_key, provider, status, model, duration_ms, error_code, created_at FROM ai_usage_events ORDER BY created_at DESC LIMIT 20'); }
   catch (error) { if (!missingRelation(error)) throw error; [recentRows] = await pool.execute('SELECT id, module_key, status, model, duration_ms, error_code, created_at FROM ai_usage_events ORDER BY created_at DESC LIMIT 20'); }
-  const [auditRows] = await pool.execute('SELECT id, user_id, action, module_key, details, ip_address, created_at FROM ai_audit_logs ORDER BY created_at DESC LIMIT 50');
+  const auditRows = await tableRepository(pool, 'ai_audit_logs').find({ select: ['id', 'user_id', 'action', 'module_key', 'details', 'ip_address', 'created_at'], order: { created_at: 'DESC' }, take: 50 });
   const settings = settingsRows[0] || { enabled: false, default_model: DEFAULT_OPENAI_MODEL, default_provider: 'openai', monthly_budget_usd: 0 };
   const defaultProvider = isProviderKey(settings.default_provider) ? settings.default_provider : 'openai';
   const modules = Object.fromEntries(AI_MODULE_KEYS.map(key => {
@@ -119,7 +120,7 @@ export async function updateAiSettings({ enabled, defaultModel, defaultProvider,
   const model = String(defaultModel || '').trim().slice(0, 200);
   if (!model) throw fail('A default model is required.');
   if (!Number.isFinite(monthlyBudgetUsd) || monthlyBudgetUsd < 0 || monthlyBudgetUsd > 1_000_000) throw fail('Monthly budget must be zero or a positive number.');
-  const [current] = await pool.execute('SELECT default_provider FROM ai_settings WHERE id = 1');
+  const current = await tableRepository(pool, 'ai_settings').find({ select: ['default_provider'], where: { id: 1 } });
   const provider = defaultProvider === undefined ? (current[0]?.default_provider || 'openai') : String(defaultProvider);
   if (!isProviderKey(provider)) throw fail('Choose a supported default provider.');
   if (provider !== 'openai') {
@@ -127,10 +128,7 @@ export async function updateAiSettings({ enabled, defaultModel, defaultProvider,
     const row = rows.find(item => item.provider_key === provider);
     if (!row?.enabled || !providerApiKey(provider)) throw fail(`Connect and enable ${PROVIDERS[provider].label} before making it the default provider.`);
   }
-  await pool.execute(
-    'UPDATE ai_settings SET enabled = ?, default_model = ?, default_provider = ?, monthly_budget_usd = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1',
-    [Boolean(enabled), model, provider, monthlyBudgetUsd, actor.id],
-  );
+  await tableRepository(pool, 'ai_settings').update({ id: 1 }, { enabled: Boolean(enabled), default_model: model, default_provider: provider, monthly_budget_usd: monthlyBudgetUsd, updated_by: actor.id, updated_at: sqlNow });
   await pool.execute('UPDATE ai_providers SET default_model = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE provider_key = ?', [model, actor.id, provider]).catch(error => { if (!missingRelation(error)) throw error; });
   await audit(pool, actor, 'ai.settings.update', { enabled: Boolean(enabled), defaultProvider: provider, defaultModel: model, monthlyBudgetUsd });
   await cacheService.invalidate('ai-public-config');
@@ -214,13 +212,12 @@ export async function updateProvider(providerKey, body, actor) {
   const current = rows.find(row => row.provider_key === providerKey);
   const enabled = body.enabled === undefined ? Boolean(current.enabled) : Boolean(body.enabled);
   if (enabled && !providerApiKey(providerKey)) throw fail(`Add the ${provider.label} API key before enabling it.`);
-  const [settingsRows] = await pool.execute('SELECT default_provider FROM ai_settings WHERE id = 1');
+  const settingsRows = await tableRepository(pool, 'ai_settings').find({ select: ['default_provider'], where: { id: 1 } });
   if (!enabled && settingsRows[0]?.default_provider === providerKey) throw fail('This is the default provider. Choose another default provider before disabling it.');
   const selectedModels = body.selectedModels === undefined ? current.selected_models : cleanModelList(body.selectedModels);
   const defaultModel = body.defaultModel === undefined ? current.default_model : String(body.defaultModel || '').trim().slice(0, 200) || null;
   const modelPricing = body.modelPricing === undefined ? current.model_pricing : cleanPricing(body.modelPricing);
-  await pool.execute('UPDATE ai_providers SET enabled = ?, default_model = ?, selected_models = ?::jsonb, model_pricing = ?::jsonb, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE provider_key = ?',
-    [enabled, defaultModel, JSON.stringify(selectedModels || []), JSON.stringify(modelPricing || {}), actor.id, providerKey]);
+  await tableRepository(pool, 'ai_providers').update({ provider_key: providerKey }, { enabled, default_model: defaultModel, selected_models: JSON.stringify(selectedModels || []), model_pricing: JSON.stringify(modelPricing || {}), updated_by: actor.id, updated_at: sqlNow });
   await audit(pool, actor, 'ai.provider.update', { provider: providerKey, enabled, defaultModel, selectedModels: (selectedModels || []).map(item => item.id), pricedModels: Object.keys(modelPricing || {}) });
   await cacheService.invalidate('ai-public-config');
 }
@@ -242,16 +239,16 @@ export async function disconnectProvider(providerKey, actor) {
   const provider = requireProvider(providerKey);
   const pool = await getCmsPool();
   await requireMigrated(pool);
-  const [settingsRows] = await pool.execute('SELECT default_provider FROM ai_settings WHERE id = 1');
+  const settingsRows = await tableRepository(pool, 'ai_settings').find({ select: ['default_provider'], where: { id: 1 } });
   if (settingsRows[0]?.default_provider === providerKey) throw fail('This is the default provider. Choose another default provider before disconnecting it.');
-  const [assigned] = await pool.execute('SELECT module_key FROM ai_modules WHERE provider = ? AND enabled = TRUE', [providerKey]);
+  const assigned = await tableRepository(pool, 'ai_modules').find({ select: ['module_key'], where: { provider: providerKey, enabled: true } });
   if (assigned.length) throw fail(`Reassign these enabled modules first: ${assigned.map(row => row.module_key).join(', ')}.`);
   if (keyManagedByEnvironment(providerKey)) throw fail(`${provider.label} uses the ${provider.env} environment variable. Remove it from the deployment environment to disconnect.`, 409);
   if (providerApiKey(providerKey)) {
     try { await config.update({ [provider.setting]: null }, actor); }
     catch (error) { throw fail(error.message || 'The API key could not be removed.', 409); }
   }
-  await pool.execute("UPDATE ai_providers SET enabled = FALSE, status = 'not_configured', status_detail = 'Disconnected by an administrator', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE provider_key = ?", [actor.id, providerKey]);
+  await tableRepository(pool, 'ai_providers').update({ provider_key: providerKey }, { enabled: false, status: 'not_configured', status_detail: 'Disconnected by an administrator', updated_by: actor.id, updated_at: sqlNow });
   await audit(pool, actor, 'ai.provider.disconnected', { provider: providerKey });
   await cacheService.invalidate('ai-public-config');
 }
@@ -259,7 +256,7 @@ export async function disconnectProvider(providerKey, actor) {
 export async function setDefaultProvider(providerKey, model, actor) {
   requireProvider(providerKey);
   const pool = await getCmsPool();
-  const [settingsRows] = await pool.execute('SELECT enabled, monthly_budget_usd FROM ai_settings WHERE id = 1');
+  const settingsRows = await tableRepository(pool, 'ai_settings').find({ select: ['enabled', 'monthly_budget_usd'], where: { id: 1 } });
   const { rows } = await providerRows(pool);
   const row = rows.find(item => item.provider_key === providerKey);
   const chosen = String(model || row?.default_model || '').trim();
@@ -292,7 +289,7 @@ export async function testProvider(providerKey, { model, generation = false } = 
       if (!result.modelAvailable) throw fail(`${provider.label} does not offer ${chosen} to this key.`);
     }
     if (generation) {
-      const [settingsRows] = await pool.execute('SELECT enabled FROM ai_settings WHERE id = 1');
+      const settingsRows = await tableRepository(pool, 'ai_settings').find({ select: ['enabled'], where: { id: 1 } });
       if (!aiFeaturesOn() || !settingsRows[0]?.enabled) throw fail('Enable Artificial Intelligence to run a test request. The credential check above does not use tokens.', 403);
       if (!chosen) throw fail('Choose a model for the test request.');
       const reply = await generate(providerKey, { model: chosen, input: 'Reply with the single word "Connected".', maxOutputTokens: providerKey === 'anthropic' ? 1024 : 32, timeout: 20000, maxRetries: 0 });
@@ -409,20 +406,17 @@ export async function generateCmsContent({ action, tone, facts, selectedText, ti
   };
   const generationId = crypto.randomUUID();
   await audit(pool, actor, 'ai.content.generated', { action, tone: tone || 'Formal Government', resultKind: 'cms_draft', published: false, provider: response.providerKey, model: response.model }, moduleKey);
-  await pool.execute(
-    `INSERT INTO ai_content_generations (id, user_id, action, tone, module_key, generation_status, publication_status) VALUES (?, ?, ?, ?, ?, 'generated', 'pending_review')`,
-    [generationId, actor.id, action, tone || 'Formal Government', moduleKey],
-  );
+  await tableRepository(pool, 'ai_content_generations').insert({ id: generationId, user_id: actor.id, action, tone: tone || 'Formal Government', module_key: moduleKey, generation_status: 'generated', publication_status: 'pending_review' });
   return { ...result, generationId };
 }
 
 export async function isAiOperationEnabled(moduleKey) {
   if (!aiFeaturesOn()) return false;
   const pool = await getCmsPool();
-  const [settingsRows] = await pool.execute('SELECT enabled FROM ai_settings WHERE id = 1');
+  const settingsRows = await tableRepository(pool, 'ai_settings').find({ select: ['enabled'], where: { id: 1 } });
   if (!settingsRows[0]?.enabled) return false;
   if (!moduleKey) return true;
-  const [moduleRows] = await pool.execute('SELECT enabled FROM ai_modules WHERE module_key = ?', [moduleKey]);
+  const moduleRows = await tableRepository(pool, 'ai_modules').find({ select: ['enabled'], where: { module_key: moduleKey } });
   return Boolean(moduleRows[0]?.enabled);
 }
 

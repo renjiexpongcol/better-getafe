@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { id } from '../services/identifiers.js';
 import { asIsoDate, assignmentStatus, isCurrentOfficeholder, overlaps, resolveTermDates, validAssumptionType } from '../services/officials/termResolver.js';
@@ -184,7 +185,7 @@ async function ensurePosition(pool, fallback) {
   const [existing] = await pool.execute('SELECT * FROM government_positions WHERE slug = ? LIMIT 1', [fallback.slug]);
   if (existing[0]) return existing[0];
   const position = { id: id(), name: fallback.name, slug: fallback.slug, jurisdictionType: fallback.jurisdictionType, cardinality: fallback.cardinality || 'single' };
-  await pool.execute('INSERT INTO government_positions (id,name,slug,jurisdiction_type,cardinality,created_at,updated_at) VALUES (?,?,?,?,?,?,?)', [position.id, position.name, position.slug, position.jurisdictionType, position.cardinality, new Date().toISOString(), new Date().toISOString()]);
+  await tableRepository(pool, 'government_positions').insert({ id: position.id, name: position.name, slug: position.slug, jurisdiction_type: position.jurisdictionType, cardinality: position.cardinality, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
   return { id: position.id, name: position.name, slug: position.slug, jurisdiction_type: position.jurisdictionType, cardinality: position.cardinality };
 }
 
@@ -235,9 +236,9 @@ export async function syncLegacyOfficials(legacyContent, actorId = null) {
     const personId = previous.person_id || id();
     const personName = String(entry.person.name).trim();
     if (previous.person_id) {
-      await pool.execute('UPDATE government_people SET display_name=?,normalized_name=?,biography=?,photo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?', [personName, personName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), entry.person.biography || null, entry.person.photo || null, personId]);
+      await tableRepository(pool, 'government_people').update({ id: personId }, { display_name: personName, normalized_name: personName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), biography: entry.person.biography || null, photo: entry.person.photo || null, updated_at: sqlNow });
     } else {
-      await pool.execute('INSERT INTO government_people (id,display_name,normalized_name,profile_slug,biography,photo,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)', [personId, personName, personName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), slugify(personName) || id(), entry.person.biography || null, entry.person.photo || null, new Date().toISOString(), new Date().toISOString()]);
+      await tableRepository(pool, 'government_people').insert({ id: personId, display_name: personName, normalized_name: personName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), profile_slug: slugify(personName) || id(), biography: entry.person.biography || null, photo: entry.person.photo || null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     }
     const assignmentId = previous.id || id();
     const jurisdictionType = entry.fallbackPosition.jurisdictionType;
@@ -284,7 +285,7 @@ export async function syncBarangayTerms(records, actorId = null) {
     const existing = found[0];
     await assertNoExclusiveOverlap(pool, existing, position, dates);
     if (existing) {
-      await pool.execute('UPDATE government_office_assignments SET term_start=?,term_end=?,is_manually_verified=TRUE,source_verified_at=?,source_verified_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?', [dates.termStart, dates.termEnd, new Date().toISOString(), actorId, existing.id]);
+      await tableRepository(pool, 'government_office_assignments').update({ id: existing.id }, { term_start: dates.termStart, term_end: dates.termEnd, is_manually_verified: true, source_verified_at: new Date().toISOString(), source_verified_by: actorId, updated_at: sqlNow });
     }
   }
 }
@@ -328,7 +329,7 @@ export async function findElectionMatches(assignmentId, { year, force = false } 
 }
 
 async function review(pool, assignmentId, observed) {
-  await pool.execute('INSERT INTO official_external_sync_reviews (id,assignment_id,status,observed_data,created_at) VALUES (?,?,\'pending\',?,CURRENT_TIMESTAMP)', [id(), assignmentId, JSON.stringify(observed)]);
+  await tableRepository(pool, 'official_external_sync_reviews').insert({ id: id(), assignment_id: assignmentId, status: 'pending', observed_data: JSON.stringify(observed), created_at: sqlNow });
 }
 
 export async function connectElectionRecord(assignmentId, { personId, contestId, year }, actorId) {
@@ -359,7 +360,7 @@ export async function disconnectElectionRecord(assignmentId) {
   const assignment = await fullAssignment(assignmentId);
   if (!assignment) throw new Error('Official assignment not found.');
   const pool = await getCmsPool();
-  await pool.execute(`UPDATE government_office_assignments SET source_provider=NULL,source_person_id=NULL,source_contest_id=NULL,external_match_confidence=NULL,local_match_confidence=NULL,verification_status='unlinked',election_result=NULL,election_party=NULL,election_votes=NULL,election_vote_link=NULL,source_data_vintage=NULL,source_api_version=NULL,source_last_synced_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?`, [assignment.assignment_id]);
+  await tableRepository(pool, 'government_office_assignments').update({ id: assignment.assignment_id }, { source_provider: null, source_person_id: null, source_contest_id: null, external_match_confidence: null, local_match_confidence: null, verification_status: 'unlinked', election_result: null, election_party: null, election_votes: null, election_vote_link: null, source_data_vintage: null, source_api_version: null, source_last_synced_at: null, updated_at: sqlNow });
   return getOfficeholder(assignment.assignment_id);
 }
 
@@ -370,9 +371,7 @@ export async function rejectElectionRecord(assignmentId, { personId, contestId, 
   const assignment = await fullAssignment(assignmentId);
   if (!assignment) throw new Error('Official assignment not found.');
   const pool = await getCmsPool();
-  await pool.execute(`UPDATE government_office_assignments SET source_type='mixed',source_provider='BetterGov',source_person_id=?,source_contest_id=?,external_match_confidence=?,local_match_confidence=?,verification_status='rejected',election_result=NULL,election_party=NULL,election_votes=NULL,election_vote_link=NULL,source_data_vintage=?,source_api_version=?,source_last_synced_at=CURRENT_TIMESTAMP,source_verified_at=CURRENT_TIMESTAMP,source_verified_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`, [
-    candidate.person_id, candidate.contest.id, candidate.match_confidence, candidate.local_match_confidence, candidates.meta.data_vintage, candidates.meta.api_version, actorId, assignment.assignment_id,
-  ]);
+  await tableRepository(pool, 'government_office_assignments').update({ id: assignment.assignment_id }, { source_type: 'mixed', source_provider: 'BetterGov', source_person_id: candidate.person_id, source_contest_id: candidate.contest.id, external_match_confidence: candidate.match_confidence, local_match_confidence: candidate.local_match_confidence, verification_status: 'rejected', election_result: null, election_party: null, election_votes: null, election_vote_link: null, source_data_vintage: candidates.meta.data_vintage, source_api_version: candidates.meta.api_version, source_last_synced_at: sqlNow, source_verified_at: sqlNow, source_verified_by: actorId, updated_at: sqlNow });
   return getOfficeholder(assignment.assignment_id);
 }
 
@@ -386,7 +385,7 @@ export async function refreshElectionRecord(assignmentId) {
     await review(pool, assignment.assignment_id, { reason: 'linked-winner-not-present', person_id: assignment.source_person_id, contest_id: assignment.source_contest_id, retrieved_at: new Date().toISOString() });
     return { review_required: true, official: await getOfficeholder(assignment.assignment_id) };
   }
-  await pool.execute('UPDATE government_office_assignments SET external_match_confidence=?,election_party=?,election_votes=?,election_vote_link=?,source_data_vintage=?,source_api_version=?,source_last_synced_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?', [candidate.match_confidence, candidate.party, candidate.votes, candidate.vote_link, candidates.meta.data_vintage, candidates.meta.api_version, assignment.assignment_id]);
+  await tableRepository(pool, 'government_office_assignments').update({ id: assignment.assignment_id }, { external_match_confidence: candidate.match_confidence, election_party: candidate.party, election_votes: candidate.votes, election_vote_link: candidate.vote_link, source_data_vintage: candidates.meta.data_vintage, source_api_version: candidates.meta.api_version, source_last_synced_at: sqlNow, updated_at: sqlNow });
   return { review_required: false, official: await getOfficeholder(assignment.assignment_id) };
 }
 
@@ -422,7 +421,7 @@ export async function createHistoricalOfficeAssignment(input, actorId) {
   const jurisdictionId = jurisdictionType === 'barangay' ? slugify(input?.jurisdictionId) : null;
   const assumptionType = validAssumptionType(input?.assumptionType) ? input.assumptionType : 'unknown';
   const pool = await getCmsPool();
-  const [people] = await pool.execute('SELECT id FROM government_people WHERE id=? LIMIT 1', [personId]);
+  const people = await tableRepository(pool, 'government_people').find({ select: ['id'], where: { id: personId }, take: 1 });
   const [positions] = await pool.execute('SELECT * FROM government_positions WHERE slug=? LIMIT 1', [positionSlug]);
   if (!people[0] || !positions[0] || positions[0].jurisdiction_type !== jurisdictionType) throw new Error('Choose a valid existing person and office.');
   const dates = resolveTermDates({ termStart: input.termStart, termEnd: input.termEnd, serviceStart: input.serviceStart, serviceEnd: input.serviceEnd, assumptionType, jurisdictionType, positionSlug });
@@ -430,10 +429,6 @@ export async function createHistoricalOfficeAssignment(input, actorId) {
   if (assignmentStatus({ term_start: dates.termStart, term_end: dates.termEnd, service_start: dates.serviceStart, service_end: dates.serviceEnd }) !== 'previous') throw new Error('Use this action only for a completed historical assignment.');
   const candidate = { id: id(), jurisdiction_type: jurisdictionType, jurisdiction_id: jurisdictionId };
   await assertNoExclusiveOverlap(pool, candidate, positions[0], dates);
-  await pool.execute(`INSERT INTO government_office_assignments (id,person_id,position_id,jurisdiction_type,jurisdiction_id,term_start,term_end,service_start,service_end,election_year,election_type,assumption_type,source_type,source_reference,verification_status,is_manually_verified,source_verified_at,source_verified_by,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, [
-    candidate.id, personId, positions[0].id, jurisdictionType, jurisdictionId, dates.termStart, dates.termEnd, dates.serviceStart, dates.serviceEnd,
-    Number.isInteger(Number(input.electionYear)) ? Number(input.electionYear) : null, input.electionType || null, assumptionType,
-    'cms', 'cms:historical', 'verified', true, new Date().toISOString(), actorId || null, input.notes || null,
-  ]);
+  await tableRepository(pool, 'government_office_assignments').insert({ id: candidate.id, person_id: personId, position_id: positions[0].id, jurisdiction_type: jurisdictionType, jurisdiction_id: jurisdictionId, term_start: dates.termStart, term_end: dates.termEnd, service_start: dates.serviceStart, service_end: dates.serviceEnd, election_year: Number.isInteger(Number(input.electionYear)) ? Number(input.electionYear) : null, election_type: input.electionType || null, assumption_type: assumptionType, source_type: 'cms', source_reference: 'cms:historical', verification_status: 'verified', is_manually_verified: true, source_verified_at: new Date().toISOString(), source_verified_by: actorId || null, notes: input.notes || null, created_at: sqlNow, updated_at: sqlNow });
   return getOfficeholder(candidate.id);
 }

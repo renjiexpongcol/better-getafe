@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
 import { readState, stateKey } from './authState.js';
@@ -69,7 +70,7 @@ async function emailVerificationState(userId) {
   } catch { /* A missing verification state is intentionally treated as unverified. */ }
   try {
     const db = await getPostgresRuntime('portal');
-    const profile = await db.prepare('SELECT identity_verified FROM google_profiles WHERE user_id = ?').get(userId);
+    const profile = await tableRepository(db, 'google_profiles').findOne({ select: ['identity_verified'], where: { user_id: userId } });
     return profile?.identity_verified === true || profile?.identity_verified === 1;
   } catch { return false; }
 }
@@ -78,9 +79,9 @@ export async function getNotificationPreferences(userId) {
   const db = await getPostgresRuntime('portal');
   const user = await getPortalUserById(userId);
   let row = await db.prepare('SELECT * FROM user_notification_preferences WHERE user_id = ?').get(userId);
-  const profile = await db.prepare('SELECT email_notifications, sms_notifications FROM resident_profiles WHERE user_id = ?').get(userId);
+  const profile = await tableRepository(db, 'resident_profiles').findOne({ select: ['email_notifications', 'sms_notifications'], where: { user_id: userId } });
   if (!row) {
-    const legacy = await db.prepare('SELECT email_notifications FROM resident_profiles WHERE user_id = ?').get(userId);
+    const legacy = await tableRepository(db, 'resident_profiles').findOne({ select: ['email_notifications'], where: { user_id: userId } });
     const enabled = legacy?.email_notifications === undefined ? true : booleanValue(legacy.email_notifications, true);
     const created = timestamp();
     await db.prepare('INSERT INTO user_notification_preferences (user_id,email_enabled,created_at,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO NOTHING').run(userId, enabled, created, created);
@@ -92,7 +93,7 @@ export async function getNotificationPreferences(userId) {
 export async function saveNotificationPreferences(userId, input = {}) {
   const db = await getPostgresRuntime('portal');
   const current = await db.prepare('SELECT * FROM user_notification_preferences WHERE user_id = ?').get(userId);
-  const legacy = current ? null : await db.prepare('SELECT email_notifications FROM resident_profiles WHERE user_id = ?').get(userId);
+  const legacy = current ? null : await tableRepository(db, 'resident_profiles').findOne({ select: ['email_notifications'], where: { user_id: userId } });
   const currentView = preferenceView(current || { email_enabled: legacy?.email_notifications ?? true }, null, false);
   const aliases = {
     emailEnabled: 'email_enabled', requestUpdates: 'request_updates', appointmentUpdates: 'appointment_updates',
@@ -126,7 +127,7 @@ export async function createInAppNotification({ db, userId, type, title, message
   const notificationId = id();
   await db.prepare(`INSERT INTO notifications (id,user_id,title,message,application_id,document_id,type,event_key,created_at)
     VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(notificationId, userId, title, message, applicationId, documentId, type, key, timestamp());
-  const existing = await db.prepare('SELECT id FROM notifications WHERE user_id = ? AND event_key = ?').get(userId, key);
+  const existing = await tableRepository(db, 'notifications').findOne({ select: ['id'], where: { user_id: userId, event_key: key } });
   return { id: existing?.id || notificationId, eventKey: key };
 }
 
@@ -196,14 +197,14 @@ export async function markNotificationDeliveryFailed(deliveryId, error) {
 export async function validateQueuedNotification(deliveryId) {
   if (!deliveryId) return true;
   const db = await getPostgresRuntime('portal');
-  const delivery = await db.prepare('SELECT user_id, type, deduplication_key, status FROM notification_deliveries WHERE id = ?').get(deliveryId);
+  const delivery = await tableRepository(db, 'notification_deliveries').findOne({ select: ['user_id', 'type', 'deduplication_key', 'status'], where: { id: deliveryId } });
   if (!delivery || delivery.status !== 'queued') return false;
   let preferences;
   try { preferences = await getNotificationPreferences(delivery.user_id); } catch { throw new Error('Notification recipient could not be loaded.'); }
   const category = categoryFor(delivery.type);
   const enabledKey = category === 'request' ? 'requestUpdates' : category === 'appointment' ? 'appointmentUpdates' : category === 'document' ? 'documentUpdates' : category === 'payment' ? 'paymentUpdates' : category === 'announcement' ? 'municipalAnnouncements' : category === 'event' ? 'eventUpdates' : 'accountUpdates';
   if (!preferences.email || !preferences.emailVerified || !preferences.emailEnabled || !preferences[enabledKey]) {
-    await db.prepare("UPDATE notification_deliveries SET status = 'suppressed', reason = 'user_preference', failed_at = NULL WHERE id = ? AND status = 'queued'").run(deliveryId);
+    await tableRepository(db, 'notification_deliveries').update({ id: deliveryId, status: 'queued' }, { status: 'suppressed', reason: 'user_preference', failed_at: null });
     return false;
   }
   return true;

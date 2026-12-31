@@ -1,3 +1,4 @@
+import { sqlNotNull, sqlNow, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js';
 import { HubError } from './security.js';
@@ -12,11 +13,11 @@ export class HubRepository {
   }
   async list() { return (await this.database()).prepare('SELECT id,connector_id,configuration,enabled,status,revision,last_success_at,last_health_at,credential IS NOT NULL AS credentials_configured FROM integration_installations ORDER BY created_at').all(); }
   async get(id, db) { const row = await (db || await this.database()).prepare('SELECT * FROM integration_installations WHERE id=?').get(id); if (!row) throw new HubError('installation_not_found', 404); return row; }
-  async audit(db, installationId, actor, action) { await db.prepare('INSERT INTO integration_audit(id,installation_id,actor_id,action) VALUES (?,?,?,?)').run(crypto.randomUUID(), installationId, actor, action); }
+  async audit(db, installationId, actor, action) { await tableRepository(db, 'integration_audit').insert({ id: crypto.randomUUID(), installation_id: installationId, actor_id: actor, action }); }
   async history(id) {
     const db = await this.database();
     await this.get(id, db);
-    return { jobs: await db.prepare('SELECT id,operation,status,attempts,error_code,created_at,finished_at FROM integration_jobs WHERE installation_id=? ORDER BY created_at DESC LIMIT 50').all(id), audit: await db.prepare('SELECT action,actor_id,created_at FROM integration_audit WHERE installation_id=? ORDER BY created_at DESC LIMIT 50').all(id) };
+    return { jobs: await tableRepository(db, 'integration_jobs').find({ select: ['id', 'operation', 'status', 'attempts', 'error_code', 'created_at', 'finished_at'], where: { installation_id: id }, order: { created_at: 'DESC' }, take: 50 }), audit: await tableRepository(db, 'integration_audit').find({ select: ['action', 'actor_id', 'created_at'], where: { installation_id: id }, order: { created_at: 'DESC' }, take: 50 }) };
   }
   async usage() {
     const db = await this.database();
@@ -46,14 +47,14 @@ export class HubRepository {
   }
   async rotateVault(vault) {
     return this.transaction(async db => {
-      const rows = await db.prepare('SELECT id,credential FROM integration_installations WHERE credential IS NOT NULL ORDER BY id FOR UPDATE').all();
+      const rows = await tableRepository(db, 'integration_installations').find({ select: ['id', 'credential'], where: { credential: sqlNotNull }, order: { id: 'ASC' }, lock: true });
       for (const row of rows) {
-        await db.prepare('UPDATE integration_installations SET credential=? WHERE id=?').run(JSON.stringify(vault.seal(row.id, vault.open(row.id, row.credential))), row.id);
+        await tableRepository(db, 'integration_installations').update({ id: row.id }, { credential: JSON.stringify(vault.seal(row.id, vault.open(row.id, row.credential))) });
         await this.audit(db, row.id, null, 'vault.key_rotated');
       }
       // Authorization verifier envelopes also need the previous key during rotation.
-      const states = await db.prepare('SELECT state_hash,installation_id,verifier FROM integration_oauth_states FOR UPDATE').all();
-      for (const state of states) await db.prepare('UPDATE integration_oauth_states SET verifier=? WHERE state_hash=?').run(JSON.stringify(vault.seal(state.installation_id, vault.open(state.installation_id, state.verifier))), state.state_hash);
+      const states = await tableRepository(db, 'integration_oauth_states').find({ select: ['state_hash', 'installation_id', 'verifier'], lock: true });
+      for (const state of states) await tableRepository(db, 'integration_oauth_states').update({ state_hash: state.state_hash }, { verifier: JSON.stringify(vault.seal(state.installation_id, vault.open(state.installation_id, state.verifier))) });
       return rows.length;
     });
   }
@@ -76,8 +77,8 @@ export class HubRepository {
         AND (i.circuit_until IS NULL OR i.circuit_until<=now()) AND (i.next_request_at IS NULL OR i.next_request_at<=now())
         ORDER BY j.created_at FOR UPDATE OF i SKIP LOCKED LIMIT 1`).get();
       if (!job) return null;
-      await db.prepare('SELECT id FROM integration_jobs WHERE id=? FOR UPDATE').get(job.id);
-      if (job.attempts >= 4) { await db.prepare("UPDATE integration_jobs SET status='dead',error_code='worker_recovery_exhausted',finished_at=now() WHERE id=?").run(job.id); await db.prepare("UPDATE integration_installations SET status='failed' WHERE id=?").run(job.installation_id); return null; }
+      await tableRepository(db, 'integration_jobs').findOne({ select: ['id'], where: { id: job.id }, lock: true });
+      if (job.attempts >= 4) { await tableRepository(db, 'integration_jobs').update({ id: job.id }, { status: 'dead', error_code: 'worker_recovery_exhausted', finished_at: sqlNow }); await tableRepository(db, 'integration_installations').update({ id: job.installation_id }, { status: 'failed' }); return null; }
       const token = crypto.randomUUID();
       await db.prepare("UPDATE integration_jobs SET status='running',attempts=attempts+1,lease_token=?,lease_until=now()+interval '60 seconds' WHERE id=?").run(token, job.id);
       return { ...job, attempts: job.attempts + 1, lease_token: token };

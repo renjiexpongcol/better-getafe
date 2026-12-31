@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { getPortalPool } from './database.js'
 import { hashPassword } from './passwordHashing.js'
 import { validMobile } from '../../../src/data/residentContact.js'
@@ -24,7 +25,7 @@ export async function googleOnboarding(user) {
   return { setupRequired: !google.completed || !google.password_set || !complete, googleAccount: true, passwordSet: Boolean(google.password_set), avatar_url: avatar, mobile: profile?.mobile || '', profileName: profile?.full_name || user.name, mobileVerified: Boolean(profile?.mobile_verified_at), mobileVerificationRequired }
 }
 
-export async function markGooglePasswordSet(userId) { await (await getPortalPool()).execute('UPDATE google_profiles SET password_set = TRUE, completed = FALSE WHERE user_id = ?', [userId]) }
+export async function markGooglePasswordSet(userId) { await tableRepository(await getPortalPool(), 'google_profiles').update({ user_id: userId }, { password_set: true, completed: false }) }
 export async function setGoogleInitialPassword(userId, password) {
   const validation = await validatePasswordForStorage(password, config.get('authentication.passwordMinLength'))
   if (!validation.ok) throw Object.assign(new Error(validation.error), { status: validation.status, code: 'PASSWORD_POLICY_REJECTED' })
@@ -32,18 +33,18 @@ export async function setGoogleInitialPassword(userId, password) {
   const connection = await (await getPortalPool()).getConnection()
   try {
     await connection.beginTransaction()
-    const [[profile]] = await connection.execute('SELECT password_set FROM google_profiles WHERE user_id=? FOR UPDATE', [userId])
+    const [profile] = await tableRepository(connection, 'google_profiles').find({ select: ['password_set'], where: { user_id: userId }, lock: true })
     if (!profile || profile.password_set) throw Object.assign(new Error('Initial password setup is already complete. Use Change password.'), { status:409 })
-    await connection.execute('UPDATE portal_users SET password=?,updated_at=? WHERE id=?', [encoded,new Date(),userId])
-    await connection.execute('UPDATE google_profiles SET password_set=TRUE,completed=FALSE WHERE user_id=?', [userId])
+    await tableRepository(connection, 'portal_users').update({ id: userId }, { password: encoded, updated_at: new Date() })
+    await tableRepository(connection, 'google_profiles').update({ user_id: userId }, { password_set: true, completed: false })
     await connection.commit()
   } catch (error) { await connection.rollback(); throw error }
   finally { connection.release() }
 }
-export async function markGoogleIdentityVerified(userId, method) { await (await getPortalPool()).execute('UPDATE google_profiles SET identity_verified = TRUE, verification_method = ?, completed = FALSE WHERE user_id = ?', [method, userId]) }
+export async function markGoogleIdentityVerified(userId, method) { await tableRepository(await getPortalPool(), 'google_profiles').update({ user_id: userId }, { identity_verified: true, verification_method: method, completed: false }) }
 export async function completeGoogleOnboarding(user) {
   const pool = await getPortalPool()
-  await pool.execute('UPDATE google_profiles SET completed = TRUE WHERE user_id = ?', [user.id])
-  if ((await googleOnboarding(user)).setupRequired) { await pool.execute('UPDATE google_profiles SET completed = FALSE WHERE user_id = ?', [user.id]); return false }
+  await tableRepository(pool, 'google_profiles').update({ user_id: user.id }, { completed: true })
+  if ((await googleOnboarding(user)).setupRequired) { await tableRepository(pool, 'google_profiles').update({ user_id: user.id }, { completed: false }); return false }
   return true
 }

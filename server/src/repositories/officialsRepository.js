@@ -1,8 +1,9 @@
+import { tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { syncContentMedia } from './contentMediaRepository.js';
 export async function getOfficials(poolFactory = getCmsPool) {
   const pool = await poolFactory();
-  const [rows] = await pool.execute('SELECT content FROM site_pages WHERE slug = ?', ['officials']);
+  const rows = await tableRepository(pool, 'site_pages').find({ select: ['content'], where: { slug: 'officials' } });
   if (!rows[0]) return {};
   const saved = typeof rows[0].content === 'string' ? JSON.parse(rows[0].content) : rows[0].content;
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Invalid saved officials content.');

@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { getCmsUserById } from '../repositories/cmsUserRepository.js'
 import { config } from '../config/index.js'
@@ -23,10 +24,10 @@ export async function drainStaffNotifications({enqueue=enqueueEmail,lookup=getCm
     try {
       const user=await lookup(event.user_id)
       if (!emailEnabled() || !user || !['staff','it_support','content_manager','admin','super_admin'].includes(user.role) || !user.email) {
-        await runtime.prepare("UPDATE staff_notifications SET email_status='SUPPRESSED' WHERE id=? AND attempts=?").run(event.id,event.attempts)
+        await tableRepository(runtime, 'staff_notifications').update({ id: event.id, attempts: event.attempts }, { email_status: 'SUPPRESSED' })
       } else {
         await enqueue({to:user.email,subject:event.title,text:event.message,staffNotificationId:event.id})
-        await runtime.prepare("UPDATE staff_notifications SET email_status='QUEUED' WHERE id=? AND attempts=?").run(event.id,event.attempts)
+        await tableRepository(runtime, 'staff_notifications').update({ id: event.id, attempts: event.attempts }, { email_status: 'QUEUED' })
       }
     } catch {
       console.warn(JSON.stringify({event:'staff_notification_email_deferred',notification_id:event.id,code:'DEPENDENCY_UNAVAILABLE'}))
@@ -46,10 +47,10 @@ export async function markStaffEmailDelivery(id,sent) {
 export async function validateStaffEmailDelivery(id,email) {
   if(!id)return true
   const runtime=await getPostgresRuntime('portal')
-  const event=await runtime.prepare('SELECT user_id,email_status FROM staff_notifications WHERE id=?').get(id)
+  const event=await tableRepository(runtime, 'staff_notifications').findOne({ select: ['user_id', 'email_status'], where: { id } })
   if(!event || event.email_status!=='QUEUED')return false
   const account=await getCmsUserById(event.user_id)
   const allowed=Boolean(config.get('notifications.enabled')&&config.get('notifications.emailEnabled')&&account&&['staff','it_support','content_manager','admin','super_admin'].includes(account.role)&&account.email===email)
-  if(!allowed)await runtime.prepare("UPDATE staff_notifications SET email_status='SUPPRESSED' WHERE id=? AND email_status='QUEUED'").run(id)
+  if(!allowed)await tableRepository(runtime, 'staff_notifications').update({ id, email_status: 'QUEUED' }, { email_status: 'SUPPRESSED' })
   return allowed
 }

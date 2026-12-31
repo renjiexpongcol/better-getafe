@@ -1,3 +1,4 @@
+import { sqlIncrement, tableRepository } from '../database/tableRepository.js';
 import { audit, choice, fail, fields, first, has, missing, requireSchool, rows, uuid, value } from './schoolAccess.js';
 
 const classFields = 'c.id,c.term_id,c.section_id,c.subject_id,c.schedule,c.grading_policy,t.name AS term,t.academic_year,s.name AS section,s.grade_level,b.name AS subject';
@@ -171,7 +172,7 @@ async function updateLearner(db, actor, input) {
   const updated = await first(db,'UPDATE school_learner_profiles p SET student_id=?,lrn=?,guardian=?,contact=? WHERE account_id=? AND (?::uuid IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=p.account_id AND e.status=\'enrolled\' AND s.department_id=?)) RETURNING account_id',
     [value(input.studentId,'Student ID'),lrn,value(input.guardian,'Guardian',300,false),value(input.contact,'Contact',300,false),id,...scoped(actor)]);
   if (!updated) throw missing();
-  await db.execute('UPDATE school_accounts SET full_name=? WHERE id=?',[value(input.name,'Full name'),id]);
+  await tableRepository(db, 'school_accounts').update({ id }, { full_name: value(input.name,'Full name') });
   await audit(db,actor,'learner.records.update',id);
   return { id };
 }
@@ -240,10 +241,9 @@ async function gradeCorrection(db, actor, input) {
   if (correction.requested_by === actor.id || correction.decision) throw fail(409,'Another registrar must review this pending correction.');
   const decision = choice(input.decision,['approved','rejected'],'decision');
   if (decision === 'approved') {
-    await db.execute("UPDATE school_grades SET components=?::jsonb,grade=?,version=version+1 WHERE id=?",
-      [JSON.stringify(correction.components),correction.grade,grade.id]);
+    await tableRepository(db, 'school_grades').update({ id: grade.id }, { components: JSON.stringify(correction.components), grade: correction.grade, version: sqlIncrement(1) });
   }
-  await db.execute('UPDATE school_grade_corrections SET decision=?,remarks=? WHERE id=?',[decision,value(input.remarks,'Review remarks',1000,true),correction.id]);
+  await tableRepository(db, 'school_grade_corrections').update({ id: correction.id }, { decision, remarks: value(input.remarks,'Review remarks',1000,true) });
   await audit(db,actor,'grade.correction.' + decision,correction.id);
   return { id:correction.id };
 }
@@ -322,7 +322,7 @@ async function requestWrite(db, actor, input) {
   if (!record) throw missing();
   requireSchool(actor,'requests.' + record.kind);
   const status = choice(input.status,['in_progress','completed','declined'],'request status');
-  await db.execute('UPDATE school_requests SET status=?,response=? WHERE id=?',[status,value(input.response,'Response',2000,status !== 'in_progress'),id]);
+  await tableRepository(db, 'school_requests').update({ id }, { status, response: value(input.response,'Response',2000,status !== 'in_progress') });
   await audit(db,actor,'request.' + status,id);
   return { id };
 }

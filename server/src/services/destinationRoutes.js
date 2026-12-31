@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import { listDestinations, findDestination, findDestinationById, findLegacyDestination, saveDestination, deleteDestination } from '../repositories/destinationsRepository.js';
 import { getMediaByStoragePath } from '../repositories/mediaRepository.js';
@@ -112,7 +113,7 @@ export function registerDestinationRoutes(app, { admin, permission }) {
     const before = await indexNow.snapshot(publicPages);
     if (!(await deleteDestination(req.params.id))) return res.status(404).json({ error: 'Destination not found.' });
     const pool = await getCmsPool();
-    await pool.execute('DELETE FROM content_media WHERE content_type = ? AND content_id = ?', ['destination', req.params.id]);
+    await tableRepository(pool, 'content_media').delete({ content_type: 'destination', content_id: req.params.id });
     indexNow.announce(before, publicPages, sectionPages);
     res.status(204).end();
   }));

@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 import { getPortalPool } from './database.js';
@@ -100,8 +101,7 @@ async function drainDiscordNotifications(pool, { reference, limit = 10 } = {}) {
   for (const item of claimed || []) {
     const result = await notifyDiscord({ reference: item.reference_number, category: item.category, moduleName: item.portal_module });
     if (result === 'sent') {
-      await pool.execute(`UPDATE civictech_requests SET discord_notification_status = 'sent',
-        discord_notification_sent_at = CURRENT_TIMESTAMP WHERE id = ?`, [item.id]);
+      await tableRepository(pool, 'civictech_requests').update({ id: item.id }, { discord_notification_status: 'sent', discord_notification_sent_at: sqlNow });
       sent += 1;
       continue;
     }

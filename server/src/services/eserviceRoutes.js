@@ -1,3 +1,4 @@
+import { tableRepository } from '../database/tableRepository.js';
 import express from "express";
 import crypto from "node:crypto";
 import { EserviceEngine } from "./eserviceEngine.js";
@@ -37,7 +38,7 @@ async function auditAiServicePublication(poolProvider, req, service, fallbackId 
   } else if (published) {
     [rows] = await pool.execute(`UPDATE ai_content_generations SET publication_status='published',reviewed_at=COALESCE(reviewed_at,CURRENT_TIMESTAMP),published_at=CURRENT_TIMESTAMP WHERE published_article_id=? AND publication_status<>'published' RETURNING id`, [`service:${serviceId}`])
   }
-  if (published && rows.length) await pool.execute(`INSERT INTO ai_audit_logs (id,user_id,action,module_key,details,ip_address) VALUES (?,?,'ai.content.published',NULL,?::jsonb,?)`, [crypto.randomUUID(), req.admin.id, JSON.stringify({ source: 'municipal_service', serviceId, generationId: generationId || rows[0].id }), req.ip || ''])
+  if (published && rows.length) await tableRepository(pool, 'ai_audit_logs').insert({ id: crypto.randomUUID(), user_id: req.admin.id, action: 'ai.content.published', module_key: null, details: JSON.stringify({ source: 'municipal_service', serviceId, generationId: generationId || rows[0].id }), ip_address: req.ip || '' })
 }
 
 export function installEserviceRoutes(
@@ -626,10 +627,8 @@ export function installEserviceRoutes(
       res.json({
         payment_providers:[...providers.providers.values()].filter(p=>p.online && typeof p.checkout==='function' && typeof p.verifyWebhook==='function').map(p=>({id:p.id,name:p.name || p.id})),
         departments: (
-          await (
-            await getCmsPool()
-          ).execute("SELECT id,name,published FROM departments ORDER BY name")
-        )[0],
+          await tableRepository(await getCmsPool(), 'departments').find({ select: ['id', 'name', 'published'], order: { name: 'ASC' } })
+        ),
         categories: await engine.read(
           "SELECT * FROM service_categories ORDER BY name",
         ),
@@ -764,7 +763,7 @@ export function installEserviceRoutes(
         await engine.transaction(async (db) => {
           const departmentId = text(req.body.department_id, 200);
           if (!departmentId) fail("Choose a municipal office.", 400);
-          const [departments] = await (await cmsPool()).execute("SELECT id FROM departments WHERE id=? AND published=TRUE", [departmentId]);
+          const departments = await tableRepository(await cmsPool(), 'departments').find({ select: ['id'], where: { id: departmentId, published: true } });
           if (!departments.length) fail("Choose an active municipal office.");
           await engine.syncDepartment(db, departmentId);
           const added = await db(

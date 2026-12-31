@@ -1,3 +1,4 @@
+import { sqlNow, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { googleOnboarding, completeGoogleOnboarding, validMobile, setGoogleInitialPassword, markGoogleIdentityVerified } from './googleOnboarding.js'
 import express from 'express'
@@ -70,7 +71,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     const documents = await db.prepare('SELECT id,application_id,name,verification_status,document_kind,created_at,CASE WHEN storage_path IS NOT NULL AND storage_path != \'\' THEN 1 ELSE 0 END AS downloadable FROM application_documents WHERE user_id = ? ORDER BY created_at DESC').all(userId)
     const payments = await db.prepare('SELECT p.*, a.service_name FROM payments p LEFT JOIN applications a ON a.id = p.application_id AND a.user_id = p.user_id WHERE p.user_id = ? ORDER BY p.created_at DESC').all(userId)
     const settlements = await db.prepare('SELECT * FROM settlement_requests WHERE user_id = ? ORDER BY created_at DESC').all(userId)
-    const privacyRequests = await db.prepare('SELECT id,request_type,scope,status,created_at,updated_at,review_note FROM privacy_requests WHERE user_id = ? ORDER BY created_at DESC').all(userId)
+    const privacyRequests = await tableRepository(db, 'privacy_requests').find({ select: ['id', 'request_type', 'scope', 'status', 'created_at', 'updated_at', 'review_note'], where: { user_id: userId }, order: { created_at: 'DESC' } })
     const appointments = await db.prepare('SELECT * FROM appointments WHERE user_id = ? ORDER BY appointment_at').all(userId)
     const notifications = await db.prepare('SELECT * FROM notifications WHERE user_id = ? AND archived_at IS NULL ORDER BY created_at DESC').all(userId)
     const profile = await usableProfile(db, await db.prepare('SELECT * FROM resident_profiles WHERE user_id = ?').get(userId)) || { full_name: req.resident.name }
@@ -118,14 +119,14 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     sms: Boolean(config.get('authentication.mobileVerificationEnabled') && smsConfigured()),
   })
   const markMobileVerified = async (userId, mobile) => {
-    const result = await (await database()).prepare('UPDATE resident_profiles SET mobile_verified_at = CURRENT_TIMESTAMP WHERE user_id = ? AND mobile = ?').run(userId, mobile)
+    const result = await tableRepository(await database(), 'resident_profiles').update({ user_id: userId, mobile }, { mobile_verified_at: sqlNow })
     return result.changes === 1
   }
   app.post('/api/citizen/mobile-verification/request', resident, async (req, res) => {
     const options = mobileVerificationOptions()
     if (!options.mobileVerificationEnabled) return res.status(403).json({ error: 'Mobile verification is currently disabled.' })
     if (!options.sms) return res.status(503).json({ error: 'SMS verification is not configured. Contact the municipal support team.' })
-    const profile = await (await database()).prepare('SELECT mobile, mobile_verified_at FROM resident_profiles WHERE user_id = ?').get(req.resident.id)
+    const profile = await tableRepository(await database(), 'resident_profiles').findOne({ select: ['mobile', 'mobile_verified_at'], where: { user_id: req.resident.id } })
     if (!validMobile(profile?.mobile)) return res.status(422).json({ error: 'Save a valid mobile number before requesting a code.', field: 'mobile' })
     if (profile.mobile_verified_at) return res.json({ verified: true })
     const throttle = await actionThrottle('mobile-verification-send', req.resident.id, 3, 15 * 60 * 1000)
@@ -242,7 +243,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   app.post('/api/citizen/onboarding/verification/request', resident, async (req, res) => {
     if (!(await googleOnboarding(req.resident)).googleAccount) return res.status(403).json({ error: 'This setup is only available to Google accounts.' })
     const method = req.body?.method === 'sms' ? 'sms' : 'email'
-    const db = await database(), profile = await db.prepare('SELECT mobile FROM resident_profiles WHERE user_id = ?').get(req.resident.id)
+    const db = await database(), profile = await tableRepository(db, 'resident_profiles').findOne({ select: ['mobile'], where: { user_id: req.resident.id } })
     if (method === 'sms' && (!smsConfigured() || !validMobile(profile?.mobile))) return res.status(422).json({ error: smsConfigured() ? 'Save a valid mobile number before requesting an SMS code.' : 'SMS verification is not configured. Choose email verification.' })
     const throttle = await actionThrottle('onboarding-code', req.resident.id, 5, 15 * 60 * 1000)
     if (!throttle.allowed) { res.set('Retry-After', String(throttle.retryAfter)); return res.status(429).json({ error: 'Too many verification requests. Try again later.', retryAfter: throttle.retryAfter }) }
@@ -264,7 +265,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     const bytes = req.body, type = req.get('content-type')?.split(';')[0].trim().toLowerCase()
     const signatures = { 'image/jpeg': value => value.toString('hex', 0, 3) === 'ffd8ff', 'image/png': value => value.toString('hex', 0, 8) === '89504e470d0a1a0a', 'image/webp': value => value.toString('ascii', 0, 4) === 'RIFF' && value.toString('ascii', 8, 12) === 'WEBP' }
     if (!Buffer.isBuffer(bytes) || !bytes.length || !signatures[type]?.(bytes)) return res.status(422).json({ error: 'Upload a valid JPEG, PNG or WebP profile photo, up to 5 MB.' })
-    const db = await database(), previous = (await db.prepare('SELECT avatar_storage_path FROM resident_profiles WHERE user_id = ?').get(req.resident.id))?.avatar_storage_path || null
+    const db = await database(), previous = (await tableRepository(db, 'resident_profiles').findOne({ select: ['avatar_storage_path'], where: { user_id: req.resident.id } }))?.avatar_storage_path || null
     const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[type], uploadId = id(), key = `profiles/${req.resident.id}/${uploadId}.${extension}`
     await writeCitizenFile(key, bytes, type)
     try {
@@ -279,7 +280,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   })
   const citizenAvatarFailures = new Map()
   app.get('/api/citizen/profile/avatar', resident, async (req, res) => {
-    const db = await database(), profile = await db.prepare('SELECT avatar_storage_path FROM resident_profiles WHERE user_id = ?').get(req.resident.id)
+    const db = await database(), profile = await tableRepository(db, 'resident_profiles').findOne({ select: ['avatar_storage_path'], where: { user_id: req.resident.id } })
     if (!profile?.avatar_storage_path) {
       res.set('Cache-Control', 'private, max-age=60')
       return res.sendStatus(404)
@@ -355,7 +356,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
   }
 
   app.get('/api/citizen/weather', citizenFetchOnly, resident, async (req, res) => {
-    const db = await database(), profile = await db.prepare('SELECT barangay FROM resident_profiles WHERE user_id = ?').get(req.resident.id)
+    const db = await database(), profile = await tableRepository(db, 'resident_profiles').findOne({ select: ['barangay'], where: { user_id: req.resident.id } })
     const barangays = await getBarangays()
     const selected = barangays.find(item => item.name.toLowerCase() === String(profile?.barangay || '').trim().toLowerCase())
     if (!selected?.coords) return res.status(404).json({ error: 'Add your barangay to your profile to see local weather.' })
@@ -402,9 +403,9 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     if (attachmentBytes) await writeCitizenFile(attachmentPath, attachmentBytes, attachment.type)
     await db.exec('BEGIN')
     try {
-      await db.prepare('INSERT INTO applications (id,user_id,reference_number,service_name,status,payment_status,submitted_at,last_updated,details,department_id) VALUES (?,?,?,?,?,?,?,?,?,?)').run(applicationId, req.resident.id, reference, service?.name || 'Report a Concern', 'submitted', 'not_required', created, created, JSON.stringify({ purpose: details.purpose.trim() }), routing?.department_id || null)
-      if (attachmentBytes) await db.prepare('INSERT INTO application_documents (id,application_id,user_id,name,storage_path,verification_status,document_kind,created_at) VALUES (?,?,?,?,?,?,?,?)').run(attachmentId, applicationId, req.resident.id, attachmentName, attachmentPath, 'pending', 'uploaded', created)
-      await db.prepare('INSERT INTO application_status_history (id,application_id,status,note,created_at) VALUES (?,?,?,?,?)').run(id(), applicationId, 'submitted', 'Application submitted by resident.', created)
+      await tableRepository(db, 'applications').insert({ id: applicationId, user_id: req.resident.id, reference_number: reference, service_name: service?.name || 'Report a Concern', status: 'submitted', payment_status: 'not_required', submitted_at: created, last_updated: created, details: JSON.stringify({ purpose: details.purpose.trim() }), department_id: routing?.department_id || null })
+      if (attachmentBytes) await tableRepository(db, 'application_documents').insert({ id: attachmentId, application_id: applicationId, user_id: req.resident.id, name: attachmentName, storage_path: attachmentPath, verification_status: 'pending', document_kind: 'uploaded', created_at: created })
+      await tableRepository(db, 'application_status_history').insert({ id: id(), application_id: applicationId, status: 'submitted', note: 'Application submitted by resident.', created_at: created })
       await notify(db, req.resident.id, 'Application submitted', `${service?.name || 'Your concern'} has been submitted. Reference: ${reference}.`, applicationId, null, { type: 'request.created', eventKey: notificationEventKey('request.created', { applicationId }) })
       await db.exec('COMMIT')
     } catch (error) { await db.exec('ROLLBACK'); if (attachmentPath) await deleteCitizenFile(attachmentPath).catch(() => {}); throw error }
@@ -459,7 +460,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
         }
         created = existing.created_at
       } else {
-        await db.prepare('INSERT INTO settlement_requests (id,user_id,category,reference_number,amount,payment_method,status,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(settlementId, req.resident.id, category, referenceNumber, amount.toFixed(2), paymentMethod, 'for_verification', notes, created)
+        await tableRepository(db, 'settlement_requests').insert({ id: settlementId, user_id: req.resident.id, category, reference_number: referenceNumber, amount: amount.toFixed(2), payment_method: paymentMethod, status: 'for_verification', notes, created_at: created })
         inserted = true
       }
       await db.exec('COMMIT')
@@ -483,8 +484,8 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     const db = await database(), requestId = id(), created = now(), reference = `PRIV-${new Date().getFullYear()}-${requestId.slice(0, 8).toUpperCase()}`
     await db.exec('BEGIN')
     try {
-      await db.prepare('INSERT INTO privacy_requests (id,user_id,request_type,scope,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(requestId, req.resident.id, 'Data deletion', scope, 'submitted', created, created)
-      await db.prepare('INSERT INTO privacy_request_events (id,request_id,actor_id,actor_type,event,note,created_at) VALUES (?,?,?,?,?,?,?)').run(id(), requestId, req.resident.id, 'resident', 'submitted', 'Request received. Official records remain protected by applicable retention requirements.', created)
+      await tableRepository(db, 'privacy_requests').insert({ id: requestId, user_id: req.resident.id, request_type: 'Data deletion', scope, status: 'submitted', created_at: created, updated_at: created })
+      await tableRepository(db, 'privacy_request_events').insert({ id: id(), request_id: requestId, actor_id: req.resident.id, actor_type: 'resident', event: 'submitted', note: 'Request received. Official records remain protected by applicable retention requirements.', created_at: created })
       await notify(db, req.resident.id, 'Privacy request submitted', `Your data privacy request ${reference} was received and is now Submitted.`, null, null, { type: 'account.update', eventKey: notificationEventKey('account.update', { eventId: requestId }) })
       await db.exec('COMMIT')
     } catch (error) { await db.exec('ROLLBACK'); throw error }
@@ -539,9 +540,9 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       await db.prepare('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))').get(...appointmentSlotLockValues(date))
       const availability = await appointmentAvailability(db, service.id), day = availability.dates.find(item => item.date === dayKey(date)), time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date)
       if (!day?.slots.some(slot => slot.time === time)) { await db.exec('ROLLBACK'); return res.status(409).json({ error: 'That slot is no longer available. Please select another time.' }) }
-      integration = await db.prepare('SELECT notification_email,portal_url FROM barangay_appointment_integrations WHERE barangay_id = ?').get(barangay.id) || {}
+      integration = await tableRepository(db, 'barangay_appointment_integrations').findOne({ select: ['notification_email', 'portal_url'], where: { barangay_id: barangay.id } }) || {}
       reference = `GTF-APT-${appointmentId.slice(0, 8).toUpperCase()}`
-      await db.prepare('INSERT INTO appointments (id,user_id,department,service,service_id,appointment_at,reason,contact_number,barangay,barangay_portal_url,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(appointmentId, req.resident.id, service.department_name || '', service.name, service.id, date.toISOString(), String(req.body?.reason || '').slice(0, 1000), contact, barangay.name, integration.portal_url || null, 'requested', now())
+      await tableRepository(db, 'appointments').insert({ id: appointmentId, user_id: req.resident.id, department: service.department_name || '', service: service.name, service_id: service.id, appointment_at: date.toISOString(), reason: String(req.body?.reason || '').slice(0, 1000), contact_number: contact, barangay: barangay.name, barangay_portal_url: integration.portal_url || null, status: 'requested', created_at: now() })
       await db.exec('COMMIT')
     } catch (error) { await db.exec('ROLLBACK'); throw error }
     try {

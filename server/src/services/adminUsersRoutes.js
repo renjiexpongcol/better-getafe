@@ -1,3 +1,4 @@
+import { sqlNull, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 import { provisionEmployee, getEmployeeProfile, updateEmployeePersonnel, getEmployeeFieldOptions } from './employeeProvisioning.js';
@@ -61,7 +62,7 @@ export function installAdminUsersRoutes(app, admin) {
     const connection = await (await getCmsPool()).getConnection();
     try {
       await connection.beginTransaction();
-      const [[target]] = await connection.execute('SELECT id,role,mfa_enabled,mfa_secret_encrypted,mfa_verified_at FROM users WHERE id=? FOR UPDATE', [req.params.id]);
+      const [target] = await tableRepository(connection, 'users').find({ select: ['id', 'role', 'mfa_enabled', 'mfa_secret_encrypted', 'mfa_verified_at'], where: { id: req.params.id }, lock: true });
       if (!target || !['admin','super_admin','staff','it_support','content_manager'].includes(target.role)) {
         await connection.rollback();
         return res.status(404).json({ error: 'Employee account not found.' });
@@ -74,11 +75,8 @@ export function installAdminUsersRoutes(app, admin) {
         return res.json({ enabled, enrolled, changed: false });
       }
       const changedAt = new Date();
-      await connection.execute('UPDATE users SET mfa_enabled=?,updated_at=? WHERE id=?', [enabled, changedAt, target.id]);
-      await connection.execute('INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,previous_value,new_value,correlation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [
-        crypto.randomUUID(), req.admin.id, enabled ? 'EMPLOYEE_MFA_ENABLED' : 'EMPLOYEE_MFA_DISABLED', 'user', target.id,
-        JSON.stringify({ mfa_enabled: previous }), JSON.stringify({ mfa_enabled: enabled, enrollment_preserved: enrolled }), crypto.randomUUID(), changedAt,
-      ]);
+      await tableRepository(connection, 'users').update({ id: target.id }, { mfa_enabled: enabled, updated_at: changedAt });
+      await tableRepository(connection, 'auth_audit_logs').insert({ id: crypto.randomUUID(), actor_id: req.admin.id, action: enabled ? 'EMPLOYEE_MFA_ENABLED' : 'EMPLOYEE_MFA_DISABLED', target_type: 'user', target_id: target.id, previous_value: JSON.stringify({ mfa_enabled: previous }), new_value: JSON.stringify({ mfa_enabled: enabled, enrollment_preserved: enrolled }), correlation_id: crypto.randomUUID(), created_at: changedAt });
       await connection.commit();
       res.json({ enabled, enrolled, changed: true });
     } catch (error) {
@@ -118,9 +116,9 @@ export function installAdminUsersRoutes(app, admin) {
         const access = await effectiveAccessFor(req.admin);
         grantablePermissions = access.permissions.filter(permission => permission.allowed).map(permission => permission.id);
         for (const groupId of new Set(groupIds)) {
-          const group = await db.prepare('SELECT id FROM auth_groups WHERE id=? AND enabled=TRUE AND archived_at IS NULL').get(groupId);
+          const group = await tableRepository(db, 'auth_groups').findOne({ select: ['id'], where: { id: groupId, enabled: true, archived_at: sqlNull } });
           if (!group) return res.status(422).json({ error:'Selected permission group is unavailable.' });
-          const grants = await db.prepare('SELECT permission_id FROM auth_group_permissions WHERE group_id=?').all(groupId);
+          const grants = await tableRepository(db, 'auth_group_permissions').find({ select: ['permission_id'], where: { group_id: groupId } });
           if (grants.some(grant => !access.permissions.some(permission => permission.id === grant.permission_id && permission.allowed))) return res.status(403).json({ error:'You cannot grant permissions you do not hold.' });
         }
       }
