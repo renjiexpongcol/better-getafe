@@ -7,21 +7,74 @@ html:not([data-high-contrast="true"], .high-contrast) h1:has(> .new-year-title.i
 .new-year-o { position: relative; left: .03em; display: inline-block; width: .58em; height: .58em; margin: 0 -1em; vertical-align: -.02em; }
 .new-year-hat { position: absolute; top: -.13em; left: 50%; width: .36em; height: .4em; transform: translateX(-42%) rotate(10deg); }
 .new-year-star { position: absolute; top: .08em; right: -.1em; width: .26em; height: .26em; }
+.new-year-rocket { position: relative; display: inline-block; width: .27em; height: .76em; margin: 0 -1em; left: .02em; vertical-align: -.01em; }
+.new-year-flame { opacity: 0; }
+/* The tarsier is cut off at the top of its letter, so it looks out from behind it. */
+.new-year-peek { position: absolute; bottom: 65%; left: 50%; width: .56em; height: .46em; margin-left: -.28em; overflow: hidden; }
+.new-year-peek svg { position: absolute; bottom: -.04em; left: 0; width: 100%; height: auto; }
+.new-year-horn { position: absolute; top: 58%; left: 88%; width: .55em; height: .22em; }
 
-/* Moves only while the celebration plays, so the stop button, the motion settings and
-   scrolling away stop it too. SeasonalCampaign.jsx sets these classes. */
-.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) .new-year-letter { animation: new-year-hop 5s ease-in-out var(--delay) infinite; }
-.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) :is(.new-year-hour, .new-year-minute) { transform-origin: 20px 20px; animation: new-year-turn 5s ease-in-out infinite; }
-.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) .new-year-hour { animation-name: new-year-turn-hour; }
-.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) .new-year-star { animation: new-year-twinkle 2.5s ease-in-out infinite; }
-@keyframes new-year-hop {
-  0%, 16%, 100% { transform: none; }
-  6% { transform: translateY(-.13em) rotate(-4deg); }
-  12% { transform: translateY(.02em) rotate(2deg); }
+/* One 8 second story: the clock reaches midnight, then everything celebrates. It
+   stops with the motion settings and pauses when scrolled off the screen. */
+.is-moving .new-year-minute { transform-origin: 20px 20px; animation: new-year-minute 8s ease-in-out infinite; }
+.is-moving .new-year-hour { transform-origin: 20px 20px; animation: new-year-hour 8s ease-in-out infinite; }
+.is-moving .new-year-clock { animation: new-year-ring 8s ease-in-out infinite; }
+.is-moving .new-year-rocket { animation: new-year-launch 8s ease-in-out infinite; }
+.is-moving .new-year-flame { animation: new-year-flame 8s ease-in-out infinite; }
+.is-moving .new-year-hat { transform-origin: 50% 90%; animation: new-year-hat 8s ease-in-out infinite; }
+.is-moving .new-year-horn-paper { transform-origin: 10px 12px; animation: new-year-blow 8s ease-in-out infinite; }
+.is-moving .new-year-fruit { transform-origin: 50% 100%; animation: new-year-bounce 8s ease-in-out infinite; }
+.is-moving .new-year-leaf { transform-origin: 20px 7px; animation: new-year-leaf 2s ease-in-out infinite; }
+.is-moving .new-year-peek svg { animation: new-year-peek 8s ease-in-out infinite; }
+.is-moving .new-year-eyes { transform-origin: 30px 25px; animation: new-year-blink 8s ease-in-out infinite; }
+.is-moving .new-year-star { animation: new-year-twinkle 2.5s ease-in-out infinite; }
+.new-year-title.is-paused * { animation-play-state: paused !important; }
+
+@keyframes new-year-minute { 0% { transform: rotate(-720deg); } 36%, 100% { transform: rotate(0deg); } }
+@keyframes new-year-hour { 0% { transform: rotate(-60deg); } 36%, 100% { transform: rotate(0deg); } }
+@keyframes new-year-ring {
+  0%, 36%, 52%, 100% { transform: none; }
+  38%, 42%, 46% { transform: rotate(-13deg) scale(1.1); }
+  40%, 44%, 48% { transform: rotate(13deg) scale(1.1); }
 }
-/* The hands reach twelve together. */
-@keyframes new-year-turn { 0% { transform: rotate(-720deg); } 80%, 100% { transform: rotate(0deg); } }
-@keyframes new-year-turn-hour { 0% { transform: rotate(-60deg); } 80%, 100% { transform: rotate(0deg); } }
+/* The rocket fades before it reaches the line above, and is soon back as the "l". */
+@keyframes new-year-launch {
+  0%, 36% { opacity: 1; transform: none; }
+  38% { transform: translateY(.04em) scaleY(.93); }
+  42% { opacity: 1; }
+  46% { opacity: 0; transform: translateY(-.6em); }
+  47% { opacity: 0; transform: translateY(.25em); }
+  53%, 100% { opacity: 1; transform: none; }
+}
+@keyframes new-year-flame { 0%, 36% { opacity: 0; } 38%, 44% { opacity: 1; } 46%, 100% { opacity: 0; } }
+@keyframes new-year-hat {
+  0%, 42%, 64%, 100% { transform: translateX(-42%) rotate(10deg); }
+  50% { transform: translate(-42%, -.32em) rotate(-22deg); }
+  57% { transform: translateX(-42%) rotate(14deg) scaleY(.86); }
+  60% { transform: translate(-42%, -.05em) rotate(8deg); }
+}
+@keyframes new-year-blow {
+  0%, 42%, 72%, 100% { transform: scaleX(.2); }
+  47%, 53% { transform: scaleX(1); }
+  57% { transform: scaleX(.3); }
+  62%, 68% { transform: scaleX(1.05); }
+}
+@keyframes new-year-bounce {
+  0%, 48%, 80%, 100% { transform: none; }
+  50% { transform: scale(1.1, .84); }
+  56% { transform: translateY(-.34em) rotate(14deg); }
+  62% { transform: scale(1.12, .84); }
+  68% { transform: translateY(-.2em) rotate(-12deg); }
+  74% { transform: scale(1.08, .9); }
+}
+@keyframes new-year-leaf { 50% { transform: rotate(16deg); } }
+@keyframes new-year-peek {
+  0%, 10% { transform: none; }
+  16%, 54% { transform: translateY(105%); }
+  61% { transform: translateY(-5%); }
+  65%, 100% { transform: none; }
+}
+@keyframes new-year-blink { 0%, 3%, 7%, 72%, 76%, 86%, 90%, 100% { transform: none; } 5%, 74%, 88% { transform: scaleY(.08); } }
 @keyframes new-year-twinkle { 50% { transform: scale(1.35) rotate(45deg); } }
 
 @supports not selector(:has(*)) { .new-year-title { display: none; } }

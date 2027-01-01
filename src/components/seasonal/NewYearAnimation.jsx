@@ -1,29 +1,28 @@
 import './NewYearAnimation.css'
 
-const COLORS = ['#ffd678', '#ff8f70', '#8fd3ff', '#ffffff']
-const SPARKS = 14
+const COLORS = ['#ffd678', '#ff8f70', '#8fd3ff', '#ffffff', '#86e3b8', '#ffa9d0']
+const SPARKS = 12
 
-// Fireworks that open one after another, away from the words on the left. The
-// delays are spread over the 8 second loop in NewYearAnimation.css.
+// Small fireworks around the title, just after the clock strikes midnight. `x` and
+// `y` are percentages of the title and `delay` is seconds into the 8 second loop.
 const BURSTS = [
-  { x: 82, y: 26, size: 120, delay: 0 },
-  { x: 62, y: 20, size: 90, delay: 1.6 },
-  { x: 93, y: 40, size: 100, delay: 3.2 },
-  { x: 70, y: 34, size: 130, delay: 4.8 },
-  { x: 86, y: 18, size: 105, delay: 6.4 },
+  { x: 24, y: 12, size: 0.75, delay: 3.3 },
+  { x: 60, y: 22, size: 0.9, delay: 3.9 },
+  { x: 92, y: 12, size: 0.7, delay: 4.5 },
+  { x: 44, y: 78, size: 0.65, delay: 5.1 },
+  { x: 76, y: 82, size: 0.75, delay: 5.7 },
 ]
-const CONFETTI = Array.from({ length: 18 }, (_, index) => ({
-  left: 46 + (index * 37) % 53, delay: (index * 2.3) % 6, drift: (index % 2 ? 1 : -1) * (12 + (index * 7) % 26), color: COLORS[index % COLORS.length],
+const CONFETTI = Array.from({ length: 26 }, (_, index) => ({
+  left: (index * 37) % 100, delay: (index * 1.7) % 4, drift: (index % 2 ? 1 : -1) * (0.15 + (index * 7) % 5 / 10),
 }))
 
-// Decoration only: hidden from screen readers and never in the way of a click.
-// It repeats with CSS on the graphics card and needs no pictures or libraries.
-// SeasonalCampaign has the stop button and pauses it while it is off screen.
-export default function NewYearAnimation() {
-  return <div className="new-year-animation" aria-hidden="true">
-    {BURSTS.map((burst, index) => <div className="new-year-burst" key={index} style={{ '--x': `${burst.x}%`, '--y': `${burst.y}%`, '--size': `${burst.size}px`, '--delay': `${burst.delay}s`, '--color': COLORS[index % COLORS.length] }}>
+// Confetti and fireworks behind the title. They move with CSS on the graphics card
+// and need no pictures or libraries.
+export default function NewYearAnimation({ width, height }) {
+  return <span className="new-year-animation" style={{ width, height }}>
+    {BURSTS.map((burst, index) => <span className="new-year-burst" key={index} style={{ '--x': `${burst.x}%`, '--y': `${burst.y}%`, '--size': `${burst.size}em`, '--delay': `${burst.delay}s`, '--color': COLORS[index % COLORS.length] }}>
       {Array.from({ length: SPARKS }, (_, spark) => <i key={spark} style={{ '--angle': `${spark * 360 / SPARKS}deg` }} />)}
-    </div>)}
-    {CONFETTI.map((piece, index) => <b key={index} style={{ left: `${piece.left}%`, '--delay': `${piece.delay}s`, '--drift': `${piece.drift}px`, '--color': piece.color }} />)}
-  </div>
+    </span>)}
+    {CONFETTI.map((piece, index) => <b key={index} style={{ left: `${piece.left}%`, '--delay': `${piece.delay}s`, '--drift': `${piece.drift}em`, '--color': COLORS[index % COLORS.length] }} />)}
+  </span>
 }

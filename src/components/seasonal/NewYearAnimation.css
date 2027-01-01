@@ -1,23 +1,18 @@
-.new-year-animation { position: absolute; inset: 0; }
+/* Behind the title and the lines next to it, so every word stays readable. */
+.new-year-animation { position: absolute; z-index: -1; top: 0; left: 0; }
 .new-year-burst { position: absolute; top: var(--y); left: var(--x); }
-.new-year-burst i { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--color); opacity: 0; animation: new-year-spark 8s ease-out var(--delay) infinite both; }
-.new-year-animation > b { position: absolute; top: -14px; width: 7px; height: 11px; border-radius: 2px; background: var(--color); opacity: 0; animation: new-year-confetti 6s linear var(--delay) infinite both; }
+.new-year-burst i { position: absolute; width: .075em; height: .075em; margin: -.037em; border-radius: 50%; background: var(--color); opacity: 0; animation: new-year-spark 8s ease-out var(--delay) infinite both; }
+.new-year-animation > b { position: absolute; top: -.45em; width: .1em; height: .15em; border-radius: .02em; background: var(--color); opacity: 0; animation: new-year-confetti 4s linear var(--delay) infinite both; }
 /* Each firework takes a fifth of the loop, then waits for its next turn. Sparks fade and never blink. */
 @keyframes new-year-spark {
-  0% { opacity: 0; transform: rotate(var(--angle)) translateX(4px); }
+  0% { opacity: 0; transform: rotate(var(--angle)) translateX(.05em); }
   4% { opacity: .95; }
   12% { opacity: .8; }
   20%, 100% { opacity: 0; transform: rotate(var(--angle)) translateX(var(--size)) scale(.4); }
 }
 @keyframes new-year-confetti {
   0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
-  10% { opacity: .85; }
-  80% { opacity: .85; }
-  100% { opacity: 0; transform: translate3d(var(--drift), 440px, 0) rotate(300deg); }
+  12% { opacity: .9; }
+  80% { opacity: .9; }
+  100% { opacity: 0; transform: translate3d(var(--drift), 1.95em, 0) rotate(320deg); }
 }
-/* Phones: the sky is the strip above the shoreline, below the buttons. */
-@media (max-width: 760px) {
-  .new-year-animation { top: auto; height: 236px; }
-  .new-year-burst { transform: scale(.6); }
-}
-@media (prefers-reduced-motion: reduce) { .new-year-animation { display: none; } }
