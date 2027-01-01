@@ -7,7 +7,7 @@ export const SEASONAL_CAMPAIGNS = [
   {
     id: 'new-year-2027',
     enabled: true,
-    placement: 'home-hero',
+    placements: ['home-hero', 'assistant'],
     animation: 'new-year',
     startsOn: '2026-12-31',
     endsOn: '2027-01-02',

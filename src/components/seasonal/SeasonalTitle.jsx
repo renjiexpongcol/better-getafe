@@ -1,18 +1,13 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { useMotionAllowed } from '../../hooks/useMotion'
 import { useSeasonalCampaign } from '../../hooks/useSeasonalCampaign'
 import { loadOptionalFile } from '../../services/optionalFiles'
+import Decoration from './Decoration'
 
 // One entry for each `animation` name in src/data/seasonalCampaigns.js: a doodle
 // drawn over the page title. If a file cannot be loaded, the plain title stays.
 const doodles = {
   'new-year': lazy(() => loadOptionalFile(() => import('./NewYearTitle'))),
-}
-
-class DecorationBoundary extends Component {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? null : this.props.children }
 }
 
 // Ready once the page has loaded, is on screen, and no window covers it.
@@ -51,6 +46,6 @@ export default function SeasonalTitle({ placement, text }) {
   const onScreen = useOnScreen(source)
   return <>
     <span ref={source}>{text}</span>
-    {Doodle && ready && <DecorationBoundary key={campaign.id}><Suspense fallback={null}><Doodle source={source} text={text} moving={motion} paused={!onScreen} /></Suspense></DecorationBoundary>}
+    {Doodle && ready && <Decoration key={campaign.id}><Doodle source={source} text={text} moving={motion} paused={!onScreen} /></Decoration>}
   </>
 }

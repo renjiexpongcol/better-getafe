@@ -51,7 +51,7 @@ export function isCampaignActive(campaign, now = Date.now()) {
 
 // When campaigns overlap, the first one in the list is shown.
 export function activeCampaign(campaigns, placement, now = Date.now()) {
-  return campaigns.find(campaign => campaign?.placement === placement && isCampaignActive(campaign, now)) || null
+  return campaigns.find(campaign => Array.isArray(campaign?.placements) && campaign.placements.includes(placement) && isCampaignActive(campaign, now)) || null
 }
 
 // The next moment a campaign starts or stops, or null when nothing is planned.

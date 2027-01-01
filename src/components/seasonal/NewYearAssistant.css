@@ -1,0 +1,37 @@
+.new-year-ai svg { overflow: visible; }
+.new-year-ai-tarsier { position: relative; display: block; flex: none; width: 34px; }
+.new-year-ai-tarsier > svg { display: block; width: 100%; height: auto; }
+.new-year-ai-tarsier > .new-year-hat { position: absolute; top: -48%; left: 50%; width: 42%; transform: translateX(-38%) rotate(10deg); }
+
+/* The button: gold edge, and a tarsier in a party hat in place of the spark. */
+.resident-ai-launcher:has(.new-year-ai-launcher) { background: linear-gradient(135deg, #1d3f8f, #5b2a86 60%, #a8326e); box-shadow: 0 0 0 2px #ffd166, 0 10px 30px #2a14505c; }
+.resident-ai-launcher:has(.new-year-ai-launcher) .resident-ai-launcher-mark { overflow: visible; background: none; box-shadow: none; }
+.resident-ai-launcher:has(.new-year-ai-launcher) .resident-ai-launcher-mark > svg { display: none; }
+
+/* The window: the same colors in the header, with confetti and a hat on the seal. */
+.resident-ai-header:has(.new-year-ai-header) { background: linear-gradient(120deg, #1d3f8f, #5b2a86 65%, #a8326e); }
+.new-year-ai-header { position: absolute; z-index: -1; inset: 0; }
+.new-year-ai-header > .new-year-hat { position: absolute; z-index: 1; top: calc(50% - 36px); left: 33px; width: 19px; height: 21px; transform: rotate(14deg); }
+.new-year-ai-confetti { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.new-year-ai-confetti i { position: absolute; width: 6px; height: 9px; border-radius: 1.5px; opacity: .42; transform: rotate(var(--turn)); }
+
+.new-year-ai-greeting { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; padding: 20px 16px 14px; border-radius: 16px; background: linear-gradient(120deg, #1d3f8f, #5b2a86 65%, #a8326e); color: #fff; }
+.new-year-ai-greeting .new-year-ai-tarsier { width: 52px; }
+.resident-ai-panel .new-year-ai-greeting p { position: relative; display: grid; gap: 2px; margin: 0; color: #fff; font-size: 13px; line-height: 1.45; }
+.resident-ai-panel .new-year-ai-greeting strong { color: #ffe3a1; font-size: 17px; line-height: 1.3; }
+.new-year-ai-greeting .new-year-ai-confetti i { opacity: .3; }
+
+.new-year-ai.is-moving .new-year-ai-confetti i { animation: new-year-ai-fall 5s linear var(--delay) infinite; }
+.new-year-ai.is-moving .new-year-eyes { transform-origin: 30px 25px; animation: new-year-ai-blink 5s ease-in-out infinite; }
+.new-year-ai.is-moving .new-year-ai-tarsier { animation: new-year-ai-sway 5s ease-in-out infinite; }
+@keyframes new-year-ai-fall { 0% { opacity: 0; transform: translateY(-34px) rotate(var(--turn)); } 20%, 70% { opacity: .42; } 100% { opacity: 0; transform: translateY(44px) rotate(calc(var(--turn) + 260deg)); } }
+@keyframes new-year-ai-blink { 0%, 44%, 48%, 52%, 100% { transform: none; } 46%, 50% { transform: scaleY(.08); } }
+@keyframes new-year-ai-sway { 0%, 60%, 100% { transform: none; } 68%, 84% { transform: translateY(-3px) rotate(-7deg); } 76%, 92% { transform: translateY(0) rotate(7deg); } }
+
+@media (max-width: 600px) { .new-year-ai-header > .new-year-hat { left: 28px; top: calc(50% - 33px + (max(12px, env(safe-area-inset-top)) - 12px) / 2); } }
+@media (prefers-reduced-motion: reduce) { .new-year-ai * { animation: none !important; } }
+/* High contrast keeps the everyday assistant. */
+@media (forced-colors: active) { .new-year-ai-launcher, .new-year-ai-header, .new-year-ai-greeting { display: none; } .resident-ai-launcher:has(.new-year-ai-launcher) .resident-ai-launcher-mark > svg { display: block; } }
+html:is([data-high-contrast="true"], .high-contrast) :is(.new-year-ai-launcher, .new-year-ai-header, .new-year-ai-greeting) { display: none; }
+html:is([data-high-contrast="true"], .high-contrast) .resident-ai-launcher:has(.new-year-ai-launcher) .resident-ai-launcher-mark > svg { display: block; }
+html:is([data-high-contrast="true"], .high-contrast) :is(.resident-ai-launcher:has(.new-year-ai-launcher), .resident-ai-header:has(.new-year-ai-header)) { background: #0b2447; }
