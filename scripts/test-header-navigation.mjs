@@ -21,7 +21,9 @@ test('combines related public menus and removes repeated destinations', () => {
   assert.ok(urls('discover').includes('/discover'))
   assert.ok(urls('discover').includes('/events'))
   assert.ok(urls('municipality').includes('/accessibility'))
-  assert.ok(urls('municipality').includes('/info/history'))
+  // History is part of the About page, so an old menu entry for it is left out.
+  assert.ok(urls('municipality').includes('/info/about'))
+  assert.ok(!menus.some(menu => menu.items.some(entry => entry.url === '/info/history')))
   assert.ok(!urls('municipality').includes('/discover'))
   assert.ok(!urls('municipality').includes('/news'))
 })

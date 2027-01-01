@@ -1,76 +1,74 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
 import { createNewsletterDelivery } from '../server/src/services/newsletterDelivery.js';
 
-function harness({ subscriberActive = true, articlePublished = true } = {}) {
-  const calls = { sent: [], statuses: [] };
-  const deliveryRow = {
-    id: 'delivery-1', campaign_id: 'campaign-1', subscription_id: 'subscriber-1', delivery_kind: 'campaign',
-    idempotency_key: 'campaign:campaign-1:subscriber-1', recipient_email: 'resident@example.com',
-    subject: 'Getafe update', text_body: 'Read the Getafe update', html_body: '<p>Getafe update</p>',
-    status: 'queued', attempts: 0, campaign_type: 'announcement', source_article_id: 'article-1',
+// One queued email in an in-memory PostgreSQL database built from the migrations.
+async function harness(t, { subscriberActive = true, articlePublished = true } = {}) {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    CREATE TABLE news (id TEXT PRIMARY KEY, status TEXT, published_at TIMESTAMPTZ, send_to_newsletter BOOLEAN, content_type TEXT);
+    CREATE TABLE getafe_database_identity (id UUID, singleton BOOLEAN);
+    CREATE TABLE auth_permissions (id TEXT PRIMARY KEY, category TEXT, label TEXT, description TEXT, sensitive BOOLEAN);
+    CREATE TABLE auth_groups (id TEXT PRIMARY KEY, name TEXT, system_group BOOLEAN);
+    CREATE TABLE auth_group_permissions (group_id TEXT, permission_id TEXT, created_at TIMESTAMPTZ, created_by TEXT);
+  `);
+  for (const migration of ['032_newsletter_subscriptions', '033_newsletter_confirmation', '068_newsletter_delivery']) {
+    await db.exec(await readFile(new URL(`../database/migrations/postgresql/${migration}.sql`, import.meta.url), 'utf8'));
+  }
+  await db.query("INSERT INTO news VALUES('article-1',$1,NOW()-INTERVAL '1 hour',TRUE,'news')", [articlePublished ? 'published' : 'draft']);
+  await db.query("INSERT INTO newsletter_subscriptions(id,email,status,confirmed_at) VALUES('subscriber-1','resident@example.com',$1,NOW())", [subscriberActive ? 'active' : 'unsubscribed']);
+  await db.exec(`
+    INSERT INTO newsletter_campaigns(id,campaign_type,source_article_id,title,subject,status,fanout_complete)
+      VALUES('campaign-1','announcement','article-1','Getafe update','Getafe update','queued',TRUE);
+    INSERT INTO newsletter_deliveries(id,campaign_id,subscription_id,delivery_kind,idempotency_key,recipient_email,subject,text_body,html_body)
+      VALUES('delivery-1','campaign-1','subscriber-1','campaign','campaign:campaign-1:subscriber-1','resident@example.com','Getafe update','Read the Getafe update','<p>Getafe update</p>');
+  `);
+  const execute = async (sql, values = []) => {
+    let index = 0;
+    const result = await db.query(sql.replace(/\?/g, () => `$${++index}`), values);
+    return [result.rows, { rowCount: result.affectedRows }];
   };
-  const campaign = { status: 'queued' };
-  const portal = {
-    async execute(sql, values = []) {
-      if (/SELECT enabled,batch_size FROM newsletter_settings/.test(sql)) return [[{ enabled: true, batch_size: 20 }], {}];
-      if (/SELECT id FROM newsletter_subscriptions/.test(sql)) return [[subscriberActive ? { id: 'subscriber-1' } : null].filter(Boolean), {}];
-      if (/UPDATE newsletter_deliveries SET status='sent'/.test(sql)) { calls.statuses.push('sent'); return [[], {}]; }
-      if (/UPDATE newsletter_deliveries SET status='suppressed'/.test(sql)) { calls.statuses.push('suppressed'); return [[], {}]; }
-      if (/UPDATE newsletter_deliveries SET status=\?/.test(sql)) return [[], {}];
-      if (/UPDATE newsletter_campaigns SET status='cancelled'/.test(sql)) return [[], {}];
-      if (/UPDATE newsletter_campaigns SET status='sending'/.test(sql)) return [[], {}];
-      if (/UPDATE newsletter_campaigns c SET status=CASE/.test(sql)) return [[], {}];
-      throw new Error(`Unmocked portal SQL: ${sql}`);
-    },
-    async getConnection() {
-      return {
-        async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
-        async execute(sql) {
-          if (/SELECT d\.\*,c\.campaign_type,c\.source_article_id/.test(sql)) return [[deliveryRow.status === 'queued' ? { ...deliveryRow } : null].filter(Boolean), {}];
-          if (/UPDATE newsletter_deliveries SET status='sending'/.test(sql)) { deliveryRow.status = 'sending'; deliveryRow.attempts++; return [[], {}]; }
-          throw new Error(`Unmocked portal connection SQL: ${sql}`);
-        },
-      };
-    },
-  };
-  const cms = { async execute(sql) {
-    assert.match(sql, /status='published'/);
-    assert.match(sql, /send_to_newsletter=TRUE/);
-    return [[articlePublished ? { id: 'article-1' } : null].filter(Boolean), {}];
-  } };
+  const pool = { execute, getConnection: async () => ({
+    execute, release() {},
+    beginTransaction: () => db.exec('BEGIN'), commit: () => db.exec('COMMIT'), rollback: () => db.exec('ROLLBACK'),
+  }) };
+  const sent = [];
   const delivery = createNewsletterDelivery({
-    getPortalPool: async () => portal,
-    getCmsPool: async () => cms,
+    getPortalPool: async () => pool,
+    getCmsPool: async () => pool,
     getPublicOrigin: () => 'https://better-getafe.vercel.app',
-    sendEmail: async (...args) => { calls.sent.push(args); return { messageId: 'provider-123' }; },
+    sendEmail: async (...args) => { sent.push(args); return { messageId: 'provider-123' }; },
     emailHealth: () => ({ status: 'healthy' }),
   });
-  return { delivery, calls };
+  const statuses = async () => (await db.query('SELECT status FROM newsletter_deliveries')).rows.map(row => row.status);
+  return { delivery, sent, statuses };
 }
 
-test('delivery worker emails only still-active subscribers for still-published newsletter content', async () => {
-  const { delivery, calls } = harness();
+test('delivery worker emails only still-active subscribers for still-published newsletter content', async t => {
+  const { delivery, sent, statuses } = await harness(t);
   const result = await delivery.processDeliveries({ limit: 1 });
   assert.equal(result.sent, 1);
-  assert.equal(calls.sent.length, 1);
-  assert.equal(calls.sent[0][0], 'resident@example.com');
-  assert.equal(calls.sent[0][1], 'Getafe update');
-  assert.deepEqual(calls.statuses, ['sent']);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], 'resident@example.com');
+  assert.equal(sent[0][1], 'Getafe update');
+  assert.deepEqual(await statuses(), ['sent']);
 });
 
-test('delivery worker suppresses a campaign if the subscriber opted out before sending', async () => {
-  const { delivery, calls } = harness({ subscriberActive: false });
+test('delivery worker suppresses a campaign if the subscriber opted out before sending', async t => {
+  const { delivery, sent, statuses } = await harness(t, { subscriberActive: false });
   const result = await delivery.processDeliveries({ limit: 1 });
   assert.equal(result.suppressed, 1);
-  assert.equal(calls.sent.length, 0);
-  assert.deepEqual(calls.statuses, ['suppressed']);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await statuses(), ['suppressed']);
 });
 
-test('delivery worker suppresses an article after it is unpublished or deleted', async () => {
-  const { delivery, calls } = harness({ articlePublished: false });
+test('delivery worker suppresses an article after it is unpublished or deleted', async t => {
+  const { delivery, sent, statuses } = await harness(t, { articlePublished: false });
   const result = await delivery.processDeliveries({ limit: 1 });
   assert.equal(result.suppressed, 1);
-  assert.equal(calls.sent.length, 0);
-  assert.deepEqual(calls.statuses, ['suppressed']);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await statuses(), ['suppressed']);
 });

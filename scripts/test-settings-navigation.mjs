@@ -33,8 +33,8 @@ test('settings navigation is state-only and cannot submit a surrounding form', (
   assert.doesNotMatch(settingsSource, /<SettingsModal\s+key=\{(?:activeTab|category|activeCategory)/)
 })
 
-test('resident Settings trigger opens the overlay without a route link', () => {
-  assert.match(layoutSource, /onClick=\{\(\) => openSettings\(DEFAULT_SETTINGS_CATEGORY\)\}/)
+test('resident account menu opens the Settings overlay without a route link', () => {
+  assert.match(layoutSource, /<AccountMenu\b[\s\S]*manage=\{\{ onClick: \(\) => openSettings\(DEFAULT_SETTINGS_CATEGORY\) \}\}/)
   assert.match(layoutSource, /activeCategory=\{accountCategory\}/)
   assert.match(layoutSource, /openSettingsModal/)
   assert.doesNotMatch(layoutSource, /to=\{ROUTES\.app\.settings\}/)

@@ -14,6 +14,7 @@ import { getCmsUserById } from '../repositories/cmsUserRepository.js'
 import { EserviceEngine } from './eserviceEngine.js'
 import { createStaffNotification } from './staffNotifications.js'
 import { readCitizenFile } from './storage.js'
+import { contentDisposition } from './publicMediaAccess.js'
 
 const staffRoles = ['staff', 'it_support', 'content_manager', 'admin', 'super_admin']
 const safeStaffError = (error, fallback) => [400, 401, 403, 404, 409, 422].includes(Number(error?.status))
@@ -158,7 +159,7 @@ export function installStaffRoutes(app, admin) {
       const document=await tableRepository(db, 'application_documents').findOne({ select: '*', where: { id: req.params.documentId, application_id: application.id } })
       if(!document?.storage_path) return res.status(404).json({error:'Document not found.'})
       const bytes=await readCitizenFile(document.storage_path)
-      res.set({'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename="${String(document.name||'document').replace(/["\r\n]/g,'_')}"`,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(bytes)
+      res.set({'Content-Type':'application/octet-stream','Content-Disposition':contentDisposition('attachment',document.name||'document'),'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(bytes)
     } catch(error) { noteCause(error); res.status(error.status||503).json({error:safeStaffError(error,'The document is temporarily unavailable.')})}
   })
   app.get('/api/staff/applications/:id/assignees',admin,async(req,res)=>{

@@ -7,14 +7,17 @@ let queries = 0;
 const db = { exec: async () => { throw new Error('Runtime authorization must not seed or rebuild the database.'); },
   prepare(sql) {
     return {
-      get: async () => { queries++; return { present: 1 }; },
       all: async (...ids) => {
         queries++;
-        if (sql.includes('JOIN auth_user_groups')) return [{ id: ids[0] + '-1', name: 'Owner' }, { id: ids[0] + '-2', name: 'Restrictions' }];
+        if (sql.includes('JOIN "auth_user_groups"')) return [{ id: ids[0] + '-1', name: 'Owner' }, { id: ids[0] + '-2', name: 'Restrictions' }];
         if (sql.includes('auth_group_permissions')) return ids.map(access_group_id => ({ access_group_id, id: 'documents.read', label: 'Read documents' }));
         if (sql.includes('auth_group_policies')) return ids.map((access_group_id, i) => ({ access_group_id, id: 'policy-' + i, permission_id: 'documents.read',
           effect: i ? 'deny' : 'allow', condition_json: i ? { resource_field: 'blocked', value_source: 'literal', value: true, operator: 'equals' } : { resource_field: 'ownerId', user_field: 'id' } }));
-        throw new Error('Unexpected query');
+        // No extra permissions from a streaming group type or given to the account directly.
+        if (/streaming_(?:group_type|user)_permissions/.test(sql)) return [];
+        // The default permissions are installed and this account already has its groups.
+        if (/FROM "(?:auth_permissions|auth_user_bootstrap)"/.test(sql)) return [{ present: 1 }];
+        throw new Error(`Unexpected query: ${sql}`);
       },
     };
   },
@@ -31,7 +34,7 @@ test('permission reads are batched and memoized only inside their request', asyn
   await withRequestScope({}, {}, async () => {
     const results = await Promise.all([effectiveAccessFor(user), effectiveAccessFor(user)]);
     assert.equal(results[0], results[1]);
-    assert.equal(queries, 4, 'one membership read plus three batched access reads');
+    assert.equal(queries, 6, 'one membership read plus five batched access reads');
   });
   const results = await Promise.all(['staff-a','staff-b'].map(id => withRequestScope({}, {}, () => effectiveAccessFor({ id, role: 'staff' }))));
   assert.notEqual(results[0].groups[0].id, results[1].groups[0].id);

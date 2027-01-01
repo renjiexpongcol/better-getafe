@@ -1,6 +1,7 @@
 import { StaffOperationsDashboard, StaffApplicationsQueue } from '../../components/StaffOperations'
 const StaffAccount = lazy(() => import('../../components/StaffAccount'))
-import { lazy, useEffect, useRef, useState } from 'react'
+const StaffProfileModal = lazy(() => import('../../components/StaffProfileModal'))
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Bell, CircleHelp, ClipboardList, LayoutDashboard, Menu, ShieldCheck, Radio } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { requestJson } from '../../services/apiTransport'
@@ -35,7 +36,9 @@ export default function StaffSysparm() {
   const can = permission => hasPermission(user, permission)
   const navigate = useNavigate()
   const operationRef = useRef(false), sidebarRef = useRef(null), menuRef = useRef(null)
+  const accountButtonRef = useRef(null), profileTriggerRef = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const [selectedRequest, setSelectedRequest] = useState(null)
   const [requestLoading, setRequestLoading] = useState(false)
   const [requestError, setRequestError] = useState('')
@@ -77,6 +80,17 @@ export default function StaffSysparm() {
     document.addEventListener('keydown', keydown)
     return () => { document.removeEventListener('keydown', keydown); document.body.style.overflow = previous; if (main) main.inert = false; menuRef.current?.focus() }
   }, [menuOpen])
+  // My profile opens over the current page. Its own address shows it over the dashboard.
+  const openProfile = trigger => { profileTriggerRef.current = trigger; setMenuOpen(false); setProfileOpen(true) }
+  const openProfileFromNavigation = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    openProfile(menuOpen ? menuRef.current : event.currentTarget)
+  }
+  const closeProfile = () => {
+    setProfileOpen(false)
+    if (objectId === 'profile') navigate(ROUTES.staff.root, { replace: true })
+  }
   const closeRequest = () => { if (!operationRef.current) { setSelectedRequest(null); setFulfillmentOpen(false); navigate(ROUTES.staff.requests) } }
 
   const saveRequest = async event => {
@@ -155,14 +169,14 @@ export default function StaffSysparm() {
         </div>
         <nav className="staff-nav" aria-label={workspaceTitle}>
           {['admin', 'super_admin'].includes(user?.role) && <Link to="/admin"><ShieldCheck size={18}/>Administrator dashboard</Link>}
-          {can('staff.dashboard.view') && <Link className={objectId === 'dashboard' ? 'active' : ''} to={ROUTES.staff.root}><LayoutDashboard size={18} />Dashboard</Link>}
+          {can('staff.dashboard.view') && <Link className={['dashboard','profile'].includes(objectId) ? 'active' : ''} to={ROUTES.staff.root}><LayoutDashboard size={18} />Dashboard</Link>}
           {can('requests.view') && <Link className={objectId === 'request-management' ? 'active' : ''} to={ROUTES.staff.requests}><ClipboardList size={18} />Service requests</Link>}
           {can('requests.department.view') && <Link className={objectId === 'e-service-requests' ? 'active' : ''} to="/app/staff/e-requests"><ClipboardList size={18}/>E-service requests</Link>}
           {can('streaming.dashboard.view') && <Link className={objectId === 'streaming' ? 'active' : ''} to={ROUTES.staff.streaming}><Radio size={18}/>My Streaming Dashboard</Link>}
           {can('requests.department.view') && <><span className="staff-nav-label">Department queues</span><Link to="/app/staff/e-requests?status=&assigned=me">My assigned requests</Link><Link to="/app/staff/e-requests?status=&assigned=unassigned">Unassigned requests</Link>{can('requests.department.approve') && <Link to="/app/staff/e-requests?status=FOR_APPROVAL">Pending approvals</Link>}<Link to="/app/staff/e-requests?status=COMPLETED">Completed requests</Link></>}
           {!can('requests.department.view')&&can('requests.view')&&<><span className="staff-nav-label">Service queues</span><Link to="/app/staff/requests?assigned=me">My assigned requests</Link><Link to="/app/staff/requests?assigned=unassigned">Unassigned requests</Link><Link to="/app/staff/requests?status=completed">Completed requests</Link></>}
           {can('requests.department.view')?<Link to="/app/staff/e-requests?status=NEEDS_INFORMATION">Correspondence</Link>:can('requests.view')&&<Link to="/app/staff/requests?status=needs_information">Correspondence</Link>}
-          <span className="staff-nav-label">Account</span><Link className={objectId==='profile'?'active':''} to={ROUTES.staff.profile}>My profile</Link><Link className={objectId==='security'?'active':''} to={ROUTES.staff.security}>Account security</Link>
+          <span className="staff-nav-label">Account</span><Link to={ROUTES.staff.profile} aria-haspopup="dialog" onClick={openProfileFromNavigation}>My profile</Link><Link className={objectId==='security'?'active':''} to={ROUTES.staff.security}>Account security</Link>
           {can('notifications.view') && <Link className={objectId === 'notifications' ? 'active' : ''} to={ROUTES.staff.notifications}><Bell size={18} />Notifications</Link>}
         </nav>
       </aside>
@@ -173,17 +187,18 @@ export default function StaffSysparm() {
           <div className="staff-top-actions">
             {can('help.view') && <Link className="staff-icon-button" to={ROUTES.staff.help} aria-label="Help and support" data-icon-button="ghost"><CircleHelp size={18}/></Link>}
             {can('notifications.view') && <Link className="staff-icon-button" to={ROUTES.staff.notifications} aria-label="Notifications" data-icon-button="ghost"><Bell size={18}/></Link>}
-            <AccountMenu name={user?.name || 'Municipal staff'} detail={user?.email} manage={{ to: ROUTES.staff.profile }} onSignOut={signOut}>
+            <AccountMenu name={user?.name || 'Municipal staff'} detail={user?.email} buttonRef={accountButtonRef} manage={{ onClick: () => openProfile(accountButtonRef.current) }} onSignOut={signOut}>
               <StableAvatar className="account-menu-avatar" src={user?.avatar_url} initials={(user?.name || 'Staff').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()} />
             </AccountMenu>
           </div>
         </header>
         <div className="staff-content">
-          {objectId === 'e-service-requests' ? <StaffEservices /> : objectId === 'streaming' ? <StreamingWorkspace user={user}/> : ['profile','security'].includes(objectId) ? <StaffAccount module={objectId}/> : ['notifications','help'].includes(objectId) ? <StaffUtilityPages module={objectId}/> : objectId === 'dashboard' ? <StaffOperationsDashboard/> : <StaffApplicationsQueue/>}
+          {objectId === 'e-service-requests' ? <StaffEservices /> : objectId === 'streaming' ? <StreamingWorkspace user={user}/> : objectId === 'security' ? <StaffAccount/> : ['notifications','help'].includes(objectId) ? <StaffUtilityPages module={objectId}/> : ['dashboard','profile'].includes(objectId) ? <StaffOperationsDashboard/> : <StaffApplicationsQueue/>}
           {selectedRequest && <StaffRequestModal selectedRequest={selectedRequest} requestLoading={requestLoading} requestStatus={requestStatus} setRequestStatus={setRequestStatus} requestNote={requestNote} setRequestNote={setRequestNote} requestError={requestError} requestNotice={requestNotice} savingRequest={savingRequest||assigningRequest} onAssignmentBusy={busy=>{operationRef.current=busy;setAssigningRequest(busy)}} closeRequest={closeRequest} saveRequest={saveRequest} requestFile={requestFile} setRequestFile={setRequestFile} uploadingFile={uploadingFile} uploadRequestFile={uploadRequestFile} canUpdate={can('requests.update')} requestVisibility={requestVisibility} setRequestVisibility={setRequestVisibility} canAssign={can('requests.assign')} canApprove={can('documents.approve')} canComplete={can('requests.complete')&&can('requests.close')} onAssigned={updated=>{if(currentRecordRef.current===updated.id)setSelectedRequest(updated)}} canUpload={can('documents.process')}/>}
           {fulfillmentOpen && selectedRequest && <FulfillmentNoteModal previousStatus={selectedRequest.status || 'submitted'} nextStatus={requestStatus} onClose={() => setFulfillmentOpen(false)} onConfirm={confirmFulfillment} saving={savingRequest} error={fulfillmentError}/>} 
         </div>
       </section>
+      {(profileOpen || objectId === 'profile') && <Suspense fallback={null}><StaffProfileModal role={user?.role} returnFocusRef={profileTriggerRef} onClose={closeProfile}/></Suspense>}
     </main>
   )
 }

@@ -17,15 +17,14 @@
 .staff-workspace .staff-panel{background:#fffef7;border:1px solid #deded4;box-shadow:none}
 .staff-workspace .staff-header{background:#fffef7}
 .staff-workspace .staff-sidebar{overflow-y:auto}
-.staff-profile{min-width:0}
-.staff-profile .ui-page-header{margin:0}
-.staff-profile .staff-panel{margin:0;padding:24px;border-radius:8px;min-width:0}
-.staff-profile .ui-metadata{margin:0;gap:20px 24px}
-.staff-profile .ui-metadata>div{min-width:0}
-.staff-profile .staff-profile-contact{width:100%;min-width:0;margin-top:24px;padding-top:20px;border-top:1px solid #deded4}
-.staff-profile-contact label{min-width:0;font-size:.875rem;font-weight:600;color:#183457}
-.staff-profile-contact input{width:100%;min-width:0;min-height:44px;color:#183457;font:inherit;font-weight:400}
-.staff-profile-contact .ui-button{justify-self:start}
-.staff-profile .staff-scope{margin:16px 0 0;line-height:1.6}
-@media(max-width:600px){.staff-profile .staff-panel{padding:16px}.staff-profile .ui-metadata{gap:16px}.staff-profile-contact .ui-button{width:100%;justify-self:stretch}}
+.modal-theme dialog.modal-layer > .modal-frame.staff-profile-modal{width:min(620px,100%)}
+.staff-profile-modal .modal-frame-header :is(h2,p){margin:0}
+.staff-profile-modal .modal-frame-header p{margin-top:6px;color:var(--color-text-secondary);font-size:.875rem}
+.staff-profile-modal .modal-frame-body{padding-top:20px}
+.staff-profile-modal .ui-metadata{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px;margin:0}.staff-profile-modal .modal-frame-body > * + .ui-metadata{margin-top:18px}
+.staff-profile-modal dt{font-size:.8rem;color:var(--color-text-secondary)}.staff-profile-modal dd{margin:3px 0 0;overflow-wrap:anywhere}
+.staff-profile-modal .staff-profile-note{margin:18px 0 0;font-size:.8rem;line-height:1.6;color:var(--color-text-secondary)}
+.staff-profile-modal label{display:grid;gap:6px;margin-top:18px;padding-top:18px;border-top:1px solid var(--color-border);font-size:.875rem;font-weight:600}
+.staff-profile-modal input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--color-border-strong);border-radius:6px;font:inherit;font-weight:400}
+@media(max-width:480px){.staff-profile-modal .ui-metadata{grid-template-columns:minmax(0,1fr);gap:14px}}
 @media(prefers-reduced-motion:reduce){.staff-workspace .staff-sidebar{transition:none}}

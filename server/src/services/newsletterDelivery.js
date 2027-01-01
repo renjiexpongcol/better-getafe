@@ -4,7 +4,6 @@ import { applyNewsletterTemplate, announcementNewsletterEmail, newsletterPreview
 import { config } from '../config/index.js';
 
 const id = () => crypto.randomUUID();
-const truthy = value => value === true || value === 1;
 const positive = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
 
 function absoluteUrl(value, origin) {
@@ -20,12 +19,6 @@ function absoluteUrl(value, origin) {
 function articleCampaignType(article) {
   if (['event', 'meeting'].includes(article.content_type)) return 'event';
   return article.is_important ? 'announcement' : 'news';
-}
-
-function automationEnabled(settings, kind) {
-  if (kind === 'event') return settings.send_events !== false;
-  if (kind === 'announcement') return settings.send_announcements !== false;
-  return settings.send_news !== false;
 }
 
 export function createNewsletterDelivery({
@@ -55,14 +48,18 @@ export function createNewsletterDelivery({
     const templates = Object.fromEntries(templateRows.map(row => [row.template_key, row]));
     const settings = settingRows[0] || {};
     if (settings.enabled === false || settings.send_announcements === false && settings.send_news === false && settings.send_events === false) return { campaigns: 0, recipients: 0 };
-    const articles = await tableRepository(cms, 'news').find({ select: ['id', 'title', 'slug', 'excerpt', 'featured_image', 'published_at', 'content_type', 'is_important', 'show_in_news', 'show_in_events', 'show_in_upcoming', 'send_to_newsletter'], where: [{ status: 'published' }, sqlText`content_type<>'resolution'`, { send_to_newsletter: true, published_at: sqlNotNull }, sqlText`published_at<=NOW()`, sqlText`NOT EXISTS (SELECT 1 FROM newsletter_campaigns c WHERE c.source_article_id=news.id)`], order: { published_at: 'ASC' }, take: Math.max(1, Math.min(100, limit)) });
+    // Left out here, not after the limit: articles that are never sent would
+    // otherwise fill every run and hold back the ones behind them.
+    const sendable = sqlText`CASE
+      WHEN content_type IN ('event','meeting') THEN ${settings.send_events !== false} AND (show_in_events OR show_in_upcoming)
+      WHEN is_important THEN ${settings.send_announcements !== false}
+      ELSE ${settings.send_news !== false} AND show_in_news END`;
+    const articles = await tableRepository(cms, 'news').find({ select: ['id', 'title', 'slug', 'excerpt', 'featured_image', 'published_at', 'content_type', 'is_important'], where: [{ status: 'published' }, sqlText`content_type<>'resolution'`, { send_to_newsletter: true, published_at: sqlNotNull }, sqlText`published_at<=NOW()`, sqlText`NOT EXISTS (SELECT 1 FROM newsletter_campaigns c WHERE c.source_article_id=news.id)`, sendable], order: { published_at: 'ASC' }, take: Math.max(1, Math.min(100, limit)) });
     let campaigns = 0, recipients = 0;
     const values = context();
 
     for (const article of articles) {
       const kind = articleCampaignType(article);
-      if (!automationEnabled(settings, kind)) continue;
-      if (kind === 'news' && !truthy(article.show_in_news) || kind === 'event' && !truthy(article.show_in_events) && !truthy(article.show_in_upcoming)) continue;
       const campaignId = createId();
       const readUrl = `${values.websiteUrl}/news/${encodeURIComponent(article.slug)}`;
       const isFeaturedVideo = /\.(?:mp4|m4v|webm|mov)(?:[?#]|$)/i.test(article.featured_image || '');
