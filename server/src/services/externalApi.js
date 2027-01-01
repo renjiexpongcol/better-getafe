@@ -1,4 +1,4 @@
-import { sqlNull, tableRepository } from '../database/tableRepository.js';
+import { sqlNull, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js';
@@ -167,6 +167,10 @@ export function publicEmployee(row) {
 
 export async function listEmployees({ idValue, limit = 50, offset = 0 } = {}) {
   const db = await getPostgresRuntime('database');
-  const query = `SELECT u.email,u.name AS full_name,split_part(u.name,' ',1) AS first_name,split_part(u.name,' ',array_length(string_to_array(u.name,' '),1)) AS last_name,e.* ,s.name AS supervisor_name FROM employee_profiles e JOIN users u ON u.id=e.user_id LEFT JOIN users s ON s.id=e.supervisor_id WHERE ($1::text IS NULL OR e.eid=$1) ORDER BY e.eid LIMIT $2 OFFSET $3`;
-  return db.prepare(query).all(idValue || null, limit, offset);
+  return tableRepository(db, 'employee_profiles').find({
+    as: 'e',
+    select: [sqlText`u.email`, sqlText`u.name AS full_name`, sqlText`split_part(u.name,' ',1) AS first_name`, sqlText`split_part(u.name,' ',array_length(string_to_array(u.name,' '),1)) AS last_name`, sqlText`e.*`, sqlText`s.name AS supervisor_name`],
+    join: [{ inner: 'users', as: 'u', on: sqlText`u.id=e.user_id` }, { left: 'users', as: 's', on: sqlText`s.id=e.supervisor_id` }],
+    where: idValue ? { eid: idValue } : {}, order: { eid: 'ASC' }, take: limit, skip: offset,
+  });
 }

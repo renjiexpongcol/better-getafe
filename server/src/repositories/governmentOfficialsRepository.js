@@ -99,17 +99,15 @@ function fallbackOfficial(entry) {
   };
 }
 
-async function assignmentRows(where = '', params = []) {
-  const pool = await getCmsPool();
-  const [rows] = await pool.execute(`
-    SELECT a.id AS assignment_id, a.*, p.id AS person_id, p.display_name, p.profile_slug, p.biography, p.photo,
-      positions.id AS position_id, positions.name AS position_name, positions.slug AS position_slug, positions.cardinality
-    FROM government_office_assignments a
-    JOIN government_people p ON p.id = a.person_id
-    JOIN government_positions positions ON positions.id = a.position_id
-    ${where}
-    ORDER BY COALESCE(a.service_start, a.term_start) DESC NULLS LAST, a.created_at DESC`, params);
-  return rows;
+async function assignmentRows(where = []) {
+  return tableRepository(await getCmsPool(), 'government_office_assignments').find({
+    as: 'a',
+    select: [sqlText`a.id AS assignment_id`, sqlText`a.*`, sqlText`p.id AS person_id`, sqlText`p.display_name`, sqlText`p.profile_slug`, sqlText`p.biography`, sqlText`p.photo`,
+      sqlText`positions.id AS position_id`, sqlText`positions.name AS position_name`, sqlText`positions.slug AS position_slug`, sqlText`positions.cardinality`],
+    join: [{ inner: 'government_people', as: 'p', on: sqlText`p.id = a.person_id` }, { inner: 'government_positions', as: 'positions', on: sqlText`positions.id = a.position_id` }],
+    where,
+    order: sqlText`COALESCE(a.service_start, a.term_start) DESC NULLS LAST, a.created_at DESC`,
+  });
 }
 
 export async function getOfficialDirectory(legacyContent, { status = 'all', barangayId = null } = {}) {
@@ -242,28 +240,22 @@ export async function syncLegacyOfficials(legacyContent, actorId = null) {
     const jurisdictionId = entry.fallbackPosition.jurisdictionId || null;
     const electionYear = hasTerms && entry.person.electionYear ? Number(entry.person.electionYear) : previous.election_year || null;
     if (electionYear && (!Number.isInteger(electionYear) || electionYear < 1900 || electionYear > 2200)) throw new Error('Election year must be a valid four-digit year.');
-    const parameters = [
-      assignmentId, personId, position.id, jurisdictionType, jurisdictionId, dates.termStart, dates.termEnd, dates.serviceStart, dates.serviceEnd,
-      electionYear, hasTerms ? (entry.person.electionType || null) : previous.election_type || null, dates.assumptionType,
-      previous.source_type || 'cms', previous.source_reference || entry.stableLegacyKey, previous.source_provider || null, previous.source_person_id || null, previous.source_contest_id || null,
-      previous.external_match_confidence || null, previous.local_match_confidence || null, previous.verification_status || 'verified', manualTermChange ? true : Boolean(previous.is_manually_verified),
-      previous.election_result || null, previous.election_party || null, previous.election_votes ?? null, previous.election_vote_link || null,
-      previous.source_data_vintage || null, previous.source_api_version || null, previous.source_last_synced_at || null,
-      manualTermChange && actorId ? new Date().toISOString() : previous.source_verified_at || null, manualTermChange && actorId ? actorId : previous.source_verified_by || null,
-      hasTerms ? (entry.person.notes || null) : previous.notes || null, entry.stableLegacyKey,
-    ];
-    await pool.execute(`INSERT INTO government_office_assignments (
-      id,person_id,position_id,jurisdiction_type,jurisdiction_id,term_start,term_end,service_start,service_end,election_year,election_type,assumption_type,
-      source_type,source_reference,source_provider,source_person_id,source_contest_id,external_match_confidence,local_match_confidence,verification_status,is_manually_verified,
-      election_result,election_party,election_votes,election_vote_link,source_data_vintage,source_api_version,source_last_synced_at,source_verified_at,source_verified_by,notes,legacy_source_key,created_at,updated_at
-    ) VALUES (
-      ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
-      ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
-      CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
-    )
-    ON CONFLICT (id) DO UPDATE SET person_id=EXCLUDED.person_id,position_id=EXCLUDED.position_id,jurisdiction_type=EXCLUDED.jurisdiction_type,jurisdiction_id=EXCLUDED.jurisdiction_id,
-      term_start=EXCLUDED.term_start,term_end=EXCLUDED.term_end,service_start=EXCLUDED.service_start,service_end=EXCLUDED.service_end,election_year=EXCLUDED.election_year,
-      election_type=EXCLUDED.election_type,assumption_type=EXCLUDED.assumption_type,is_manually_verified=EXCLUDED.is_manually_verified,notes=EXCLUDED.notes,updated_at=CURRENT_TIMESTAMP`, parameters);
+    await tableRepository(pool, 'government_office_assignments').insert({
+      id: assignmentId, person_id: personId, position_id: position.id, jurisdiction_type: jurisdictionType, jurisdiction_id: jurisdictionId,
+      term_start: dates.termStart, term_end: dates.termEnd, service_start: dates.serviceStart, service_end: dates.serviceEnd,
+      election_year: electionYear, election_type: hasTerms ? (entry.person.electionType || null) : previous.election_type || null, assumption_type: dates.assumptionType,
+      source_type: previous.source_type || 'cms', source_reference: previous.source_reference || entry.stableLegacyKey, source_provider: previous.source_provider || null,
+      source_person_id: previous.source_person_id || null, source_contest_id: previous.source_contest_id || null,
+      external_match_confidence: previous.external_match_confidence || null, local_match_confidence: previous.local_match_confidence || null,
+      verification_status: previous.verification_status || 'verified', is_manually_verified: manualTermChange ? true : Boolean(previous.is_manually_verified),
+      election_result: previous.election_result || null, election_party: previous.election_party || null, election_votes: previous.election_votes ?? null, election_vote_link: previous.election_vote_link || null,
+      source_data_vintage: previous.source_data_vintage || null, source_api_version: previous.source_api_version || null, source_last_synced_at: previous.source_last_synced_at || null,
+      source_verified_at: manualTermChange && actorId ? new Date().toISOString() : previous.source_verified_at || null, source_verified_by: manualTermChange && actorId ? actorId : previous.source_verified_by || null,
+      notes: hasTerms ? (entry.person.notes || null) : previous.notes || null, legacy_source_key: entry.stableLegacyKey, created_at: sqlNow, updated_at: sqlNow,
+    }, {
+      conflict: ['id'],
+      overwrite: ['person_id', 'position_id', 'jurisdiction_type', 'jurisdiction_id', 'term_start', 'term_end', 'service_start', 'service_end', 'election_year', 'election_type', 'assumption_type', 'is_manually_verified', 'notes', 'updated_at'],
+    });
   }
   return legacyContent;
 }
@@ -288,13 +280,13 @@ export async function syncBarangayTerms(records, actorId = null) {
 }
 
 async function fullAssignment(idValue) {
-  const directRows = await assignmentRows('WHERE a.id = ?', [idValue]);
+  const directRows = await assignmentRows(sqlText`a.id = ${idValue}`);
   if (directRows[0]) return directRows[0];
   // Keep older CMS documents working after the normalized officials tables
   // were introduced. Their stable legacy key is not itself a writable
   // assignment ID, so resolve it before any election operation proceeds.
   if (typeof idValue === 'string' && /^legacy:[a-zA-Z][a-zA-Z0-9]*:[0-9]{1,6}$/.test(idValue)) {
-    const legacyRows = await assignmentRows('WHERE a.legacy_source_key = ?', [idValue]);
+    const legacyRows = await assignmentRows(sqlText`a.legacy_source_key = ${idValue}`);
     return legacyRows[0] || null;
   }
   return null;
@@ -403,7 +395,7 @@ export async function officialsDataQuality() {
 
 export async function getCurrentOfficeholder(positionSlug, jurisdictionType = 'municipal', jurisdictionId = null, date = new Date()) {
   if (!await tablesAvailable()) return [];
-  const rows = await assignmentRows('WHERE positions.slug=? AND a.jurisdiction_type=? AND COALESCE(a.jurisdiction_id, \'\')=COALESCE(?, \'\')', [positionSlug, jurisdictionType, jurisdictionId]);
+  const rows = await assignmentRows(sqlText`positions.slug=${positionSlug} AND a.jurisdiction_type=${jurisdictionType} AND COALESCE(a.jurisdiction_id, '')=COALESCE(${jurisdictionId}, '')`);
   return rows.filter(row => isCurrentOfficeholder(row, date)).map(assignmentToOfficial);
 }
 

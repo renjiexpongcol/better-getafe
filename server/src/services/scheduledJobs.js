@@ -1,4 +1,4 @@
-import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
+import { sqlIncrement, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
 import { syncGetafePsgc } from './psgcSyncService.js';
@@ -25,13 +25,14 @@ export async function runScheduledJob(name, { now = new Date(), pool, work } = {
   // Daily Hobby cron is a fallback. An existing external authenticated trigger
   // can resume bounded queues in five-minute windows without replaying a batch.
   const key = `${name}:${bounded ? Math.floor(now.getTime() / 300000) : now.toISOString().slice(0, 10)}`;
-  const [claimed] = await pool.execute(`INSERT INTO scheduled_job_runs(run_key,name,status,attempts,lease_until)
-    VALUES (?,?,'running',1,CURRENT_TIMESTAMP + INTERVAL '2 minutes')
-    ON CONFLICT(run_key) DO UPDATE SET status='running',attempts=scheduled_job_runs.attempts+1,
-      lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes',updated_at=CURRENT_TIMESTAMP
-    WHERE scheduled_job_runs.status <> 'succeeded' AND scheduled_job_runs.attempts < 3
-      AND scheduled_job_runs.lease_until < CURRENT_TIMESTAMP AND scheduled_job_runs.available_at <= CURRENT_TIMESTAMP
-    RETURNING attempts`, [key, name]);
+  const runs = tableRepository(pool, 'scheduled_job_runs');
+  const lease = { status: 'running', lease_until: sqlText`CURRENT_TIMESTAMP + INTERVAL '2 minutes'` };
+  // Each statement is atomic: only one caller can add the run, and only one can take over an expired one.
+  let claimed = await runs.insert({ run_key: key, name, attempts: 1, ...lease }, { conflict: ['run_key'], returning: ['attempts'] });
+  if (!claimed.length) claimed = await runs.update(
+    [{ run_key: key }, sqlText`status <> 'succeeded'`, sqlText`attempts < 3`, sqlText`lease_until < CURRENT_TIMESTAMP`, sqlText`available_at <= CURRENT_TIMESTAMP`],
+    { ...lease, attempts: sqlIncrement(1), updated_at: sqlNow }, { returning: ['attempts'] },
+  );
   if (!claimed.length) return { accepted: false, reason: 'already_claimed_or_completed' };
   try {
     const result = await (work || (name === 'psgc'

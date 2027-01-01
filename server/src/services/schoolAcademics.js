@@ -1,10 +1,20 @@
-import { sqlIncrement, sqlText, tableRepository } from '../database/tableRepository.js';
-import { audit, choice, fail, fields, first, has, missing, requireSchool, rows, uuid, value } from './schoolAccess.js';
+import { sqlIncrement, sqlNull, sqlText, tableRepository } from '../database/tableRepository.js';
+import { audit, choice, fail, fields, has, missing, requireSchool, uuid, value } from './schoolAccess.js';
 
-const classFields = 'c.id,c.term_id,c.section_id,c.subject_id,c.schedule,c.grading_policy,t.name AS term,t.academic_year,s.name AS section,s.grade_level,b.name AS subject';
-const classJoins = ' FROM school_classes c JOIN school_terms t ON t.id=c.term_id JOIN school_sections s ON s.id=c.section_id JOIN school_subjects b ON b.id=c.subject_id';
-const scope = '(?::uuid IS NULL OR s.department_id=?)';
-const scoped = actor => [actor.departmentId,actor.departmentId];
+const findClasses = (db, { select = [], join = [], ...options }) => tableRepository(db, 'school_classes').find({
+  as: 'c',
+  select: ['id', 'term_id', 'section_id', 'subject_id', 'schedule', 'grading_policy', sqlText`t.name AS term`, sqlText`t.academic_year`, sqlText`s.name AS section`, sqlText`s.grade_level`, sqlText`b.name AS subject`, ...select],
+  join: [{ inner: 'school_terms', as: 't', on: sqlText`t.id=c.term_id` }, { inner: 'school_sections', as: 's', on: sqlText`s.id=c.section_id` }, { inner: 'school_subjects', as: 'b', on: sqlText`b.id=c.subject_id` }, ...join],
+  ...options,
+});
+const newestTermFirst = { order: sqlText`t.starts_on DESC,b.name`, take: 200 };
+// Accounts without a department see every section, which is always joined as s.
+const scope = actor => sqlText`(${actor.departmentId}::uuid IS NULL OR s.department_id=${actor.departmentId})`;
+// Changes the matching record, or adds one when there is nothing to match.
+const saveRecord = async (db, table, where, values) => (await (where
+  ? tableRepository(db, table).update(where, values, { returning: ['id'] })
+  : tableRepository(db, table).insert(values, { returning: ['id'] })))[0];
+const sectionFor = (db, actor, id) => tableRepository(db, 'school_sections').findOne({ as: 's', select: ['id'], where: [{ id }, scope(actor)] });
 const requestKinds = ['document','support','admission'];
 const periods = ['Quarter 1','Quarter 2','Quarter 3','Quarter 4','Semester 1','Semester 2','Final'];
 const attendanceStatuses = ['present','absent','late','excused'];
@@ -32,9 +42,8 @@ export function calculateGrade(policy, scores) {
 }
 
 async function classFor(db, actor, classId, teacher = false) {
-  const extra = teacher ? ' AND EXISTS(SELECT 1 FROM school_teacher_assignments a WHERE a.class_id=c.id AND a.teacher_id=?)' : '';
-  const row = await first(db,'SELECT ' + classFields + ',s.department_id' + classJoins + ' WHERE c.id=? AND ' + scope + extra,
-    [uuid(classId),...scoped(actor),...(teacher ? [actor.id] : [])]);
+  const assigned = teacher ? [sqlText`EXISTS(SELECT 1 FROM school_teacher_assignments a WHERE a.class_id=c.id AND a.teacher_id=${actor.id})`] : [];
+  const [row] = await findClasses(db,{ select: [sqlText`s.department_id`], where: [{ id: uuid(classId) }, scope(actor), ...assigned] });
   if (!row) throw missing();
   return row;
 }
@@ -46,7 +55,7 @@ async function enrolled(db, schoolClass, learnerId) {
 
 async function assignedClasses(db, actor) {
   requireSchool(actor,'classes.assigned');
-  return rows(db,'SELECT ' + classFields + ',a.advisory' + classJoins + ' JOIN school_teacher_assignments a ON a.class_id=c.id WHERE a.teacher_id=? AND ' + scope + ' ORDER BY t.starts_on DESC,b.name LIMIT 200',[actor.id,...scoped(actor)]);
+  return findClasses(db,{ select: [sqlText`a.advisory`], join: [{ inner: 'school_teacher_assignments', as: 'a', on: sqlText`a.class_id=c.id` }], where: [sqlText`a.teacher_id=${actor.id}`, scope(actor)], ...newestTermFirst });
 }
 
 async function classRecord(db, actor, query) {
@@ -67,11 +76,11 @@ async function catalog(db, actor) {
   if (!has(actor,'catalog.manage')) requireSchool(actor,'records.read');
   const [terms,sections,subjects,classes,teachers,assignments] = await Promise.all([
     tableRepository(db, 'school_terms').find({ select: '*', order: { starts_on: 'DESC' }, take: 100 }),
-    rows(db,'SELECT s.* FROM school_sections s WHERE ' + scope + ' ORDER BY name LIMIT 200',scoped(actor)),
+    tableRepository(db, 'school_sections').find({ as: 's', select: '*', where: scope(actor), order: { name: 'ASC' }, take: 200 }),
     tableRepository(db, 'school_subjects').find({ select: '*', order: { name: 'ASC' }, take: 200 }),
-    rows(db,'SELECT ' + classFields + classJoins + ' WHERE ' + scope + ' ORDER BY t.starts_on DESC,b.name LIMIT 200',scoped(actor)),
-    rows(db,"SELECT a.id,a.full_name FROM school_teacher_profiles p JOIN school_accounts a ON a.id=p.account_id WHERE a.status IN ('active','pending') AND (?::uuid IS NULL OR p.department_id=?) ORDER BY a.full_name LIMIT 200",scoped(actor)),
-    rows(db,'SELECT ta.class_id,ta.teacher_id,ta.advisory,a.full_name FROM school_teacher_assignments ta JOIN school_accounts a ON a.id=ta.teacher_id JOIN school_classes c ON c.id=ta.class_id JOIN school_sections s ON s.id=c.section_id WHERE ' + scope + ' ORDER BY a.full_name LIMIT 500',scoped(actor)),
+    findClasses(db,{ where: scope(actor), ...newestTermFirst }),
+    tableRepository(db, 'school_teacher_profiles').find({ as: 'p', select: [sqlText`a.id`, sqlText`a.full_name`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=p.account_id` }], where: [sqlText`a.status IN ('active','pending')`, sqlText`(${actor.departmentId}::uuid IS NULL OR p.department_id=${actor.departmentId})`], order: sqlText`a.full_name`, take: 200 }),
+    tableRepository(db, 'school_teacher_assignments').find({ as: 'ta', select: ['class_id', 'teacher_id', 'advisory', sqlText`a.full_name`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=ta.teacher_id` }, { inner: 'school_classes', as: 'c', on: sqlText`c.id=ta.class_id` }, { inner: 'school_sections', as: 's', on: sqlText`s.id=c.section_id` }], where: scope(actor), order: sqlText`a.full_name`, take: 500 }),
   ]);
   return { terms,sections,subjects,classes,teachers,assignments };
 }
@@ -86,37 +95,32 @@ async function saveCatalog(db, actor, input) {
     fields(input,'id','type','academicYear','name','startsOn','endsOn');
     const starts = date(input.startsOn,'Start date'), ends = date(input.endsOn,'End date');
     if (starts > ends) throw fail(422,'The end date must follow the start date.');
-    const params = [value(input.academicYear,'Academic year'),value(input.name,'Term'),starts,ends];
-    record = id ? await first(db,'UPDATE school_terms SET academic_year=?,name=?,starts_on=?,ends_on=? WHERE id=? RETURNING id',[...params,id])
-      : await first(db,'INSERT INTO school_terms(academic_year,name,starts_on,ends_on) VALUES (?,?,?,?) RETURNING id',params);
+    record = await saveRecord(db,'school_terms',id && { id },{ academic_year: value(input.academicYear,'Academic year'), name: value(input.name,'Term'), starts_on: starts, ends_on: ends });
   } else if (type === 'section') {
     fields(input,'id','type','departmentId','gradeLevel','name');
     const department = uuid(input.departmentId);
     if (actor.departmentId && actor.departmentId !== department) throw missing();
-    const params = [value(input.gradeLevel,'Grade level'),value(input.name,'Section')];
-    record = id ? await first(db,'UPDATE school_sections SET grade_level=?,name=? WHERE id=? AND department_id=? RETURNING id',[...params,id,department])
-      : await first(db,'INSERT INTO school_sections(department_id,grade_level,name) VALUES (?,?,?) RETURNING id',[department,...params]);
+    const details = { grade_level: value(input.gradeLevel,'Grade level'), name: value(input.name,'Section') };
+    record = await saveRecord(db,'school_sections',id && { id, department_id: department },id ? details : { department_id: department, ...details });
   } else if (type === 'subject') {
     if (actor.departmentId) throw fail(403,'Subjects require school-wide catalog access.');
     fields(input,'id','type','code','name');
-    const params = [value(input.code,'Subject code'),value(input.name,'Subject')];
-    record = id ? await first(db,'UPDATE school_subjects SET code=?,name=? WHERE id=? RETURNING id',[...params,id])
-      : await first(db,'INSERT INTO school_subjects(code,name) VALUES (?,?) RETURNING id',params);
+    record = await saveRecord(db,'school_subjects',id && { id },{ code: value(input.code,'Subject code'), name: value(input.name,'Subject') });
   } else if (type === 'class') {
     fields(input,'id','type','termId','sectionId','subjectId','schedule','gradingPolicy');
     const section = uuid(input.sectionId);
-    if (!(await first(db,'SELECT s.id FROM school_sections s WHERE s.id=? AND ' + scope,[section,...scoped(actor)]))) throw missing();
+    if (!(await sectionFor(db,actor,section))) throw missing();
     const weights = namedNumbers(input.gradingPolicy,'grading weights');
     if (weights.some(([,weight]) => Number(weight.toFixed(2)) !== weight) || Math.round(weights.reduce((sum,[,weight]) => sum + weight,0) * 100) !== 10000) {
       throw fail(422,'Grading weights must total 100% and use at most two decimal places.');
     }
-    const params = [uuid(input.termId),section,uuid(input.subjectId),value(input.schedule,'Schedule',300),JSON.stringify(input.gradingPolicy)];
+    const identity = { term_id: uuid(input.termId), section_id: section, subject_id: uuid(input.subjectId) };
+    const details = { schedule: value(input.schedule,'Schedule',300), grading_policy: JSON.stringify(input.gradingPolicy) };
     if (id) {
       await classFor(db,actor,id);
-      record = await first(db,'UPDATE school_classes SET schedule=?,grading_policy=?::jsonb WHERE id=? AND term_id=? AND section_id=? AND subject_id=? AND (grading_policy=?::jsonb OR NOT EXISTS (SELECT 1 FROM school_grades WHERE class_id=?)) RETURNING id',
-        [params[3],params[4],id,...params.slice(0,3),params[4],id]);
+      record = await saveRecord(db,'school_classes',[{ id, ...identity },sqlText`(grading_policy=${details.grading_policy}::jsonb OR NOT EXISTS (SELECT 1 FROM school_grades WHERE class_id=${id}))`],details);
       if (!record) throw fail(409,'The class identity and grading weights are locked once grades exist.');
-    } else record = await first(db,'INSERT INTO school_classes(term_id,section_id,subject_id,schedule,grading_policy) VALUES (?,?,?,?,?::jsonb) RETURNING id',params);
+    } else record = await saveRecord(db,'school_classes',null,{ ...identity, ...details });
   } else {
     fields(input,'type','classId','teacherId','advisory','remove');
     const schoolClass = await classFor(db,actor,input.classId);
@@ -140,10 +144,10 @@ async function enrollment(db, actor, input) {
   const learner = uuid(input.learnerId), term = uuid(input.termId), section = uuid(input.sectionId);
   const status = choice(input.status,['enrolled','withdrawn','transferred','promoted','graduated'],'enrollment status');
   const previous = uuid(input.previousSectionId,false);
-  if (!(await first(db,'SELECT s.id FROM school_sections s WHERE s.id=? AND ' + scope,[section,...scoped(actor)]))) throw missing();
+  if (!(await sectionFor(db,actor,section))) throw missing();
   if (previous) {
     if (previous === section || status !== 'enrolled') throw fail(422,'Choose a different section for the transfer.');
-    const transfer = await first(db,"UPDATE school_learner_enrollments e SET status='transferred' FROM school_sections s WHERE s.id=e.section_id AND e.learner_id=? AND e.term_id=? AND e.section_id=? AND e.status='enrolled' AND " + scope + ' RETURNING e.id',[learner,term,previous,...scoped(actor)]);
+    const [transfer] = await tableRepository(db, 'school_learner_enrollments').update([{ learner_id: learner, term_id: term, section_id: previous, status: 'enrolled' }, sqlText`section_id IN (SELECT s.id FROM school_sections s WHERE ${scope(actor)})`], { status: 'transferred' }, { returning: ['id'] });
     if (!transfer) throw missing();
     await audit(db,actor,'enrollment.transfer',transfer.id);
   }
@@ -158,8 +162,12 @@ async function enrollment(db, actor, input) {
 async function records(db, actor) {
   requireSchool(actor,'records.read');
   await audit(db,actor,'learner.records.read');
-  const learners = await rows(db,'SELECT a.id,a.full_name,p.student_id,p.lrn,p.guardian,p.contact FROM school_learner_profiles p JOIN school_accounts a ON a.id=p.account_id WHERE (?::uuid IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=a.id AND s.department_id=?)) ORDER BY a.full_name LIMIT 200',scoped(actor));
-  const enrollments = await rows(db,'SELECT e.*,t.academic_year,t.name AS term,s.name AS section,s.grade_level,a.full_name FROM school_learner_enrollments e JOIN school_terms t ON t.id=e.term_id JOIN school_sections s ON s.id=e.section_id JOIN school_accounts a ON a.id=e.learner_id WHERE ' + scope + ' ORDER BY t.starts_on DESC,a.full_name LIMIT 500',scoped(actor));
+  const learners = await tableRepository(db, 'school_learner_profiles').find({
+    as: 'p', select: [sqlText`a.id`, sqlText`a.full_name`, 'student_id', 'lrn', 'guardian', 'contact'], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=p.account_id` }],
+    where: sqlText`(${actor.departmentId}::uuid IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=a.id AND s.department_id=${actor.departmentId}))`,
+    order: sqlText`a.full_name`, take: 200,
+  });
+  const enrollments = await tableRepository(db, 'school_learner_enrollments').find({ as: 'e', select: ['*', sqlText`t.academic_year`, sqlText`t.name AS term`, sqlText`s.name AS section`, sqlText`s.grade_level`, sqlText`a.full_name`], join: [{ inner: 'school_terms', as: 't', on: sqlText`t.id=e.term_id` }, { inner: 'school_sections', as: 's', on: sqlText`s.id=e.section_id` }, { inner: 'school_accounts', as: 'a', on: sqlText`a.id=e.learner_id` }], where: scope(actor), order: sqlText`t.starts_on DESC,a.full_name`, take: 500 });
   return { learners,enrollments };
 }
 
@@ -169,8 +177,11 @@ async function updateLearner(db, actor, input) {
   const id = uuid(input.learnerId);
   const lrn = value(input.lrn,'LRN',12,false);
   if (lrn && !/^[0-9]{12}$/.test(lrn)) throw fail(422,'Enter a 12-digit Learner Reference Number.');
-  const updated = await first(db,'UPDATE school_learner_profiles p SET student_id=?,lrn=?,guardian=?,contact=? WHERE account_id=? AND (?::uuid IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=p.account_id AND e.status=\'enrolled\' AND s.department_id=?)) RETURNING account_id',
-    [value(input.studentId,'Student ID'),lrn,value(input.guardian,'Guardian',300,false),value(input.contact,'Contact',300,false),id,...scoped(actor)]);
+  const [updated] = await tableRepository(db, 'school_learner_profiles').update(
+    [{ account_id: id }, sqlText`(${actor.departmentId}::uuid IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=school_learner_profiles.account_id AND e.status='enrolled' AND s.department_id=${actor.departmentId}))`],
+    { student_id: value(input.studentId,'Student ID'), lrn, guardian: value(input.guardian,'Guardian',300,false), contact: value(input.contact,'Contact',300,false) },
+    { returning: ['account_id'] },
+  );
   if (!updated) throw missing();
   await tableRepository(db, 'school_accounts').update({ id }, { full_name: value(input.name,'Full name') });
   await audit(db,actor,'learner.records.update',id);
@@ -249,10 +260,11 @@ async function gradeCorrection(db, actor, input) {
 async function gradingQueue(db, actor) {
   if (!has(actor,'grades.review') && !has(actor,'grades.publish') && !has(actor,'grades.correct')) throw fail(403,'School permission required.');
   await audit(db,actor,'grades.review.read');
-  const join = ' JOIN school_classes c ON c.id=g.class_id JOIN school_sections s ON s.id=c.section_id JOIN school_subjects b ON b.id=c.subject_id JOIN school_accounts a ON a.id=g.learner_id';
+  const join = [{ inner: 'school_classes', as: 'c', on: sqlText`c.id=g.class_id` }, { inner: 'school_sections', as: 's', on: sqlText`s.id=c.section_id` }, { inner: 'school_subjects', as: 'b', on: sqlText`b.id=c.subject_id` }, { inner: 'school_accounts', as: 'a', on: sqlText`a.id=g.learner_id` }];
+  const names = [sqlText`a.full_name`, sqlText`b.name AS subject`];
   const [grades,corrections] = await Promise.all([
-    rows(db,"SELECT g.id,g.period,g.grade,g.status,g.version,g.components,a.full_name,b.name AS subject FROM school_grades g" + join + " WHERE " + scope + " AND g.status IN ('submitted','finalized') ORDER BY g.status,a.full_name LIMIT 200",scoped(actor)),
-    rows(db,'SELECT k.id,k.reason,k.grade,k.components,g.grade AS current_grade,g.period,a.full_name,b.name AS subject FROM school_grade_corrections k JOIN school_grades g ON g.id=k.grade_id' + join + ' WHERE ' + scope + ' AND k.decision IS NULL ORDER BY k.created_at LIMIT 200',scoped(actor)),
+    tableRepository(db, 'school_grades').find({ as: 'g', select: ['id', 'period', 'grade', 'status', 'version', 'components', ...names], join, where: [scope(actor), sqlText`g.status IN ('submitted','finalized')`], order: sqlText`g.status,a.full_name`, take: 200 }),
+    tableRepository(db, 'school_grade_corrections').find({ as: 'k', select: ['id', 'reason', 'grade', 'components', sqlText`g.grade AS current_grade`, sqlText`g.period`, ...names], join: [{ inner: 'school_grades', as: 'g', on: sqlText`g.id=k.grade_id` }, ...join], where: [scope(actor), { decision: sqlNull }], order: { created_at: 'ASC' }, take: 200 }),
   ]);
   return { grades,corrections };
 }
@@ -282,14 +294,18 @@ async function publishNotice(db, actor, input) {
 async function learnerHome(db, actor) {
   requireSchool(actor,'learner.own');
   await audit(db,actor,'learner.own.read',actor.id);
-  const eligibleClass = " EXISTS (SELECT 1 FROM school_learner_enrollments e WHERE e.learner_id=? AND e.term_id=c.term_id AND e.section_id=c.section_id AND e.status='enrolled')";
+  const eligibleClass = sqlText`EXISTS (SELECT 1 FROM school_learner_enrollments e WHERE e.learner_id=${actor.id} AND e.term_id=c.term_id AND e.section_id=c.section_id AND e.status='enrolled')`;
   const [profile,enrollments,classes,grades,attendance,notices] = await Promise.all([
     tableRepository(db, 'school_learner_profiles').findOne({ as: 'l', select: [sqlText`a.full_name`, sqlText`a.email`, sqlText`l.student_id`, sqlText`l.lrn`, sqlText`l.guardian`, sqlText`l.contact`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=l.account_id` }], where: sqlText`l.account_id=${actor.id}` }),
     tableRepository(db, 'school_learner_enrollments').find({ as: 'e', select: [sqlText`e.status`, sqlText`t.name AS term`, sqlText`t.academic_year`, sqlText`s.name AS section`, sqlText`s.grade_level`], join: [{ inner: 'school_terms', as: 't', on: sqlText`t.id=e.term_id` }, { inner: 'school_sections', as: 's', on: sqlText`s.id=e.section_id` }], where: sqlText`e.learner_id=${actor.id}`, order: sqlText`t.starts_on DESC`, take: 200 }),
-    rows(db,'SELECT ' + classFields + ',ARRAY(SELECT a.full_name FROM school_teacher_assignments ta JOIN school_accounts a ON a.id=ta.teacher_id WHERE ta.class_id=c.id ORDER BY a.full_name) AS teachers' + classJoins + ' WHERE' + eligibleClass + ' ORDER BY t.starts_on DESC,b.name LIMIT 200',[actor.id]),
+    findClasses(db,{ select: [sqlText`ARRAY(SELECT a.full_name FROM school_teacher_assignments ta JOIN school_accounts a ON a.id=ta.teacher_id WHERE ta.class_id=c.id ORDER BY a.full_name) AS teachers`], where: eligibleClass, ...newestTermFirst }),
     tableRepository(db, 'school_grades').find({ as: 'g', select: [sqlText`g.id`, sqlText`g.period`, sqlText`g.grade`, sqlText`b.name AS subject`, sqlText`t.name AS term`, sqlText`t.academic_year`], join: [{ inner: 'school_classes', as: 'c', on: sqlText`c.id=g.class_id` }, { inner: 'school_subjects', as: 'b', on: sqlText`b.id=c.subject_id` }, { inner: 'school_terms', as: 't', on: sqlText`t.id=c.term_id` }], where: [sqlText`g.learner_id=${actor.id}`, sqlText`g.status='published'`], order: sqlText`t.starts_on DESC,b.name,g.period`, take: 500 }),
     tableRepository(db, 'school_attendance').find({ as: 'a', select: [sqlText`a.attended_on`, sqlText`a.status`, sqlText`b.name AS subject`], join: [{ inner: 'school_classes', as: 'c', on: sqlText`c.id=a.class_id` }, { inner: 'school_subjects', as: 'b', on: sqlText`b.id=c.subject_id` }], where: sqlText`a.learner_id=${actor.id}`, order: sqlText`a.attended_on DESC`, take: 500 }),
-    rows(db,"SELECT n.id,n.kind,n.title,n.body,n.event_on,n.created_at FROM school_notices n LEFT JOIN school_classes c ON c.id=n.class_id WHERE (n.class_id IS NULL AND (n.department_id IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=? AND e.status='enrolled' AND s.department_id=n.department_id))) OR" + eligibleClass + ' ORDER BY n.created_at DESC LIMIT 200',[actor.id,actor.id]),
+    tableRepository(db, 'school_notices').find({
+      as: 'n', select: ['id', 'kind', 'title', 'body', 'event_on', 'created_at'], join: [{ left: 'school_classes', as: 'c', on: sqlText`c.id=n.class_id` }],
+      where: sqlText`((n.class_id IS NULL AND (n.department_id IS NULL OR EXISTS(SELECT 1 FROM school_learner_enrollments e JOIN school_sections s ON s.id=e.section_id WHERE e.learner_id=${actor.id} AND e.status='enrolled' AND s.department_id=n.department_id))) OR ${eligibleClass})`,
+      order: { created_at: 'DESC' }, take: 200,
+    }),
   ]);
   return { profile,enrollments,classes,grades,attendance,notices };
 }
@@ -299,7 +315,10 @@ async function requests(db, actor) {
   const kinds = requestKinds.filter(kind => has(actor,'requests.' + kind));
   if (!kinds.length) throw fail(403,'School permission required.');
   await audit(db,actor,'requests.read');
-  return rows(db,'SELECT r.*,a.full_name FROM school_requests r JOIN school_accounts a ON a.id=r.learner_id WHERE r.kind=ANY(?::text[]) AND (?::uuid IS NULL OR r.department_id=?) ORDER BY r.created_at DESC LIMIT 200',[kinds,...scoped(actor)]);
+  return tableRepository(db, 'school_requests').find({
+    as: 'r', select: ['*', sqlText`a.full_name`], join: [{ inner: 'school_accounts', as: 'a', on: sqlText`a.id=r.learner_id` }],
+    where: [sqlText`r.kind=ANY(${kinds}::text[])`, sqlText`(${actor.departmentId}::uuid IS NULL OR r.department_id=${actor.departmentId})`], order: { created_at: 'DESC' }, take: 200,
+  });
 }
 
 async function requestWrite(db, actor, input) {
@@ -313,7 +332,7 @@ async function requestWrite(db, actor, input) {
   }
   fields(input,'id','status','response');
   const id = uuid(input.id);
-  const record = await first(db,'SELECT kind FROM school_requests WHERE id=? AND (?::uuid IS NULL OR department_id=?)',[id,...scoped(actor)]);
+  const record = await tableRepository(db, 'school_requests').findOne({ select: ['kind'], where: [{ id }, sqlText`(${actor.departmentId}::uuid IS NULL OR department_id=${actor.departmentId})`] });
   if (!record) throw missing();
   requireSchool(actor,'requests.' + record.kind);
   const status = choice(input.status,['in_progress','completed','declined'],'request status');

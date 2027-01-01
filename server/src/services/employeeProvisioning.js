@@ -18,13 +18,13 @@ export async function getEmployeeFieldOptions() {
   };
 }
 
-export async function employeeDepartmentAccess(query, groupIds, departmentIds, role) {
+export async function employeeDepartmentAccess(db, groupIds, departmentIds, role) {
   if (!Array.isArray(departmentIds) || departmentIds.length > 30 || departmentIds.some(value => typeof value !== 'string' || !value)) throw Object.assign(new Error('Select valid servicing departments.'), { status: 422 });
   const departments = [...new Set(departmentIds)];
-  const grants = await query('SELECT permission_id FROM auth_group_permissions WHERE group_id=ANY(?::text[])', [groupIds]);
+  const grants = await tableRepository(db, 'auth_group_permissions').find({ select: ['permission_id'], where: sqlText`group_id=ANY(${groupIds}::text[])` });
   if (role === 'staff' && grants.some(grant => grant.permission_id === 'requests.department.view') && !departments.length) throw Object.assign(new Error('Select at least one servicing department for department queue access.'), { status: 422 });
   for (const departmentId of departments) {
-    if (!(await query('SELECT id FROM departments WHERE id=? AND published=TRUE FOR SHARE', [departmentId])).length) throw Object.assign(new Error('Choose an active servicing department.'), { status: 422 });
+    if (!await tableRepository(db, 'departments').findOne({ select: ['id'], where: { id: departmentId, published: true }, lock: 'share' })) throw Object.assign(new Error('Choose an active servicing department.'), { status: 422 });
   }
   return departments;
 }
@@ -55,7 +55,7 @@ export async function provisionEmployee(values, userId, actor, pool = null) {
         }
         await tableRepository(connection, 'auth_user_groups').insert({ user_id: userId, group_id: groupId, created_at: timestamp, created_by: actor.id });
       }
-      const departmentIds = await employeeDepartmentAccess(async (sql, params) => (await connection.execute(sql, params))[0], values.group_ids, values.department_ids || [], values.role);
+      const departmentIds = await employeeDepartmentAccess(connection, values.group_ids, values.department_ids || [], values.role);
       for (const departmentId of departmentIds) await tableRepository(connection, 'eservice_department_members').insert({ user_id: userId, department_id: departmentId });
     } else {
       const records = await tableRepository(connection, 'users').find({ as: 'u', select: [sqlText`u.name`, sqlText`u.email`, sqlText`u.role`, sqlText`p.department`, sqlText`p.position`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: sqlText`u.id=${userId}`, lock: true });
@@ -96,7 +96,7 @@ export async function updateEmployeePersonnel(userId, values, actor) {
     await connection.beginTransaction();
     const previous = await tableRepository(connection, 'employee_profiles').find({ select: '*', where: { user_id: userId }, lock: true });
     if (!previous.length) throw Object.assign(new Error('Employee not found.'), { status:404 });
-    for (const [field,value] of Object.entries(values)) await connection.execute(`UPDATE employee_profiles SET ${field}=? WHERE user_id=?`, [value || null,userId]);
+    for (const [field,value] of Object.entries(values)) await tableRepository(connection, 'employee_profiles').update({ user_id: userId }, { [field]: value || null });
     await tableRepository(connection, 'auth_audit_logs').insert({ id: crypto.randomUUID(), actor_id: actor.id, action: 'EMPLOYEE_PERSONNEL_UPDATED', target_type: 'user', target_id: userId, previous_value: JSON.stringify(Object.fromEntries(Object.keys(values).map(field => [field,previous[0][field]]))), new_value: JSON.stringify(values), correlation_id: crypto.randomUUID(), created_at: new Date() });
     await connection.commit();
   } catch (error) { await connection.rollback(); throw error; }

@@ -2,6 +2,7 @@ import { definitions } from '../config/defaults.js';
 import { permissionCatalog, defaultGroups, seedAuthorizationData } from '../services/authorizationService.js';
 import fs from 'node:fs/promises';
 import {identifier} from './catalog.js';
+import {sqlText,tableRepository} from './tableRepository.js';
 
 let approvedSeeds;
 export async function systemSeedDefinitions(){
@@ -47,28 +48,28 @@ export function operatorAdapter(client) {
 export async function inspectSystemRecords(client, tables) {
   const missing = [];
   if (tables.has('system_settings')) {
-    const { rows } = await client.query('SELECT setting_key FROM system_settings WHERE setting_key=ANY($1::text[])', [essentialSettings]);
+    const rows = await tableRepository(client, 'system_settings').find({ select: ['setting_key'], where: sqlText`setting_key=ANY(${essentialSettings}::text[])` });
     const keys = new Set(rows.map(row => row.setting_key));
     for (const key of essentialSettings) if (!keys.has(key)) missing.push({ table: 'system_settings', key });
   }
   if (tables.has('auth_permissions')) {
-    const { rows } = await client.query('SELECT id FROM auth_permissions');
+    const rows = await tableRepository(client, 'auth_permissions').find({ select: ['id'] });
     const found = new Set(rows.map(row => row.id));
     for (const [id] of permissionCatalog) if (!found.has(id)) missing.push({ table: 'auth_permissions', key: id });
   }
   if (tables.has('auth_groups')) {
-    const { rows } = await client.query('SELECT name FROM auth_groups');
+    const rows = await tableRepository(client, 'auth_groups').find({ select: ['name'] });
     for (const [name] of defaultGroups) if (!rows.some(row => row.name === name)) missing.push({ table: 'auth_groups', key: name });
   }
   if(tables.has('auth_group_permissions')&&tables.has('auth_groups')){
-    const found=new Set((await client.query("SELECT p.permission_id FROM auth_group_permissions p JOIN auth_groups g ON g.id=p.group_id WHERE g.name='System_Administrator'")).rows.map(row=>row.permission_id));
+    const found=new Set((await tableRepository(client,'auth_group_permissions').find({as:'p',select:['permission_id'],join:[{inner:'auth_groups',as:'g',on:sqlText`g.id=p.group_id`}],where:sqlText`g.name='System_Administrator'`})).map(row=>row.permission_id));
     for(const [key]of permissionCatalog)if(!found.has(key))missing.push({table:'auth_group_permissions',key,group:'System_Administrator'});
   }
   for (const table of ['settings_lock','appointment_schedule_config','employee_profile_defaults','website_analytics_settings']) {
-    if (tables.has(table) && !(await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount) missing.push({ table, key: 'singleton' });
+    if (tables.has(table) && !await tableRepository(client, table).findOne({ select: [sqlText`1`], take: 1 })) missing.push({ table, key: 'singleton' });
   }
   for(const seed of await systemSeedDefinitions())if(tables.has(seed.table)){
-    const found=new Set((await client.query(`SELECT ${identifier(seed.key)}::text AS key FROM ${identifier(seed.table)} WHERE ${identifier(seed.key)}::text=ANY($1::text[])`,[seed.keys])).rows.map(row=>row.key));
+    const found=new Set((await tableRepository(client,seed.table).find({select:[sqlText([`${identifier(seed.key)}::text AS key`])],where:sqlText([`${identifier(seed.key)}::text=ANY(`,'::text[])'],seed.keys)})).map(row=>row.key));
     for(const key of seed.keys)if(!found.has(key))missing.push({table:seed.table,key,source:seed.file});
   }
   return missing;
@@ -79,13 +80,13 @@ export async function seedSystemRecords(client) {
   await client.query('BEGIN');
   try {
     await seedSettingsRecords(client);
-    await client.query('INSERT INTO settings_lock(id) VALUES(1) ON CONFLICT DO NOTHING');
+    await tableRepository(client, 'settings_lock').insert({ id: 1 }, { conflict: true });
     await seedApprovedSystemRecords(client);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
 }
 export async function seedApprovedSystemRecords(client){for(const seed of await systemSeedDefinitions())await client.query(seed.sql);}
 export async function seedSettingsRecords(client) {
-  const values=Object.entries(definitions).filter(([,definition])=>!definition.secret).map(([setting_key,definition])=>({setting_key,value:JSON.stringify(definition.default)}));
-  await client.query(`INSERT INTO system_settings(setting_key,value,updated_by) SELECT setting_key,value,'system-bootstrap' FROM jsonb_to_recordset($1::jsonb) AS seed(setting_key text,value text) ON CONFLICT(setting_key) DO NOTHING`,[JSON.stringify(values)]);
+  const values=Object.entries(definitions).filter(([,definition])=>!definition.secret).map(([setting_key,definition])=>({setting_key,value:JSON.stringify(definition.default),updated_by:'system-bootstrap'}));
+  await tableRepository(client,'system_settings').insert(values,{conflict:['setting_key']});
 }

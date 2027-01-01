@@ -36,7 +36,7 @@ export function stateTransaction(key, work) {
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
-      await connection.execute(pool.driver === 'postgresql' ? 'INSERT INTO auth_state (state_key,value,expires_at) VALUES (?, ?, 0) ON CONFLICT (state_key) DO NOTHING' : 'INSERT IGNORE INTO auth_state (state_key,value,expires_at) VALUES (?, ?, 0)', [key, 'null']);
+      await tableRepository(connection, 'auth_state').insert({ state_key: key, value: 'null', expires_at: 0 }, { conflict: true });
       const [row] = await tableRepository(connection, 'auth_state').find({ select: ['value', 'expires_at'], where: { state_key: key }, lock: true });
       const result = await work(Number(row.expires_at) > Date.now() ? parseStateValue(row.value) : null);
       // Keep a tombstone so every replica locks the same row, including when

@@ -53,15 +53,18 @@ export function compileResourcePolicy(condition, user, fields, details = null) {
   return { sql: visit(condition), values }
 }
 
+// All of the conditions, as one sqlText condition.
+const every = conditions => sqlText(['(', ...conditions.slice(1).fill(') AND ('), ')'], ...conditions)
+
 export async function permissionQueryScope(user, permission, fields, details = null, suppliedAccess = null) {
   const access = suppliedAccess || await effectiveAccessFor(user)
   const entry = access.permissions.find(item => item.id === permission && item.allowed)
-  if (!entry) return { sql: 'FALSE', values: [], allowed: false }
+  if (!entry) return sqlText`FALSE`
   const policyIds = [...new Set(entry.sources.flatMap(source => source.policies.map(policy => policy.id)))]
-  if (!policyIds.length) return { sql: 'TRUE', values: [], allowed: true }
+  if (!policyIds.length) return sqlText`TRUE`
   const db = await getPostgresRuntime('database')
   const policies = await tableRepository(db, 'auth_policies').find({ select: ['id', 'effect', 'condition_json'], where: [sqlText`id=ANY(${policyIds}::text[])`, { enabled: true }] })
-  const predicates = [], values = []
+  const predicates = []
   for (const policy of policies) {
     let condition
     try { condition = typeof policy.condition_json === 'string' ? JSON.parse(policy.condition_json) : policy.condition_json }
@@ -69,11 +72,11 @@ export async function permissionQueryScope(user, permission, fields, details = n
     let scope
     try { scope = compileResourcePolicy(condition, user, fields, details) }
     catch { throw Object.assign(new Error('Request access policy is unsupported. Contact your administrator.'), { status: 403 }) }
-    predicates.push(policy.effect === 'deny' ? `NOT (${scope.sql})` : `(${scope.sql})`)
-    values.push(...scope.values)
+    const matches = sqlText(scope.sql.split('?'), ...scope.values)
+    predicates.push(policy.effect === 'deny' ? sqlText`NOT (${matches})` : matches)
   }
   // Existing effectiveAccessFor uses deny precedence across all granting groups.
-  return { sql: predicates.join(' AND ') || 'FALSE', values, allowed: true }
+  return predicates.length ? every(predicates) : sqlText`FALSE`
 }
 
 export function validatedStaffQuery(query = {}, statuses = []) {

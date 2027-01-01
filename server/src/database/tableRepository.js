@@ -57,10 +57,10 @@ function valueSql(value, name, parameters) {
 // Without the quotes, TypeORM would rename m.title to m_title in the result.
 const resultColumn = sql => sql.replace(/^(\w+)\.(\w+)(?:\s+AS\s+(\w+|"\w+"))?$/i, (_match, table, column, name = column) => `"${table}"."${column}" AS "${name.replaceAll('"', '')}"`);
 
-function assignments(values, parameters) {
+function assignments(values, parameters, prefix = 'v') {
   return Object.fromEntries(Object.entries(values).map(([column, value], index) => {
     const by = value?.[incrementBy];
-    const sql = by === undefined ? valueSql(value, `v${index}`, parameters) : `"${column}" + ${Number(by)}`;
+    const sql = by === undefined ? valueSql(value, `${prefix}${index}`, parameters) : `"${column}" + ${Number(by)}`;
     return [column, () => sql];
   }));
 }
@@ -89,6 +89,8 @@ async function send(executor, sql, parameters, returnsRows) {
     const [rows, result] = await executor.execute(text, ordered);
     return { rows, rowCount: result?.rowCount ?? 0 };
   }
+  // A client of the pg driver, as the database maintenance tools use. It reads $1 itself.
+  if (typeof executor.query === 'function') return executor.query(sql, parameters);
   const statement = executor.prepare(text);
   if (returnsRows) return { rows: await statement.all(...ordered) };
   return { rowCount: (await statement.run(...ordered)).changes };
@@ -117,7 +119,7 @@ export function tableRepository(executor, table) {
     return list ? rows : { rowCount, changes: rowCount };
   };
   // as and join: `join: [{ left: 'media', as: 'm', on: sqlText\`m.id = cm.media_id\` }]`, or inner in place of left.
-  // lock: true, 'skip' to pass over locked rows, 'share', or { of: 'alias' } for one table of a join.
+  // lock: true, 'skip' to pass over locked rows, 'share', or { of: 'alias', skip: true } for one table of a join.
   const find = async ({ select, as = table, join = [], distinct = false, where = {}, group, order = {}, take, skip, lock = false }) => {
     const items = Array.isArray(select) ? select : [select];
     const names = [...items.filter(item => item !== '*' && !isText(item)), ...columnsOf(where), ...(isText(order) ? [] : Object.keys(order))];
@@ -141,7 +143,7 @@ export function tableRepository(executor, table) {
       if (take != null) builder.limit(Number(take));
       if (skip != null) builder.offset(Number(skip));
       if (lock) builder.setLock(lock === 'share' ? 'pessimistic_read' : 'pessimistic_write', undefined, lock.of && [lock.of]);
-      if (lock === 'skip') builder.setOnLocked('skip_locked');
+      if (lock === 'skip' || lock.skip) builder.setOnLocked('skip_locked');
       return builder;
     }, true)).rows;
   };
@@ -150,12 +152,19 @@ export function tableRepository(executor, table) {
     async findOne(options) { return (await find(options))[0]; },
     // conflict: true or a list of columns. An existing row is kept, or gets the new values of the overwrite columns.
     // conflictWhere is the condition of a partial unique index.
-    insert: (values, { conflict, conflictWhere, overwrite = [], returning } = {}) => write([...Object.keys(values), ...(Array.isArray(conflict) ? conflict : []), ...overwrite], (query, parameters) => {
-      const builder = query.insert().into(table, Object.keys(values)).values(assignments(values, parameters)).updateEntity(false);
-      if (conflict === true) builder.orIgnore();
-      else if (conflict) builder.orUpdate(overwrite, conflict, { indexPredicate: conflictWhere && valueSql(conflictWhere, 'c', parameters) });
-      return builder;
-    }, returning),
+    // A list of values adds many rows in one statement. Every row needs the same columns.
+    insert: async (values, { conflict, conflictWhere, overwrite = [], returning } = {}) => {
+      const entries = Array.isArray(values) ? values : [values];
+      if (!entries.length) return returning ? [] : { rowCount: 0, changes: 0 };
+      const columns = Object.keys(entries[0]);
+      if (entries.some(entry => Object.keys(entry).length !== columns.length || columns.some(column => !Object.hasOwn(entry, column)))) throw new Error(`Every new row of ${table} needs the same columns.`);
+      return write([...columns, ...(Array.isArray(conflict) ? conflict : []), ...overwrite], (query, parameters) => {
+        const builder = query.insert().into(table, columns).values(entries.map((entry, row) => assignments(entry, parameters, `v${row}_`))).updateEntity(false);
+        if (conflict === true) builder.orIgnore();
+        else if (conflict) builder.orUpdate(overwrite, conflict, { indexPredicate: conflictWhere && valueSql(conflictWhere, 'c', parameters) });
+        return builder;
+      }, returning);
+    },
     update: (where, values, { returning } = {}) => write([...columnsOf(where), ...Object.keys(values)], (query, parameters) => {
       const builder = query.update(table).set(assignments(values, parameters));
       applyWhere(builder, table, where, parameters);

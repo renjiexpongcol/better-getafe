@@ -26,6 +26,10 @@ import { getCmsPool } from "./database.js";
 import { getMediaByStoragePath } from "../repositories/mediaRepository.js";
 import { createDownloadUrl } from "./storage.js";
 
+// The amount billed and the confirmed payments of one statement (billing_statements s).
+const statementTotal = sqlText`COALESCE((SELECT sum(i.amount) FROM billing_statement_items i WHERE i.statement_id=s.id),0)`;
+const statementPaid = sqlText`COALESCE((SELECT sum(payment.amount) FROM payment_orders o JOIN payments payment ON payment.payment_order_id=o.id WHERE o.statement_id=s.id AND payment.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=payment.id)),0)`;
+
 async function auditAiServicePublication(poolProvider, req, service, fallbackId = null) {
   const generationId = String(req.body?.ai_generation_id || '')
   const serviceId = String(service?.id || fallbackId || '')
@@ -98,11 +102,16 @@ export function installEserviceRoutes(
   app.get('/api/staff/eservices/billing-parties',admin,permission('billing.manage'),handle(async(req,res)=>{
     const q=text(req.query.q || '',100);
     if (q.length<2) return res.json({items:[]});
-    const items=await engine.read(`SELECT DISTINCT u.id,u.name,u.email,b.id AS business_id,b.business_name,b.business_reference
-      FROM portal_users u LEFT JOIN business_owners owner ON owner.user_id=u.id AND owner.effective_until IS NULL LEFT JOIN businesses b ON b.id=owner.business_id
-      WHERE (u.name ILIKE ? OR u.email ILIKE ? OR b.business_name ILIKE ? OR b.business_reference ILIKE ?)
-      AND (EXISTS(SELECT 1 FROM business_applications ba JOIN service_requests r ON r.id=ba.request_id JOIN eservice_department_members m ON m.department_id=r.department_id WHERE ba.business_id=b.id AND m.user_id=?) OR EXISTS(SELECT 1 FROM billing_accounts a JOIN eservice_department_members m ON m.department_id=a.department_id WHERE a.user_id=u.id AND m.user_id=?))
-      ORDER BY u.name,b.business_name LIMIT 20`,[...Array(4).fill(`%${q}%`),req.admin.id,req.admin.id]);
+    const match=`%${q}%`;
+    const items=await tableRepository(engine, 'portal_users').find({
+      as: 'u', distinct: true, select: ['id', 'name', 'email', sqlText`b.id AS business_id`, sqlText`b.business_name`, sqlText`b.business_reference`],
+      join: [{ left: 'business_owners', as: 'owner', on: sqlText`owner.user_id=u.id AND owner.effective_until IS NULL` }, { left: 'businesses', as: 'b', on: sqlText`b.id=owner.business_id` }],
+      where: [
+        sqlText`(u.name ILIKE ${match} OR u.email ILIKE ${match} OR b.business_name ILIKE ${match} OR b.business_reference ILIKE ${match})`,
+        sqlText`(EXISTS(SELECT 1 FROM business_applications ba JOIN service_requests r ON r.id=ba.request_id JOIN eservice_department_members m ON m.department_id=r.department_id WHERE ba.business_id=b.id AND m.user_id=${req.admin.id}) OR EXISTS(SELECT 1 FROM billing_accounts a JOIN eservice_department_members m ON m.department_id=a.department_id WHERE a.user_id=u.id AND m.user_id=${req.admin.id}))`,
+      ],
+      order: sqlText`u.name,b.business_name`, take: 20,
+    });
     res.json({items});
   }));
   app.get('/api/requests/:id/business-billing',resident,handle(async(req,res)=>res.json(await engine.businessBilling(actor(req),req.params.id))));
@@ -432,10 +441,10 @@ export function installEserviceRoutes(
       )
         fail("Account not found.", 404);
       res.json({
-        items: await engine.read(
-          "SELECT s.*,t.total::text AS total,GREATEST(t.total-COALESCE(p.total,0),0)::text AS balance FROM billing_statements s CROSS JOIN LATERAL(SELECT COALESCE(sum(i.amount),0) AS total FROM billing_statement_items i WHERE i.statement_id=s.id) t LEFT JOIN LATERAL(SELECT COALESCE(sum(payment.amount),0) AS total FROM payment_orders o JOIN payments payment ON payment.payment_order_id=o.id WHERE o.statement_id=s.id AND payment.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=payment.id)) p ON TRUE WHERE s.account_id=? ORDER BY s.created_at DESC LIMIT 100",
-          [req.params.id],
-        ),
+        items: await tableRepository(engine, 'billing_statements').find({
+          as: 's', select: ['*', sqlText`${statementTotal}::text AS total`, sqlText`GREATEST(${statementTotal}-${statementPaid},0)::text AS balance`],
+          where: { account_id: req.params.id }, order: { created_at: 'DESC' }, take: 100,
+        }),
         orders: await tableRepository(engine, 'payment_orders').find({ as: 'o', select: [sqlText`o.*`], join: [{ inner: 'billing_statements', as: 's', on: sqlText`s.id=o.statement_id` }], where: sqlText`s.account_id=${req.params.id}`, order: sqlText`o.created_at DESC`, take: 100 }),
       });
     }),

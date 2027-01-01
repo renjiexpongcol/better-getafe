@@ -2,6 +2,7 @@
 import './src/config/bootstrap.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
+import { sqlNow, tableRepository } from './src/database/tableRepository.js';
 import { deployment } from './src/config/deployment.js';
 import { initializeServices } from './src/services/initialization.js';
 import { config } from './src/config/index.js';
@@ -50,7 +51,7 @@ try {
     await gate.query('SELECT 1');
     await config.load();
     if (!config.available) throw new Error('Worker settings are unavailable.');
-    await pool.execute('INSERT INTO managed_worker_state(id,worker_id,heartbeat_at) VALUES (true,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET worker_id=EXCLUDED.worker_id,heartbeat_at=CURRENT_TIMESTAMP', [workerId]);
+    await tableRepository(pool, 'managed_worker_state').insert({ id: true, worker_id: workerId, heartbeat_at: sqlNow }, { conflict: ['id'], overwrite: ['worker_id', 'heartbeat_at'] });
     if (Date.now() >= nextOutbox) {
       await drainEserviceOutbox();
       await drainStaffNotifications();

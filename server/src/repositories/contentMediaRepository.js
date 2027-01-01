@@ -84,17 +84,10 @@ export async function syncContentMediaWithConnection(connection, contentType, co
     });
   }
 
-  for (const row of rows) {
-    await connection.execute(
-      `INSERT INTO content_media
-        (content_type, content_id, media_id, role, position, alt_text, caption, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (content_type, content_id, media_id, role) DO UPDATE SET
-         position = EXCLUDED.position,
-         alt_text = EXCLUDED.alt_text,
-         caption = EXCLUDED.caption,
-         updated_at = EXCLUDED.updated_at`,
-      [...row, now, now],
+  for (const [type, id, mediaId, role, position, altText, caption] of rows) {
+    await tableRepository(connection, 'content_media').insert(
+      { content_type: type, content_id: id, media_id: mediaId, role, position, alt_text: altText, caption, created_at: now, updated_at: now },
+      { conflict: ['content_type', 'content_id', 'media_id', 'role'], overwrite: ['position', 'alt_text', 'caption', 'updated_at'] },
     );
   }
 }

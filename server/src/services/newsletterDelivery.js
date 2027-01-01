@@ -191,18 +191,23 @@ export function createNewsletterDelivery({
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
-      const [rows] = await connection.execute(`SELECT d.*,c.campaign_type,c.source_article_id FROM newsletter_deliveries d CROSS JOIN newsletter_settings s
-        LEFT JOIN newsletter_campaigns c ON c.id=d.campaign_id
-        WHERE (s.enabled OR d.delivery_kind IN ('test','unsubscribe'))
-          AND (d.delivery_kind<>'welcome' OR s.send_welcome)
-          AND (d.delivery_kind<>'campaign' OR c.campaign_type='manual'
+      const rows = await tableRepository(connection, 'newsletter_deliveries').find({
+        as: 'd',
+        select: ['*', sqlText`c.campaign_type`, sqlText`c.source_article_id`],
+        join: [{ inner: 'newsletter_settings', as: 's', on: sqlText`TRUE` }, { left: 'newsletter_campaigns', as: 'c', on: sqlText`c.id=d.campaign_id` }],
+        where: [
+          sqlText`(s.enabled OR d.delivery_kind IN ('test','unsubscribe'))`,
+          sqlText`(d.delivery_kind<>'welcome' OR s.send_welcome)`,
+          sqlText`(d.delivery_kind<>'campaign' OR c.campaign_type='manual'
             OR (c.campaign_type='announcement' AND s.send_announcements)
             OR (c.campaign_type='news' AND s.send_news)
             OR (c.campaign_type='event' AND s.send_events)
-            OR (c.campaign_type='emergency' AND s.send_emergency_advisories))
-          AND ((d.status='queued' AND d.available_at<=NOW()) OR (d.status='sending' AND d.lease_until<NOW()))
-          AND d.attempts<5
-        ORDER BY d.available_at,d.queued_at LIMIT ? FOR UPDATE OF d SKIP LOCKED`, [Math.max(1, Math.min(100, limit))]);
+            OR (c.campaign_type='emergency' AND s.send_emergency_advisories))`,
+          sqlText`((d.status='queued' AND d.available_at<=NOW()) OR (d.status='sending' AND d.lease_until<NOW()))`,
+          sqlText`d.attempts<5`,
+        ],
+        order: { available_at: 'ASC', queued_at: 'ASC' }, take: Math.max(1, Math.min(100, limit)), lock: { of: 'd', skip: true },
+      });
       for (const row of rows) await tableRepository(connection, 'newsletter_deliveries').update({ id: row.id }, { status: 'sending', attempts: sqlIncrement(1), lease_until: sqlText`NOW()+INTERVAL '2 minutes'`, updated_at: sqlNow });
       await connection.commit();
       return rows.map(row => ({ ...row, attempts: Number(row.attempts || 0) + 1 }));
@@ -277,13 +282,15 @@ export function createNewsletterDelivery({
         failed++;
       }
     }
-    await pool.execute(`UPDATE newsletter_campaigns c SET status=CASE
-      WHEN c.fanout_complete=FALSE THEN 'sending'
-      WHEN EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.status IN ('queued','sending')) THEN 'sending'
-      WHEN EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.status='failed') THEN 'failed'
-      ELSE 'sent' END,
-      sent_at=CASE WHEN c.fanout_complete AND NOT EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=c.id AND d.status IN ('queued','sending')) THEN COALESCE(c.sent_at,NOW()) ELSE c.sent_at END,
-      updated_at=NOW() WHERE c.status IN ('queued','sending','failed')`);
+    await tableRepository(pool, 'newsletter_campaigns').update(sqlText`status IN ('queued','sending','failed')`, {
+      status: sqlText`CASE
+        WHEN fanout_complete=FALSE THEN 'sending'
+        WHEN EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=newsletter_campaigns.id AND d.status IN ('queued','sending')) THEN 'sending'
+        WHEN EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=newsletter_campaigns.id AND d.status='failed') THEN 'failed'
+        ELSE 'sent' END`,
+      sent_at: sqlText`CASE WHEN fanout_complete AND NOT EXISTS(SELECT 1 FROM newsletter_deliveries d WHERE d.campaign_id=newsletter_campaigns.id AND d.status IN ('queued','sending')) THEN COALESCE(sent_at,NOW()) ELSE sent_at END`,
+      updated_at: sqlNow,
+    });
     return { sent, failed, suppressed, remaining: batch.length - sent - failed - suppressed };
   }
 

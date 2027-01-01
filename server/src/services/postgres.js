@@ -2,6 +2,7 @@ import { acquirePostgresPool } from './postgresPool.js';
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { installPoolErrorHandler } from './dependencyFailures.js';
+import { tableRepository } from '../database/tableRepository.js';
 let bundledRootCa;
 
 export const DATABASE_MIGRATION_FREEZE_LOCK_ID = 69218437;
@@ -249,8 +250,8 @@ export function createPostgresResource(values, category, actor) {
       const result = await pool.query('SELECT current_database() AS database, version() AS version');
       if (category === 'database') {
         if (actor) {
-          const users = await pool.query('SELECT id, role FROM users WHERE id = $1', [actor.id]);
-          if (!users.rows.some(user => ['admin', 'super_admin'].includes(user.role))) throw new Error('The target database must contain your administrator account.');
+          const users = await tableRepository(pool, 'users').find({ select: ['id', 'role'], where: { id: actor.id } });
+          if (!users.some(user => ['admin', 'super_admin'].includes(user.role))) throw new Error('The target database must contain your administrator account.');
         }
       }
       return { database: result.rows[0].database, version: result.rows[0].version };

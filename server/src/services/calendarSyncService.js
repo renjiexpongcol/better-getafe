@@ -2,21 +2,6 @@ import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 
-// The shared database layer numbers `?` placeholders itself and rejects native
-// `$n` placeholders with a parameter-count error. These queries use `$n` (with
-// reuse such as `$4` twice), so translate them to positional `?` parameters.
-function positionalSql(sql, params) {
-  if (!/\$\d+/.test(sql)) return [sql, params]
-  const values = []
-  const text = sql.replace(/\$(\d+)/g, (_match, position) => {
-    const index = Number(position) - 1
-    if (index < 0 || index >= params.length) throw new Error('Calendar sync query has an invalid parameter index.')
-    values.push(params[index])
-    return '?'
-  })
-  return [text, values]
-}
-const execute = async (pool, sql, params = []) => { const [result] = await pool.execute(...positionalSql(sql, params)); return result || [] }
 const categoriesForType = types => types?.includes('Observance') ? 'commemorative-day' : 'national-holiday'
 const officialSearch = year => `https://officialgazette.gov.ph/wp-json/wp/v2/search?search=${encodeURIComponent(`declaring regular holidays special non-working days ${year}`)}&per_page=20`
 const boundedFetch = async (url, timeoutMs = 12000) => {
@@ -73,7 +58,7 @@ export async function syncMunicipalCalendar({ triggerType = 'scheduled', pool: i
     return {runId,status,years,candidatesFound:found,recordsAdded:added,recordsUpdated:updated,recordsQueuedForReview:review,failures}
   } catch (error) {
     const code=/^[A-Z][A-Z0-9_]{1,47}$/.test(String(error?.code || ''))?error.code:'CALENDAR_SYNC_FAILED'
-    await execute(pool,"UPDATE calendar_sync_runs SET status='failed',completed_at=CURRENT_TIMESTAMP,error_code=$2,summary=$3::jsonb WHERE id=$1",[runId,code,JSON.stringify({message:'Synchronization could not complete.'})]).catch(()=>{})
+    await tableRepository(pool, 'calendar_sync_runs').update({ id: runId }, { status: 'failed', completed_at: sqlNow, error_code: code, summary: JSON.stringify({message:'Synchronization could not complete.'}) }).catch(()=>{})
     throw Object.assign(new Error('Municipal calendar synchronization failed.'),{status:503,code})
   }
 }

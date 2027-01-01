@@ -291,7 +291,7 @@ export function installStaffRoutes(app, admin) {
             notification = await createInAppNotification({ db, userId: application.user_id, title: `Request update · ${application.service_name}`, message: visibility === 'public' && historyNote ? historyNote : `Your request status is now ${status.replace(/_/g, ' ')}.`, applicationId: application.id, type, eventKey: notificationEventKey(type, { applicationId: application.id }, historyId) })
           }
         }
-        if(application.assigned_user_id&&application.assigned_user_id!==req.admin.id)await createStaffNotification((sql,values)=>db.prepare(sql).all(...values),{userId:application.assigned_user_id,eventKey:`legacy-update:${historyId}`,title:'Assigned request updated',message:`${application.reference_number} is now ${status.replaceAll('_',' ')}.`,applicationId:application.id})
+        if(application.assigned_user_id&&application.assigned_user_id!==req.admin.id)await createStaffNotification(db,{userId:application.assigned_user_id,eventKey:`legacy-update:${historyId}`,title:'Assigned request updated',message:`${application.reference_number} is now ${status.replaceAll('_',' ')}.`,applicationId:application.id})
         await db.exec('COMMIT')
       } catch (error) { await db.exec('ROLLBACK'); throw error }
       if (notification) {

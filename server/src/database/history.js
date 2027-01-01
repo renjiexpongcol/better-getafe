@@ -5,7 +5,8 @@ import { pipeline } from 'node:stream/promises';
 import { createInterface } from 'node:readline';
 import { createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID } from 'node:crypto';
 import { readCatalog,qualified,identifier } from './catalog.js';
-import { withMigrationLock } from './maintenance.js';
+import { addToReport,databaseInstance,databaseOperations,withMigrationLock } from './maintenance.js';
+import { sqlNow,sqlText,tableRepository } from './tableRepository.js';
 import { SecretProvider } from '../config/SecretProvider.js';
 import { CredentialVault } from '../integrationHub/security.js';
 import { encryptMfaSecret,decryptMfaSecret } from '../services/mfa.js';
@@ -77,7 +78,7 @@ async function backupKey() {
 export async function historicalInventory(client) {
   const catalog=await readCatalog(client);
   const relations=(await client.query(`SELECT child.relname AS child,parent.relname AS parent FROM pg_constraint k JOIN pg_class child ON child.oid=k.conrelid JOIN pg_class parent ON parent.oid=k.confrelid JOIN pg_namespace n ON n.oid=child.relnamespace WHERE k.contype='f' AND n.nspname='public'`)).rows;
-  const identity=catalog.tables.some(table=>table.name==='getafe_database_identity')?(await client.query('SELECT id FROM getafe_database_identity WHERE singleton=TRUE')).rows[0]?.id:'legacy-database-without-instance-record';
+  const identity=catalog.tables.some(table=>table.name==='getafe_database_identity')?await databaseInstance(client):'legacy-database-without-instance-record';
   const tables=catalog.tables.map(table=>table.name),counts=[];
   for(const table of tables)counts.push({table,rows:(await client.query(`SELECT count(*)::text AS count FROM ${qualified('public',table)}`)).rows[0].count,restore:retained.has(table)?'retain_destination_control_or_transient_state':'copy_exact_records'});
   return{catalog,relations,identity,tables:counts,groups:dependencyGroups(tables,relations)};
@@ -109,8 +110,25 @@ export async function exportHistoricalBackup(client,{projectRef}) {
   }catch(error){await client.query('ROLLBACK').catch(()=>{});await fs.unlink(file).catch(()=>{});throw error;}
 }
 
+// A new installation comes with default rows, such as services and settings.
+// Their ids differ from the originals, so the originals cannot be added next
+// to them. They may be replaced only while nobody has ever used the database.
+async function tableInUse(client) {
+  for(const table of ['users','portal_users','getafe_administrator_setup','audit_logs','auth_audit_logs'])if(await tableRepository(client,table).findOne({select:[sqlText`1`],take:1}))return table;
+  return null;
+}
+async function removeInstallationDefaults(client,tables) {
+  // Other tables are included only when they hold nothing. They may refer to a replaced table, which PostgreSQL then requires.
+  const cleared=[];
+  for(const {name}of tables.all){
+    if(['schema_migrations','getafe_database_identity','getafe_database_operations'].includes(name))continue;
+    if(tables.restored.has(name)||!(await client.query(`SELECT 1 FROM ${qualified('public',name)} LIMIT 1`)).rowCount)cleared.push(qualified('public',name));
+  }
+  await client.query(`TRUNCATE ${cleared.join(',')}`);
+}
+
 export async function restoreHistoricalBackup(client,{file,projectRef,sourceRef,conflicts='abort'}) {
-  if(!['abort','preserve-destination'].includes(conflicts))throw new Error('Choose abort or preserve-destination conflict handling.');
+  if(!['abort','preserve-destination','replace-defaults'].includes(conflicts))throw new Error('Choose abort, preserve-destination or replace-defaults conflict handling.');
   const stat=await fs.stat(file);if(stat.size<36)throw new Error('The encrypted backup is incomplete.');
   const handle=await fs.open(file,'r');const header=Buffer.alloc(20),tag=Buffer.alloc(16);await handle.read(header,0,20,0);await handle.read(tag,0,16,stat.size-16);await handle.close();
   if(header.subarray(0,8).toString()!=='GETAFEB1')throw new Error('Unsupported backup format.');
@@ -121,9 +139,9 @@ export async function restoreHistoricalBackup(client,{file,projectRef,sourceRef,
     await pipeline(createReadStream(file,{start:20,end:stat.size-17}),cipher,createWriteStream(temporary,{flags:'wx',mode:0o600}));
     return await withMigrationLock(client,async()=>{
       const target=await readCatalog(client),targetTables=new Set(target.tables.map(table=>table.name));
-      const instance=(await client.query('SELECT id FROM getafe_database_identity WHERE singleton=TRUE')).rows[0]?.id;
+      const instance=await databaseInstance(client),operations=databaseOperations(client);
       const operationId=randomUUID(),report={operationId,sourceRef,targetRef:projectRef,inserted:0,conflicts:0,tables:[],retainedControlTables:[],state:'running'};
-      let source,transaction=false,altered=[],counts=new Map(),hashes=new Map(),buffer=[],bufferTable,committed;
+      let source,transaction=false,altered=[],triggers=[],counts=new Map(),hashes=new Map(),buffer=[],bufferTable,committed;
       const flush=async()=>{
         if(!buffer.length)return;
         const table=bufferTable;
@@ -145,7 +163,7 @@ export async function restoreHistoricalBackup(client,{file,projectRef,sourceRef,
         const inserted=await client.query(`INSERT INTO ${relation}(${list}) OVERRIDING SYSTEM VALUE SELECT ${list} FROM json_populate_recordset(NULL::${relation},$1::json) ON CONFLICT DO NOTHING`,[data]);
         const ignored=target.columns.filter(column=>column.table===table&&(!columns.includes(column.name)||column.generated)).map(column=>column.name);
         const mismatch=(await client.query(`SELECT count(*)::int AS count FROM json_populate_recordset(NULL::${relation},$1::json) source LEFT JOIN ${relation} target ON ${pk.map(key=>`target.${identifier(key)}=source.${identifier(key)}`).join(' AND ')} WHERE (to_jsonb(target)-$2::text[]) IS DISTINCT FROM (to_jsonb(source)-$2::text[])`,[data,ignored])).rows[0].count;
-        if(mismatch&&conflicts==='abort')throw new Error(`Historical records conflict with existing destination values in ${table}; the current dependency group was rolled back.`);
+        if(mismatch&&conflicts!=='preserve-destination')throw new Error(`Historical records conflict with existing destination values in ${table}; the current dependency group was rolled back.`);
         report.inserted+=inserted.rowCount;report.conflicts+=mismatch;buffer=[];
       };
       try {
@@ -157,13 +175,24 @@ export async function restoreHistoricalBackup(client,{file,projectRef,sourceRef,
             for(const group of source.groups)for(const table of group)if(!targetTables.has(table))throw new Error(`Source table ${table} needs a reviewed destination migration; no table is silently excluded.`);
             for(const column of source.catalog.columns)if(!retained.has(column.table)&&!column.generated&&!target.columns.some(item=>item.table===column.table&&item.name===column.name&&item.type===column.type))throw new Error(`Historical schema compatibility review is required for ${column.table}.${column.name}; no records were copied.`);
             for(const column of target.columns)if(!retained.has(column.table)&&column.not_null&&!column.default&&!column.generated&&!column.identity&&source.catalog.tables.some(table=>table.name===column.table)&&!source.catalog.columns.some(item=>item.table===column.table&&item.name===column.name))throw new Error(`A required destination column needs a reviewed historical mapping: ${column.table}.${column.name}.`);
-            await client.query('INSERT INTO getafe_database_operations(id,operation,state,project_ref,report) VALUES($1,$2,$3,$4,$5::jsonb)',[operationId,'historical-restore','running',projectRef,JSON.stringify({sourceRef,sourceInstance:source.identity,conflicts,backgroundJobsApproved:false})]);
+            const used=await tableInUse(client);
+            if(conflicts==='replace-defaults'&&used)throw new Error(`The destination is already in use (${used} has records), so its records were not replaced. Restore into a new database before creating the first administrator.`);
+            if(conflicts!=='replace-defaults'&&!used)throw new Error('The destination is a new database whose default records conflict with the original ones; no records were copied. Choose --conflicts replace-defaults.');
+            await operations.insert({id:operationId,operation:'historical-restore',state:'running',project_ref:projectRef,report:JSON.stringify({sourceRef,sourceInstance:source.identity,conflicts,backgroundJobsApproved:false})});
+            if(conflicts==='replace-defaults'){
+              await client.query('BEGIN');
+              try{await removeInstallationDefaults(client,{all:target.tables,restored:new Set(source.groups.flat().filter(table=>!retained.has(table)))});await client.query('COMMIT');}
+              catch(error){await client.query('ROLLBACK');throw error;}
+            }
           }else if(record.kind==='group-start') {
             if(!source)throw new Error('Backup header is missing.');
             committed={inserted:report.inserted,conflicts:report.conflicts,tables:report.tables.length,retained:report.retainedControlTables.length};
             await client.query('BEGIN');transaction=true;await client.query("SET LOCAL lock_timeout='5s';SET LOCAL statement_timeout='60s'");
             altered=(await client.query(`SELECT c.relname AS table,k.conname AS name,k.condeferrable,k.condeferred FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_class p ON p.oid=k.confrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE k.contype='f' AND n.nspname='public' AND c.relname=ANY($1::text[]) AND p.relname=ANY($1::text[])`,[record.tables])).rows;
             for(const constraint of altered)await client.query(`ALTER TABLE ${qualified('public',constraint.table)} ALTER CONSTRAINT ${identifier(constraint.name)} DEFERRABLE INITIALLY DEFERRED`);
+            // The backup already holds what triggers created, such as employee profiles and queued work.
+            triggers=(await client.query("SELECT c.relname AS table,t.tgname AS name FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O' AND c.relname=ANY($1::text[])",[record.tables.filter(table=>!retained.has(table))])).rows;
+            for(const trigger of triggers)await client.query(`ALTER TABLE ${qualified('public',trigger.table)} DISABLE TRIGGER ${identifier(trigger.name)}`);
           }else if(record.kind==='row') {
             if(bufferTable&&bufferTable!==record.table)await flush();bufferTable=record.table;
             counts.set(record.table,(counts.get(record.table)||0)+1);if(!hashes.has(record.table))hashes.set(record.table,createHash('sha256'));hashes.get(record.table).update(record.payload+'\n');buffer.push(record.payload);if(buffer.length>=128)await flush();
@@ -173,16 +202,17 @@ export async function restoreHistoricalBackup(client,{file,projectRef,sourceRef,
             (retained.has(record.table)?report.retainedControlTables:report.tables).push({table:record.table,sourceRows:record.count,reason:retained.has(record.table)?'Preserve target identity, migration journal, administrator setup and transient-state isolation.':undefined});
           }else if(record.kind==='group-end') {
             await flush();await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+            for(const trigger of triggers)await client.query(`ALTER TABLE ${qualified('public',trigger.table)} ENABLE TRIGGER ${identifier(trigger.name)}`);
             for(const constraint of altered)await client.query(`ALTER TABLE ${qualified('public',constraint.table)} ALTER CONSTRAINT ${identifier(constraint.name)} ${constraint.condeferrable?'DEFERRABLE':'NOT DEFERRABLE'} INITIALLY ${constraint.condeferred?'DEFERRED':'IMMEDIATE'}`);
             await client.query('COMMIT');transaction=false;
-            await client.query('UPDATE getafe_database_operations SET report=report||$2::jsonb WHERE id=$1',[operationId,JSON.stringify({tables:report.tables,retainedControlTables:report.retainedControlTables,inserted:report.inserted,conflicts:report.conflicts})]);
+            await operations.update({id:operationId},{report:addToReport({tables:report.tables,retainedControlTables:report.retainedControlTables,inserted:report.inserted,conflicts:report.conflicts})});
           }
         }
         if(transaction)throw new Error('Backup ended inside an incomplete dependency group.');
         for(const sequence of source.sequences){const actual=(await client.query(`SELECT last_value::text AS value,is_called FROM ${qualified(sequence.schema,sequence.name)}`)).rows[0];const value=BigInt(actual.value)>BigInt(sequence.value)?actual.value:sequence.value;await client.query('SELECT setval($1::regclass,$2::bigint,$3)',[qualified(sequence.schema,sequence.name),value,actual.is_called||sequence.is_called]);}
         report.state=report.conflicts?'partial_conflicts_preserved':'complete';
-        await client.query('UPDATE getafe_database_operations SET state=$2,completed_at=CURRENT_TIMESTAMP,report=report||$3::jsonb WHERE id=$1',[operationId,report.state,JSON.stringify(report)]);return report;
-      }catch(error){if(transaction){await client.query('ROLLBACK');report.inserted=committed.inserted;report.conflicts=committed.conflicts;report.tables.length=committed.tables;report.retainedControlTables.length=committed.retained;}await client.query("UPDATE getafe_database_operations SET state='failed',completed_at=CURRENT_TIMESTAMP,report=report||$2::jsonb WHERE id=$1",[operationId,JSON.stringify({completedTables:report.tables,inserted:report.inserted,conflicts:report.conflicts,reason:'See sanitized operator error; completed groups are resumable with exact-record duplicate verification.'})]).catch(()=>{});throw error;}
+        await operations.update({id:operationId},{state:report.state,completed_at:sqlNow,report:addToReport(report)});return report;
+      }catch(error){if(transaction){await client.query('ROLLBACK');report.inserted=committed.inserted;report.conflicts=committed.conflicts;report.tables.length=committed.tables;report.retainedControlTables.length=committed.retained;}await operations.update({id:operationId},{state:'failed',completed_at:sqlNow,report:addToReport({completedTables:report.tables,inserted:report.inserted,conflicts:report.conflicts,reason:'See sanitized operator error; completed groups are resumable with exact-record duplicate verification.'})}).catch(()=>{});throw error;}
     });
   }finally{await fs.unlink(temporary).catch(()=>{});}
 }

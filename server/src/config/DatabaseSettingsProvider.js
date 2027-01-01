@@ -3,6 +3,7 @@ import path from 'node:path';
 import { acquirePostgresPool } from '../services/postgresPool.js';
 import { installPoolErrorHandler } from '../services/dependencyFailures.js';
 import { DATABASE_MIGRATION_FREEZE_LOCK_ID, supabaseConnectionOptions } from '../services/postgres.js';
+import { sqlNow, tableRepository } from '../database/tableRepository.js';
 let pool;
 function postgresPool() {
   const next = acquirePostgresPool({
@@ -47,7 +48,7 @@ export class DatabaseSettingsProvider {
   async read() {
     const db = await this.poolProvider();
     if (db) {
-      const [rows] = await db.execute('SELECT setting_key, value FROM system_settings');
+      const rows = await tableRepository(db, 'system_settings').find({ select: ['setting_key', 'value'] });
       const current=Object.fromEntries(rows.map(row=>[row.setting_key,JSON.parse(row.value)]));
       // A fresh database can exist before the saved settings have been
       // imported. Keep the configured storage credentials usable in that state.
@@ -57,7 +58,7 @@ export class DatabaseSettingsProvider {
   }
   async history() {
     const db = await this.poolProvider();
-    if (db) return (await db.execute('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 100'))[0];
+    if (db) return tableRepository(db, 'audit_logs').find({ select: '*', order: { created_at: 'DESC' }, take: 100 });
     try { return (JSON.parse(await fs.readFile(this.file, 'utf8')).history || []).slice(-100).reverse(); }
     catch (error) { if (error.code !== 'ENOENT') throw error; return []; }
   }
@@ -87,14 +88,14 @@ export class DatabaseSettingsProvider {
         await connection.query('SELECT pg_advisory_lock_shared($1)',[DATABASE_MIGRATION_FREEZE_LOCK_ID]);freezeLock=true
         await connection.beginTransaction();
         // This existing singleton row serializes saves across application replicas.
-        await connection.execute('SELECT id FROM settings_lock WHERE id = 1 FOR UPDATE');
-        const [rows] = await connection.execute('SELECT setting_key, value FROM system_settings');
+        await tableRepository(connection, 'settings_lock').findOne({ select: ['id'], where: { id: 1 }, lock: true });
+        const settings = tableRepository(connection, 'system_settings');
+        const rows = await settings.find({ select: ['setting_key', 'value'] });
         result = await work(Object.fromEntries(rows.map(row => [row.setting_key, JSON.parse(row.value)])));
         for (const entry of result.audit) {
-          if (result.settings[entry.setting_key] === undefined) await connection.execute('DELETE FROM system_settings WHERE setting_key = ?', [entry.setting_key]);
-          else if (db.driver === 'postgresql') await connection.execute('INSERT INTO system_settings (setting_key, value, updated_by) VALUES (?, ?, ?) ON CONFLICT (setting_key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=CURRENT_TIMESTAMP', [entry.setting_key, JSON.stringify(result.settings[entry.setting_key]), entry.user_id]);
-          else await connection.execute('INSERT INTO system_settings (setting_key, value, updated_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value=VALUES(value), updated_by=VALUES(updated_by)', [entry.setting_key, JSON.stringify(result.settings[entry.setting_key]), entry.user_id]);
-          await connection.execute('INSERT INTO audit_logs (id,user_id,action,category,setting_key,old_value,new_value,ip_address) VALUES (?,?,?,?,?,?,?,?)', [entry.id, entry.user_id, entry.action, entry.category, entry.setting_key, JSON.stringify(entry.old_value), JSON.stringify(entry.new_value), entry.ip_address]);
+          if (result.settings[entry.setting_key] === undefined) await settings.delete({ setting_key: entry.setting_key });
+          else await settings.insert({ setting_key: entry.setting_key, value: JSON.stringify(result.settings[entry.setting_key]), updated_by: entry.user_id, updated_at: sqlNow }, { conflict: ['setting_key'], overwrite: ['value', 'updated_by', 'updated_at'] });
+          await tableRepository(connection, 'audit_logs').insert({ id: entry.id, user_id: entry.user_id, action: entry.action, category: entry.category, setting_key: entry.setting_key, old_value: JSON.stringify(entry.old_value), new_value: JSON.stringify(entry.new_value), ip_address: entry.ip_address });
         }
         await connection.commit();
         await result.activate?.();

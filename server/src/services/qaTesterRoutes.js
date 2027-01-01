@@ -31,7 +31,7 @@ const audit = async (connection, actorId, action, targetId, previousValue, newVa
   await tableRepository(connection, 'auth_audit_logs').insert({ id: crypto.randomUUID(), actor_id: actorId, action, target_type: 'qa_tester', target_id: targetId, previous_value: previousValue == null ? null : JSON.stringify(previousValue), new_value: JSON.stringify(newValue || {}), correlation_id: crypto.randomUUID(), created_at: sqlNow })
 }
 const loadTester = async (connection, id, lock = false) => {
-  const [rows] = await connection.execute(`SELECT id,name,email,role,qa_active,qa_modules,qa_expires_at,created_at,updated_at,last_login_at,mfa_enabled,mfa_secret_encrypted,mfa_verified_at FROM users WHERE id=?${lock ? ' FOR UPDATE' : ''}`, [id])
+  const rows = await tableRepository(connection, 'users').find({ select: ['id', 'name', 'email', 'role', 'qa_active', 'qa_modules', 'qa_expires_at', 'created_at', 'updated_at', 'last_login_at', 'mfa_enabled', 'mfa_secret_encrypted', 'mfa_verified_at'], where: { id }, lock })
   return rows.find(row => row.role === 'qa_tester') || null
 }
 

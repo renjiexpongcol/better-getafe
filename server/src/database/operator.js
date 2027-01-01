@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
 import { identifier } from './catalog.js';
-import { withMigrationLock } from './maintenance.js';
+import { databaseInstance,databaseOperations,withMigrationLock } from './maintenance.js';
+import { sqlNotNull,sqlNow,sqlText,tableRepository } from './tableRepository.js';
 import { hashPassword } from '../services/passwordHashing.js';
 import { validatePasswordForStorage } from '../services/passwordPolicy.js';
 import { generateTotpSecret,encryptMfaSecret,decryptMfaSecret,generateRecoveryCodes,hashRecoveryCode } from '../services/mfa.js';
@@ -24,9 +25,9 @@ export async function saveLocalEnvironment(values) {
 }
 export async function configureFreshInstallation(client) {
   const existing=dotenv.parse(await fs.readFile('.env.development.local'));
-  const identity=(await client.query('SELECT id FROM getafe_database_identity WHERE singleton=TRUE')).rows[0]?.id;
+  const identity=await databaseInstance(client);
   if(!identity)throw new Error('Initialize the database before configuring bootstrap settings.');
-  const saved=(await client.query("SELECT count(*)::int AS count FROM system_settings WHERE value::jsonb ? 'encrypted'")).rows[0].count;
+  const saved=(await tableRepository(client,'system_settings').findOne({select:[sqlText`count(*)::int AS count`],where:sqlText`jsonb_exists(value::jsonb,'encrypted')`})).count;
   if(!existing.SETTINGS_ENCRYPTION_KEY&&saved)throw new Error('Existing encrypted settings require their original key; no replacement was generated.');
   const values={DATABASE_INSTANCE_ID:identity};
   const usable=value=>typeof value==='string'&&value.length>=32&&!/SENSITIVE|replace-with|change-this|your-|fixture|example/i.test(value);
@@ -35,8 +36,8 @@ export async function configureFreshInstallation(client) {
     values.SETTINGS_ENCRYPTION_KEY=fileKey?.trim()||randomBytes(32).toString('base64');
   }
   if(!usable(existing.AUTH_SESSION_SECRET)&&!usable(existing.CMS_SESSION_SECRET)) {
-    const accounts=(await client.query('SELECT id,mfa_secret_encrypted FROM users WHERE mfa_secret_encrypted IS NOT NULL')).rows;
-    const fresh=(await client.query("SELECT 1 FROM getafe_database_operations WHERE report->>'previousState'='empty' LIMIT 1")).rowCount;
+    const accounts=await tableRepository(client,'users').find({select:['id','mfa_secret_encrypted'],where:{mfa_secret_encrypted:sqlNotNull}});
+    const fresh=await databaseOperations(client).findOne({select:[sqlText`1`],where:sqlText`report->>'previousState'='empty'`,take:1});
     if(accounts.length&&!fresh)throw new Error('Existing MFA secrets require their original signing/encryption key.');
     const decoded=accounts.map(account=>({...account,secret:decryptMfaSecret(account.mfa_secret_encrypted)}));
     values.AUTH_SESSION_SECRET=randomBytes(48).toString('base64url');
@@ -45,13 +46,13 @@ export async function configureFreshInstallation(client) {
       const previous=process.env.MFA_ENCRYPTION_KEY;
       process.env.MFA_ENCRYPTION_KEY=values.MFA_ENCRYPTION_KEY;
       await client.query('BEGIN');
-      try {for(const account of decoded)await client.query('UPDATE users SET mfa_secret_encrypted=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2',[encryptMfaSecret(account.secret),account.id]);await client.query('COMMIT');}
+      try {for(const account of decoded)await tableRepository(client,'users').update({id:account.id},{mfa_secret_encrypted:encryptMfaSecret(account.secret),updated_at:sqlNow});await client.query('COMMIT');}
       catch(error){await client.query('ROLLBACK');if(previous===undefined)delete process.env.MFA_ENCRYPTION_KEY;else process.env.MFA_ENCRYPTION_KEY=previous;throw error;}
     }
   }
   if(!existing.CRON_SECRET)values.CRON_SECRET=randomBytes(40).toString('base64url');
   try{new CredentialVault(existing).keys();}catch{
-    if((await client.query('SELECT 1 FROM integration_installations WHERE credential IS NOT NULL LIMIT 1')).rowCount)throw new Error('Existing integration credentials need their original vault keys; no replacement was generated.');
+    if(await tableRepository(client,'integration_installations').findOne({select:[sqlText`1`],where:{credential:sqlNotNull},take:1}))throw new Error('Existing integration credentials need their original vault keys; no replacement was generated.');
     values.INTEGRATION_VAULT_KEYS=JSON.stringify({'1':randomBytes(32).toString('base64')});values.INTEGRATION_VAULT_VERSION='1';
   }
   await saveLocalEnvironment(values);
@@ -65,7 +66,7 @@ export async function provisionInitialAdministrator(client,{name,email,projectRe
   if(!passwordValidation.ok)throw new Error(passwordValidation.error);
   return withMigrationLock(client,async()=>{
     const exists=await client.query("SELECT id FROM users WHERE role IN ('admin','super_admin') LIMIT 1");
-    if(exists.rowCount||(await client.query('SELECT 1 FROM getafe_administrator_setup')).rowCount)throw new Error('Initial administrator setup is already disabled; use existing account recovery.');
+    if(exists.rowCount||await tableRepository(client,'getafe_administrator_setup').findOne({select:[sqlText`1`],take:1}))throw new Error('Initial administrator setup is already disabled; use existing account recovery.');
     const file='data/first-administrator-setup.json';
     await fs.mkdir('data',{recursive:true});
     const secret=generateTotpSecret(),recovery=generateRecoveryCodes();
@@ -76,12 +77,12 @@ export async function provisionInitialAdministrator(client,{name,email,projectRe
     const id=randomUUID();
     await client.query('BEGIN');
     try {
-      await client.query(`INSERT INTO users(id,name,email,password,role,created_at,updated_at,password_setup_required,mfa_enabled,mfa_secret_encrypted,mfa_recovery_codes)
-        VALUES($1,$2,$3,$4,'super_admin',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,TRUE,TRUE,$5,$6::jsonb)`,[id,name.trim(),email.trim().toLowerCase(),await hashPassword(password),encryptMfaSecret(secret),JSON.stringify(recovery.map(code=>hashRecoveryCode(code)))]);
-      await client.query("INSERT INTO auth_user_groups(user_id,group_id,created_at,created_by) SELECT $1,id,CURRENT_TIMESTAMP,'authorized-operator' FROM auth_groups WHERE name='System_Administrator'",[id]);
-      await client.query('INSERT INTO auth_user_bootstrap(user_id,created_at) VALUES($1,CURRENT_TIMESTAMP)',[id]);
-      await client.query('INSERT INTO getafe_administrator_setup(singleton,user_id) VALUES(TRUE,$1)',[id]);
-      await client.query(`INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,new_value,correlation_id,created_at) VALUES($1,$2,'INITIAL_ADMINISTRATOR_PROVISIONED','user',$2,$3::jsonb,$4,CURRENT_TIMESTAMP)`,[randomUUID(),id,JSON.stringify({name,email,mfaRequired:true,source:'authorized-operator-cli'}),randomUUID()]);
+      await tableRepository(client,'users').insert({id,name:name.trim(),email:email.trim().toLowerCase(),password:await hashPassword(password),role:'super_admin',created_at:sqlNow,updated_at:sqlNow,password_setup_required:true,mfa_enabled:true,mfa_secret_encrypted:encryptMfaSecret(secret),mfa_recovery_codes:JSON.stringify(recovery.map(code=>hashRecoveryCode(code)))});
+      const group=await tableRepository(client,'auth_groups').findOne({select:['id'],where:{name:'System_Administrator'}});
+      if(group)await tableRepository(client,'auth_user_groups').insert({user_id:id,group_id:group.id,created_at:sqlNow,created_by:'authorized-operator'});
+      await tableRepository(client,'auth_user_bootstrap').insert({user_id:id,created_at:sqlNow});
+      await tableRepository(client,'getafe_administrator_setup').insert({singleton:true,user_id:id});
+      await tableRepository(client,'auth_audit_logs').insert({id:randomUUID(),actor_id:id,action:'INITIAL_ADMINISTRATOR_PROVISIONED',target_type:'user',target_id:id,new_value:JSON.stringify({name,email,mfaRequired:true,source:'authorized-operator-cli'}),correlation_id:randomUUID(),created_at:sqlNow});
       await client.query('COMMIT');
     }catch(error){await client.query('ROLLBACK');await fs.unlink(file).catch(()=>{});throw error;}
     return{id,name,email,mfaRequired:true,initialSetupDisabled:true,credentialFile:file};
@@ -89,7 +90,7 @@ export async function provisionInitialAdministrator(client,{name,email,projectRe
 }
 
 export async function provisionRuntimeRole(client,{projectRef}) {
-  const identity=(await client.query('SELECT id FROM getafe_database_identity WHERE singleton=TRUE')).rows[0]?.id;
+  const identity=await databaseInstance(client);
   if(!identity)throw new Error('Database identity is missing.');
   const role='getafe_app_'+identity.replaceAll('-','').slice(0,10),quoted=identifier(role);
   const existing=await client.query('SELECT 1 FROM pg_roles WHERE rolname=$1',[role]);

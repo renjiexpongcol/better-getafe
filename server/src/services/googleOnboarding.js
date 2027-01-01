@@ -10,7 +10,8 @@ export { validMobile } from '../../../src/data/residentContact.js'
 export async function rememberGoogleProfile(user, profile) {
   const picture = typeof profile.picture === 'string' && profile.picture.startsWith('https://') ? profile.picture : null
   const pool = await getPortalPool()
-  await pool.execute('INSERT INTO google_profiles (user_id, picture) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET picture=COALESCE(EXCLUDED.picture, google_profiles.picture)', [user.id, picture])
+  // Without a new picture, the saved one stays.
+  await tableRepository(pool, 'google_profiles').insert({ user_id: user.id, picture }, { conflict: ['user_id'], overwrite: picture ? ['picture'] : [] })
   await tableRepository(pool, 'portal_users').update({ id: user.id }, { email_verified_at: sqlText`COALESCE(email_verified_at, CURRENT_TIMESTAMP)` })
 }
 

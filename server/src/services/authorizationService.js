@@ -173,11 +173,7 @@ export async function seedAuthorizationData(db) {
   await db.exec('BEGIN')
   try {
     const permissions = permissionCatalog.map(([id, category, label, description, sensitive = false]) => ({ id, category, label, description, sensitive }))
-    await db.prepare(`INSERT INTO auth_permissions (id,category,label,description,sensitive)
-      SELECT id,category,label,description,sensitive FROM jsonb_to_recordset(?::jsonb)
-        AS p(id text, category text, label text, description text, sensitive boolean)
-      ON CONFLICT(id) DO UPDATE SET category=EXCLUDED.category,label=EXCLUDED.label,
-        description=EXCLUDED.description,sensitive=EXCLUDED.sensitive`).run(JSON.stringify(permissions))
+    await tableRepository(db, 'auth_permissions').insert(permissions, { conflict: ['id'], overwrite: ['category', 'label', 'description', 'sensitive'] })
     for (const [name, description, permissions, systemGroup = false] of defaultGroups) {
       let group = await tableRepository(db, 'auth_groups').findOne({ select: '*', where: { name } })
       let created = false
@@ -191,9 +187,8 @@ export async function seedAuthorizationData(db) {
       // newly introduced permissions so upgrades cannot lock administrators
       // out of new management modules.
       if (created || systemGroup) {
-        await db.prepare(`INSERT INTO auth_group_permissions (group_id,permission_id,created_at,created_by)
-          SELECT ?::text, permission_id, ?::timestamptz, 'system' FROM unnest(?::text[]) AS seed(permission_id)
-          ON CONFLICT DO NOTHING`).run(group.id, timestamp, permissions)
+        const groupId = group.id
+        await tableRepository(db, 'auth_group_permissions').insert(permissions.map(permissionId => ({ group_id: groupId, permission_id: permissionId, created_at: timestamp, created_by: 'system' })), { conflict: true })
       }
     }
     await db.exec('COMMIT')
@@ -291,20 +286,20 @@ async function loadEffectiveAccess(user, resource) {
   const groups = await tableRepository(db, 'auth_groups').find({ as: 'g', select: [sqlText`g.*`], join: [{ inner: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }], where: [sqlText`ug.user_id=${user.id}`, sqlText`g.enabled=TRUE`, sqlText`g.archived_at IS NULL`], order: sqlText`g.name` })
   const entries = new Map()
   const ids = groups.map(group => group.id)
-  const placeholders = ids.map(() => '?').join(',')
   let allPermissions = [], allPolicies = []
   if (ids.length) {
-    allPermissions = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_permissions p JOIN auth_group_permissions gp ON gp.permission_id=p.id WHERE gp.group_id IN (${placeholders})`).all(...ids)
-    allPolicies = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_policies p JOIN auth_group_policies gp ON gp.policy_id=p.id WHERE gp.group_id IN (${placeholders}) AND p.enabled=TRUE`).all(...ids)
+    const select = [sqlText`p.*`, sqlText`gp.group_id AS access_group_id`], inGroups = sqlText(['gp.group_id IN (', ...ids.slice(1).fill(','), ')'], ...ids)
+    allPermissions = await tableRepository(db, 'auth_permissions').find({ as: 'p', select, join: [{ inner: 'auth_group_permissions', as: 'gp', on: sqlText`gp.permission_id=p.id` }], where: inGroups })
+    allPolicies = await tableRepository(db, 'auth_policies').find({ as: 'p', select, join: [{ inner: 'auth_group_policies', as: 'gp', on: sqlText`gp.policy_id=p.id` }], where: [inGroups, sqlText`p.enabled=TRUE`] })
     // Streaming group-type permissions are inherited through the same effective
     // access result used by the rest of the portal. Keep old installations
     // available while migration 075 is pending.
     try {
-      const inherited = await db.prepare(`SELECT p.*,gp.group_id AS access_group_id FROM auth_permissions p
-        JOIN streaming_group_type_permissions tp ON tp.permission_id=p.id
-        JOIN streaming_group_profiles gp ON gp.group_type_id=tp.group_type_id
-        JOIN streaming_group_types gt ON gt.id=gp.group_type_id AND gt.is_active=TRUE
-        WHERE gp.group_id IN (${placeholders})`).all(...ids)
+      const inherited = await tableRepository(db, 'auth_permissions').find({ as: 'p', select, join: [
+        { inner: 'streaming_group_type_permissions', as: 'tp', on: sqlText`tp.permission_id=p.id` },
+        { inner: 'streaming_group_profiles', as: 'gp', on: sqlText`gp.group_type_id=tp.group_type_id` },
+        { inner: 'streaming_group_types', as: 'gt', on: sqlText`gt.id=gp.group_type_id AND gt.is_active=TRUE` },
+      ], where: inGroups })
       allPermissions.push(...inherited)
     } catch (error) { if (error.code !== '42P01') throw error }
   }

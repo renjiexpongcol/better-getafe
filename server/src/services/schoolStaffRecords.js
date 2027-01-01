@@ -1,5 +1,5 @@
 import { sqlText, tableRepository } from '../database/tableRepository.js';
-import { audit, choice, fail, fields, first, has, missing, requireSchool, rows, uuid, value } from './schoolAccess.js';
+import { audit, choice, fail, fields, has, missing, requireSchool, uuid, value } from './schoolAccess.js';
 
 const types = ['accounting','guidance','library','health','operations'];
 const kinds = actor => types.filter(kind => has(actor,'staff.' + kind));

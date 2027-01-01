@@ -1,4 +1,4 @@
-import { sqlNow, tableRepository } from '../database/tableRepository.js'
+import { sqlNotNull, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import crypto from 'node:crypto'
 import { getCmsPool } from './database.js'
 
@@ -30,38 +30,30 @@ export function validateSearchTopicPayload(body = {}) {
   return { label, canonicalQuery, normalizedQuery: normalizeSearchTerm(canonicalQuery), publicVisible: body.publicVisible, pinOrder, terms: [...terms.entries()] }
 }
 
-async function queryRows(sql, values = []) {
-  const pool = await getCmsPool()
-  return (await pool.execute(sql, values))[0]
-}
-
 function reportDatabaseError(error, action) {
   console.warn(JSON.stringify({ event: 'site_search', action, code: error?.code || 'DATABASE_ERROR' }))
 }
 
 async function publicSuggestions() {
-  const pinned = await queryRows(
-    `SELECT id, label, canonical_query AS "canonicalQuery", pin_order AS "pinOrder"
-       FROM search_topics
-      WHERE public_visible = TRUE AND pin_order IS NOT NULL
-      ORDER BY pin_order ASC, normalized_query ASC, id ASC`,
-  )
-  const terms = await queryRows(
-    `SELECT st.topic_id AS "topicId", st.term, st.normalized_term AS "normalizedTerm", t.canonical_query AS "canonicalQuery"
-       FROM search_topic_terms st JOIN search_topics t ON t.id = st.topic_id
-      ORDER BY st.normalized_term ASC`,
-  )
+  const pool = await getCmsPool()
+  const pinned = await tableRepository(pool, 'search_topics').find({
+    select: ['id', 'label', sqlText`canonical_query AS "canonicalQuery"`, sqlText`pin_order AS "pinOrder"`],
+    where: { public_visible: true, pin_order: sqlNotNull }, order: { pin_order: 'ASC', normalized_query: 'ASC', id: 'ASC' },
+  })
+  const terms = await tableRepository(pool, 'search_topic_terms').find({
+    as: 'st', select: [sqlText`st.topic_id AS "topicId"`, 'term', sqlText`st.normalized_term AS "normalizedTerm"`, sqlText`t.canonical_query AS "canonicalQuery"`],
+    join: [{ inner: 'search_topics', as: 't', on: sqlText`t.id = st.topic_id` }], order: { normalized_term: 'ASC' },
+  })
   return { pinned, terms }
 }
 
 async function getAdminTopics() {
-  const rows = await queryRows(
-    `SELECT t.id, t.label, t.canonical_query AS "canonicalQuery", t.public_visible AS "publicVisible",
-            t.pin_order AS "pinOrder", t.created_at AS "createdAt", t.updated_at AS "updatedAt",
-            st.term, st.is_canonical AS "isCanonical"
-       FROM search_topics t LEFT JOIN search_topic_terms st ON st.topic_id = t.id
-      ORDER BY t.normalized_query ASC, st.is_canonical DESC, st.normalized_term ASC`,
-  )
+  const rows = await tableRepository(await getCmsPool(), 'search_topics').find({
+    as: 't',
+    select: ['id', 'label', sqlText`t.canonical_query AS "canonicalQuery"`, sqlText`t.public_visible AS "publicVisible"`, sqlText`t.pin_order AS "pinOrder"`, sqlText`t.created_at AS "createdAt"`, sqlText`t.updated_at AS "updatedAt"`, sqlText`st.term`, sqlText`st.is_canonical AS "isCanonical"`],
+    join: [{ left: 'search_topic_terms', as: 'st', on: sqlText`st.topic_id = t.id` }],
+    order: sqlText`t.normalized_query ASC, st.is_canonical DESC, st.normalized_term ASC`,
+  })
   const topics = new Map()
   for (const row of rows) {
     if (!topics.has(row.id)) topics.set(row.id, { id: row.id, label: row.label, canonicalQuery: row.canonicalQuery, publicVisible: row.publicVisible, pinOrder: row.pinOrder, createdAt: row.createdAt, updatedAt: row.updatedAt, aliases: [] })

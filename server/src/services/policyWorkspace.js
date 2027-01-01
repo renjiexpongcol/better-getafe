@@ -3,10 +3,11 @@ import { getCmsUserById } from '../repositories/cmsUserRepository.js'
 import { effectiveAccessFor, audit, ensureAuthorizationData, hasAccess, requireAccess } from './authorizationService.js'
 import { id } from './identifiers.js'
 
-const scope = `SELECT e.policy_id FROM auth_policy_editors e
-  JOIN auth_user_groups m ON m.group_id=e.group_id
+// The policies that an account may edit through its groups.
+const scope = actor => sqlText`SELECT editor.policy_id FROM auth_policy_editors editor
+  JOIN auth_user_groups m ON m.group_id=editor.group_id
   JOIN auth_groups g ON g.id=m.group_id
-  WHERE m.user_id=? AND g.enabled AND g.archived_at IS NULL AND e.expires_at>CURRENT_TIMESTAMP`
+  WHERE m.user_id=${actor.id} AND g.enabled AND g.archived_at IS NULL AND editor.expires_at>CURRENT_TIMESTAMP`
 function fail(status, message) { throw Object.assign(new Error(message), { status }) }
 function handler(work) {
   return async (req,res) => {
@@ -27,7 +28,7 @@ function handler(work) {
 async function canEdit(db, actor, policyId) {
   if (await hasAccess(actor,'policies.manage')) return
   await requireAccess(actor,'policies.edit',{policy_id:policyId})
-  if (!await db.prepare('SELECT 1 FROM ('+scope+') s WHERE policy_id=?').get(actor.id,policyId)) fail(403,'This policy is outside your delegation.')
+  if (!await tableRepository(db, 'auth_policy_editors').findOne({ select: [sqlText`1`], where: [{ policy_id: policyId }, sqlText`policy_id IN (${scope(actor)})`] })) fail(403,'This policy is outside your delegation.')
 }
 export function installPolicyWorkspace(app, validateCondition) {
   app.get('/api/admin/policy-workspace',handler(async (db,actor) => {
@@ -39,11 +40,10 @@ export function installPolicyWorkspace(app, validateCondition) {
     const workflowSchema = await db.prepare(`SELECT to_regclass('public.auth_policy_editors') AS editors,
       to_regclass('public.auth_policy_proposals') AS proposals`).get()
     const workflowReady = Boolean(workflowSchema?.editors && workflowSchema?.proposals)
-    const editorFields = workflowReady ? 'e.group_id AS editor_group,e.expires_at' : 'NULL AS editor_group,NULL AS expires_at'
-    const editorJoin = workflowReady ? 'LEFT JOIN auth_policy_editors e ON p.id=e.policy_id ' : ''
-    const policies = await db.prepare(`SELECT p.*,perm.label AS permission_label,${editorFields} FROM auth_policies p LEFT JOIN auth_permissions perm ON perm.id=p.permission_id ${editorJoin}`+
-      (manager ? '' : 'WHERE p.id IN ('+scope+') ')+'ORDER BY p.name').all(...(manager ? [] : [actor.id]))
-    const revisions = workflowReady ? await db.prepare('SELECT * FROM auth_policy_proposals '+(manager ? '' : 'WHERE policy_id IN ('+scope+') ')+'ORDER BY created_at DESC').all(...(manager ? [] : [actor.id])) : []
+    const editorFields = workflowReady ? [sqlText`e.group_id AS editor_group`, sqlText`e.expires_at`] : [sqlText`NULL AS editor_group`, sqlText`NULL AS expires_at`]
+    const editorJoin = workflowReady ? [{ left: 'auth_policy_editors', as: 'e', on: sqlText`p.id=e.policy_id` }] : []
+    const policies = await tableRepository(db, 'auth_policies').find({ as: 'p', select: ['*', sqlText`perm.label AS permission_label`, ...editorFields], join: [{ left: 'auth_permissions', as: 'perm', on: sqlText`perm.id=p.permission_id` }, ...editorJoin], where: manager ? {} : sqlText`p.id IN (${scope(actor)})`, order: { name: 'ASC' } })
+    const revisions = workflowReady ? await tableRepository(db, 'auth_policy_proposals').find({ select: '*', where: manager ? {} : sqlText`policy_id IN (${scope(actor)})`, order: { created_at: 'DESC' } }) : []
     const groups = manager && workflowReady ? await tableRepository(db, 'auth_groups').find({ select: ['id', 'name'], where: [sqlText`enabled`, { archived_at: sqlNull }], order: { name: 'ASC' } }) : []
     return {manager,policies,revisions,groups,readOnly:!workflowReady}
   }))

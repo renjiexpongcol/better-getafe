@@ -20,11 +20,10 @@ export function installDeveloperFeedbackRoutes(app, admin) {
       await requireAccess(req.admin, 'developer.feedback.submit')
       const canManage = await hasAccess(req.admin, 'developer.feedback.manage')
       const pool = await getCmsPool()
-      const [rows] = await pool.execute(
-        `SELECT id,submitter_id,submitter_name,submitter_email,category,title,area,priority,description,steps,expected_result,actual_result,environment,test_result,status,reviewer_note,reviewed_by,created_at,updated_at
-         FROM developer_feedback ${canManage ? '' : 'WHERE submitter_id=?'} ORDER BY created_at DESC LIMIT 100`,
-        canManage ? [] : [req.admin.id],
-      )
+      const rows = await tableRepository(pool, 'developer_feedback').find({
+        select: ['id', 'submitter_id', 'submitter_name', 'submitter_email', 'category', 'title', 'area', 'priority', 'description', 'steps', 'expected_result', 'actual_result', 'environment', 'test_result', 'status', 'reviewer_note', 'reviewed_by', 'created_at', 'updated_at'],
+        where: canManage ? {} : { submitter_id: req.admin.id }, order: { created_at: 'DESC' }, take: 100,
+      })
       return res.set('Cache-Control', 'no-store, private').json({ items: rows, canManage })
     } catch (error) { noteCause(error); return res.status(error.status || 503).json({ error: safeError(error) }) }
   })

@@ -12,7 +12,7 @@ const barangayIds = new Set(barangayNames.keys())
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
 const fail = (message, status = 422) => Object.assign(new Error(message), { status })
 const safeUrl = value => { try { const url = new URL(value); return ['https:','http:'].includes(url.protocol) } catch { return false } }
-async function rows(pool, sql, params = []) { const [result] = await pool.execute(sql, params); return result || [] }
+const recordValues = data => data.recurrence === undefined ? data : { ...data, recurrence: JSON.stringify(data.recurrence) }
 function validDate(value) { if (!datePattern.test(String(value || ''))) return false; const date = new Date(`${value}T00:00:00Z`); return !Number.isNaN(date.getTime()) && date.toISOString().slice(0,10) === value }
 function dateOnly(value) {
   if (!(value instanceof Date)) return String(value || '').slice(0,10)
@@ -170,10 +170,9 @@ export function registerCalendarRoutes(app, { admin } = {}) {
       const pool=await getCmsPool(), [source]=data.source_id?await tableRepository(pool, 'calendar_sources').find({ select: ['source_type'], where: { id: data.source_id } }):[]
       if(!source||!['government','official_social'].includes(source.source_type))throw fail('Attach an official government or verified municipal source before verification.')
     }
-    const pool=await getCmsPool(), id=crypto.randomUUID(), keys=Object.keys(data)
-    const valueFor=key=>key==='recurrence'?JSON.stringify(data[key]):data[key]
+    const pool=await getCmsPool(), id=crypto.randomUUID()
     const actorId=req.admin?.id || null
-    const item=(await rows(pool,`INSERT INTO municipal_calendar_records(id,${keys.join(',')},created_by,updated_by,created_at,updated_at) VALUES(?,${keys.map(()=>'?').join(',')},?, ?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *`,[id,...keys.map(valueFor),actorId,actorId]))[0]
+    const item=(await tableRepository(pool, 'municipal_calendar_records').insert({ id, ...recordValues(data), created_by: actorId, updated_by: actorId, created_at: sqlNow, updated_at: sqlNow }, { returning: '*' }))[0]
     await audit(pool,req,'record.created',id,null,item); await invalidateCalendar(); res.status(201).json({item})
   }))
   app.patch('/api/admin/calendar/records/:id', admin, result(async (req,res) => {
@@ -189,9 +188,8 @@ export function registerCalendarRoutes(app, { admin } = {}) {
       const [source]=sourceId?await tableRepository(pool, 'calendar_sources').find({ select: ['source_type'], where: { id: sourceId } }):[]
       if(!source||!['government','official_social'].includes(source.source_type))throw fail('Attach an official government or verified municipal source before verification.')
     }
-    const keys=Object.keys(data)
     const override = before.source_id ? JSON.stringify(data) : '{}'
-    const item=(await rows(pool,`UPDATE municipal_calendar_records SET ${keys.map(key=>`${key}=?${key==='recurrence'?'::jsonb':''}`).join(',')},admin_override=admin_override || ?::jsonb,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *`,[...keys.map(key=>key==='recurrence'?JSON.stringify(data[key]):data[key]),override,req.admin?.id || null,req.params.id]))[0]
+    const item=(await tableRepository(pool, 'municipal_calendar_records').update({ id: req.params.id }, { ...recordValues(data), admin_override: sqlText`admin_override || ${override}::jsonb`, updated_by: req.admin?.id || null, updated_at: sqlNow }, { returning: '*' }))[0]
     await audit(pool,req,'record.updated',req.params.id,before,item); await invalidateCalendar(); res.json({item})
   }))
   app.delete('/api/admin/calendar/records/:id', admin, result(async (req,res) => {
@@ -209,7 +207,7 @@ export function registerCalendarRoutes(app, { admin } = {}) {
   app.patch('/api/admin/calendar/sources/:id', admin, result(async (req,res) => {
     await require(req.admin,'calendar.manage'); const allowed=['name','source_type','source_url','geographic_scope','enabled','notes'], data=Object.fromEntries(allowed.filter(key=>req.body?.[key]!==undefined).map(key=>[key,req.body[key]]))
     if(!Object.keys(data).length||data.source_url&&!safeUrl(data.source_url)||data.source_type&&!['government','official_social','maintained_api','manual'].includes(data.source_type))throw fail('Enter valid source details.')
-    const pool=await getCmsPool(), keys=Object.keys(data), item=(await rows(pool,`UPDATE calendar_sources SET ${keys.map(key=>`${key}=?`).join(',')},updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *`,[...keys.map(key=>data[key]),req.params.id]))[0]
+    const pool=await getCmsPool(), item=(await tableRepository(pool, 'calendar_sources').update({ id: req.params.id }, { ...data, updated_at: sqlNow }, { returning: '*' }))[0]
     if(!item)throw fail('Calendar source not found.',404); res.json({item})
   }))
   app.patch('/api/admin/calendar/settings', admin, result(async (req,res) => {

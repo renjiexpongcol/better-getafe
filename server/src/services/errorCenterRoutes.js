@@ -1,4 +1,4 @@
-import { tableRepository } from '../database/tableRepository.js'
+import { sqlText, tableRepository } from '../database/tableRepository.js'
 import { getPostgresRuntime } from '../repositories/postgresRuntime.js'
 import { requireAccess, audit } from './authorizationService.js'
 import { now } from './identifiers.js';
@@ -44,31 +44,34 @@ export function installErrorCenterRoutes(app, admin) {
   app.get('/api/admin/system/errors', permission('system.errors.view'), async (req, res) => {
     try {
       const db = await getPostgresRuntime('database')
-      const clauses = []
-      const values = []
-      const add = (clause, ...items) => { clauses.push(clause); values.push(...items) }
+      const where = []
       const query = String(req.query.q || '').trim().slice(0, 160)
-      if (query) add('(reference_id ILIKE ? OR service ILIKE ? OR route ILIKE ? OR internal_code ILIKE ? OR technical_message ILIKE ?)', ...Array(5).fill(`%${query}%`))
-      if (req.query.service) add('service = ?', String(req.query.service).slice(0, 160))
-      if (req.query.route) add('route ILIKE ?', `%${String(req.query.route).slice(0, 500)}%`)
-      if (req.query.status && Number.isFinite(Number(req.query.status))) add('status = ?', integer(req.query.status, 500, 100, 599))
-      if (req.query.state && allowedStates.has(String(req.query.state))) add('state = ?', String(req.query.state))
+      if (query) {
+        const term = `%${query}%`
+        where.push(sqlText`(reference_id ILIKE ${term} OR service ILIKE ${term} OR route ILIKE ${term} OR internal_code ILIKE ${term} OR technical_message ILIKE ${term})`)
+      }
+      if (req.query.service) where.push({ service: String(req.query.service).slice(0, 160) })
+      if (req.query.route) where.push(sqlText`route ILIKE ${`%${String(req.query.route).slice(0, 500)}%`}`)
+      if (req.query.status && Number.isFinite(Number(req.query.status))) where.push({ status: integer(req.query.status, 500, 100, 599) })
+      if (req.query.state && allowedStates.has(String(req.query.state))) where.push({ state: String(req.query.state) })
       if (req.query.from) {
         const from = new Date(String(req.query.from))
         if (Number.isNaN(from.getTime())) return res.status(422).json({ error: 'Choose a valid start date.' })
-        add('last_seen >= ?', from.toISOString())
+        where.push(sqlText`last_seen >= ${from.toISOString()}`)
       }
       if (req.query.to) {
         const to = new Date(String(req.query.to))
         if (Number.isNaN(to.getTime())) return res.status(422).json({ error: 'Choose a valid end date.' })
-        add('last_seen <= ?', to.toISOString())
+        where.push(sqlText`last_seen <= ${to.toISOString()}`)
       }
       const limit = integer(req.query.limit, 25, 1, 100)
       const page = integer(req.query.page, 1, 1, 10_000)
-      const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
-      const count = await db.prepare(`SELECT COUNT(*)::int AS total FROM system_error_groups ${where}`).get(...values)
-      const rows = await db.prepare(`SELECT reference_id,first_seen,last_seen,occurrence_count,state,service,route,method,status,internal_code,technical_message,upstream_dependency,application_version,environment,admin_note
-        FROM system_error_groups ${where} ORDER BY last_seen DESC LIMIT ? OFFSET ?`).all(...values, limit, (page - 1) * limit)
+      const groups = tableRepository(db, 'system_error_groups')
+      const count = await groups.findOne({ select: [sqlText`COUNT(*)::int AS total`], where })
+      const rows = await groups.find({
+        select: ['reference_id', 'first_seen', 'last_seen', 'occurrence_count', 'state', 'service', 'route', 'method', 'status', 'internal_code', 'technical_message', 'upstream_dependency', 'application_version', 'environment', 'admin_note'],
+        where, order: { last_seen: 'DESC' }, take: limit, skip: (page - 1) * limit,
+      })
       res.json({ items: rows.map(serialize), pagination: { page, limit, total: Number(count?.total || 0), pages: Math.max(1, Math.ceil(Number(count?.total || 0) / limit)) } })
     } catch (error) { await sendPublicError(res, req, error, { context: 'unknown', message: 'The Error Center is temporarily unavailable.' }) }
   })

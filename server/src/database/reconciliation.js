@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { BlobServiceClient } from '@azure/storage-blob';
 import { identifier,qualified } from './catalog.js';
+import { sqlText,tableRepository } from './tableRepository.js';
 
 export async function reconcileStorage(client,{output='data/recovery/azure-reconciliation.json'}={}) {
   if(!process.env.AZURE_STORAGE_CONNECTION_STRING)throw new Error('Azure credentials are not configured.');
@@ -34,9 +35,10 @@ export async function rebuildDerivedData(client) {
   for(const index of indexes)await client.query(`REINDEX INDEX ${qualified(index.schemaname,index.indexname)}`);
   const views=(await client.query("SELECT schemaname,matviewname FROM pg_matviews WHERE schemaname='public'")).rows;
   for(const view of views)await client.query(`REFRESH MATERIALIZED VIEW ${qualified(view.schemaname,view.matviewname)}`);
-  const sources=(await client.query('SELECT source_key FROM ai_knowledge_sources WHERE enabled=TRUE AND approved=TRUE')).rows;
+  const sources=await tableRepository(client,'ai_knowledge_sources').find({select:['source_key'],where:{enabled:true,approved:true}});
+  const knowledgeJobs=tableRepository(client,'ai_knowledge_jobs');
   let queued=0;
-  for(const source of sources){const result=await client.query("INSERT INTO ai_knowledge_jobs(source_key,source_record_id,operation,status) VALUES($1,'*','rebuild','pending') ON CONFLICT(source_key,source_record_id) WHERE status IN ('pending','processing') DO NOTHING",[source.source_key]);queued+=result.rowCount;}
-  const jobs=(await client.query("SELECT count(*)::int AS count FROM ai_knowledge_jobs WHERE status='pending'")).rows[0].count;
+  for(const source of sources){const result=await knowledgeJobs.insert({source_key:source.source_key,source_record_id:'*',operation:'rebuild',status:'pending'},{conflict:['source_key','source_record_id'],conflictWhere:sqlText`status IN ('pending','processing')`});queued+=result.rowCount;}
+  const jobs=(await knowledgeJobs.findOne({select:[sqlText`count(*)::int AS count`],where:{status:'pending'}})).count;
   return{reindexed:indexes.length,materializedViews:views.length,approvedKnowledgeSources:sources.length,queuedKnowledgeRebuilds:queued,pendingKnowledgeJobs:jobs,embeddings:'Not fabricated; approved source indexing requires the configured AI provider and managed worker.',analytics:'Existing aggregates are preserved. Missing historical aggregates cannot be reconstructed without their source events.'};
 }

@@ -11,6 +11,7 @@ import { requirePermission } from '../config/permissions.js';
 import { getCmsUserById } from '../repositories/cmsUserRepository.js';
 import { readableMfaSecret,verifyTotp } from '../services/mfa.js';
 import fs from 'node:fs/promises';
+import { sqlNow,tableRepository } from './tableRepository.js';
 
 export const maintenanceActions=['repair','seed','rebuild-derived','reconcile','migrate'];
 export const maintenanceSignature=report=>createHmac('sha256',process.env.SETTINGS_ENCRYPTION_KEY||'').update(JSON.stringify(['actorId','instance','action','authorizedAt','nonce'].map(key=>report[key]))).digest('hex');
@@ -55,8 +56,9 @@ export function installDatabaseManagementRoutes(app) {
       if(!process.env.SETTINGS_ENCRYPTION_KEY)return res.status(503).json({error:'Maintenance authorization is not configured.'});
       const report={actorId:req.admin.id,instance:inspection.identity.instance,action,authorizedAt:Date.now(),nonce:randomUUID()};
       const id=randomUUID(),pool=await getConfigPool(),projectRef=process.env.SUPABASE_PROJECT_REF||databaseProjectRef(getSupabaseDatabaseUrl().url)||'configured-pooler';
-      const audit=(event,details)=>pool.query(`INSERT INTO auth_audit_logs(id,actor_id,action,target_type,target_id,new_value,correlation_id,created_at) VALUES($1,$2,$3,'database_operation',$4,$5::jsonb,$6,CURRENT_TIMESTAMP)`,[randomUUID(),req.admin.id,event,id,JSON.stringify(details),randomUUID()]);
-      await pool.query('INSERT INTO getafe_database_operations(id,operation,state,project_ref,report) VALUES($1,$2,$3,$4,$5::jsonb)',[id,action,'requested',projectRef,JSON.stringify({authorization:report,signature:maintenanceSignature(report)})]);
+      const audit=(event,details)=>tableRepository(pool,'auth_audit_logs').insert({id:randomUUID(),actor_id:req.admin.id,action:event,target_type:'database_operation',target_id:id,new_value:JSON.stringify(details),correlation_id:randomUUID(),created_at:sqlNow});
+      const operations=tableRepository(pool,'getafe_database_operations');
+      await operations.insert({id,operation:action,state:'requested',project_ref:projectRef,report:JSON.stringify({authorization:report,signature:maintenanceSignature(report)})});
       await audit('DATABASE_MAINTENANCE_REQUESTED',{action,instance:inspection.identity.instance});
       const portal=portalUpdates(req.admin,inspection.pendingMigrations||[]);
       if(portalActions.includes(action)&&portal.ready&&portal.allowed&&!portal.operatorOnly.length){
@@ -68,7 +70,7 @@ export function installDatabaseManagementRoutes(app) {
         }catch(error){
           noteCause(error);
           forgetRuntimeInspection();
-          await pool.query("UPDATE getafe_database_operations SET state='failed',completed_at=CURRENT_TIMESTAMP WHERE id=$1 AND state='requested'",[id]).catch(noteCause);
+          await operations.update({id,state:'requested'},{state:'failed',completed_at:sqlNow}).catch(noteCause);
           await audit('DATABASE_MAINTENANCE_FAILED',{action,code:error.code||null,migration:error.migrationVersion||null}).catch(noteCause);
           return res.status(error.refused?409:503).json({error:error.refused?error.message:error.migrationVersion?`${error.migrationVersion} could not be applied, and its changes were undone. The website keeps working.`:'The update did not finish. The website keeps working. Check the error log before trying again.'});
         }

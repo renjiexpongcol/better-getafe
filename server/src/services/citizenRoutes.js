@@ -63,7 +63,7 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
     return view
   }
   const dayKey = date => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
-  const appointmentAvailability = (db, serviceId) => scheduleAvailability((sql, values = []) => db.prepare(sql).all(...values), serviceId)
+  const appointmentAvailability = (db, serviceId) => scheduleAvailability(db, serviceId)
 
   app.get('/api/citizen/dashboard', resident, async (req, res) => {
     const db = await database(), userId = req.resident.id
@@ -103,10 +103,8 @@ export function installCitizenRoutes(app, resident, safeUser, { rotateSession } 
       // A resident's address is self-reported profile data. Publication of
       // barangay directory pages must not block contact or address updates.
       const verifiedAt = normalizeMobile(previous?.mobile) === profile.mobile ? previous?.mobile_verified_at || null : null
-      const values = Object.keys(fields).map(field => profile[field] || '')
-      await connection.execute(`INSERT INTO resident_profiles (user_id, ${Object.keys(fields).join(', ')}, mobile_verified_at, verification_status, updated_at)
-        VALUES (?, ${values.map(() => '?').join(', ')}, ?, 'unverified', ?)
-        ON CONFLICT(user_id) DO UPDATE SET ${Object.keys(fields).map(field => `${field}=excluded.${field}`).join(', ')}, mobile_verified_at=excluded.mobile_verified_at, updated_at=excluded.updated_at`, [req.resident.id, ...values, verifiedAt, timestamp])
+      const values = Object.fromEntries(Object.keys(fields).map(field => [field, profile[field] || '']))
+      await tableRepository(connection, 'resident_profiles').insert({ user_id: req.resident.id, ...values, mobile_verified_at: verifiedAt, verification_status: 'unverified', updated_at: timestamp }, { conflict: ['user_id'], overwrite: [...Object.keys(fields), 'mobile_verified_at', 'updated_at'] })
       const [saved] = await tableRepository(connection, 'resident_profiles').find({ select: '*', where: { user_id: req.resident.id } })
       return { profile: saved }
     })

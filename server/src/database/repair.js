@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { identifier, qualified } from './catalog.js';
-import { inspectDatabase, withMigrationLock } from './maintenance.js';
+import { databaseOperations, inspectDatabase, withMigrationLock } from './maintenance.js';
+import { sqlNow } from './tableRepository.js';
 import { seedSystemRecords } from './seeds.js';
 import { ensureRuntimePrivileges } from './operator.js';
 
@@ -76,7 +77,7 @@ export async function repairDatabase(client,{expected,migrations,projectRef}) {
       await client.query('COMMIT');
     }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
     await seedSystemRecords(client);
-    await client.query('INSERT INTO getafe_database_operations(id,operation,state,project_ref,completed_at,report) VALUES($1,$2,$3,$4,CURRENT_TIMESTAMP,$5::jsonb)',[randomUUID(),'repair','complete',projectRef,JSON.stringify({objects:plan.steps.map(({kind,name})=>({kind,name}))})]);
+    await databaseOperations(client).insert({ id: randomUUID(), operation: 'repair', state: 'complete', project_ref: projectRef, completed_at: sqlNow, report: JSON.stringify({objects:plan.steps.map(({kind,name})=>({kind,name}))}) });
     return {state:'complete',objects:plan.steps.length,inspection:await inspectDatabase(client,{expected,migrations})};
   });
 }

@@ -1,4 +1,4 @@
-import { sqlNull, sqlText, tableRepository } from '../database/tableRepository.js'
+import { sqlNotNull, sqlNull, sqlText, tableRepository } from '../database/tableRepository.js'
 import { noteCause } from './diagnostics.js'
 import { installPolicyWorkspace } from './policyWorkspace.js'
 import { getCmsPool, getPortalPool } from './database.js'
@@ -53,7 +53,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
     try {
       const employees = (await getCmsUsers()).filter(user => user.role !== 'disabled').map(user => ({ id: user.id, kind: 'cms' }))
       const residents = isPortalGcp()
-        ? (await getPortalPool()).execute("SELECT id FROM portal_users WHERE role='resident'").then(([users]) => users.map(user => ({ id: user.id, kind: 'portal' })))
+        ? tableRepository(await getPortalPool(), 'portal_users').find({ select: ['id'], where: { role: 'resident' } }).then(users => users.map(user => ({ id: user.id, kind: 'portal' })))
         : ((await getLocalDb()).portal_users || []).filter(user => user.role === 'resident').map(user => ({ id: user.id, kind: 'portal' }))
       const accounts = [...employees, ...await residents]
       const snapshot = async () => {
@@ -135,7 +135,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
         const connection = await pool.getConnection()
         try {
           await connection.beginTransaction()
-          const [[row]] = await connection.execute(`SELECT id,name,email,role,mfa_enabled,mfa_secret_encrypted,mfa_recovery_codes,mfa_verified_at,updated_at FROM ${table} WHERE id=? FOR UPDATE`, [req.params.id])
+          const row = await tableRepository(connection, table).findOne({ select: ['id', 'name', 'email', 'role', 'mfa_enabled', 'mfa_secret_encrypted', 'mfa_recovery_codes', 'mfa_verified_at', 'updated_at'], where: { id: req.params.id }, lock: true })
           target = row
           if (!target || (kind === 'portal' && !['resident', 'disabled'].includes(target.role))) {
             await connection.rollback()
@@ -157,17 +157,17 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
           const changedAt = new Date()
           if (action === 'mfa_enable' || action === 'mfa_disable') {
             const enabled = action === 'mfa_enable'
-            await connection.execute(`UPDATE ${table} SET mfa_enabled=?,updated_at=? WHERE id=?`, [enabled, changedAt, target.id])
+            await tableRepository(connection, table).update({ id: target.id }, { mfa_enabled: enabled, updated_at: changedAt })
             next = { mfa_enabled: enabled, enrollment_preserved: true }
           } else if (action === 'mfa_reset') {
-            await connection.execute(`UPDATE ${table} SET mfa_enabled=FALSE,mfa_secret_encrypted=NULL,mfa_recovery_codes='[]'::jsonb,mfa_verified_at=NULL,updated_at=? WHERE id=?`, [changedAt, target.id])
+            await tableRepository(connection, table).update({ id: target.id }, { mfa_enabled: false, mfa_secret_encrypted: null, mfa_recovery_codes: '[]', mfa_verified_at: null, updated_at: changedAt })
             next = { mfa_enabled: false, enrollment_reset: true }
           } else if (action === 'account_disable' || action === 'account_enable') {
             const role = action === 'account_disable' ? 'disabled' : 'resident'
             await tableRepository(connection, 'portal_users').update({ id: target.id }, { role, updated_at: changedAt })
             next = { role }
           } else {
-            await connection.execute(`UPDATE ${table} SET updated_at=? WHERE id=?`, [changedAt, target.id])
+            await tableRepository(connection, table).update({ id: target.id }, { updated_at: changedAt })
             next = { sessions_revoked: true }
           }
           await connection.commit()
@@ -213,7 +213,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
     try {
       const db = await ensureAuthorizationData(), users = await getCmsUsers()
       const portalUsers = isPortalGcp()
-        ? (await getPortalPool()).execute('SELECT id,name,email,role,created_at FROM portal_users ORDER BY created_at DESC').then(([rows]) => rows)
+        ? tableRepository(await getPortalPool(), 'portal_users').find({ select: ['id', 'name', 'email', 'role', 'created_at'], order: { created_at: 'DESC' } })
         : (await getLocalDb()).portal_users || []
       const resolvedPortalUsers = await portalUsers
       for (const user of users) await ensureBootstrapMembership(user)
@@ -273,8 +273,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const groupId = id(), timestamp = now(), correlationId = crypto.randomUUID()
       await db.exec('BEGIN IMMEDIATE'); try {
         await tableRepository(db, 'auth_groups').insert({ id: groupId, name, description, enabled: 1, system_group: 0, created_at: timestamp, updated_at: timestamp })
-        const link = await db.prepare('INSERT INTO auth_group_permissions (group_id,permission_id,created_at,created_by) VALUES (?,?,?,?)')
-        for (const permissionId of permissionIds) await link.run(groupId, permissionId, timestamp, req.admin.id)
+        for (const permissionId of permissionIds) await tableRepository(db, 'auth_group_permissions').insert({ group_id: groupId, permission_id: permissionId, created_at: timestamp, created_by: req.admin.id })
         await audit(db, req.admin.id, 'GROUP_CREATED', 'group', groupId, null, { name, description, permission_ids: permissionIds }, correlationId)
         await db.exec('COMMIT')
       } catch (error) { await db.exec('ROLLBACK'); throw error }
@@ -323,8 +322,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       const previous = (await tableRepository(db, 'auth_group_permissions').find({ select: ['permission_id'], where: { group_id: group.id } })).map(item => item.permission_id)
       await db.exec('BEGIN IMMEDIATE'); try {
         await tableRepository(db, 'auth_group_permissions').delete({ group_id: group.id })
-        const insert = await db.prepare('INSERT INTO auth_group_permissions (group_id,permission_id,created_at,created_by) VALUES (?,?,?,?)')
-        for (const permission of permissionIds) await insert.run(group.id, permission, now(), req.admin.id)
+        for (const permission of permissionIds) await tableRepository(db, 'auth_group_permissions').insert({ group_id: group.id, permission_id: permission, created_at: now(), created_by: req.admin.id })
         for (const permission of permissionIds.filter(item => !previous.includes(item))) await audit(db, req.admin.id, 'PERMISSION_ADDED_TO_GROUP', 'group', group.id, null, { permission_id: permission })
         for (const permission of previous.filter(item => !permissionIds.includes(item))) await audit(db, req.admin.id, 'PERMISSION_REMOVED_FROM_GROUP', 'group', group.id, { permission_id: permission }, null)
         await db.exec('COMMIT')
@@ -353,8 +351,7 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       if (group.system_group && protectedSuperIds.some(userId => !userIds.includes(userId))) return res.status(409).json({ error: 'Super administrators cannot be removed from the protected system group.' })
       await db.exec('BEGIN IMMEDIATE'); try {
         await tableRepository(db, 'auth_user_groups').delete({ group_id: group.id })
-        const insert = await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?)')
-        for (const userId of userIds) await insert.run(userId, group.id, now(), req.admin.id)
+        for (const userId of userIds) await tableRepository(db, 'auth_user_groups').insert({ user_id: userId, group_id: group.id, created_at: now(), created_by: req.admin.id })
         for (const userId of userIds.filter(item => !previous.includes(item))) await audit(db, req.admin.id, 'USER_ADDED_TO_GROUP', 'membership', userId, null, { user_id: userId, group_id: group.id })
         for (const userId of previous.filter(item => !userIds.includes(item))) await audit(db, req.admin.id, 'USER_REMOVED_FROM_GROUP', 'membership', userId, { user_id: userId, group_id: group.id }, null)
         await db.exec('COMMIT')
@@ -385,17 +382,16 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       await db.exec('BEGIN IMMEDIATE'); try {
         if (req.body.department_ids !== undefined) {
           const previousOffices = (await tableRepository(db, 'eservice_department_members').find({ select: ['department_id'], where: { user_id: target.id } })).map(row => row.department_id)
-          const departmentIds = await employeeDepartmentAccess((sql, values) => db.prepare(sql).all(...values), groupIds, req.body.department_ids, target.role)
+          const departmentIds = await employeeDepartmentAccess(db, groupIds, req.body.department_ids, target.role)
           await tableRepository(db, 'eservice_department_members').delete({ user_id: target.id })
           for (const departmentId of departmentIds) await tableRepository(db, 'eservice_department_members').insert({ user_id: target.id, department_id: departmentId })
           await audit(db, req.admin.id, 'EMPLOYEE_DEPARTMENT_ACCESS_UPDATED', 'user', target.id, { department_ids: previousOffices }, { department_ids: departmentIds })
         } else {
           const departments = (await tableRepository(db, 'eservice_department_members').find({ select: ['department_id'], where: { user_id: target.id } })).map(row => row.department_id)
-          await employeeDepartmentAccess((sql, values) => db.prepare(sql).all(...values), groupIds, departments, target.role)
+          await employeeDepartmentAccess(db, groupIds, departments, target.role)
         }
         await tableRepository(db, 'auth_user_groups').delete({ user_id: target.id })
-        const insert = await db.prepare('INSERT INTO auth_user_groups (user_id,group_id,created_at,created_by) VALUES (?,?,?,?)')
-        for (const groupId of groupIds) await insert.run(target.id, groupId, now(), req.admin.id)
+        for (const groupId of groupIds) await tableRepository(db, 'auth_user_groups').insert({ user_id: target.id, group_id: groupId, created_at: now(), created_by: req.admin.id })
         for (const groupId of groupIds.filter(item => !previous.includes(item))) await audit(db, req.admin.id, 'USER_ADDED_TO_GROUP', 'membership', target.id, null, { user_id: target.id, group_id: groupId })
         for (const groupId of previous.filter(item => !groupIds.includes(item))) await audit(db, req.admin.id, 'USER_REMOVED_FROM_GROUP', 'membership', target.id, { user_id: target.id, group_id: groupId }, null)
         await db.exec('COMMIT')
@@ -431,10 +427,10 @@ export function installAccessManagementRoutes(app, admin, { presenceForAccounts 
       if (!await tableRepository(db, 'auth_groups').findOne({ select: [sqlText`1`], where: { id: req.params.id, archived_at: sqlNull } })) return res.status(404).json({ error: 'Group not found.' })
       if (policyIds.some(policy => !valid.has(policy))) return res.status(422).json({ error: 'One or more policies are invalid.' })
       const actorAccess = await effectiveAccessFor(req.admin), actorPermissions = new Set(actorAccess.permissions.filter(permission => permission.allowed).map(permission => permission.id))
-      const policyPermissions = (await db.prepare(`SELECT DISTINCT permission_id FROM auth_policies WHERE id IN (${policyIds.map(() => '?').join(',') || "''"}) AND permission_id IS NOT NULL`).all(...policyIds)).map(item => item.permission_id)
+      const policyPermissions = (await tableRepository(db, 'auth_policies').find({ select: ['permission_id'], distinct: true, where: [sqlText`id=ANY(${policyIds}::text[])`, { permission_id: sqlNotNull }] })).map(item => item.permission_id)
       if (policyPermissions.some(permission => !actorPermissions.has(permission))) return res.status(403).json({ error: 'You cannot assign a policy for a permission that you do not hold.' })
       const previous = (await tableRepository(db, 'auth_group_policies').find({ select: ['policy_id'], where: { group_id: req.params.id } })).map(item => item.policy_id)
-      await db.exec('BEGIN IMMEDIATE'); try { await tableRepository(db, 'auth_group_policies').delete({ group_id: req.params.id }); const insert = await db.prepare('INSERT INTO auth_group_policies (group_id,policy_id,created_at,created_by) VALUES (?,?,?,?)'); for (const policyId of policyIds) await insert.run(req.params.id, policyId, now(), req.admin.id); await audit(db, req.admin.id, 'GROUP_POLICIES_UPDATED', 'group', req.params.id, previous, policyIds); await db.exec('COMMIT') } catch (error) { await db.exec('ROLLBACK'); throw error }
+      await db.exec('BEGIN IMMEDIATE'); try { await tableRepository(db, 'auth_group_policies').delete({ group_id: req.params.id }); for (const policyId of policyIds) await tableRepository(db, 'auth_group_policies').insert({ group_id: req.params.id, policy_id: policyId, created_at: now(), created_by: req.admin.id }); await audit(db, req.admin.id, 'GROUP_POLICIES_UPDATED', 'group', req.params.id, previous, policyIds); await db.exec('COMMIT') } catch (error) { await db.exec('ROLLBACK'); throw error }
       res.json({ saved: true })
     } catch (error) { noteCause(error); res.status(error.status || 503).json({ error: safeAccessError(error, 'Group policies could not be updated.') }) }
   })

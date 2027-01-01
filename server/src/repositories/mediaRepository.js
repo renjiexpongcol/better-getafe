@@ -17,12 +17,12 @@ export async function getMedia() {
 }
 
 const mediaSorts = Object.freeze({
-  newest: 'm.created_at DESC',
-  oldest: 'm.created_at ASC',
-  'name-asc': 'LOWER(m.original_filename) ASC',
-  'name-desc': 'LOWER(m.original_filename) DESC',
-  largest: 'm.file_size DESC',
-  smallest: 'm.file_size ASC',
+  newest: sqlText`m.created_at DESC`,
+  oldest: sqlText`m.created_at ASC`,
+  'name-asc': sqlText`LOWER(m.original_filename) ASC`,
+  'name-desc': sqlText`LOWER(m.original_filename) DESC`,
+  largest: sqlText`m.file_size DESC`,
+  smallest: sqlText`m.file_size ASC`,
 });
 
 function mediaPageOptions(options = {}) {
@@ -70,40 +70,22 @@ export async function getMediaPage(rawOptions = {}) {
   }
 
   const pool = await getCmsPool();
+  const media = tableRepository(pool, 'media');
   const where = [];
-  const params = [];
   if (options.search) {
-    where.push(`(LOWER(COALESCE(m.original_filename, '')) LIKE LOWER(?) OR LOWER(COALESCE(m.content_type, '')) LIKE LOWER(?))`);
     const term = `%${options.search}%`;
-    params.push(term, term);
+    where.push(sqlText`(LOWER(COALESCE(m.original_filename, '')) LIKE LOWER(${term}) OR LOWER(COALESCE(m.content_type, '')) LIKE LOWER(${term}))`);
   }
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const havingSql = options.usage === 'used' ? 'HAVING COUNT(cm.media_id) > 0' : options.usage === 'unused' ? 'HAVING COUNT(cm.media_id) = 0' : '';
-  const countParams = [...params];
-  const [countRows] = await pool.execute(
-    `SELECT COUNT(*)::INTEGER AS total FROM (
-       SELECT m.id
-       FROM media m
-       LEFT JOIN content_media cm ON cm.media_id = m.id
-       ${whereSql}
-       GROUP BY m.id
-       ${havingSql}
-     ) filtered_media`,
-    countParams,
-  );
-  const total = Number(countRows[0]?.total || 0);
+  if (options.usage === 'used') where.push(sqlText`EXISTS (SELECT 1 FROM content_media used WHERE used.media_id = m.id)`);
+  if (options.usage === 'unused') where.push(sqlText`NOT EXISTS (SELECT 1 FROM content_media used WHERE used.media_id = m.id)`);
+  const counts = await media.findOne({ as: 'm', select: [sqlText`COUNT(*)::INTEGER AS total`], where });
+  const total = Number(counts?.total || 0);
   const offset = (options.page - 1) * options.limit;
-  const [items] = await pool.execute(
-    `SELECT m.*, COUNT(cm.media_id)::INTEGER AS usage_count
-     FROM media m
-     LEFT JOIN content_media cm ON cm.media_id = m.id
-     ${whereSql}
-     GROUP BY m.id
-     ${havingSql}
-     ORDER BY ${mediaSorts[options.sort]}, m.id
-     LIMIT ? OFFSET ?`,
-    [...params, options.limit, offset],
-  );
+  const items = await media.find({
+    as: 'm', select: [sqlText`m.*`, sqlText`COUNT(cm.media_id)::INTEGER AS usage_count`],
+    join: [{ left: 'content_media', as: 'cm', on: sqlText`cm.media_id = m.id` }],
+    where, group: sqlText`m.id`, order: sqlText`${mediaSorts[options.sort]}, m.id`, take: options.limit, skip: offset,
+  });
   return {
     items,
     pagination: { page: options.page, limit: options.limit, total, pages: Math.max(1, Math.ceil(total / options.limit)) },
@@ -215,8 +197,7 @@ export async function listExpiredPendingUploads(limit = 100) {
   }
   const pool = await getCmsPool();
   const safeLimit = Math.max(1, Math.min(500, Number.parseInt(limit, 10) || 100));
-  const [rows] = await pool.execute(`SELECT * FROM media_uploads WHERE status = 'pending' AND expires_at <= CURRENT_TIMESTAMP ORDER BY expires_at LIMIT ${safeLimit}`);
-  return rows;
+  return tableRepository(pool, 'media_uploads').find({ select: '*', where: [{ status: 'pending' }, sqlText`expires_at <= CURRENT_TIMESTAMP`], order: { expires_at: 'ASC' }, take: safeLimit });
 }
 
 export async function finalizePendingUpload(upload, media) {

@@ -27,9 +27,11 @@ export class IntegrationHub {
       await db.prepare('SELECT pg_advisory_xact_lock(hashtext(?))').get(`getafe-integration-config:${connectorId}`);
       const existing = await tableRepository(db, 'integration_installations').findOne({ select: '*', where: { connector_id: connectorId }, lock: true });
       if (existing?.connector_id === 'google-calendar' && existing.credential) await this.oauth.revoke(this.vault.open(existing.id, existing.credential));
-      const row = await db.prepare(`INSERT INTO integration_installations(id,connector_id,configuration,created_by) VALUES (?,?,?,?)
-        ON CONFLICT(connector_id) DO UPDATE SET configuration=EXCLUDED.configuration,credential=NULL,enabled=FALSE,status='disconnected',revision=integration_installations.revision+1,updated_at=now()
-        RETURNING id`).get(crypto.randomUUID(), connectorId, JSON.stringify(configuration), actor);
+      // The advisory lock above keeps another request from adding the same connector in between.
+      const installationsTable = tableRepository(db, 'integration_installations');
+      const [row] = existing
+        ? await installationsTable.update({ id: existing.id }, { configuration: JSON.stringify(configuration), credential: null, enabled: false, status: 'disconnected', revision: sqlIncrement(1), updated_at: sqlNow }, { returning: ['id'] })
+        : await installationsTable.insert({ id: crypto.randomUUID(), connector_id: connectorId, configuration: JSON.stringify(configuration), created_by: actor }, { returning: ['id'] });
       await tableRepository(db, 'integration_jobs').update({ installation_id: row.id, status: 'queued' }, { status: 'cancelled', finished_at: sqlNow });
       await tableRepository(db, 'integration_oauth_states').delete({ installation_id: row.id });
       await this.repo.audit(db, row.id, actor, 'configuration.saved');

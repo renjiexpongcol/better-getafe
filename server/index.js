@@ -2415,7 +2415,7 @@ app.get(['/api/news', '/api/admin/news'], async (req, res) => {
       if (paged) {
         const [categories, media] = await Promise.all([getCategories(), getContentMediaBatch('news', paged.items.map(item => item.id))]);
         const authorIds = [...new Set(paged.items.map(item => item.author_id).filter(Boolean))];
-        const [users] = authorIds.length ? await (await getCmsPool()).execute('SELECT id,name FROM users WHERE id=ANY(?::text[])', [authorIds]) : [[]];
+        const users = authorIds.length ? await tableRepository(await getCmsPool(), 'users').find({ select: ['id', 'name'], where: sqlText`id=ANY(${authorIds}::text[])` }) : [];
         const decorated = await Promise.all(paged.items.map(article => decorate(article, { categories, users, media }, publicRequest)));
         return { ...paged, items: publicRequest ? decorated.map(toPublicNews).filter(Boolean) : decorated };
       }

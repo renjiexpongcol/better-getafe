@@ -137,21 +137,18 @@ async function sourceRecords(sourceKey, recordId = null) {
     records.push(publicRecord(sourceKey, 'barangays', 'Barangay Profiles of Getafe', flatten(barangays), '/barangays', 'barangays'));
   } else if (sourceKey === 'geo_municipal_data') {
     const pool = await getCmsPool();
-    const [rows] = recordId && recordId !== '*'
-      ? await pool.execute(`SELECT entity.id,entity.entity_type,entity.official_code,entity.correspondence_code,entity.name,parent.name AS parent_name,
-          COALESCE(jsonb_agg(jsonb_build_object('field',observation.field_key,'value',observation.value,'period',observation.reference_period,'source',source.name,'sourceUrl',observation.source_url,'version',observation.source_version) ORDER BY observation.field_key,observation.reference_period) FILTER (WHERE observation.id IS NOT NULL),'[]'::jsonb) AS observations
-        FROM geo_entities entity LEFT JOIN geo_entities parent ON parent.id=entity.parent_id
-        LEFT JOIN geo_data_observations observation ON observation.entity_id=entity.id AND observation.status='published'
-        LEFT JOIN geo_data_sources source ON source.source_key=observation.source_key
-        WHERE entity.id=? AND entity.status='active' AND entity.entity_type IN ('municipality','barangay','facility','landmark')
-        GROUP BY entity.id,parent.name`, [recordId])
-      : await pool.execute(`SELECT entity.id,entity.entity_type,entity.official_code,entity.correspondence_code,entity.name,parent.name AS parent_name,
-          COALESCE(jsonb_agg(jsonb_build_object('field',observation.field_key,'value',observation.value,'period',observation.reference_period,'source',source.name,'sourceUrl',observation.source_url,'version',observation.source_version) ORDER BY observation.field_key,observation.reference_period) FILTER (WHERE observation.id IS NOT NULL),'[]'::jsonb) AS observations
-        FROM geo_entities entity LEFT JOIN geo_entities parent ON parent.id=entity.parent_id
-        LEFT JOIN geo_data_observations observation ON observation.entity_id=entity.id AND observation.status='published'
-        LEFT JOIN geo_data_sources source ON source.source_key=observation.source_key
-        WHERE entity.status='active' AND entity.entity_type IN ('municipality','barangay','facility','landmark')
-        GROUP BY entity.id,parent.name`, []);
+    const rows = await tableRepository(pool, 'geo_entities').find({
+      as: 'entity',
+      select: ['id', 'entity_type', 'official_code', 'correspondence_code', 'name', sqlText`parent.name AS parent_name`,
+        sqlText`COALESCE(jsonb_agg(jsonb_build_object('field',observation.field_key,'value',observation.value,'period',observation.reference_period,'source',source.name,'sourceUrl',observation.source_url,'version',observation.source_version) ORDER BY observation.field_key,observation.reference_period) FILTER (WHERE observation.id IS NOT NULL),'[]'::jsonb) AS observations`],
+      join: [
+        { left: 'geo_entities', as: 'parent', on: sqlText`parent.id=entity.parent_id` },
+        { left: 'geo_data_observations', as: 'observation', on: sqlText`observation.entity_id=entity.id AND observation.status='published'` },
+        { left: 'geo_data_sources', as: 'source', on: sqlText`source.source_key=observation.source_key` },
+      ],
+      where: [recordId && recordId !== '*' ? { id: recordId } : {}, { status: 'active' }, sqlText`entity.entity_type IN ('municipality','barangay','facility','landmark')`],
+      group: sqlText`entity.id,parent.name`,
+    });
     const safeFields = new Set(['population','description','historical_notes','facility_type','address','accessibility','service_information','landmark_type','name','coordinates','hours']);
     for (const item of rows) {
       const observations = (item.observations || []).filter(observation => safeFields.has(observation.field)).map(observation => `${observation.field.replaceAll('_',' ')}: ${JSON.stringify(observation.value)}. Source: ${observation.source || 'published municipal record'}${observation.period ? `; reference period: ${observation.period}` : ''}${observation.version ? `; release: ${observation.version}` : ''}${observation.sourceUrl ? `; original source: ${observation.sourceUrl}` : ''}.`).join('\n');
@@ -183,9 +180,10 @@ async function sourceRecords(sourceKey, recordId = null) {
     }
   } else if (['ordinances_resolutions', 'approved_municipal_documents', 'official_forms'].includes(sourceKey)) {
     const pool = await getCmsPool();
-    const [rows] = recordId && recordId !== '*'
-      ? await pool.execute(`SELECT id, title, content, source_url, visibility, publication_status, approved FROM ai_knowledge_manual_documents WHERE source_key=? AND id=?`, [sourceKey, recordId])
-      : await pool.execute(`SELECT id, title, content, source_url, visibility, publication_status, approved FROM ai_knowledge_manual_documents WHERE source_key=?`, [sourceKey]);
+    const rows = await tableRepository(pool, 'ai_knowledge_manual_documents').find({
+      select: ['id', 'title', 'content', 'source_url', 'visibility', 'publication_status', 'approved'],
+      where: { source_key: sourceKey, ...(recordId && recordId !== '*' && { id: recordId }) },
+    });
     for (const item of rows) {
       if (!item.approved || item.visibility !== 'public' || item.publication_status !== 'published') continue;
       records.push(publicRecord(sourceKey, item.id, item.title, item.content, item.source_url, 'manual_documents'));
@@ -257,12 +255,15 @@ async function indexRecords(sourceKey, records, { rebuild = false, syncRunId = c
     }
     for (let index = 0; index < pieces.length; index++) {
       const piece = pieces[index];
-      const values = [sourceKey, piece.sourceModule, piece.sourceRecordId, piece.chunkIndex, piece.title, piece.sourceUrl, piece.content, piece.visibility, piece.publicationStatus, piece.approved, piece.contentHash, embeddings ? `${EMBEDDING_MODEL}:1536` : null, syncRunId];
-      if (embeddings) {
-        await connection.execute(`INSERT INTO ai_knowledge_documents (source_key,source_module,source_record_id,chunk_index,title,source_url,content,visibility,publication_status,approved,content_hash,embedding_model_version,sync_run_id,indexing_status,indexed_at,embedding) VALUES (?,?,?,?,?,?,?,?,?,?,?, ?,?,'indexed',CURRENT_TIMESTAMP,?::vector) ON CONFLICT(source_key,source_record_id,chunk_index) DO UPDATE SET source_module=EXCLUDED.source_module,title=EXCLUDED.title,source_url=EXCLUDED.source_url,content=EXCLUDED.content,visibility=EXCLUDED.visibility,publication_status=EXCLUDED.publication_status,approved=EXCLUDED.approved,content_hash=EXCLUDED.content_hash,embedding_model_version=EXCLUDED.embedding_model_version,sync_run_id=EXCLUDED.sync_run_id,indexing_status='indexed',indexed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,embedding=EXCLUDED.embedding`, [...values, `[${embeddings[index].join(',')}]`]);
-      } else {
-        await connection.execute(`INSERT INTO ai_knowledge_documents (source_key,source_module,source_record_id,chunk_index,title,source_url,content,visibility,publication_status,approved,content_hash,embedding_model_version,sync_run_id,indexing_status,indexed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?, ?,?,'indexed',CURRENT_TIMESTAMP) ON CONFLICT(source_key,source_record_id,chunk_index) DO UPDATE SET source_module=EXCLUDED.source_module,title=EXCLUDED.title,source_url=EXCLUDED.source_url,content=EXCLUDED.content,visibility=EXCLUDED.visibility,publication_status=EXCLUDED.publication_status,approved=EXCLUDED.approved,content_hash=EXCLUDED.content_hash,embedding_model_version=NULL,sync_run_id=EXCLUDED.sync_run_id,indexing_status='indexed',indexed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP`, values);
-      }
+      const details = {
+        source_module: piece.sourceModule, title: piece.title, source_url: piece.sourceUrl, content: piece.content, visibility: piece.visibility, publication_status: piece.publicationStatus, approved: piece.approved,
+        content_hash: piece.contentHash, embedding_model_version: embeddings ? `${EMBEDDING_MODEL}:1536` : null, sync_run_id: syncRunId, indexing_status: 'indexed', indexed_at: sqlNow, updated_at: sqlNow,
+        ...(embeddings && { embedding: sqlText`${`[${embeddings[index].join(',')}]`}::vector` }),
+      };
+      await tableRepository(connection, 'ai_knowledge_documents').insert(
+        { source_key: sourceKey, source_record_id: piece.sourceRecordId, chunk_index: piece.chunkIndex, ...details },
+        { conflict: ['source_key', 'source_record_id', 'chunk_index'], overwrite: Object.keys(details) },
+      );
     }
     await connection.commit();
     return { indexed: pieces.length, removed: false };
@@ -411,11 +412,10 @@ export async function knowledgeDashboard({ serverless = process.env.VERCEL === '
   const failures = await tableRepository(pool, 'ai_knowledge_jobs').find({ select: ['id', sqlText`source_key AS "sourceKey"`, sqlText`source_record_id AS "sourceRecordId"`, 'attempts', sqlText`last_error AS "lastError"`, sqlText`requested_at AS "requestedAt"`], where: { status: 'failed' }, order: sqlText`completed_at DESC NULLS LAST`, take: 20 });
   const documents = await tableRepository(pool, 'ai_knowledge_documents').find({ as: 'd', select: [sqlText`d.id`, sqlText`d.source_key AS "sourceKey"`, sqlText`s.label AS "sourceLabel"`, sqlText`d.source_record_id AS "sourceRecordId"`, sqlText`d.title`, sqlText`d.source_url AS "sourceUrl"`, sqlText`d.visibility`, sqlText`d.publication_status AS "publicationStatus"`, sqlText`d.approved`, sqlText`d.indexing_status AS "indexingStatus"`, sqlText`d.updated_at AS "updatedAt"`], join: [{ inner: 'ai_knowledge_sources', as: 's', on: sqlText`d.source_key = s.source_key` }], order: sqlText`d.updated_at DESC`, take: 100 });
   const manualDocuments = await tableRepository(pool, 'ai_knowledge_manual_documents').find({ select: ['id', sqlText`source_key AS "sourceKey"`, 'title', sqlText`source_url AS "sourceUrl"`, 'visibility', sqlText`publication_status AS "publicationStatus"`, 'approved', sqlText`updated_at AS "updatedAt"`], order: { updated_at: 'DESC' }, take: 100 });
-  const [vectorRows] = await pool.execute(`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ai_knowledge_documents' AND column_name='embedding') AS available`);
   const worker = serverless
     ? { ...aiKnowledgeWorkerStatus(), state: 'scheduled', reason: null }
     : aiKnowledgeWorkerStatus();
-  return { worker, sources, metrics: { ...(counts[0] || {}), ...(jobCounts[0] || {}), vectorAvailable: Boolean(vectorRows[0]?.available) }, failures, documents, manualDocuments };
+  return { worker, sources, metrics: { ...(counts[0] || {}), ...(jobCounts[0] || {}), vectorAvailable: await vectorAvailable() }, failures, documents, manualDocuments };
 }
 
 export async function updateKnowledgeSourcePolicy(sourceKey, body, actor) {
@@ -493,7 +493,14 @@ export async function retrieveKnowledge(query, history = [], { relevantPlacesOnl
       if (vectorReady) {
         const embedding = await makeEmbeddings([contextualQuery]);
         if (embedding?.[0]) {
-          const [rows] = await pool.execute(`SELECT d.id,d.title,d.content,d.source_url AS "sourceUrl",s.label AS "sourceLabel",s.source_key AS "sourceKey",1-(d.embedding <=> ?::vector) AS score FROM ai_knowledge_documents d JOIN ai_knowledge_sources s USING(source_key) WHERE d.embedding IS NOT NULL AND s.enabled=TRUE AND s.approved=TRUE AND s.visibility='public' AND d.approved=TRUE AND d.visibility='public' AND d.publication_status='published' AND d.indexing_status='indexed' ORDER BY d.embedding <=> ?::vector LIMIT 8`, [`[${embedding[0].join(',')}]`, `[${embedding[0].join(',')}]`]);
+          const vector = `[${embedding[0].join(',')}]`;
+          const rows = await tableRepository(pool, 'ai_knowledge_documents').find({
+            as: 'd',
+            select: ['id', 'title', 'content', sqlText`d.source_url AS "sourceUrl"`, sqlText`s.label AS "sourceLabel"`, sqlText`s.source_key AS "sourceKey"`, sqlText`1-(d.embedding <=> ${vector}::vector) AS score`],
+            join: [{ inner: 'ai_knowledge_sources', as: 's', on: sqlText`d.source_key=s.source_key` }],
+            where: [sqlText`d.embedding IS NOT NULL`, sqlText`s.enabled=TRUE`, sqlText`s.approved=TRUE`, sqlText`s.visibility='public'`, sqlText`d.approved=TRUE`, { visibility: 'public', publication_status: 'published', indexing_status: 'indexed' }],
+            order: sqlText`d.embedding <=> ${vector}::vector`, take: 8,
+          });
           for (const [index, row] of rows.entries()) {
             if ((Number(row.score) || 0) < 0.36) continue;
             const prior = found.get(row.id);

@@ -3,30 +3,11 @@ import { noteCause } from './diagnostics.js'
 import crypto from 'node:crypto'
 import { CredentialVault } from '../integrationHub/security.js'
 import { config as settings } from '../config/index.js'
-import { getCmsPool as getRawCmsPool } from './database.js'
+import { getCmsPool } from './database.js'
 import { hasAccess } from './authorizationService.js'
 import { id } from './identifiers.js'
 import { indexNow, sectionPages } from './indexNow.js'
 
-// The shared database layer numbers `?` placeholders itself and rejects native `$n`
-// placeholders with a parameter-count error. This module writes PostgreSQL-style `$n`
-// SQL (with reuse such as `$1` twice), so translate it to positional `?` parameters.
-function indexedSql(sql, params = []) {
-  if (!/\$\d+/.test(sql)) return [sql, params]
-  const values = []
-  const text = sql.replace(/\$(\d+)/g, (_match, position) => {
-    const index = Number(position) - 1
-    if (index < 0 || index >= params.length) throw new Error('Streaming query has an invalid parameter index.')
-    values.push(params[index])
-    return '?'
-  })
-  return [text, values]
-}
-const getCmsPool = async () => {
-  const pool = await getRawCmsPool()
-  return { execute: (sql, params = []) => pool.execute(...indexedSql(sql, params)) }
-}
-const rows = async (db, sql, params = []) => (await db.execute(sql, params))[0] || []
 const fail = (message, status = 422) => Object.assign(new Error(message), { status })
 const safeText = (value, max) => typeof value === 'string' && value.trim().length <= max ? value.trim() : null
 const slugify = value => String(value || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 120)
@@ -166,11 +147,17 @@ async function saveCredential(db, { broadcastId = null, input, type, actorId, ke
   const envelope = await sealStreamKey(input.uid, input.rtmps.streamKey)
   const existing = (await tableRepository(db, 'streaming_credentials').find({ select: ['id'], where: { live_input_id: input.uid } }))[0]
   const credentialId = existing?.id || id()
-  await db.execute(`INSERT INTO streaming_credentials(id,broadcast_id,live_input_id,credential_type,rtmps_url,stream_key_envelope,key_rotated_at,created_by)
-    VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)
-    ON CONFLICT(live_input_id) DO UPDATE SET broadcast_id=EXCLUDED.broadcast_id,credential_type=EXCLUDED.credential_type,rtmps_url=EXCLUDED.rtmps_url,stream_key_envelope=EXCLUDED.stream_key_envelope,key_rotated_at=EXCLUDED.key_rotated_at,is_active=TRUE,updated_at=NOW()`,
-  [credentialId,broadcastId,input.uid,type,input.rtmps.url,JSON.stringify(envelope),keyRotatedAt,actorId])
+  await tableRepository(db, 'streaming_credentials').insert(
+    { id: credentialId, broadcast_id: broadcastId, live_input_id: input.uid, credential_type: type, rtmps_url: input.rtmps.url, stream_key_envelope: JSON.stringify(envelope), key_rotated_at: keyRotatedAt, created_by: actorId, is_active: true, updated_at: sqlNow },
+    { conflict: ['live_input_id'], overwrite: ['broadcast_id', 'credential_type', 'rtmps_url', 'stream_key_envelope', 'key_rotated_at', 'is_active', 'updated_at'] },
+  )
   return { id: credentialId, liveInputId: input.uid, server: input.rtmps.url, streamKey: input.rtmps.streamKey, type }
+}
+
+// There is one municipal configuration. The kept columns stay as they are when it already exists.
+async function saveConfiguration(db, values, kept = []) {
+  const changes = { ...values, updated_at: sqlNow }
+  return (await tableRepository(db, 'streaming_configurations').insert({ id: 'municipal', ...changes }, { conflict: ['id'], overwrite: Object.keys(changes).filter(name => !kept.includes(name)), returning: '*' }))[0]
 }
 
 async function getCredentialForUser(db, req, type, broadcastId = null) {
@@ -218,10 +205,15 @@ async function getList(db, resource, req) {
   }
   if (resource === 'broadcasts' || resource === 'schedule' || resource === 'archives') {
     await allowed(req, resource === 'schedule' ? 'streaming.schedule.view' : 'streaming.broadcasts.view')
-    let filter = '', params = []
-    if (!['admin','super_admin'].includes(req.admin.role)) { filter = 'AND EXISTS(SELECT 1 FROM streaming_team_members m WHERE m.team_id=b.team_id AND m.user_id=$1)'; params.push(req.admin.id) }
-    if (resource === 'archives') filter += " AND b.status='archived'"
-    const items = await rows(db, `SELECT b.*,c.name AS category_name,t.name AS team_name,(SELECT json_agg(json_build_object('id',r.id,'cloudflare_video_id',r.cloudflare_video_id,'playback_id',r.playback_id,'status',r.status,'duration_seconds',r.duration_seconds,'recorded_at',r.recorded_at) ORDER BY r.created_at DESC) FROM streaming_recordings r WHERE r.broadcast_id=b.id) AS recordings FROM streaming_broadcasts b LEFT JOIN streaming_categories c ON c.id=b.category_id LEFT JOIN streaming_teams t ON t.id=b.team_id WHERE TRUE ${filter} ORDER BY b.scheduled_at DESC NULLS LAST,b.created_at DESC LIMIT 200`, params)
+    const where = []
+    if (!['admin','super_admin'].includes(req.admin.role)) where.push(sqlText`EXISTS(SELECT 1 FROM streaming_team_members m WHERE m.team_id=b.team_id AND m.user_id=${req.admin.id})`)
+    if (resource === 'archives') where.push(sqlText`b.status='archived'`)
+    const items = await tableRepository(db, 'streaming_broadcasts').find({
+      as: 'b',
+      select: ['*', sqlText`c.name AS category_name`, sqlText`t.name AS team_name`, sqlText`(SELECT json_agg(json_build_object('id',r.id,'cloudflare_video_id',r.cloudflare_video_id,'playback_id',r.playback_id,'status',r.status,'duration_seconds',r.duration_seconds,'recorded_at',r.recorded_at) ORDER BY r.created_at DESC) FROM streaming_recordings r WHERE r.broadcast_id=b.id) AS recordings`],
+      join: [{ left: 'streaming_categories', as: 'c', on: sqlText`c.id=b.category_id` }, { left: 'streaming_teams', as: 't', on: sqlText`t.id=b.team_id` }],
+      where, order: sqlText`b.scheduled_at DESC NULLS LAST,b.created_at DESC`, take: 200,
+    })
     const config = (await tableRepository(db, 'streaming_configurations').find({ select: ['cloudflare_live_input_id', 'credential_mode', 'allow_event_credentials', 'is_active'], where: { id: 'municipal' } }))[0]
     return { items, configuration: safeConfig(config) }
   }
@@ -229,7 +221,7 @@ async function getList(db, resource, req) {
   if (resource === 'group-types') { await allowedAny(req,['streaming.groups.manage','streaming.teams.manage']); return { items:await tableRepository(db, 'streaming_group_types').find({ as: 'gt', select: [sqlText`gt.*`, sqlText`COUNT(DISTINCT tp.permission_id)::int AS permission_count`, sqlText`COALESCE(json_agg(DISTINCT tp.permission_id) FILTER(WHERE tp.permission_id IS NOT NULL),'[]'::json) AS permissions`], join: [{ left: 'streaming_group_type_permissions', as: 'tp', on: sqlText`tp.group_type_id=gt.id` }], group: sqlText`gt.id`, order: sqlText`gt.name` }) } }
   if (resource === 'groups') { await allowed(req,'streaming.groups.manage'); return { items:await tableRepository(db, 'auth_groups').find({ as: 'g', select: [sqlText`g.id`, sqlText`g.name`, sqlText`g.description`, sqlText`g.enabled`, sqlText`g.archived_at`, sqlText`gp.group_type_id`, sqlText`gt.name AS group_type_name`, sqlText`COUNT(DISTINCT ug.user_id)::int AS member_count`, sqlText`COALESCE(json_agg(DISTINCT jsonb_build_object('id',u.id,'name',u.name,'email',u.email)) FILTER(WHERE u.id IS NOT NULL),'[]'::json) AS members`, sqlText`COALESCE((SELECT json_agg(p.id ORDER BY p.id) FROM streaming_group_type_permissions tp JOIN auth_permissions p ON p.id=tp.permission_id WHERE tp.group_type_id=gp.group_type_id),'[]'::json) AS inherited_permissions`, sqlText`COALESCE((SELECT json_agg(dp.permission_id ORDER BY dp.permission_id) FROM auth_group_permissions dp WHERE dp.group_id=g.id AND dp.permission_id LIKE 'streaming.%'),'[]'::json) AS direct_permissions`], join: [{ inner: 'streaming_group_profiles', as: 'gp', on: sqlText`gp.group_id=g.id` }, { inner: 'streaming_group_types', as: 'gt', on: sqlText`gt.id=gp.group_type_id` }, { left: 'auth_user_groups', as: 'ug', on: sqlText`ug.group_id=g.id` }, { left: 'users', as: 'u', on: sqlText`u.id=ug.user_id` }], where: sqlText`g.archived_at IS NULL`, group: sqlText`g.id,gp.group_type_id,gt.name`, order: sqlText`g.name` }) } }
   if (resource === 'permissions') { const manage=await hasAccess(req.admin,'streaming.permissions.manage');if(!manage)await allowed(req,'streaming.groups.manage');return { items:await tableRepository(db, 'auth_permissions').find({ select: ['id', 'category', 'label', 'description', 'sensitive'], where: sqlText`id LIKE 'streaming.%'`, order: { id: 'ASC' } }) } }
-  if (resource === 'teams') { const manage=await hasAccess(req.admin,'streaming.teams.manage');if(!manage)await allowed(req,'streaming.dashboard.view');const scope=manage?'':'WHERE t.is_active=TRUE AND EXISTS(SELECT 1 FROM streaming_team_members own WHERE own.team_id=t.id AND own.user_id=$1)';return { items:await rows(db,`SELECT t.*,u.name AS leader_name,gt.name AS group_type_name,(SELECT COUNT(*)::int FROM streaming_team_members tm WHERE tm.team_id=t.id) AS member_count,COALESCE((SELECT json_agg(json_build_object('id',m.user_id,'name',emp.name,'email',emp.email,'job_title',m.job_title) ORDER BY emp.name) FROM streaming_team_members m JOIN users emp ON emp.id=m.user_id WHERE m.team_id=t.id),'[]'::json) AS members FROM streaming_teams t LEFT JOIN users u ON u.id=t.leader_user_id LEFT JOIN streaming_group_profiles gp ON gp.group_id=t.group_id LEFT JOIN streaming_group_types gt ON gt.id=gp.group_type_id ${scope} ORDER BY t.name`,manage?[]:[req.admin.id]) } }
+  if (resource === 'teams') { const manage=await hasAccess(req.admin,'streaming.teams.manage');if(!manage)await allowed(req,'streaming.dashboard.view');const where=manage?{}:sqlText`t.is_active=TRUE AND EXISTS(SELECT 1 FROM streaming_team_members own WHERE own.team_id=t.id AND own.user_id=${req.admin.id})`;return { items:await tableRepository(db, 'streaming_teams').find({ as: 't', select: ['*', sqlText`u.name AS leader_name`, sqlText`gt.name AS group_type_name`, sqlText`(SELECT COUNT(*)::int FROM streaming_team_members tm WHERE tm.team_id=t.id) AS member_count`, sqlText`COALESCE((SELECT json_agg(json_build_object('id',m.user_id,'name',emp.name,'email',emp.email,'job_title',m.job_title) ORDER BY emp.name) FROM streaming_team_members m JOIN users emp ON emp.id=m.user_id WHERE m.team_id=t.id),'[]'::json) AS members`], join: [{ left: 'users', as: 'u', on: sqlText`u.id=t.leader_user_id` }, { left: 'streaming_group_profiles', as: 'gp', on: sqlText`gp.group_id=t.group_id` }, { left: 'streaming_group_types', as: 'gt', on: sqlText`gt.id=gp.group_type_id` }], where, order: { name: 'ASC' } }) } }
   if (resource === 'members') { await allowedAny(req,['streaming.groups.manage','streaming.teams.manage']); return { items:await tableRepository(db, 'users').find({ select: ['id', 'name', 'email', 'role'], where: sqlText`role IN ('admin','super_admin','staff','it_support','content_manager')`, order: { name: 'ASC' } }) } }
   if (resource === 'categories') { await allowed(req,'streaming.broadcasts.view'); return { items:await tableRepository(db, 'streaming_categories').find({ select: ['id', 'name', 'slug', 'description', 'is_active'], where: { is_active: true }, order: { name: 'ASC' } }) } }
   if (resource === 'activity') { await allowed(req,'streaming.activity.view'); return { items:await tableRepository(db, 'streaming_activity_logs').find({ as: 'l', select: [sqlText`l.*`, sqlText`u.name AS user_name`], join: [{ left: 'users', as: 'u', on: sqlText`u.id=l.user_id` }], order: sqlText`l.created_at DESC`, take: 200 }) } }
@@ -291,8 +283,7 @@ async function createItem(db, resource, req) {
     if(values.cloudflare_live_input_id&&!/^[a-f\d]{32}$/i.test(values.cloudflare_live_input_id))throw fail('Enter a valid Cloudflare Live Input ID.')
     if(values.customer_code&&!/^[a-z\d-]{4,64}$/i.test(values.customer_code))throw fail('Enter a valid Cloudflare customer code.')
     const before=(await tableRepository(db, 'streaming_configurations').find({ select: '*', where: { id: 'municipal' } }))[0]
-    const item=(await rows(db,`INSERT INTO streaming_configurations(id,configuration_name,cloudflare_live_input_id,customer_code,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_by)
-      VALUES('municipal',$1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO UPDATE SET configuration_name=EXCLUDED.configuration_name,cloudflare_live_input_id=EXCLUDED.cloudflare_live_input_id,customer_code=EXCLUDED.customer_code,credential_mode=EXCLUDED.credential_mode,recording_enabled=EXCLUDED.recording_enabled,allow_event_credentials=EXCLUDED.allow_event_credentials,default_visibility=EXCLUDED.default_visibility,is_active=EXCLUDED.is_active,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,[values.configuration_name,values.cloudflare_live_input_id,values.customer_code,values.credential_mode,values.recording_enabled,values.allow_event_credentials,values.default_visibility,values.is_active,actor]))[0]
+    const item=await saveConfiguration(db,{ ...values, updated_by: actor })
     await audit(db,actor,'streaming.configuration.updated','streaming_configuration','municipal',before,values,req.requestId);await logActivity(db,actor,'configuration.updated','configuration','municipal',{},req.ip);return {item:safeConfig(item)}
   }
   if(resource==='go-live'){
@@ -425,7 +416,7 @@ async function action(db, resource, itemId, actionName, req) {
       if(!['scheduled','preparing','live','interrupted','processing','archived'].includes(before.status))throw fail('Schedule the broadcast before publishing it.',409)
       if(before.visibility==='private')throw fail('Change visibility to public or unlisted before publication.',409)
     }
-    const item=(await rows(db,`UPDATE streaming_broadcasts SET publication_status=$3,published_by=CASE WHEN $3='published' THEN $2 ELSE published_by END,updated_at=NOW() WHERE id=$1 RETURNING *`,[itemId,actor,actionName==='publish'?'published':'unpublished']))[0];await audit(db,actor,`streaming.broadcast.${actionName}ed`,'streaming_broadcast',itemId,before,item,req.requestId);return {item}
+    const item=(await tableRepository(db, 'streaming_broadcasts').update({ id: itemId }, { ...(actionName==='publish'?{ publication_status: 'published', published_by: actor }:{ publication_status: 'unpublished' }), updated_at: sqlNow }, { returning: '*' }))[0];await audit(db,actor,`streaming.broadcast.${actionName}ed`,'streaming_broadcast',itemId,before,item,req.requestId);return {item}
   }
   if(resource==='broadcasts'&&actionName==='refresh-status'){
     await allowed(req,'streaming.broadcasts.operate');const item=(await tableRepository(db, 'streaming_broadcasts').find({ select: '*', where: { id: itemId } }))[0];if(!item)throw fail('Broadcast not found.',404);if(!isAdministrator(req))await assertTeamMember(db,req.admin.id,item.team_id);if(!item.live_input_id)throw fail('Generate event credentials or assign the persistent input before verifying live status.',409)
@@ -487,8 +478,7 @@ async function action(db, resource, itemId, actionName, req) {
     if(!input?.uid)throw fail('Cloudflare did not return a Live Input.',502)
     const customer=customerCodeOf(input)||before?.customer_code||null
     const values={configuration_name:before?.configuration_name||'Municipal Cloudflare Stream',live:input.uid,customer,recording,allowEvent:typeof body.allowEventCredentials==='boolean'?body.allowEventCredentials:before?.allow_event_credentials===true,visibility:['public','unlisted','private'].includes(body.defaultVisibility)?body.defaultVisibility:before?.default_visibility||'public'}
-    const item=(await rows(db,`INSERT INTO streaming_configurations(id,configuration_name,cloudflare_live_input_id,customer_code,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_by)
-      VALUES('municipal',$1,$2,$3,$4,$5,$6,$7,TRUE,$8) ON CONFLICT(id) DO UPDATE SET cloudflare_live_input_id=EXCLUDED.cloudflare_live_input_id,customer_code=EXCLUDED.customer_code,credential_mode=EXCLUDED.credential_mode,recording_enabled=EXCLUDED.recording_enabled,allow_event_credentials=EXCLUDED.allow_event_credentials,default_visibility=EXCLUDED.default_visibility,is_active=TRUE,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,[values.configuration_name,values.live,values.customer,values.allowEvent?'both':'persistent',values.recording,values.allowEvent,values.visibility,actor]))[0]
+    const item=await saveConfiguration(db,{ configuration_name: values.configuration_name, cloudflare_live_input_id: values.live, customer_code: values.customer, credential_mode: values.allowEvent?'both':'persistent', recording_enabled: values.recording, allow_event_credentials: values.allowEvent, default_visibility: values.visibility, is_active: true, updated_by: actor },['configuration_name'])
     if(input.rtmps?.streamKey)await saveCredential(db,{input,type:'persistent',actorId:actor,keyRotatedAt:input.keysRotatedAt||null})
     await logActivity(db,actor,'configuration.setup_completed','configuration','municipal',{liveInputId:input.uid,created},req.ip)
     await audit(db,actor,'streaming.configuration.setup_completed','streaming_configuration','municipal',before||null,{liveInputId:input.uid,created,customerCode:Boolean(values.customer)},req.requestId)
@@ -517,8 +507,7 @@ async function action(db, resource, itemId, actionName, req) {
     const recording=typeof body.recordingEnabled==='boolean'?body.recordingEnabled:before?.recording_enabled!==false
     const visibility=['public','unlisted','private'].includes(body.defaultVisibility)?body.defaultVisibility:before?.default_visibility||'public'
     const allowEvent=before?.allow_event_credentials===true
-    const item=(await rows(db,`INSERT INTO streaming_configurations(id,configuration_name,cloudflare_live_input_id,customer_code,credential_mode,recording_enabled,allow_event_credentials,default_visibility,is_active,updated_by)
-      VALUES('municipal',$1,$2,$3,$4,$5,$6,$7,TRUE,$8) ON CONFLICT(id) DO UPDATE SET cloudflare_live_input_id=EXCLUDED.cloudflare_live_input_id,customer_code=EXCLUDED.customer_code,credential_mode=EXCLUDED.credential_mode,recording_enabled=EXCLUDED.recording_enabled,default_visibility=EXCLUDED.default_visibility,is_active=TRUE,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,[before?.configuration_name||'Municipal Cloudflare Stream',inputId,customer,allowEvent?'both':'persistent',recording,allowEvent,visibility,actor]))[0]
+    const item=await saveConfiguration(db,{ configuration_name: before?.configuration_name||'Municipal Cloudflare Stream', cloudflare_live_input_id: inputId, customer_code: customer, credential_mode: allowEvent?'both':'persistent', recording_enabled: recording, allow_event_credentials: allowEvent, default_visibility: visibility, is_active: true, updated_by: actor },['configuration_name','allow_event_credentials'])
     await saveCredential(db,{input:{uid:inputId,rtmps:{url:rtmpsUrl,streamKey}},type:'persistent',actorId:actor})
     await logActivity(db,actor,'configuration.manual_setup_completed','configuration','municipal',{liveInputId:inputId},req.ip)
     await audit(db,actor,'streaming.configuration.manual_setup_completed','streaming_configuration','municipal',before?{liveInputId:before.cloudflare_live_input_id,customerCode:Boolean(before.customer_code)}:null,{liveInputId:inputId,customerCode:true,mode:'manual'},req.requestId)
@@ -605,7 +594,7 @@ export function installStreamingRoutes(app, { admin }) {
         // known locally: attach them to the broadcast that used this input.
         if(!updated.length&&recordingInputId){
           const broadcast=(await tableRepository(db, 'streaming_broadcasts').find({ select: ['id'], where: [{ live_input_id: recordingInputId }, sqlText`status IN ('live','interrupted','processing')`], order: sqlText`started_at DESC NULLS LAST,updated_at DESC`, take: 1 }))[0]
-          if(broadcast)await db.execute('INSERT INTO streaming_recordings(id,broadcast_id,cloudflare_video_id,playback_id,status,duration_seconds,recorded_at) VALUES($1,$2,$3,$3,$4,$5,NOW()) ON CONFLICT(cloudflare_video_id) DO UPDATE SET status=EXCLUDED.status,duration_seconds=COALESCE(EXCLUDED.duration_seconds,streaming_recordings.duration_seconds),updated_at=NOW()',[id(),broadcast.id,videoId,state,duration])
+          if(broadcast)await tableRepository(db, 'streaming_recordings').insert({ id: id(), broadcast_id: broadcast.id, cloudflare_video_id: videoId, playback_id: videoId, status: state, duration_seconds: duration, recorded_at: sqlNow, updated_at: sqlNow }, { conflict: ['cloudflare_video_id'], overwrite: ['status', 'updated_at', ...(duration===null?[]:['duration_seconds'])] })
         }
       }
       res.status(202).json({received:true})
@@ -616,6 +605,6 @@ export function installStreamingRoutes(app, { admin }) {
   app.get('/api/admin/streaming/:resource',admin,async(req,res)=>{try{const db=await getCmsPool();res.set('Cache-Control','no-store, private');res.json(await getList(db,req.params.resource,req))}catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'Streaming data is temporarily unavailable.'})}})
   app.post('/api/admin/streaming/:resource',admin,async(req,res)=>{try{const db=await getCmsPool();res.status(201).json(await announceBroadcasts(req,()=>createItem(db,req.params.resource,req)))}catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:error.code==='23505'?'That name or identifier is already in use.':'The streaming change could not be saved.'})}})
   app.patch('/api/admin/streaming/:resource/:id',admin,async(req,res)=>{try{const db=await getCmsPool();res.json(await announceBroadcasts(req,()=>patchItem(db,req.params.resource,req.params.id,req)))}catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:error.code==='23505'?'That name or identifier is already in use.':'The streaming change could not be saved.'})}})
-  app.delete('/api/admin/streaming/:resource/:id',admin,async(req,res)=>{try{const db=await getCmsPool();if(req.params.resource!=='permissions')throw fail('This resource cannot be deleted.',404);await allowed(req,'streaming.permissions.manage');const permissionId=String(req.params.id);if(!permissionId.startsWith('streaming.custom.'))throw fail('Built-in streaming permissions are protected.',403);const before=(await tableRepository(db, 'auth_permissions').find({ select: '*', where: { id: permissionId } }))[0];if(!before)throw fail('Permission not found.',404);const used=(await rows(db,'SELECT 1 FROM streaming_group_type_permissions WHERE permission_id=$1 UNION ALL SELECT 1 FROM auth_group_permissions WHERE permission_id=$1 UNION ALL SELECT 1 FROM streaming_user_permissions WHERE permission_id=$1 LIMIT 1',[permissionId])).length;if(used)throw fail('Remove this permission from all group types, groups, and employees before deleting it.',409);await tableRepository(db, 'auth_permissions').delete({ id: permissionId });await audit(db,req.admin.id,'streaming.permission.deleted','streaming_permission',permissionId,before,null,req.requestId);res.status(204).end()}catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'The permission could not be deleted.'})}})
+  app.delete('/api/admin/streaming/:resource/:id',admin,async(req,res)=>{try{const db=await getCmsPool();if(req.params.resource!=='permissions')throw fail('This resource cannot be deleted.',404);await allowed(req,'streaming.permissions.manage');const permissionId=String(req.params.id);if(!permissionId.startsWith('streaming.custom.'))throw fail('Built-in streaming permissions are protected.',403);const before=(await tableRepository(db, 'auth_permissions').find({ select: '*', where: { id: permissionId } }))[0];if(!before)throw fail('Permission not found.',404);const used=(await Promise.all(['streaming_group_type_permissions','auth_group_permissions','streaming_user_permissions'].map(table=>tableRepository(db, table).findOne({ select: [sqlText`1`], where: { permission_id: permissionId }, take: 1 })))).some(Boolean);if(used)throw fail('Remove this permission from all group types, groups, and employees before deleting it.',409);await tableRepository(db, 'auth_permissions').delete({ id: permissionId });await audit(db,req.admin.id,'streaming.permission.deleted','streaming_permission',permissionId,before,null,req.requestId);res.status(204).end()}catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'The permission could not be deleted.'})}})
   app.post('/api/admin/streaming/:resource/:id/:action',admin,async(req,res)=>{try{const db=await getCmsPool();const result=await announceBroadcasts(req,()=>action(db,req.params.resource,req.params.id,req.params.action,req));if(['credentials','config'].includes(req.params.resource)){res.set('Cache-Control','no-store, private');res.set('Pragma','no-cache');res.set('Vary','Cookie')}res.status(201).json(result)}catch(error) { noteCause(error); res.status(error.status||503).json({error:error.status?error.message:'The streaming action could not be completed.'})}})
 }

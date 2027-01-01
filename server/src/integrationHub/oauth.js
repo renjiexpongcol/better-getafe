@@ -38,7 +38,7 @@ export class GoogleAuthorization {
   async finish(state, code, actor) {
     if (!/^[\w-]{43}$/.test(state || '') || typeof code !== 'string' || !code || code.length > 2000) throw new HubError('invalid_oauth_state', 400);
     // Consume state before exchange; provider failure requires a fresh authorization.
-    const saved = await this.repo.transaction(db => db.prepare('DELETE FROM integration_oauth_states WHERE state_hash=? AND actor_id=? AND expires_at>now() RETURNING *').get(hash(state), actor));
+    const saved = await this.repo.transaction(async db => (await tableRepository(db, 'integration_oauth_states').delete([{ state_hash: hash(state), actor_id: actor }, sqlText`expires_at>now()`], { returning: '*' }))[0]);
     if (!saved) throw new HubError('invalid_oauth_state', 400);
     return this.repo.transaction(async db => {
       const installation = await tableRepository(db, 'integration_installations').findOne({ select: '*', where: { id: saved.installation_id }, lock: true });

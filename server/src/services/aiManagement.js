@@ -28,9 +28,8 @@ const EMBEDDING_ONLY_MODULES = new Set(['knowledge_base']);
 
 const fail = (message, status = 422) => Object.assign(new Error(message), { status });
 const missingRelation = error => ['42P01', '42703'].includes(error?.code) || /does not exist/i.test(String(error?.message || ''));
-const audit = (pool, actor, action, details, moduleKey = null) => pool.execute(
-  'INSERT INTO ai_audit_logs (id, user_id, action, module_key, details, ip_address) VALUES (?, ?, ?, ?, ?::jsonb, ?)',
-  [crypto.randomUUID(), actor.id, action, moduleKey, JSON.stringify(details), actor.ip || ''],
+const audit = (pool, actor, action, details, moduleKey = null) => tableRepository(pool, 'ai_audit_logs').insert(
+  { id: crypto.randomUUID(), user_id: actor.id, action, module_key: moduleKey, details: JSON.stringify(details), ip_address: actor.ip || '' },
 );
 
 export function openAiApiKey() {
@@ -120,7 +119,7 @@ export async function updateAiSettings({ enabled, defaultModel, defaultProvider,
     if (!row?.enabled || !providerApiKey(provider)) throw fail(`Connect and enable ${PROVIDERS[provider].label} before making it the default provider.`);
   }
   await tableRepository(pool, 'ai_settings').update({ id: 1 }, { enabled: Boolean(enabled), default_model: model, default_provider: provider, monthly_budget_usd: monthlyBudgetUsd, updated_by: actor.id, updated_at: sqlNow });
-  await pool.execute('UPDATE ai_providers SET default_model = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE provider_key = ?', [model, actor.id, provider]).catch(error => { if (!missingRelation(error)) throw error; });
+  await tableRepository(pool, 'ai_providers').update({ provider_key: provider }, { default_model: model, updated_by: actor.id, updated_at: sqlNow }).catch(error => { if (!missingRelation(error)) throw error; });
   await audit(pool, actor, 'ai.settings.update', { enabled: Boolean(enabled), defaultProvider: provider, defaultModel: model, monthlyBudgetUsd });
   await cacheService.invalidate('ai-public-config');
 }
@@ -216,7 +215,7 @@ export async function saveProviderCredential(providerKey, apiKey, actor) {
   try { await config.update({ [provider.setting]: value }, actor); }
   catch (error) { throw fail(error.message || 'The API key could not be saved.', 409); }
   const pool = await getCmsPool();
-  await pool.execute("UPDATE ai_providers SET status = 'configured', status_detail = 'Credential saved; not tested yet', last_error = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE provider_key = ?", [actor.id, providerKey]).catch(error => { if (!missingRelation(error)) throw error; });
+  await tableRepository(pool, 'ai_providers').update({ provider_key: providerKey }, { status: 'configured', status_detail: 'Credential saved; not tested yet', last_error: null, updated_by: actor.id, updated_at: sqlNow }).catch(error => { if (!missingRelation(error)) throw error; });
   await audit(pool, actor, 'ai.provider.credential_saved', { provider: providerKey, masked: maskedKey(providerKey) });
 }
 
@@ -314,31 +313,35 @@ export async function usageAnalytics(query = {}) {
   const to = DAY.test(query.to || '') ? query.to : today.toISOString().slice(0, 10);
   if (from > to) throw fail('The start date must be before the end date.');
   if ((Date.parse(to) - Date.parse(from)) / 86400000 > 366) throw fail('Choose a date range of one year or less.');
-  const where = ["created_at >= ?::date", "created_at < (?::date + INTERVAL '1 day')"], params = [from, to];
-  if (query.provider) { if (!isProviderKey(query.provider)) throw fail('Unknown provider filter.'); where.push('provider = ?'); params.push(query.provider); }
-  if (query.model) { where.push('model = ?'); params.push(String(query.model).slice(0, 200)); }
-  if (query.module) { if (![...AI_MODULE_KEYS, 'connection_test'].includes(query.module)) throw fail('Unknown module filter.'); where.push('module_key = ?'); params.push(query.module); }
-  const clause = where.join(' AND ');
-  const metrics = `COUNT(*)::int AS requests,
-    COUNT(*) FILTER (WHERE status = 'success')::int AS successful,
-    COUNT(*) FILTER (WHERE status = 'failed')::int AS failed,
-    COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
-    COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
-    COALESCE(SUM(input_tokens + output_tokens), 0)::bigint AS total_tokens,
-    COALESCE(SUM(estimated_cost_usd), 0)::numeric(14,6) AS estimated_cost_usd,
-    COALESCE(ROUND(AVG(duration_ms)), 0)::int AS avg_duration_ms`;
+  const where = [sqlText`created_at >= ${from}::date`, sqlText`created_at < (${to}::date + INTERVAL '1 day')`];
+  if (query.provider) { if (!isProviderKey(query.provider)) throw fail('Unknown provider filter.'); where.push({ provider: query.provider }); }
+  if (query.model) where.push({ model: String(query.model).slice(0, 200) });
+  if (query.module) { if (![...AI_MODULE_KEYS, 'connection_test'].includes(query.module)) throw fail('Unknown module filter.'); where.push({ module_key: query.module }); }
+  const metrics = [
+    sqlText`COUNT(*)::int AS requests`,
+    sqlText`COUNT(*) FILTER (WHERE status = 'success')::int AS successful`,
+    sqlText`COUNT(*) FILTER (WHERE status = 'failed')::int AS failed`,
+    sqlText`COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens`,
+    sqlText`COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens`,
+    sqlText`COALESCE(SUM(input_tokens + output_tokens), 0)::bigint AS total_tokens`,
+    sqlText`COALESCE(SUM(estimated_cost_usd), 0)::numeric(14,6) AS estimated_cost_usd`,
+    sqlText`COALESCE(ROUND(AVG(duration_ms)), 0)::int AS avg_duration_ms`,
+  ];
+  const usage = tableRepository(pool, 'ai_usage_events');
+  // Groups are named by their position in the list of columns.
+  const provider = sqlText`COALESCE(provider, 'openai') AS provider`;
   try {
-    const run = async (group, order = 'requests DESC') => (await pool.execute(`SELECT ${group ? `${group},` : ''} ${metrics} FROM ai_usage_events WHERE ${clause}${group ? ` GROUP BY ${group} ORDER BY ${order}` : ''} LIMIT 200`, params))[0];
-    const [totals] = await run('');
-    const [unpriced] = (await pool.execute(`SELECT COUNT(*)::int AS count FROM ai_usage_events WHERE ${clause} AND status = 'success' AND cost_source = 'none'`, params))[0];
+    const run = (columns, order = sqlText`requests DESC`) => usage.find({ select: [...columns, ...metrics], where, group: columns.length === 2 ? sqlText`1, 2` : sqlText`1`, order, take: 200 });
+    const totals = await usage.findOne({ select: metrics, where });
+    const unpriced = await usage.findOne({ select: [sqlText`COUNT(*)::int AS count`], where: [...where, { status: 'success', cost_source: 'none' }] });
     return {
       range: { from, to },
       filters: { provider: query.provider || null, model: query.model || null, module: query.module || null },
       totals,
-      byProvider: await run("COALESCE(provider, 'openai') AS provider"),
-      byModel: await run("COALESCE(provider, 'openai') AS provider, model"),
-      byModule: await run('module_key'),
-      daily: await run("to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day", 'day ASC'),
+      byProvider: await run([provider]),
+      byModel: await run([provider, 'model']),
+      byModule: await run(['module_key']),
+      daily: await run([sqlText`to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day`], sqlText`day ASC`),
       costNote: 'Costs are estimates from token counts and list prices (or administrator prices). They are not provider-reported charges; check each provider’s billing dashboard for actual costs.',
       unpricedRequests: Number(unpriced?.count || 0),
     };

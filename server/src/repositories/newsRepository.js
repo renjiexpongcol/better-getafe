@@ -1,4 +1,4 @@
-import { sqlText, tableRepository } from '../database/tableRepository.js';
+import { sqlIncrement, sqlText, tableRepository } from '../database/tableRepository.js';
 import { getCmsPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isGcp, id, slugify, now } from './postgresCompatibility.js';
 import { getCategories } from './categoryRepository.js';
@@ -183,10 +183,20 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null, 
 
   if (isGcp()) {
     const update = async (connection) => {
-      const [rows, result] = await connection.execute(
-        `UPDATE news SET title=?, slug=?, excerpt=?, content=?, featured_image=?, featured_video=?, gallery_images=?, category_id=?, content_origin=?, status=?, published_at=?, updated_at=?, is_important=?, content_type=?, event_start_at=?, event_end_at=?, event_location=?, event_performer=?, event_price=?, show_in_news=?, show_in_upcoming=?, show_in_events=?, show_on_homepage=?, send_to_newsletter=?, autosave_version=autosave_version+1, last_autosaved_at=?
-         WHERE id=?${expectedVersion === null ? '' : ' AND autosave_version=?'}${draftOnly ? " AND status<>'published'" : ''}`,
-        [b.title.trim(), finalSlug, b.excerpt.trim(), b.content.trim(), b.featured_image || "", b.featured_video ?? existing.featured_video ?? "", JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []), b.category_id || null, contentOrigin(b.content_origin, contentOrigin(existing.content_origin)), newStatus, newPublishedAt, updated, important, placement.content_type, placement.event_start_at, placement.event_end_at, placement.event_location, placement.event_performer, placement.event_price, placement.show_in_news, placement.show_in_upcoming, placement.show_in_events, placement.show_on_homepage, placement.send_to_newsletter, updated, articleId, ...(expectedVersion === null ? [] : [expectedVersion])],
+      const result = await tableRepository(connection, 'news').update(
+        [{ id: articleId, ...(expectedVersion === null ? {} : { autosave_version: expectedVersion }) }, ...(draftOnly ? [sqlText`status<>'published'`] : [])],
+        {
+          title: b.title.trim(), slug: finalSlug, excerpt: b.excerpt.trim(), content: b.content.trim(),
+          featured_image: b.featured_image || "", featured_video: b.featured_video ?? existing.featured_video ?? "",
+          gallery_images: JSON.stringify(Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || []),
+          category_id: b.category_id || null, content_origin: contentOrigin(b.content_origin, contentOrigin(existing.content_origin)),
+          status: newStatus, published_at: newPublishedAt, updated_at: updated, is_important: important,
+          content_type: placement.content_type, event_start_at: placement.event_start_at, event_end_at: placement.event_end_at,
+          event_location: placement.event_location, event_performer: placement.event_performer, event_price: placement.event_price,
+          show_in_news: placement.show_in_news, show_in_upcoming: placement.show_in_upcoming, show_in_events: placement.show_in_events,
+          show_on_homepage: placement.show_on_homepage, send_to_newsletter: placement.send_to_newsletter,
+          autosave_version: sqlIncrement(1), last_autosaved_at: updated,
+        },
       );
       if (!result.rowCount) throw Object.assign(new Error('This draft was changed in another window. Reload it before saving.'), { status: 409, code: 'DRAFT_CONFLICT' });
       await syncContentMediaWithConnection(connection, 'news', articleId, {
@@ -195,7 +205,6 @@ export async function updateNewsArticle(articleId, b, { expectedVersion = null, 
         galleryImages: Array.isArray(b.gallery_images) ? b.gallery_images : existing.gallery_images || [],
         inlineIds: inlineNewsMediaIds(b.content),
       });
-      return rows;
     };
     if (important) {
       await withNewsTransaction(async (connection) => {
@@ -249,19 +258,16 @@ export async function bulkUpdateNewsArticles(articleIds, action) {
 
   if (isGcp()) {
     const pool = await getCmsPool();
-    const placeholders = ids.map(() => '?').join(',');
+    const chosen = sqlText`id=ANY(${ids}::text[])`;
     if (action === 'delete') {
-      await pool.execute(`DELETE FROM content_media WHERE content_type='news' AND content_id IN (${placeholders})`, ids);
-      const [result] = await pool.execute(`DELETE FROM news WHERE id IN (${placeholders})`, ids);
-      return result.affectedRows || 0;
+      await tableRepository(pool, 'content_media').delete([{ content_type: 'news' }, sqlText`content_id=ANY(${ids}::text[])`]);
+      return (await tableRepository(pool, 'news').delete(chosen)).rowCount;
     }
     if (!['published', 'draft'].includes(action)) throw new Error('Unsupported bulk action');
     // Stories that are already public keep their original publication date.
     const updated = now();
-    const [result] = action === 'published'
-      ? await pool.execute(`UPDATE news SET status='published', published_at=COALESCE(published_at,?), updated_at=? WHERE id IN (${placeholders})`, [updated, updated, ...ids])
-      : await pool.execute(`UPDATE news SET status='draft', published_at=NULL, updated_at=? WHERE id IN (${placeholders})`, [updated, ...ids]);
-    return result.affectedRows || 0;
+    const result = await tableRepository(pool, 'news').update(chosen, { status: action, published_at: action === 'published' ? sqlText`COALESCE(published_at,${updated})` : null, updated_at: updated });
+    return result.rowCount;
   }
 
   const db = await getLocalDb();

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import pg from 'pg';
 import { loadLocalEnvironment } from '../server/src/config/supabaseSetup.js';
 import { supabaseConnectionOptions, getMigrationDatabaseUrl, getSupabaseDatabaseUrl } from '../server/src/services/postgres.js';
-import { migrationFiles, expectedSchema, inspectDatabase, migrateDatabase, manifestFile, databaseFailure } from '../server/src/database/maintenance.js';
+import { migrationFiles, expectedSchema, inspectDatabase, migrateDatabase, manifestFile, databaseFailure, databaseOperations } from '../server/src/database/maintenance.js';
 import { digest } from '../server/src/database/catalog.js';
 import { repairPlan, repairDatabase } from '../server/src/database/repair.js';
 import { seedSystemRecords } from '../server/src/database/seeds.js';
@@ -11,6 +11,7 @@ import { executeMaintenanceJob } from '../server/src/database/jobs.js';
 import { rebuildDerivedData,reconcileStorage } from '../server/src/database/reconciliation.js';
 import { withMigrationLock } from '../server/src/database/maintenance.js';
 import {historicalInventory,exportHistoricalBackup,restoreHistoricalBackup} from '../server/src/database/history.js';
+import { sqlNull,sqlText,tableRepository } from '../server/src/database/tableRepository.js';
 import { connectWithMigrationRetry } from '../server/src/database/migrationConnection.js';
 
 await loadLocalEnvironment();
@@ -25,7 +26,7 @@ let connectionSource = null;
 let client;
 try {
   if (operation === 'help') {
-    console.info('database.mjs status|inspect|validate|bootstrap|migrate|repair|seed|configure|admin|runtime-role|execute-job|reconcile|rebuild-derived|backup|restore-plan|restore|adopt-history|snapshot [--apply --confirm-ref PROJECT] [--allow-reviewed-migrations]. Historical read-only source: --source --source-ref REF with SOURCE_DATABASE_URL. Restore: --file BACKUP --source-ref REF [--conflicts preserve-destination].');
+    console.info('database.mjs status|inspect|validate|bootstrap|migrate|repair|seed|configure|admin|runtime-role|execute-job|reconcile|rebuild-derived|backup|restore-plan|restore|adopt-history|snapshot [--apply --confirm-ref PROJECT] [--allow-reviewed-migrations]. Historical read-only source: --source --source-ref REF with SOURCE_DATABASE_URL. Restore: --file BACKUP --source-ref REF [--conflicts preserve-destination|replace-defaults].');
   } else {
     const writes = ['recover','bootstrap','migrate','snapshot','repair','seed','configure','admin','runtime-role','execute-job','rebuild-derived','adopt-history','restore','approve-restored-jobs'].includes(operation);
     const sourceMode=args.includes('--source');
@@ -101,9 +102,9 @@ try {
       if(!apply||!args.includes('--confirm-reviewed-deliveries'))throw new Error('Review restored delivery records, provider configuration and identities, then pass --confirm-reviewed-deliveries --apply --confirm-ref.');
       const inspection=await inspectDatabase(client,{expected,migrations});if(inspection.state!=='healthy')throw new Error('Restore and validate the installation before activating background work.');
       await withMigrationLock(client,async()=>{
-        const last=(await client.query("SELECT state FROM getafe_database_operations WHERE operation='historical-restore' ORDER BY started_at DESC LIMIT 1")).rows[0];
+        const last=await databaseOperations(client).findOne({select:['state'],where:{operation:'historical-restore'},order:{started_at:'DESC'},take:1});
         if(!last||!['complete','partial_conflicts_preserved'].includes(last.state))throw new Error('The latest restore must finish before background work can be approved.');
-        await client.query("UPDATE getafe_database_operations SET report=report||jsonb_build_object('backgroundJobsApproved',true,'jobsApprovedAt',CURRENT_TIMESTAMP) WHERE operation='historical-restore'");
+        await databaseOperations(client).update({operation:'historical-restore'},{report:sqlText`report||jsonb_build_object('backgroundJobsApproved',true,'jobsApprovedAt',CURRENT_TIMESTAMP)`});
       });console.info(JSON.stringify({state:'background_jobs_approved',operatorConfirmation:true}));
     } else if(operation==='backup') {
       console.info(JSON.stringify(await exportHistoricalBackup(client,{projectRef:intendedRef}),null,2));
@@ -124,7 +125,7 @@ try {
       if(!apply)throw new Error('History adoption requires --apply --confirm-ref after reviewing the schema comparison.');
       const inspection=await inspectDatabase(client,{expected,migrations});
       if(!expected||inspection.pendingMigrations.length||inspection.missingObjects.length||inspection.schemaDrift.length||inspection.changedMigrations.length||inspection.unknownMigrations.length)throw new Error('Only a fully compatible, known migration history can be adopted.');
-      await withMigrationLock(client,async()=>{await client.query('BEGIN');try{for(const migration of migrations)await client.query('UPDATE schema_migrations SET checksum=$1 WHERE version=$2 AND checksum IS NULL',[migration.checksum,migration.version]);await client.query('COMMIT');}catch(error){await client.query('ROLLBACK');throw error;}});
+      await withMigrationLock(client,async()=>{await client.query('BEGIN');try{for(const migration of migrations)await tableRepository(client,'schema_migrations').update({version:migration.version,checksum:sqlNull},{checksum:migration.checksum});await client.query('COMMIT');}catch(error){await client.query('ROLLBACK');throw error;}});
       console.info(JSON.stringify({operation,adopted:inspection.missingChecksums.length}));
     } else if (operation === 'repair') {
       const inspection=await inspectDatabase(client,{expected,migrations});
@@ -146,8 +147,8 @@ try {
       const inspection = await inspectDatabase(client,{migrations});
       if (inspection.pendingMigrations.length || inspection.changedMigrations.length || inspection.missingSystemRecords.length) throw new Error('Cannot capture an incomplete reference schema.');
       if (expected) throw new Error('The reference manifest already exists. Generate a new reference only in a separate verified fresh test database when migrations change.');
-      const verifiedFresh = await client.query("SELECT 1 FROM getafe_database_operations WHERE operation='bootstrap' AND report->>'previousState'='empty' AND project_ref=$1 LIMIT 1", [ref]);
-      if (!verifiedFresh.rowCount) throw new Error('Reference capture requires a recorded migration run that started with zero public tables.');
+      const verifiedFresh = await databaseOperations(client).findOne({ select: [sqlText`1`], where: [{ operation: 'bootstrap', project_ref: ref }, sqlText`report->>'previousState'='empty'`], take: 1 });
+      if (!verifiedFresh) throw new Error('Reference capture requires a recorded migration run that started with zero public tables.');
       const manifest = { format:1,migrationDigest:version,migrations:migrations.map(({version,checksum})=>({version,checksum})),catalog:inspection.catalog };
       await fs.writeFile(manifestFile,JSON.stringify(manifest,null,2)+'\n');
       console.info(JSON.stringify({operation,tables:inspection.tables,objects:inspection.actualObjects,output:'database/schema-manifest.json'}));

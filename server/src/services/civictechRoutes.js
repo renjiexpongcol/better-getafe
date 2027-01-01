@@ -81,22 +81,16 @@ async function notifyDiscord({ reference, category, moduleName }) {
 }
 
 async function drainDiscordNotifications(pool, { reference, limit = 10 } = {}) {
-  const [claimed] = await pool.execute(`WITH candidates AS (
-      SELECT id FROM civictech_requests
+  // ARRAY(...) runs the search once, so no more than the limit is ever claimed.
+  const claimed = await tableRepository(pool, 'civictech_requests').update(
+    sqlText`id = ANY(ARRAY(SELECT id FROM civictech_requests
       WHERE discord_notification_status IN ('pending', 'sending')
         AND discord_notification_next_attempt_at <= CURRENT_TIMESTAMP
-        AND (?::text IS NULL OR reference_number = ?)
-      ORDER BY created_at
-      LIMIT ?
-      FOR UPDATE SKIP LOCKED
-    )
-    UPDATE civictech_requests AS request
-    SET discord_notification_status = 'sending',
-        discord_notification_next_attempt_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes'
-    FROM candidates
-    WHERE request.id = candidates.id
-    RETURNING request.id, request.reference_number, request.category, request.portal_module,
-      request.discord_notification_attempts`, [reference || null, reference || null, limit]);
+        AND (${reference || null}::text IS NULL OR reference_number = ${reference || null})
+      ORDER BY created_at LIMIT ${limit} FOR UPDATE SKIP LOCKED))`,
+    { discord_notification_status: 'sending', discord_notification_next_attempt_at: sqlText`CURRENT_TIMESTAMP + INTERVAL '5 minutes'` },
+    { returning: ['id', 'reference_number', 'category', 'portal_module', 'discord_notification_attempts'] },
+  );
 
   let sent = 0;
   for (const item of claimed || []) {

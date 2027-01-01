@@ -1,3 +1,5 @@
+import { sqlText, tableRepository } from '../database/tableRepository.js'
+
 export function bookedSlots(appointments) {
   const counts = new Map()
   for (const appointment of appointments) {
@@ -24,13 +26,13 @@ export function appointmentSlotLockValues(date) {
 const dayKey = date => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 const slotDate = (date, time) => new Date(`${date}T${time}:00+08:00`)
 
-export async function appointmentAvailability(query, serviceId) {
-  const [config] = await query('SELECT * FROM appointment_schedule_config WHERE id = 1')
+export async function appointmentAvailability(db, serviceId) {
+  const config = await tableRepository(db, 'appointment_schedule_config').findOne({ select: '*', where: { id: 1 } })
   if (!config) throw new Error('Appointment scheduling is unavailable.')
   const now = new Date(), start = new Date(now.getTime() + config.min_advance_minutes * 60000), end = new Date(now.getTime() + config.booking_horizon_days * 86400000)
   const weekdays = Array.isArray(config.weekdays) ? config.weekdays : JSON.parse(config.weekdays)
-  const closures = new Set((await query('SELECT closure_date FROM appointment_closures')).map(row => row.closure_date instanceof Date ? dayKey(row.closure_date) : String(row.closure_date).slice(0, 10)))
-  const occupied = bookedSlots(await query("SELECT appointment_at FROM appointments WHERE appointment_at >= ? AND appointment_at <= ? AND status IN ('requested','scheduled','confirmed')", [start.toISOString(), end.toISOString()]))
+  const closures = new Set((await tableRepository(db, 'appointment_closures').find({ select: ['closure_date'] })).map(row => row.closure_date instanceof Date ? dayKey(row.closure_date) : String(row.closure_date).slice(0, 10)))
+  const occupied = bookedSlots(await tableRepository(db, 'appointments').find({ select: ['appointment_at'], where: [sqlText`appointment_at >= ${start.toISOString()}`, sqlText`appointment_at <= ${end.toISOString()}`, sqlText`status IN ('requested','scheduled','confirmed')`] }))
   const dates = [], cursor = slotDate(dayKey(start), '00:00')
   for (; cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
     const date = dayKey(cursor), weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', weekday: 'short' }).format(cursor)), slots = []

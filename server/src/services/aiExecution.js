@@ -150,8 +150,8 @@ export async function markProviderHealth(providerKey, { ok, error = null, latenc
   if (providerKey === 'openai') {
     // Keep the legacy single-provider status row in step for older screens.
     await (ok
-      ? pool.execute("UPDATE ai_provider_config SET provider = 'openai', status = 'connected', status_detail = 'Authorized request completed', last_success_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = 1")
-      : status ? pool.execute('UPDATE ai_provider_config SET status = ?, status_detail = ?, last_failure_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = 1', [status, detail]) : Promise.resolve()).catch(() => {});
+      ? tableRepository(pool, 'ai_provider_config').update({ id: 1 }, { provider: 'openai', status: 'connected', status_detail: 'Authorized request completed', last_success_at: sqlNow, updated_at: sqlNow })
+      : status ? tableRepository(pool, 'ai_provider_config').update({ id: 1 }, { status, status_detail: detail, last_failure_at: sqlNow, updated_at: sqlNow }) : Promise.resolve()).catch(() => {});
   }
 }
 

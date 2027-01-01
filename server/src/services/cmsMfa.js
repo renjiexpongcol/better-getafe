@@ -1,8 +1,9 @@
-import { tableRepository } from '../database/tableRepository.js'
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import { getCmsPool } from './database.js'
 
 export async function saveCmsMfa(userId,{enabled,secret,recoveryCodes,verifiedAt,expectedUpdatedAt,expectedEnabled}) {
-  const [,result]=await (await getCmsPool()).execute(`UPDATE users SET mfa_enabled=?,mfa_secret_encrypted=?,mfa_recovery_codes=?::jsonb,mfa_verified_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? ${expectedUpdatedAt?'AND date_trunc(\'milliseconds\',updated_at)=?::timestamptz AND mfa_enabled=?':''}`,[enabled,secret,JSON.stringify(recoveryCodes),verifiedAt,userId,...(expectedUpdatedAt?[expectedUpdatedAt,expectedEnabled ?? !enabled]:[])])
+  const unchanged=expectedUpdatedAt?[sqlText`date_trunc('milliseconds',updated_at)=${expectedUpdatedAt}::timestamptz`,{ mfa_enabled: expectedEnabled ?? !enabled }]:[]
+  const result=await tableRepository(await getCmsPool(), 'users').update([{ id: userId }, ...unchanged], { mfa_enabled: enabled, mfa_secret_encrypted: secret, mfa_recovery_codes: JSON.stringify(recoveryCodes), mfa_verified_at: verifiedAt, updated_at: sqlNow })
   if(result.rowCount!==1)throw Object.assign(new Error('Your account changed. Refresh security settings before trying again.'),{status:409})
 }
 

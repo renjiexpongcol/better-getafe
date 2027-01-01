@@ -23,7 +23,7 @@ export class HubRepository {
     const db = await this.database();
     return tableRepository(db, 'integration_executions').find({ select: ['installation_id', sqlText`count(*)::integer AS requests`, sqlText`count(*) FILTER(WHERE outcome='succeeded')::integer AS successful`, sqlText`count(*) FILTER(WHERE outcome='failed')::integer AS failed`, sqlText`count(*) FILTER(WHERE error_code='provider_timeout')::integer AS timeouts`, sqlText`count(*) FILTER(WHERE error_code='provider_rate_limit')::integer AS rate_limits`, sqlText`count(*) FILTER(WHERE attempt>1)::integer AS retries`, sqlText`round(avg(latency_ms))::integer AS average_latency_ms`, sqlText`sum(bytes)::text AS bytes`, sqlText`max(created_at) FILTER(WHERE outcome='succeeded') AS last_success`], where: sqlText`created_at>now()-interval '24 hours'`, group: sqlText`installation_id` });
   }
-  async workerHealth() { return (await this.database()).prepare("SELECT EXISTS(SELECT 1 FROM integration_workers WHERE heartbeat_at>now()-interval '30 seconds') AS ready").get(); }
+  async workerHealth() { return { ready: Boolean(await tableRepository(await this.database(), 'integration_workers').findOne({ select: [sqlText`1`], where: sqlText`heartbeat_at>now()-interval '30 seconds'`, take: 1 })) }; }
   async maintenance(env = process.env) {
     const days = Math.min(3650, Math.max(1, Number(env.INTEGRATION_HISTORY_RETENTION_DAYS) || 90));
     const cutoff = new Date(Date.now() - days * 86400000).toISOString();
@@ -58,15 +58,19 @@ export class HubRepository {
   async claim(workerId) {
     if(!await recoveryJobsAllowed())return null;
     return this.transaction(async db => {
-      await db.prepare('INSERT INTO integration_workers(id) VALUES (?) ON CONFLICT(id) DO UPDATE SET heartbeat_at=now()').run(workerId);
+      await tableRepository(db, 'integration_workers').insert({ id: workerId, heartbeat_at: sqlNow }, { conflict: ['id'], overwrite: ['heartbeat_at'] });
       // Serialize claim selection globally; execution still runs independently per installation.
       const claimLock = await db.prepare('SELECT pg_try_advisory_xact_lock(782841) AS acquired').get();
       if (!claimLock.acquired) return null;
-      const job = await db.prepare(`SELECT j.* FROM integration_jobs j JOIN integration_installations i ON i.id=j.installation_id
-        WHERE i.enabled=TRUE AND j.available_at<=now() AND
-        ((j.status='queued' AND NOT EXISTS(SELECT 1 FROM integration_jobs r WHERE r.installation_id=j.installation_id AND r.status='running' AND r.lease_until>now())) OR (j.status='running' AND j.lease_until<now()))
-        AND (i.circuit_until IS NULL OR i.circuit_until<=now()) AND (i.next_request_at IS NULL OR i.next_request_at<=now())
-        ORDER BY j.created_at FOR UPDATE OF i SKIP LOCKED LIMIT 1`).get();
+      const job = await tableRepository(db, 'integration_jobs').findOne({
+        as: 'j', select: '*', join: [{ inner: 'integration_installations', as: 'i', on: sqlText`i.id=j.installation_id` }],
+        where: [
+          sqlText`i.enabled=TRUE`, sqlText`j.available_at<=now()`,
+          sqlText`((j.status='queued' AND NOT EXISTS(SELECT 1 FROM integration_jobs r WHERE r.installation_id=j.installation_id AND r.status='running' AND r.lease_until>now())) OR (j.status='running' AND j.lease_until<now()))`,
+          sqlText`(i.circuit_until IS NULL OR i.circuit_until<=now())`, sqlText`(i.next_request_at IS NULL OR i.next_request_at<=now())`,
+        ],
+        order: { created_at: 'ASC' }, take: 1, lock: { of: 'i', skip: true },
+      });
       if (!job) return null;
       await tableRepository(db, 'integration_jobs').findOne({ select: ['id'], where: { id: job.id }, lock: true });
       if (job.attempts >= 4) { await tableRepository(db, 'integration_jobs').update({ id: job.id }, { status: 'dead', error_code: 'worker_recovery_exhausted', finished_at: sqlNow }); await tableRepository(db, 'integration_installations').update({ id: job.installation_id }, { status: 'failed' }); return null; }

@@ -1,4 +1,4 @@
-import { sqlText, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import { provisionEmployee } from '../services/employeeProvisioning.js';
 import { getCmsPool } from '../services/database.js';
 import { getLocalDb, saveLocalDb, isGcp } from './postgresCompatibility.js';
@@ -27,7 +27,16 @@ export async function saveCmsAccount(values,userId,actor = { id:'system' }) {
 export async function saveCmsAvatar(userId, avatarStoragePath) {
   if (isGcp()) {
     const pool = await getCmsPool();
-    await pool.execute('WITH changed AS (UPDATE users SET avatar_storage_path=? WHERE id=? RETURNING id) UPDATE employee_profiles SET updated_at=CURRENT_TIMESTAMP WHERE user_id IN (SELECT id FROM changed)', [avatarStoragePath, userId]);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await tableRepository(connection, 'users').update({ id: userId }, { avatar_storage_path: avatarStoragePath });
+      await tableRepository(connection, 'employee_profiles').update({ user_id: userId }, { updated_at: sqlNow });
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally { connection.release(); }
   } else {
     const db = await getLocalDb();
     const user = db.users.find(item => item.id === userId);

@@ -1,4 +1,4 @@
-import { sqlText, tableRepository } from '../../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../../database/tableRepository.js';
 import { getCmsPool } from '../database.js';
 
 const ORIGIN = 'https://officials.bettergov.ph';
@@ -58,9 +58,9 @@ async function cached(cacheKey, force) {
 async function persist(cacheKey, payload, metadata) {
   const pool = await getCmsPool();
   const expiresAt = new Date(Date.now() + DEFAULT_TTL_MS).toISOString();
-  await pool.execute(
-    'INSERT INTO bettergov_cache (cache_key,payload,metadata,fetched_at,expires_at,updated_at) VALUES (?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT (cache_key) DO UPDATE SET payload=EXCLUDED.payload,metadata=EXCLUDED.metadata,fetched_at=EXCLUDED.fetched_at,expires_at=EXCLUDED.expires_at,updated_at=CURRENT_TIMESTAMP',
-    [cacheKey, JSON.stringify(payload), JSON.stringify(metadata), new Date().toISOString(), expiresAt],
+  await tableRepository(pool, 'bettergov_cache').insert(
+    { cache_key: cacheKey, payload: JSON.stringify(payload), metadata: JSON.stringify(metadata), fetched_at: new Date().toISOString(), expires_at: expiresAt, updated_at: sqlNow },
+    { conflict: ['cache_key'], overwrite: ['payload', 'metadata', 'fetched_at', 'expires_at', 'updated_at'] },
   );
 }
 

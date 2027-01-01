@@ -1,4 +1,4 @@
-import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
+import { sqlNotNull, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
 
@@ -32,14 +32,13 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
     const offset = Math.max(0, Math.min(1000000, Math.trunc(Number(req.query.offset) || 0)));
     const search = String(req.query.search || '').trim().slice(0, 254);
     const status = ['active', 'pending', 'unsubscribed', 'suppressed'].includes(req.query.status) ? req.query.status : '';
-    const conditions = [], values = [];
-    if (search) { values.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`); conditions.push("email ILIKE ? ESCAPE '\\'"); }
-    if (status === 'suppressed') conditions.push('suppressed_at IS NOT NULL');
-    else if (status) { values.push(status); conditions.push('status=?'); }
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const [items] = await pool.execute(`SELECT id,email,status,created_at,confirmed_at,unsubscribed_at,suppressed_at,suppression_reason,consent_at,source
-      FROM newsletter_subscriptions ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`, [...values, limit, offset]);
-    const [counts] = await pool.execute(`SELECT COUNT(*)::int AS total FROM newsletter_subscriptions ${where}`, values);
+    const where = [];
+    if (search) where.push(sqlText`email ILIKE ${`%${search.replace(/[\\%_]/g, '\\$&')}%`} ESCAPE '\\'`);
+    if (status === 'suppressed') where.push({ suppressed_at: sqlNotNull });
+    else if (status) where.push({ status });
+    const subscriptions = tableRepository(pool, 'newsletter_subscriptions');
+    const items = await subscriptions.find({ select: ['id', 'email', 'status', 'created_at', 'confirmed_at', 'unsubscribed_at', 'suppressed_at', 'suppression_reason', 'consent_at', 'source'], where, order: { created_at: 'DESC' }, take: limit, skip: offset });
+    const counts = await subscriptions.find({ select: [sqlText`COUNT(*)::int AS total`], where });
     res.json({ items, total: counts[0]?.total || 0, limit, offset });
   }));
 
@@ -149,11 +148,8 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
   app.patch('/api/admin/newsletter/settings', ...guard, handle(async (req, res) => {
     const patch = req.body || {};
     if (!Object.keys(patch).length || Object.entries(patch).some(([key, value]) => !settingKeys.includes(key) || (key === 'batch_size' ? !Number.isInteger(value) || value < 1 || value > 100 : typeof value !== 'boolean'))) return res.status(422).json({ error: 'Choose valid newsletter settings. Delivery batch size must be an integer from 1 to 100.' });
-    const keys = Object.keys(patch);
-    const values = keys.map(key => patch[key]);
-    const assignments = keys.map(key => `${key}=?`).join(',');
     const pool = await getPortalPool();
-    const [rows] = await pool.execute(`UPDATE newsletter_settings SET ${assignments},updated_by=?,updated_at=NOW() WHERE id=TRUE RETURNING *`, [...values, req.admin.id]);
+    const rows = await tableRepository(pool, 'newsletter_settings').update({ id: true }, { ...patch, updated_by: req.admin.id, updated_at: sqlNow }, { returning: '*' });
     await tableRepository(pool, 'newsletter_audit_log').insert({ id: crypto.randomUUID(), actor_id: req.admin.id, event: 'settings.updated', details: JSON.stringify(patch) });
     res.json({ settings: rows[0] });
   }));
@@ -161,9 +157,12 @@ export function registerNewsletterAdminRoutes(app, { admin, permission, getPorta
   app.get('/api/admin/newsletter/deliveries', ...guard, handle(async (req, res) => {
     const limit = bounded(req.query.limit, 50, 100);
     const status = ['queued', 'sending', 'sent', 'failed', 'suppressed'].includes(req.query.status) ? req.query.status : '';
-    const [items] = await (await getPortalPool()).execute(`SELECT d.id,d.campaign_id,c.title AS campaign_title,d.delivery_kind,d.recipient_email,d.subject,d.status,d.attempts,d.error_code,d.queued_at,d.sent_at,d.available_at
-      FROM newsletter_deliveries d LEFT JOIN newsletter_campaigns c ON c.id=d.campaign_id
-      ${status ? 'WHERE d.status=?' : ''} ORDER BY d.queued_at DESC LIMIT ?`, status ? [status, limit] : [limit]);
+    const items = await tableRepository(await getPortalPool(), 'newsletter_deliveries').find({
+      as: 'd',
+      select: ['id', 'campaign_id', sqlText`c.title AS campaign_title`, 'delivery_kind', 'recipient_email', 'subject', 'status', 'attempts', 'error_code', 'queued_at', 'sent_at', 'available_at'],
+      join: [{ left: 'newsletter_campaigns', as: 'c', on: sqlText`c.id=d.campaign_id` }],
+      where: status ? { status } : {}, order: { queued_at: 'DESC' }, take: limit,
+    });
     res.json({ items, worker: { emailStatus: deliveryHealth().status } });
   }));
   app.post('/api/admin/newsletter/deliveries/process', ...guard, handle(async (_req, res) => {

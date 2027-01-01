@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { DATABASE_MIGRATION_FREEZE_LOCK_ID } from '../services/postgres.js';
 import { readCatalog, compareCatalog, digest } from './catalog.js';
 import { inspectSystemRecords, seedSystemRecords } from './seeds.js';
+import { sqlNow, sqlText, tableRepository } from './tableRepository.js';
 
 const migrationDirectory = new URL('../../../database/migrations/postgresql/', import.meta.url);
 export const manifestFile = new URL('../../../database/schema-manifest.json', import.meta.url);
@@ -11,6 +12,10 @@ export async function migrationFiles() {
   const files = (await fs.readdir(migrationDirectory)).filter(file => /^\d+.*\.sql$/.test(file)).sort();
   return Promise.all(files.map(async filename => { const sql = (await fs.readFile(new URL(filename, migrationDirectory), 'utf8')).replaceAll('\r\n','\n'); return { version:filename, filename, sql, checksum: digest(sql) }; }));
 }
+// The record of each maintenance action, and the identity of this database.
+export const databaseOperations = client => tableRepository(client, 'getafe_database_operations');
+export const addToReport = values => sqlText`report||${JSON.stringify(values)}::jsonb`;
+export const databaseInstance = async client => (await tableRepository(client, 'getafe_database_identity').findOne({ select: ['id'], where: { singleton: true } }))?.id;
 export async function expectedSchema() {
   try { return JSON.parse(await fs.readFile(manifestFile, 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
@@ -32,7 +37,7 @@ export async function inspectDatabase(client, { expected, migrations = [] } = {}
   let journal = [];
   if (names.has('schema_migrations')) {
     const checksums = catalog.columns.some(column => column.table === 'schema_migrations' && column.name === 'checksum');
-    journal = (await client.query(`SELECT version,${checksums ? 'checksum' : 'NULL::text AS checksum'} FROM schema_migrations ORDER BY version`)).rows;
+    journal = await tableRepository(client, 'schema_migrations').find({ select: ['version', checksums ? 'checksum' : sqlText`NULL::text AS checksum`], order: { version: 'ASC' } });
   }
   const pending = migrations.filter(file => !journal.some(row => row.version === file.version)).map(({version}) => version);
   const changed = journal.filter(row => row.checksum && migrations.some(file => file.version === row.version && file.checksum !== row.checksum)).map(row => row.version);
@@ -40,9 +45,9 @@ export async function inspectDatabase(client, { expected, migrations = [] } = {}
   const missingChecksums = journal.filter(row => !row.checksum).map(row => row.version);
   const comparison = expected ? compareCatalog(expected.catalog, catalog) : { missing: [], drift: [], expectedObjects: null };
   const missingSystemRecords = await inspectSystemRecords(client, names);
-  const instance = names.has('getafe_database_identity') ? (await client.query('SELECT id FROM getafe_database_identity WHERE singleton=TRUE')).rows[0]?.id : null;
+  const instance = names.has('getafe_database_identity') ? await databaseInstance(client) : null;
   if(names.has('getafe_database_identity')&&!instance)missingSystemRecords.push({table:'getafe_database_identity',key:'original_installation_identity',requiresVerifiedSource:true});
-  const lastOperation=names.has('getafe_database_operations')?(await client.query('SELECT id,operation,state,started_at,completed_at FROM getafe_database_operations ORDER BY started_at DESC LIMIT 1')).rows[0]:null;
+  const lastOperation=names.has('getafe_database_operations')?await databaseOperations(client).findOne({ select: ['id', 'operation', 'state', 'started_at', 'completed_at'], order: { started_at: 'DESC' }, take: 1 }):null;
   const permission = (await client.query("SELECT has_schema_privilege(current_user,'public','CREATE') AS can_modify_schema")).rows[0];
   let runtimeRole=null;
   if(process.env.GETAFE_RUNTIME_ROLE&&names.size) {
@@ -75,14 +80,14 @@ export async function migrateDatabase(client, { projectRef, expected, migrations
     if (before.changedMigrations.length || before.unknownMigrations.length) throw new Error('Migration history differs from this release; no changes were applied.');
     if (!before.permissions.can_modify_schema) throw new Error('Use separate migration credentials with schema permissions.');
     const release=digest(migrations.map(({version,checksum})=>({version,checksum})));
-    const resumable=before.catalog.tables.some(table=>table.name==='getafe_database_operations')&&(await client.query("SELECT 1 FROM getafe_database_operations WHERE report->>'initialState'='empty' AND report->>'release'=$1 AND state IN ('running','failed') LIMIT 1",[release])).rowCount;
+    const resumable=before.catalog.tables.some(table=>table.name==='getafe_database_operations')&&Boolean(await databaseOperations(client).findOne({ select: [sqlText`1`], where: [sqlText`report->>'initialState'='empty'`, sqlText`report->>'release'=${release}`, sqlText`state IN ('running','failed')`], take: 1 }));
     if (before.state !== 'empty' && before.pendingMigrations.length && !allowReviewedChanges&&!resumable) throw new Error('An existing database needs explicit --allow-reviewed-migrations before applying pending versioned changes.');
     const tracking=migrations.find(file=>file.version==='058_database_recovery.sql')?.sql.match(/CREATE TABLE IF NOT EXISTS getafe_database_operations\s*\([\s\S]*?\);/)?.[0];
     if(!tracking)throw new Error('Recovery tracking DDL is missing from its authoritative migration.');
     await client.query(tracking);
     await client.query('ALTER TABLE getafe_database_operations ENABLE ROW LEVEL SECURITY; REVOKE ALL ON getafe_database_operations FROM PUBLIC');
     const operationId=randomUUID();
-    await client.query('INSERT INTO getafe_database_operations(id,operation,state,project_ref,report) VALUES($1,$2,$3,$4,$5::jsonb)',[operationId,'bootstrap','running',projectRef,JSON.stringify({previousState:before.state,initialState:before.state==='empty'||resumable?'empty':'existing',release})]);
+    await databaseOperations(client).insert({ id: operationId, operation: 'bootstrap', state: 'running', project_ref: projectRef, report: JSON.stringify({previousState:before.state,initialState:before.state==='empty'||resumable?'empty':'existing',release}) });
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations(version TEXT PRIMARY KEY,applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,checksum TEXT)');
     await client.query('ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT');
     const applied = [];
@@ -94,12 +99,12 @@ export async function migrateDatabase(client, { projectRef, expected, migrations
         await client.query("SET LOCAL statement_timeout='60s'");
         await client.query("SET LOCAL getafe.import_source_catalog='off'");
         await client.query(migration.sql);
-        await client.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)', [migration.version,migration.checksum]);
+        await tableRepository(client, 'schema_migrations').insert({ version: migration.version, checksum: migration.checksum });
         await client.query('COMMIT'); applied.push(migration.version);
         logger.notice(`[Database] Applied ${migration.version}`);
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
-        await client.query("UPDATE getafe_database_operations SET state='failed',completed_at=CURRENT_TIMESTAMP,report=report||$2::jsonb WHERE id=$1",[operationId,JSON.stringify({failedMigration:migration.version,code:error.code,applied})]).catch(()=>{});
+        await databaseOperations(client).update({ id: operationId }, { state: 'failed', completed_at: sqlNow, report: addToReport({failedMigration:migration.version,code:error.code,applied}) }).catch(()=>{});
         const position=Number(error.position);
         const statementStart=Number.isInteger(position)&&position>0?migration.sql.lastIndexOf(';',position-2)+1:0;
         const statement=Number.isInteger(position)&&position>0?migration.sql.slice(statementStart,position):'';
@@ -107,9 +112,9 @@ export async function migrateDatabase(client, { projectRef, expected, migrations
         throw Object.assign(new Error(error.message||'Migration statement failed.'), { code:error.code, migrationVersion:migration.version, migrationFile:migration.filename||migration.version, migrationOperation:'execute migration SQL and record journal', affectedObject:error.table||error.constraint||error.column||object, transactionRolledBack:true });
       }
     }
-    try{await seedSystemRecords(client);}catch(error){await client.query("UPDATE getafe_database_operations SET state='failed',completed_at=CURRENT_TIMESTAMP,report=report||'{\"failedStage\":\"essential_system_records\"}'::jsonb WHERE id=$1",[operationId]).catch(()=>{});throw error;}
+    try{await seedSystemRecords(client);}catch(error){await databaseOperations(client).update({ id: operationId }, { state: 'failed', completed_at: sqlNow, report: addToReport({failedStage:'essential_system_records'}) }).catch(()=>{});throw error;}
     const after = await inspectDatabase(client, { expected, migrations });
-    await client.query('UPDATE getafe_database_operations SET state=$2,completed_at=CURRENT_TIMESTAMP,report=report||$3::jsonb WHERE id=$1',[operationId,after.state,JSON.stringify({applied,instance:after.identity.instance})]);
+    await databaseOperations(client).update({ id: operationId }, { state: after.state, completed_at: sqlNow, report: addToReport({applied,instance:after.identity.instance}) });
     return { applied, state: after.state, inspection: after };
   });
 }

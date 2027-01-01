@@ -24,6 +24,8 @@ import {
 
 const hash = (value) =>
   crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const catalogNames = [sqlText`d.name AS department_name`, sqlText`c.name AS category_name`];
+const catalogJoins = [{ left: 'departments', as: 'd', on: sqlText`d.id=s.department_id` }, { left: 'service_categories', as: 'c', on: sqlText`c.id=s.category_id` }];
 export class EserviceEngine {
   constructor({ pool = getPortalPool, authorize = requireAccess, barangayRecords = getBarangays } = {}) {
     this.pool = pool;
@@ -134,12 +136,15 @@ export class EserviceEngine {
     });
   }
   async catalog(includePrivate = false) {
-    return this.read(
-      `SELECT s.*,d.name AS department_name,c.name AS category_name,c.slug AS category_slug,
-        (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r.id,'label',r.label,'required',r.required,'help_text',r.help_text) ORDER BY r.display_order),'[]'::jsonb) FROM service_requirements r WHERE r.service_id=s.id AND r.revision=s.version) AS requirements,
-        (SELECT COALESCE(jsonb_agg(jsonb_build_object('code',f.code,'description',f.description,'amount',f.amount,'fee_type',f.fee_type) ORDER BY f.code),'[]'::jsonb) FROM service_fees f WHERE f.service_id=s.id AND f.revision=s.version) AS fees
-        FROM services s LEFT JOIN departments d ON d.id=s.department_id LEFT JOIN service_categories c ON c.id=s.category_id ${includePrivate ? "" : "WHERE s.published AND (s.effective_from IS NULL OR s.effective_from<=now()) AND (s.effective_until IS NULL OR s.effective_until>now())"} ORDER BY s.display_order,s.name`,
-    );
+    return tableRepository(this, 'services').find({
+      as: 's',
+      select: ['*', ...catalogNames, sqlText`c.slug AS category_slug`,
+        sqlText`(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r.id,'label',r.label,'required',r.required,'help_text',r.help_text) ORDER BY r.display_order),'[]'::jsonb) FROM service_requirements r WHERE r.service_id=s.id AND r.revision=s.version) AS requirements`,
+        sqlText`(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',f.code,'description',f.description,'amount',f.amount,'fee_type',f.fee_type) ORDER BY f.code),'[]'::jsonb) FROM service_fees f WHERE f.service_id=s.id AND f.revision=s.version) AS fees`],
+      join: catalogJoins,
+      where: includePrivate ? {} : sqlText`s.published AND (s.effective_from IS NULL OR s.effective_from<=now()) AND (s.effective_until IS NULL OR s.effective_until>now())`,
+      order: { display_order: 'ASC', name: 'ASC' },
+    });
   }
   async catalogPage(query = {}) {
     const q = text(query.q || "", 100);
@@ -147,13 +152,16 @@ export class EserviceEngine {
     const page = Number(query.page || 1), limit = Number(query.limit || 20);
     if (!Number.isInteger(page) || page < 1 || page > 100000 || !Number.isInteger(limit) || limit < 1 || limit > 100) fail("Invalid catalog pagination.", 400);
     if (query.published && !["true", "false"].includes(query.published)) fail("Invalid publishing filter.", 400);
-    const filters = [], values = [];
-    if (q) { filters.push("(strpos(lower(s.name),lower(?))>0 OR strpos(lower(s.slug),lower(?))>0 OR strpos(lower(s.description),lower(?))>0)"); values.push(q,q,q); }
-    if (department) { filters.push("s.department_id=?"); values.push(department); }
-    if (query.published) { filters.push("s.published=?"); values.push(query.published === "true"); }
-    const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
-    const [count] = await this.read(`SELECT count(*)::integer AS total FROM services s ${where}`, values);
-    const items = await this.read(`SELECT s.id,s.name,s.slug,s.department_id,s.published,s.online_available,s.display_order,d.name AS department_name,c.name AS category_name FROM services s LEFT JOIN departments d ON d.id=s.department_id LEFT JOIN service_categories c ON c.id=s.category_id ${where} ORDER BY s.display_order,s.name,s.id LIMIT ? OFFSET ?`, [...values,limit,(page - 1)*limit]);
+    const where = [];
+    if (q) where.push(sqlText`(strpos(lower(s.name),lower(${q}))>0 OR strpos(lower(s.slug),lower(${q}))>0 OR strpos(lower(s.description),lower(${q}))>0)`);
+    if (department) where.push({ department_id: department });
+    if (query.published) where.push({ published: query.published === "true" });
+    const services = tableRepository(this, 'services');
+    const count = await services.findOne({ as: 's', select: [sqlText`count(*)::integer AS total`], where });
+    const items = await services.find({
+      as: 's', select: ['id', 'name', 'slug', 'department_id', 'published', 'online_available', 'display_order', ...catalogNames], join: catalogJoins,
+      where, order: { display_order: 'ASC', name: 'ASC', id: 'ASC' }, take: limit, skip: (page - 1) * limit,
+    });
     return { items, total: count.total, page, limit };
   }
   async configuration(
@@ -161,10 +169,8 @@ export class EserviceEngine {
     includePrivate = false,
     db = this.read.bind(this),
   ) {
-    const [service] = await db(
-      `SELECT * FROM services WHERE (id::text=? OR slug=?) ${includePrivate ? "" : "AND published AND (effective_from IS NULL OR effective_from<=now()) AND (effective_until IS NULL OR effective_until>now())"}`,
-      [idOrSlug, idOrSlug],
-    );
+    const available = sqlText`published AND (effective_from IS NULL OR effective_from<=now()) AND (effective_until IS NULL OR effective_until>now())`;
+    const [service] = await tableRepository(db, 'services').find({ select: '*', where: [sqlText`(id::text=${idOrSlug} OR slug=${idOrSlug})`, ...(includePrivate ? [] : [available])] });
     if (!service) fail("Service not found.", 404);
     const revision = service.version;
     const [definition] = await tableRepository(db, 'service_form_definitions').find({ select: '*', where: { service_id: service.id, revision } });
@@ -376,40 +382,34 @@ export class EserviceEngine {
           fail("This service changed. Reload before saving.", 409);
       }
       const revision = service ? service.version + 1 : 1;
-      const values = [
+      const values = {
         name,
         slug,
-        data.category_id || null,
-        data.department_id || null,
-        data.kind || "APPLICATION",
-        text(data.short_description || "", 500),
-        text(data.description || "", 20000),
-        text(data.eligibility || ""),
-        text(data.instructions || ""),
-        text(data.processing_time || "", 500),
-        Boolean(data.published),
-        Boolean(data.online_available),
-        Boolean(data.payment_required),
-        Boolean(data.appointment_required),
-        Number(data.display_order || 0),
-        data.effective_from || null,
-        data.effective_until || null,
-        JSON.stringify(data.contact || {}),
-        JSON.stringify(settings),
-        revision,
-        text(data.icon || "FileText", 80),
-        data.hero_image || null,
-      ];
+        category_id: data.category_id || null,
+        department_id: data.department_id || null,
+        kind: data.kind || "APPLICATION",
+        short_description: text(data.short_description || "", 500),
+        description: text(data.description || "", 20000),
+        eligibility: text(data.eligibility || ""),
+        instructions: text(data.instructions || ""),
+        processing_time: text(data.processing_time || "", 500),
+        published: Boolean(data.published),
+        online_available: Boolean(data.online_available),
+        payment_required: Boolean(data.payment_required),
+        appointment_required: Boolean(data.appointment_required),
+        display_order: Number(data.display_order || 0),
+        effective_from: data.effective_from || null,
+        effective_until: data.effective_until || null,
+        contact: JSON.stringify(data.contact || {}),
+        settings: JSON.stringify(settings),
+        version: revision,
+        icon: text(data.icon || "FileText", 80),
+        hero_image: data.hero_image || null,
+      };
       if (service)
-        [service] = await db(
-          "UPDATE services SET name=?,slug=?,category_id=?,department_id=?,kind=?,short_description=?,description=?,eligibility=?,instructions=?,processing_time=?,published=?,online_available=?,payment_required=?,appointment_required=?,display_order=?,effective_from=?,effective_until=?,contact=?::jsonb,settings=?::jsonb,version=?,icon=?,hero_image=?,updated_at=now() WHERE id=? RETURNING *",
-          [...values, id],
-        );
+        [service] = await tableRepository(db, 'services').update({ id }, { ...values, updated_at: sqlNow }, { returning: '*' });
       else
-        [service] = await db(
-          "INSERT INTO services(name,slug,category_id,department_id,kind,short_description,description,eligibility,instructions,processing_time,published,online_available,payment_required,appointment_required,display_order,effective_from,effective_until,contact,settings,version,icon,hero_image) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?) RETURNING *",
-          values,
-        );
+        [service] = await tableRepository(db, 'services').insert(values, { returning: '*' });
       const [definition] = await tableRepository(db, 'service_form_definitions').insert({ service_id: service.id, revision, declaration: text(data.declaration || "") }, { returning: '*' });
       for (const [index, field] of fields.entries())
         await tableRepository(db, 'service_form_fields').insert({ definition_id: definition.id, key: field.key, label: field.label, type: field.type, required: Boolean(field.required), help_text: text(field.help_text || ""), validation: JSON.stringify(field.validation || {}), options: JSON.stringify(field.options || []), visibility: JSON.stringify(field.visibility || null), display_order: index, section: text(field.section || '', 100), profile_source: field.profile_source || '', profile_readonly: field.profile_readonly === true });
@@ -433,18 +433,12 @@ export class EserviceEngine {
     });
   }
   async owned(db, actor, id, lock = false) {
-    const [request] = await db(
-      `SELECT * FROM service_requests WHERE id=? AND applicant_user_id=? ${lock ? "FOR UPDATE" : ""}`,
-      [uuid(id), actor.id],
-    );
+    const [request] = await tableRepository(db, 'service_requests').find({ select: '*', where: { id: uuid(id), applicant_user_id: actor.id }, lock });
     if (!request) fail("Request not found.", 404);
     return request;
   }
   async staff(db, actor, id, permission, lock = false) {
-    const [request] = await db(
-      `SELECT * FROM service_requests WHERE id=? ${lock ? "FOR UPDATE" : ""}`,
-      [uuid(id)],
-    );
+    const [request] = await tableRepository(db, 'service_requests').find({ select: '*', where: { id: uuid(id) }, lock });
     if (!request) fail("Request not found.", 404);
     await this.authorize(actor, permission, request);
     if (!['admin', 'super_admin'].includes(actor.role)) {
@@ -486,7 +480,7 @@ export class EserviceEngine {
     if (['CANCELLED','REJECTED'].includes(target)) {
       const orders=await tableRepository(db, 'payment_orders').find({ select: '*', where: [sqlText`(request_id=${request.id} OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${request.id}))`, sqlText`status NOT IN ('CANCELLED','EXPIRED')`], lock: true });
       for (const order of orders) {
-        const [financial]=await db("SELECT 1 WHERE EXISTS(SELECT 1 FROM payments p WHERE p.payment_order_id=? AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)) OR EXISTS(SELECT 1 FROM payment_attempts WHERE payment_order_id=? AND status='PENDING') OR EXISTS(SELECT 1 FROM payment_gateway_checkouts WHERE payment_order_id=? AND status='PENDING')",[order.id,order.id,order.id]);
+        const [financial]=await tableRepository(db, 'payment_orders').find({ select: [sqlText`1`], where: [{ id: order.id }, sqlText`(EXISTS(SELECT 1 FROM payments p WHERE p.payment_order_id=${order.id} AND p.status='CONFIRMED' AND NOT EXISTS(SELECT 1 FROM payment_adjustments a WHERE a.payment_id=p.id)) OR EXISTS(SELECT 1 FROM payment_attempts WHERE payment_order_id=${order.id} AND status='PENDING') OR EXISTS(SELECT 1 FROM payment_gateway_checkouts WHERE payment_order_id=${order.id} AND status='PENDING'))`] });
         if (financial) fail('Reconcile recorded or pending payments before closing this transaction.',409);
         if (order.request_id) await tableRepository(db, 'payment_orders').update({ id: order.id }, { status: 'CANCELLED' });
         else {
@@ -575,9 +569,8 @@ export class EserviceEngine {
         const [owned] = await tableRepository(db, 'business_owners').find({ select: [sqlText`1`], where: { business_id: uuid(data.business_id), user_id: actor.id, effective_until: sqlNull } });
         if (!owned) fail('Choose a business that you own.',404);
         await tableRepository(db, 'request_business_billing').insert({ request_id: request.id, business_id: data.business_id });
-        const [reference] = await db("SELECT 'BILL-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_bill_reference')::text,6,'0') AS value");
-        await tableRepository(db, 'service_requests').update({ id: request.id }, { request_number: reference.value });
-        request.request_number = reference.value;
+        const [numbered] = await tableRepository(db, 'service_requests').update({ id: request.id }, { request_number: sqlText`'BILL-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_bill_reference')::text,6,'0')` }, { returning: ['request_number'] });
+        request.request_number = numbered.request_number;
       }
       if (service.kind === "BUSINESS_RENEWAL" || service.settings?.workflow_type === 'ASSESSMENT_PAYMENT') {
         const [business] = await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'business_owners', as: 'o', on: sqlText`o.business_id=b.id` }], where: [sqlText`b.id=${uuid(data.business_id)}`, sqlText`o.user_id=${actor.id}`, sqlText`o.effective_until IS NULL`] });
@@ -688,16 +681,13 @@ export class EserviceEngine {
         if (service.kind === "BUSINESS_NEW" && !response) {
           if (!values.business_name)
             fail("The business form must include a business_name field.");
-          const [business] = await db(
-            "INSERT INTO businesses(business_reference,business_name,trade_name,ownership_type,address) VALUES(?,?,?,?,?::jsonb) RETURNING *",
-            [
-              (await db("SELECT 'BUS-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_business_reference')::text,6,'0') AS reference"))[0].reference,
-              String(values.business_name),
-              String(values.trade_name || ""),
-              String(values.ownership_type || ""),
-              JSON.stringify(values.business_address || {}),
-            ],
-          );
+          const [business] = await tableRepository(db, 'businesses').insert({
+            business_reference: sqlText`'BUS-'||to_char(now() AT TIME ZONE 'Asia/Manila','YYYY')||'-'||lpad(nextval('eservice_business_reference')::text,6,'0')`,
+            business_name: String(values.business_name),
+            trade_name: String(values.trade_name || ""),
+            ownership_type: String(values.ownership_type || ""),
+            address: JSON.stringify(values.business_address || {}),
+          }, { returning: '*' });
           await tableRepository(db, 'business_owners').insert({ business_id: business.id, user_id: actor.id });
           await tableRepository(db, 'business_applications').insert({ request_id: id, business_id: business.id, application_type: 'NEW' });
         }
@@ -728,64 +718,48 @@ export class EserviceEngine {
     const page = Math.max(1, Math.min(100000, Number(query.page) || 1)),
       limit = Math.max(1, Math.min(100, Number(query.limit) || 20));
     if (staff) await this.authorize(actor, "requests.department.view");
-    const conditions = [
-        staff
-          ? "EXISTS(SELECT 1 FROM eservice_department_members m WHERE m.department_id=r.department_id AND m.user_id=?)"
-          : "r.applicant_user_id=?",
-      ],
-      values = [actor.id];
+    const conditions = [staff
+      ? sqlText`EXISTS(SELECT 1 FROM eservice_department_members m WHERE m.department_id=r.department_id AND m.user_id=${actor.id})`
+      : { applicant_user_id: actor.id }];
     if (staff) {
-      conditions.push("r.submitted_at IS NOT NULL", "r.status<>'DRAFT'");
-      const scope = await permissionQueryScope(actor, 'requests.department.view', eservicePolicyFields);
-      conditions.push(`(${scope.sql})`); values.push(...scope.values);
+      conditions.push(sqlText`r.submitted_at IS NOT NULL`, sqlText`r.status<>'DRAFT'`);
+      conditions.push(await permissionQueryScope(actor, 'requests.department.view', eservicePolicyFields));
     }
-    for (const [key, column] of Object.entries({
-      status: "status",
-      service_id: "service_id",
-      department_id: "department_id",
-    }))
+    for (const key of ['status', 'service_id', 'department_id'])
       if (query[key]) {
-        if (!staff && key === 'status' && Object.values(PUBLIC_STATUS).includes(query[key])) {
-          conditions.push('r.status=ANY(?::text[])');
-          values.push(Object.keys(PUBLIC_STATUS).filter(status => PUBLIC_STATUS[status] === query[key]));
-        } else {
-          conditions.push(`r.${column}=?`);
-          values.push(query[key]);
-        }
+        if (!staff && key === 'status' && Object.values(PUBLIC_STATUS).includes(query[key]))
+          conditions.push(sqlText`r.status=ANY(${Object.keys(PUBLIC_STATUS).filter(status => PUBLIC_STATUS[status] === query[key])}::text[])`);
+        else conditions.push({ [key]: query[key] });
       }
-    if (query.assigned === "me") {
-      conditions.push("r.assigned_user_id=?");
-      values.push(actor.id);
-    }
-    if (query.assigned === "unassigned")
-      conditions.push("r.assigned_user_id IS NULL");
-    if (query.business === 'true') conditions.push('EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id)');
+    if (query.assigned === "me") conditions.push({ assigned_user_id: actor.id });
+    if (query.assigned === "unassigned") conditions.push({ assigned_user_id: sqlNull });
+    if (query.business === 'true') conditions.push(sqlText`EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id)`);
     if (query.business_id) {
       const businessId = uuid(query.business_id);
-      conditions.push('(EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=?) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=?))');
-      values.push(businessId, businessId);
+      conditions.push(sqlText`(EXISTS(SELECT 1 FROM request_business_billing x WHERE x.request_id=r.id AND x.business_id=${businessId}) OR EXISTS(SELECT 1 FROM business_applications a WHERE a.request_id=r.id AND a.business_id=${businessId}))`);
     }
     if (query.search) {
       let staffMatches = [];
       if (staff) { const matches = await tableRepository(await getCmsPool(), 'users').find({ as: 'u', select: [sqlText`u.id`], join: [{ inner: 'employee_profiles', as: 'p', on: sqlText`p.user_id=u.id` }], where: sqlText`p.eid=${text(query.search,100)} OR u.name ILIKE ${`%${query.search}%`} OR u.email ILIKE ${`%${query.search}%`}` }); staffMatches=matches.map(m=>m.id); }
-      conditions.push("(r.request_number ILIKE ? OR s.name ILIKE ? OR u.name ILIKE ? OR u.email ILIKE ? OR EXISTS(SELECT 1 FROM request_business_billing x JOIN businesses b ON b.id=x.business_id LEFT JOIN billing_accounts a ON a.business_id=b.id WHERE x.request_id=r.id AND (b.business_name ILIKE ? OR b.business_reference ILIKE ? OR a.account_number ILIKE ?)) OR r.assigned_user_id=ANY(?::text[]))");
-      values.push(...Array(7).fill(`%${text(query.search, 100)}%`));
-      values.push(staffMatches);
+      const match = `%${text(query.search, 100)}%`;
+      conditions.push(sqlText`(r.request_number ILIKE ${match} OR s.name ILIKE ${match} OR u.name ILIKE ${match} OR u.email ILIKE ${match} OR EXISTS(SELECT 1 FROM request_business_billing x JOIN businesses b ON b.id=x.business_id LEFT JOIN billing_accounts a ON a.business_id=b.id WHERE x.request_id=r.id AND (b.business_name ILIKE ${match} OR b.business_reference ILIKE ${match} OR a.account_number ILIKE ${match})) OR r.assigned_user_id=ANY(${staffMatches}::text[]))`);
     }
-    if (query.from) { if (!Number.isFinite(Date.parse(query.from))) fail('Choose a valid date.'); conditions.push("r.submitted_at>=?::date::timestamp AT TIME ZONE 'Asia/Manila'"); values.push(query.from); }
-    if (query.to) { if (!Number.isFinite(Date.parse(query.to))) fail('Choose a valid date.'); conditions.push("r.submitted_at<(?::date+1)::timestamp AT TIME ZONE 'Asia/Manila'"); values.push(query.to); }
-    const sorts = { submitted_desc:'r.submitted_at DESC', submitted_asc:'r.submitted_at ASC',updated_desc:'r.updated_at DESC',updated_asc:'r.updated_at ASC',priority:"CASE WHEN r.due_at<now() THEN 0 WHEN r.status='FOR_APPROVAL' THEN 1 ELSE 2 END,r.submitted_at ASC" };
-    const order = staff ? sorts[query.sort] : 'r.created_at DESC';
-    const [count] = await this.read(`SELECT count(*)::integer AS total FROM service_requests r JOIN services s ON s.id=r.service_id JOIN portal_users u ON u.id=r.applicant_user_id WHERE ${conditions.join(' AND ')}`,values);
-    const rows = await this.read(
-      `SELECT r.*,s.name AS service_name,u.name AS applicant_name,
-        COALESCE((SELECT x.business_id FROM request_business_billing x WHERE x.request_id=r.id),(SELECT a.business_id FROM business_applications a WHERE a.request_id=r.id)) AS business_id,
-        (SELECT b.business_name FROM request_business_billing x JOIN businesses b ON b.id=x.business_id WHERE x.request_id=r.id) AS business_name,
-        (SELECT o.amount FROM payment_orders o WHERE (o.request_id=r.id OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=r.id)) AND o.status NOT IN ('CANCELLED','EXPIRED') LIMIT 1) AS amount,
-        EXISTS(SELECT 1 FROM payment_attempts p JOIN payment_orders o ON o.id=p.payment_order_id WHERE p.status='PENDING' AND (o.request_id=r.id OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=r.id))) AS payment_pending,
-        count(*) OVER()::integer AS total FROM service_requests r JOIN services s ON s.id=r.service_id JOIN portal_users u ON u.id=r.applicant_user_id WHERE ${conditions.join(" AND ")} ORDER BY ${order},r.id ASC LIMIT ? OFFSET ?`,
-      [...values, limit, (page - 1) * limit],
-    );
+    if (query.from) { if (!Number.isFinite(Date.parse(query.from))) fail('Choose a valid date.'); conditions.push(sqlText`r.submitted_at>=${query.from}::date::timestamp AT TIME ZONE 'Asia/Manila'`); }
+    if (query.to) { if (!Number.isFinite(Date.parse(query.to))) fail('Choose a valid date.'); conditions.push(sqlText`r.submitted_at<(${query.to}::date+1)::timestamp AT TIME ZONE 'Asia/Manila'`); }
+    const sorts = { submitted_desc: sqlText`r.submitted_at DESC,r.id`, submitted_asc: sqlText`r.submitted_at ASC,r.id`, updated_desc: sqlText`r.updated_at DESC,r.id`, updated_asc: sqlText`r.updated_at ASC,r.id`, priority: sqlText`CASE WHEN r.due_at<now() THEN 0 WHEN r.status='FOR_APPROVAL' THEN 1 ELSE 2 END,r.submitted_at ASC,r.id` };
+    const requests = tableRepository(this, 'service_requests');
+    const source = { as: 'r', join: [{ inner: 'services', as: 's', on: sqlText`s.id=r.service_id` }, { inner: 'portal_users', as: 'u', on: sqlText`u.id=r.applicant_user_id` }], where: conditions };
+    const count = await requests.findOne({ ...source, select: [sqlText`count(*)::integer AS total`] });
+    const rows = await requests.find({
+      ...source,
+      select: ['*', sqlText`s.name AS service_name`, sqlText`u.name AS applicant_name`,
+        sqlText`COALESCE((SELECT x.business_id FROM request_business_billing x WHERE x.request_id=r.id),(SELECT a.business_id FROM business_applications a WHERE a.request_id=r.id)) AS business_id`,
+        sqlText`(SELECT b.business_name FROM request_business_billing x JOIN businesses b ON b.id=x.business_id WHERE x.request_id=r.id) AS business_name`,
+        sqlText`(SELECT o.amount FROM payment_orders o WHERE (o.request_id=r.id OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=r.id)) AND o.status NOT IN ('CANCELLED','EXPIRED') LIMIT 1) AS amount`,
+        sqlText`EXISTS(SELECT 1 FROM payment_attempts p JOIN payment_orders o ON o.id=p.payment_order_id WHERE p.status='PENDING' AND (o.request_id=r.id OR o.id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=r.id))) AS payment_pending`,
+        sqlText`count(*) OVER()::integer AS total`],
+      order: staff ? sorts[query.sort] : sqlText`r.created_at DESC,r.id`, take: limit, skip: (page - 1) * limit,
+    });
     if (staff)
       for (const request of rows)
         await this.authorize(actor, "requests.department.view", request);
@@ -830,10 +804,7 @@ export class EserviceEngine {
         fees: await tableRepository(db, 'service_fees').find({ select: ['code', 'description', 'amount', 'fee_type'], where: { service_id: request.service_id, revision: request.configuration_revision }, order: { code: 'ASC' } }),
         documents: await tableRepository(db, 'request_documents').find({ select: ['id', 'requirement_id', 'original_filename', 'mime_type', 'size_bytes', 'status', 'uploaded_at', 'reviewed_at', 'review_reason', 'replaces_id', 'scan_status'], where: { request_id: id }, order: { uploaded_at: 'ASC' } }),
         history: await tableRepository(db, 'request_status_history').find({ select: '*', where: { request_id: id }, order: { created_at: 'ASC', id: 'ASC' } }),
-        notes: await db(
-          `SELECT * FROM request_notes WHERE request_id=? ${staff ? "" : "AND visibility='APPLICANT'"} ORDER BY created_at`,
-          [id],
-        ),
+        notes: await tableRepository(db, 'request_notes').find({ select: '*', where: { request_id: id, ...(staff ? {} : { visibility: 'APPLICANT' }) }, order: { created_at: 'ASC' } }),
         orders: await tableRepository(db, 'payment_orders').find({ select: '*', where: sqlText`request_id=${id} OR id IN (SELECT selected_order_id FROM request_business_billing WHERE request_id=${id})`, order: { created_at: 'ASC' } }),
         business: (await tableRepository(db, 'businesses').find({ as: 'b', select: [sqlText`b.*`], join: [{ inner: 'request_business_billing', as: 'x', on: sqlText`x.business_id=b.id` }], where: sqlText`x.request_id=${id}` }))[0] || null,
         billing_actions: await tableRepository(db, 'request_actions').find({ select: ['id', 'action', 'metadata', 'created_at'], where: [{ request_id: id }, sqlText`action IN ('payment.submitted','receipt.issued')`], order: { created_at: 'ASC' } }),

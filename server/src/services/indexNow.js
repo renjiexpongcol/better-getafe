@@ -1,5 +1,5 @@
 import { logger } from './logger.js';
-import { sqlText, tableRepository } from '../database/tableRepository.js';
+import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { articlePath } from '../../../src/seo/siteMetadata.js';
 import { config } from '../config/index.js';
@@ -101,12 +101,12 @@ export function createIndexNow({ env = process.env, getOrigin = () => config.get
     const pool = await getPool();
     // Search engines ask for ten minutes between updates of the same page. New
     // and removed pages are significant changes and do not wait.
-    await pool.execute(`INSERT INTO indexnow_submissions AS queued (id,url,reason,next_attempt_at)
-      SELECT item.id,item.url,item.reason,CASE WHEN item.reason='updated' THEN GREATEST(CURRENT_TIMESTAMP,COALESCE(
-        (SELECT MAX(sent.submitted_at) FROM indexnow_submissions sent WHERE sent.url=item.url)+INTERVAL '10 minutes',CURRENT_TIMESTAMP)) ELSE CURRENT_TIMESTAMP END
-      FROM unnest(?::text[],?::text[],?::text[]) AS item(id,url,reason)
-      ON CONFLICT (url) WHERE status='pending' DO UPDATE SET reason=EXCLUDED.reason`,
-    [items.map(() => crypto.randomUUID()), items.map(item => item.url), items.map(item => item.reason)]);
+    await tableRepository(pool, 'indexnow_submissions').insert(items.map(({ url, reason }) => ({
+      id: crypto.randomUUID(), url, reason,
+      next_attempt_at: reason === 'updated'
+        ? sqlText`GREATEST(CURRENT_TIMESTAMP,(SELECT MAX(sent.submitted_at) FROM indexnow_submissions sent WHERE sent.url=${url})+INTERVAL '10 minutes')`
+        : sqlNow,
+    })), { conflict: ['url'], conflictWhere: sqlText`status='pending'`, overwrite: ['reason'] });
   }
 
   // Claimed rows are hidden for five minutes, so two servers never send the
@@ -115,18 +115,19 @@ export function createIndexNow({ env = process.env, getOrigin = () => config.get
     const pool = await getPool();
     const totals = { submitted: 0, waiting: 0, failed: 0 };
     for (;;) {
-      const [claimed] = await pool.execute(`UPDATE indexnow_submissions SET next_attempt_at=CURRENT_TIMESTAMP+INTERVAL '5 minutes'
-        WHERE id IN (SELECT id FROM indexnow_submissions WHERE status='pending' AND next_attempt_at<=CURRENT_TIMESTAMP
-          ORDER BY next_attempt_at LIMIT ${BATCH_SIZE} FOR UPDATE SKIP LOCKED) RETURNING id,url,attempts`);
+      const claimed = await tableRepository(pool, 'indexnow_submissions').update(
+        sqlText`id IN (SELECT id FROM indexnow_submissions WHERE status='pending' AND next_attempt_at<=CURRENT_TIMESTAMP
+          ORDER BY next_attempt_at LIMIT ${BATCH_SIZE} FOR UPDATE SKIP LOCKED)`,
+        { next_attempt_at: sqlText`CURRENT_TIMESTAMP+INTERVAL '5 minutes'` }, { returning: ['id', 'url', 'attempts'] });
       if (!claimed.length) return totals;
       const outcome = await submit(claimed.map(row => row.url));
       const refused = [400, 422].includes(outcome.status);
-      const [updated] = await pool.execute(`UPDATE indexnow_submissions SET attempts=attempts+?::int,http_status=?::int,last_error=?,last_attempt_at=CURRENT_TIMESTAMP,
-          submitted_at=CASE WHEN ?::boolean THEN CURRENT_TIMESTAMP ELSE submitted_at END,
-          status=CASE WHEN ?::boolean THEN 'submitted' WHEN ?::boolean OR attempts+?::int>=${MAX_ATTEMPTS} THEN 'failed' ELSE 'pending' END,
-          next_attempt_at=CURRENT_TIMESTAMP+GREATEST(?::int*INTERVAL '1 second',LEAST(INTERVAL '12 hours',INTERVAL '10 minutes'*power(2,LEAST(attempts,8))))
-        WHERE id=ANY(?::text[]) RETURNING status`,
-      [outcome.tries, outcome.status, outcome.error, outcome.ok, outcome.ok, refused, outcome.tries, Math.ceil(outcome.retryAfterMs / 1000), claimed.map(row => row.id)]);
+      const updated = await tableRepository(pool, 'indexnow_submissions').update(sqlText`id=ANY(${claimed.map(row => row.id)}::text[])`, {
+        attempts: sqlText`attempts+${outcome.tries}::int`, http_status: outcome.status, last_error: outcome.error, last_attempt_at: sqlNow,
+        submitted_at: sqlText`CASE WHEN ${outcome.ok}::boolean THEN CURRENT_TIMESTAMP ELSE submitted_at END`,
+        status: sqlText`CASE WHEN ${outcome.ok}::boolean THEN 'submitted' WHEN ${refused}::boolean OR attempts+${outcome.tries}::int>=${MAX_ATTEMPTS}::int THEN 'failed' ELSE 'pending' END`,
+        next_attempt_at: sqlText`CURRENT_TIMESTAMP+GREATEST(${Math.ceil(outcome.retryAfterMs / 1000)}::int*INTERVAL '1 second',LEAST(INTERVAL '12 hours',INTERVAL '10 minutes'*power(2,LEAST(attempts,8))))`,
+      }, { returning: ['status'] });
       for (const row of updated) totals[row.status === 'pending' ? 'waiting' : row.status] += 1;
       logEvent('indexnow_submission', { urls: claimed.length, status: outcome.status, success: outcome.ok, attempts: outcome.tries, code: outcome.error });
       // The search engine is refusing or unreachable; the rest can wait.

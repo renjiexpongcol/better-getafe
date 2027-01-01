@@ -36,11 +36,11 @@ export async function getNewsPage(query, options = {}) {
   if (!options.pool && !isGcp()) return null;
   const pool = options.pool || await getCmsPool();
   const { clause, values, order } = newsPageFilter(query, options);
-  const from = ' FROM news n LEFT JOIN categories c ON c.id=n.category_id';
-  const [[counts]] = await pool.execute(`SELECT count(*)::int AS total,
-    count(*) FILTER (WHERE n.status='published')::int AS published,count(*) FILTER (WHERE n.status='draft')::int AS draft${from}${clause}`, values);
+  // The filter writes ? where a value goes, and sqlText takes the text between the values.
+  const source = { as: 'n', join: [{ left: 'categories', as: 'c', on: sqlText`c.id=n.category_id` }], where: clause ? sqlText(clause.replace(' WHERE ', '').split('?'), ...values) : {} };
+  const counts = await tableRepository(pool, 'news').findOne({ ...source, select: [sqlText`count(*)::int AS total`, sqlText`count(*) FILTER (WHERE n.status='published')::int AS published`, sqlText`count(*) FILTER (WHERE n.status='draft')::int AS draft`] });
   const total = Number(counts.total), pages = Math.max(1, Math.ceil(total / query.limit)), page = Math.min(query.page, pages);
-  const [items] = await pool.execute(`SELECT n.*${from}${clause} ORDER BY ${order} LIMIT ? OFFSET ?`, [...values, query.limit, (page - 1) * query.limit]);
+  const items = await tableRepository(pool, 'news').find({ ...source, select: '*', order: sqlText([order]), take: query.limit, skip: (page - 1) * query.limit });
   let archives;
   if (!options.admin && query.type === 'resolution') {
     archives = await tableRepository(pool, 'news').find({ select: [sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') AS month`, sqlText`count(*)::int AS count`], where: [{ content_type: 'resolution', status: 'published' }, sqlText`published_at<=CURRENT_TIMESTAMP`], group: sqlText`month`, order: sqlText`month DESC` });

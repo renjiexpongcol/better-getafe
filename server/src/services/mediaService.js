@@ -162,10 +162,10 @@ export async function clearMediaReferences(objectKey) {
   try {
     await connection.beginTransaction();
     await tableRepository(connection, 'destinations').update({ featured_image: objectKey }, { featured_image: '', published: false, updated_at: sqlNow });
-    const [newsResult] = await connection.execute('UPDATE news SET featured_image = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_image = ?', ['', objectKey]);
-    cleared += newsResult.rowCount || newsResult.affectedRows || 0;
-    const [newsVideoResult] = await connection.execute('UPDATE news SET featured_video = ?, updated_at = CURRENT_TIMESTAMP WHERE featured_video = ?', ['', objectKey]);
-    cleared += newsVideoResult.rowCount || newsVideoResult.affectedRows || 0;
+    const newsResult = await tableRepository(connection, 'news').update({ featured_image: objectKey }, { featured_image: '', updated_at: sqlNow });
+    cleared += newsResult.rowCount;
+    const newsVideoResult = await tableRepository(connection, 'news').update({ featured_video: objectKey }, { featured_video: '', updated_at: sqlNow });
+    cleared += newsVideoResult.rowCount;
 
     const galleryRows = await tableRepository(connection, 'news').find({ select: ['id', 'gallery_images'], where: sqlText`gallery_images::text LIKE ${`%${objectKey}%`}`, lock: true });
     for (const article of galleryRows) {
@@ -190,12 +190,8 @@ export async function clearMediaReferences(objectKey) {
       await tableRepository(connection, 'site_pages').update({ slug: page.slug }, { content, updated_at: sqlNow });
       cleared += 1;
     }
-    const [canonicalResult] = await connection.execute(
-      `DELETE FROM content_media
-       WHERE media_id IN (SELECT id FROM media WHERE storage_path = ?)`,
-      [objectKey],
-    );
-    cleared += canonicalResult.rowCount || canonicalResult.affectedRows || 0;
+    const canonicalResult = await tableRepository(connection, 'content_media').delete(sqlText`media_id IN (SELECT id FROM media WHERE storage_path = ${objectKey})`);
+    cleared += canonicalResult.rowCount;
     await connection.commit();
     return cleared;
   } catch (error) {
