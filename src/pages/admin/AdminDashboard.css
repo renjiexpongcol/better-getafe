@@ -191,9 +191,6 @@
   .admin-portal .admin-toolbar-search { flex-basis: 0; }
   .admin-portal .admin-toolbar-search .portal-search-input input { font-size: 12px; }
 }
-.admin-portal .admin-recent { margin-top:24px; }
-.admin-portal .admin-recent .citizen-panel-head { margin-bottom:16px; }
-.admin-portal .admin-recent .cms-table { border-radius:var(--radius-control); }
 .admin-portal .cms-title h1 { color:var(--color-text); font-size:var(--font-title); letter-spacing:-.045em; }
 .admin-portal .cms-autosave-status { align-self:center; color:var(--color-text-secondary); font-size:13px; }
 .admin-portal .cms-autosave-saving,
@@ -699,44 +696,19 @@ dialog.modal-layer > .app-modal.barangay-edit-modal { box-sizing:border-box; dis
   background: #fff7f7;
   border-color: #cf8e8e;
 }
-.admin-activity-panel .citizen-panel-head h2 { display:flex; align-items:center; gap:8px; }
-.admin-activity-actions { display:flex; align-items:center; gap:14px; }
-.admin-activity-actions > button { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:7px 10px; border:1px solid var(--color-border); border-radius:8px; background:var(--color-surface); color:var(--color-text); font:inherit; font-size:12px; cursor:pointer; }
-.admin-activity-actions > button:disabled { cursor:progress; opacity:.65; }
-.admin-activity-list { display:grid; gap:0; margin:0; padding:0; list-style:none; }
-.admin-activity-list > li { display:grid; grid-template-columns:34px minmax(0,1fr) auto; align-items:center; gap:12px; min-width:0; padding:12px 2px; border-top:1px solid var(--color-border); }
-.admin-activity-icon { display:grid; place-items:center; width:32px; height:32px; border-radius:9px; background:var(--color-brand-muted); color:var(--color-brand-primary); }
-.admin-activity-list > li > div { min-width:0; }
-.admin-activity-list strong { color:var(--color-text); font-size:13px; }
-.admin-activity-list p { margin:3px 0 0; color:var(--color-text-secondary); font-size:12px; overflow-wrap:anywhere; }
-.admin-activity-list time { color:var(--color-text-muted); font-size:11px; text-align:right; }
-.admin-activity-state { display:flex; align-items:center; gap:10px; min-height:48px; margin:0; color:var(--color-text-secondary); font-size:13px; }
-.admin-activity-state .page-loader-spinner { width:20px; min-width:20px; height:20px; min-height:20px; flex-basis:20px; border-width:2px; }
-.admin-activity-state button { min-height:36px; padding:6px 10px; border:1px solid var(--color-border); border-radius:7px; background:var(--color-surface); color:var(--color-brand-primary); font:inherit; cursor:pointer; }
-@media(max-width:650px) { .admin-activity-panel .citizen-panel-head { align-items:flex-start; flex-direction:column; gap:12px; }.admin-activity-actions { justify-content:space-between; width:100%; flex-wrap:wrap; }.admin-activity-list > li { grid-template-columns:32px minmax(0,1fr); }.admin-activity-list time { grid-column:2; text-align:left; }.admin-activity-actions > a { font-size:12px; } }
 
 /* Admin landing page */
-.cms-dashboard { display:grid; gap:20px; width:100%; max-width:1440px; min-width:0; margin-inline:auto; }
 .cms-dashboard-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:24px clamp(18px,3vw,36px); background:#123556; color:white; border-radius:var(--radius-panel); }
 .cms-dashboard-heading h1 { margin:0; color:white; font-size:clamp(1.6rem,3vw,2.35rem); line-height:1.15; letter-spacing:-.035em; }
 .cms-dashboard-heading p { margin:0 0 6px; color:#cfdeed; font-size:.85rem; }
 .admin-portal .cms-dashboard-heading button { display:inline-flex; align-items:center; gap:7px; background:white; color:#173c60; }
 .cms-dashboard-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)); gap:12px; }
-.cms-dashboard-stats a,.cms-dashboard-tools,.admin-portal .cms-dashboard .citizen-panel { background:var(--color-surface); border:1px solid #d5dfe9; border-radius:var(--radius-panel); margin:0; min-width:0; }
+.cms-dashboard-stats a { background:var(--color-surface); border:1px solid #d5dfe9; border-radius:var(--radius-panel); margin:0; min-width:0; }
 .cms-dashboard-stats a { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:6px 10px; padding:16px 20px; color:#214864; text-decoration:none; }
 .cms-dashboard-stats strong { grid-column:1/3; font-size:1.85rem; line-height:1.1; color:var(--color-text); }
 .cms-dashboard-stats a>span { grid-column:2/4; font-weight:600; }
-.cms-dashboard-stats a:hover,.cms-dashboard-tools a:hover { background:#eef5fb; }
-.cms-dashboard-lower { display:grid; grid-template-columns:minmax(260px,2fr) minmax(0,3fr); align-items:start; gap:16px; }
-.cms-dashboard-tools { padding:20px; }
-.cms-dashboard-tools h2 { margin:0 0 12px; font-size:1.1rem; }
-.cms-dashboard-tools nav { display:grid; }
-.cms-dashboard-tools a { display:flex; align-items:center; gap:10px; padding:12px 4px; color:var(--color-brand-primary); text-decoration:none; border-top:1px solid #e3eaf1; }
-.cms-dashboard-tools a span { flex:1; }
-.cms-dashboard .citizen-panel-head { flex-wrap:wrap; gap:12px; }
-.cms-dashboard .admin-activity-actions { flex-wrap:wrap; }
-@media(max-width:900px){ .cms-dashboard-lower { grid-template-columns:minmax(0,1fr); } }
-@media(max-width:540px){ .cms-dashboard-heading { align-items:flex-start; flex-direction:column; } .cms-dashboard { gap:14px; } }
+.cms-dashboard-stats a:hover { background:#eef5fb; }
+@media(max-width:540px){ .cms-dashboard-heading { align-items:flex-start; flex-direction:column; } }
 .qa-role-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #ead79f;border-radius:999px;background:#fff8e4;color:#6b520b;font-size:12px;font-weight:750;white-space:nowrap}.qa-readonly-notice{display:flex;align-items:flex-start;gap:11px;margin:0 0 20px;padding:13px 15px;border:1px solid #d8e3ee;border-left:4px solid #d7a12b;border-radius:9px;background:#f6f9fc;color:#2b4765}.qa-readonly-notice svg{flex:none;margin-top:2px;color:#1f4e79}.qa-readonly-notice p{margin:0;line-height:1.5}.qa-readonly-notice strong{color:#193c63}.qa-readonly-shell .cms-main{min-width:0}
 
 /* Content editor options. Kept here because the public homepage styles are not loaded in the admin portal. */

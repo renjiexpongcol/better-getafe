@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "migrationDigest": "ec8ccdd610289f6c731694c95f7da96f55d57c9582711fb8685d9a7ec4c4582b",
+  "migrationDigest": "3cd8b46e64999d07873a27a33f9b0fdacf2857e106039a88a6e0c6f7c47de8c1",
   "migrations": [
     {
       "version": "001_initial_portal.sql",
@@ -325,10 +325,20 @@
     {
       "version": "079_news_event_details_compat.sql",
       "checksum": "b7806efa3ab8fd21789176c751e836a764876d106feb2a7d419e3f6d127625d9"
+    },
+    {
+      "version": "080_admin_dashboard_layouts_compat.sql",
+      "checksum": "cd227ffa131cc7378ecb0116bae99b2bc48bcf9d57c033d35cfc0cb048ba4a8c"
     }
   ],
   "catalog": {
     "tables": [
+      {
+        "schema": "public",
+        "name": "admin_dashboard_layouts",
+        "rls": true,
+        "force_rls": false
+      },
       {
         "schema": "public",
         "name": "ai_audit_logs",
@@ -1693,6 +1703,39 @@
       }
     ],
     "columns": [
+      {
+        "schema": "public",
+        "table": "admin_dashboard_layouts",
+        "name": "user_id",
+        "type": "text",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 1
+      },
+      {
+        "schema": "public",
+        "table": "admin_dashboard_layouts",
+        "name": "layout",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null,
+        "identity": "",
+        "generated": "",
+        "ordinal": 2
+      },
+      {
+        "schema": "public",
+        "table": "admin_dashboard_layouts",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP",
+        "identity": "",
+        "generated": "",
+        "ordinal": 3
+      },
       {
         "schema": "public",
         "table": "ai_audit_logs",
@@ -23686,6 +23729,27 @@
     "constraints": [
       {
         "schema": "public",
+        "table": "admin_dashboard_layouts",
+        "name": "admin_dashboard_layouts_layout_check",
+        "type": "c",
+        "definition": "CHECK (jsonb_typeof(layout) = 'object'::text)"
+      },
+      {
+        "schema": "public",
+        "table": "admin_dashboard_layouts",
+        "name": "admin_dashboard_layouts_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (user_id)"
+      },
+      {
+        "schema": "public",
+        "table": "admin_dashboard_layouts",
+        "name": "admin_dashboard_layouts_user_id_fkey",
+        "type": "f",
+        "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+      },
+      {
+        "schema": "public",
         "table": "ai_audit_logs",
         "name": "ai_audit_logs_pkey",
         "type": "p",
@@ -29405,6 +29469,12 @@
       }
     ],
     "indexes": [
+      {
+        "schema": "public",
+        "table": "admin_dashboard_layouts",
+        "name": "admin_dashboard_layouts_pkey",
+        "definition": "CREATE UNIQUE INDEX admin_dashboard_layouts_pkey ON public.admin_dashboard_layouts USING btree (user_id)"
+      },
       {
         "schema": "public",
         "table": "ai_audit_logs",

@@ -5067,7 +5067,7 @@
         "tags": [
           "admin: dashboard"
         ],
-        "description": "Signed-in administrator or content manager. Returns or changes: CMS operation permission on the referenced record; catalog/media reference rules in handler. Checks: boundary structural constraints + handler field rules.",
+        "description": "Signed-in administrator or content manager. Returns or changes: Own layout, and only the sections whose permission the account holds. Checks: boundary structural constraints + handler field rules.",
         "security": [
           {
             "session": []
@@ -5092,6 +5092,88 @@
           },
           "403": {
             "description": "The account is not allowed to do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the time in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/dashboard/layout": {
+      "put": {
+        "operationId": "put_admin_dashboard_layout",
+        "tags": [
+          "admin: dashboard"
+        ],
+        "description": "Signed-in administrator or content manager. Returns or changes: The signed-in account only; its id comes from the session. Checks: Bounded list of widget names, sizes and quick links; unknown fields are dropped.",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "x-required-permissions": [
+          "admin.dashboard.view"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Sign-in or an API key is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is not allowed to do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The submitted values are not valid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15037,7 +15119,7 @@
         "tags": [
           "admin: settings"
         ],
-        "description": "Signed-in administrator or content manager. Returns or changes: Authorized database operators; signed maintenance requests only. Checks: Action allowlist, explicit confirmation, current authenticator code, signed durable job; no privileged DDL in API.",
+        "description": "Signed-in administrator or content manager. Returns or changes: Authorized database operators; signed maintenance requests only. Checks: Action allowlist, explicit confirmation, current authenticator code, signed durable job; optional portal execution is limited to super administrators and compatible migrations shipped with the release.",
         "security": [
           {
             "session": [],
@@ -15082,6 +15164,68 @@
           },
           "422": {
             "description": "The submitted values are not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the time in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/settings/database-management/pending": {
+      "get": {
+        "operationId": "get_admin_settings_database_management_pending",
+        "tags": [
+          "admin: settings"
+        ],
+        "description": "Signed-in administrator or content manager. Returns or changes: Authorized database operators; pending migration names only. Checks: Permission check and cached readiness inspection.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-required-permissions": [
+          "settings.database.edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success."
+          },
+          "401": {
+            "description": "Sign-in or an API key is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is not allowed to do this.",
             "content": {
               "application/json": {
                 "schema": {

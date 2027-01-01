@@ -18,6 +18,7 @@ const bodyFields = {
   '/api/admin/qa-testers/:id/password': ['password'],
   '/api/admin/developer-feedback': ['category', 'title', 'area', 'priority', 'description', 'steps', 'expectedResult', 'actualResult', 'environment', 'testResult'],
   '/api/admin/developer-feedback/:id': ['status', 'reviewerNote'],
+  '/api/admin/dashboard/layout': ['layout'],
   '/api/admin/search/topics': ['label', 'canonicalQuery', 'aliases', 'publicVisible', 'pinOrder'],
   '/api/admin/search/topics/:id': ['label', 'canonicalQuery', 'aliases', 'publicVisible', 'pinOrder'],
   '/api/admin/ai/knowledge/sources/:sourceKey': ['enabled', 'approved', 'visibility'],

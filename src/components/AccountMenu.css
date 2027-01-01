@@ -76,6 +76,6 @@ html[data-resident-contrast="high"] .account-menu .account-menu-panel { --menu-s
 
 /* Compact lists: tighter rows in the tables and lists of every portal. */
 html[data-compact-lists] :is(.portal-v2, .staff-workspace, .school-workspace) table:not([role="grid"]) :is(th, td) { padding-block: 4px !important; }
-html[data-compact-lists] :is(.portal-v2, .staff-workspace, .school-workspace) :is(.portal-document, .portal-appointment, .staff-history > li, .staff-documents > li, .admin-activity-list > li, .es-resident-requests > li, .category-list > div) { padding-block: 6px !important; }
+html[data-compact-lists] :is(.portal-v2, .staff-workspace, .school-workspace) :is(.portal-document, .portal-appointment, .staff-history > li, .staff-documents > li, .dash-list > li, .es-resident-requests > li, .category-list > div) { padding-block: 6px !important; }
 html[data-compact-lists] :is(.portal-v2, .staff-workspace) :is(.staff-history, .staff-documents, .privacy-admin-list) { gap: 4px; }
 html[data-compact-lists] .portal-v2 .portal-activity li { padding-bottom: 8px; }

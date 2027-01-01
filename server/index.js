@@ -69,6 +69,7 @@ import { installStaffRoutes } from './src/services/staffRoutes.js';
 import { installAccessManagementRoutes } from './src/services/accessManagementRoutes.js';
 import { installStreamingRoutes } from './src/services/streamingRoutes.js';
 import { installDeveloperFeedbackRoutes } from './src/services/developerFeedbackRoutes.js';
+import { registerAdminDashboardRoutes } from './src/services/adminDashboard.js';
 import { installSchoolRoutes } from './src/services/schoolRoutes.js';
 import { effectiveAccessFor, hasAccess, requireAccess } from './src/services/authorizationService.js';
 import { loginThrottle, passwordResetEmailThrottle, issueCode, resendCode, verifyCode, actionThrottle, verificationCodeDigest } from './src/services/authSecurity.js';
@@ -2804,16 +2805,7 @@ registerIntegrationHubRoutes(app, { admin, permission });
 installExternalApiRoutes(app, { admin, permission, permissionAny });
 
 registerMediaLibraryRoutes(app, { admin, permission });
-// -- Dashboard --
-app.get("/api/admin/dashboard", admin, permission('admin.dashboard.view'), async (req, res) => {
-  const allNews = await getNewsArticles();
-  const decoratedNews = await Promise.all(allNews.map(n => decorate(n)));
-  res.json({
-    published: decoratedNews.filter((n) => n.status === "published").length,
-    drafts: decoratedNews.filter((n) => n.status === "draft").length,
-    recent: decoratedNews.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)).slice(0, 5),
-  });
-});
+registerAdminDashboardRoutes(app, { admin, permission });
 
 // -- Administrative Health Endpoints --
 

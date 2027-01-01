@@ -1,5 +1,6 @@
 // Written by npm run typeorm:update from database/schema-manifest.json. Do not edit.
 export const tables = {
+  admin_dashboard_layouts: { user_id: 'key', layout: 'jsonb', updated_at: 'timestamp with time zone' },
   ai_audit_logs: { id: 'key', user_id: 'text', action: 'text', module_key: 'text', details: 'jsonb', ip_address: 'text', created_at: 'timestamp with time zone' },
   ai_content_generations: { id: 'key', user_id: 'text', action: 'text', tone: 'text', module_key: 'text', generation_status: 'text', publication_status: 'text', published_article_id: 'text', input_facts_redacted: 'boolean', created_at: 'timestamp with time zone', reviewed_at: 'timestamp with time zone', published_at: 'timestamp with time zone' },
   ai_knowledge_documents: { id: 'key', source_key: 'text', source_module: 'text', source_record_id: 'text', chunk_index: 'integer', title: 'text', source_url: 'text', content: 'text', visibility: 'text', publication_status: 'text', approved: 'boolean', content_hash: 'text', embedding_model_version: 'text', indexing_status: 'text', sync_run_id: 'uuid', search_vector: 'tsvector', created_at: 'timestamp with time zone', updated_at: 'timestamp with time zone', indexed_at: 'timestamp with time zone', embedding: 'vector(1536)' },

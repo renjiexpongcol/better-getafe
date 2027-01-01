@@ -30,6 +30,19 @@ const countSql = (table, alias, scope, legacy) => `SELECT count(*)::integer AS t
  count(*) FILTER(WHERE ${alias}.status=${legacy ? "'needs_information'" : "'NEEDS_INFORMATION'"} AND EXISTS(SELECT 1 FROM ${legacy ? 'application_documents d WHERE d.application_id=a.id AND d.verification_status IN (\'rejected\',\'replacement_required\')' : "request_documents d WHERE d.request_id=r.id AND d.status IN ('REJECTED','REPLACEMENT_REQUIRED') AND NOT EXISTS(SELECT 1 FROM request_documents n WHERE n.replaces_id=d.id)"}))::integer AS "awaitingDocuments"
  FROM ${table} ${alias} WHERE ${scope.sql} ${legacy ? "AND a.submitted_at IS NOT NULL AND a.status<>'draft'" : ''}`
 
+const sumCounts = sources => Object.fromEntries(Object.keys(sources.legacy).map(key => [key, Number(sources.legacy[key]) + Number(sources.eservices[key])]))
+
+// The totals of both request systems, for the records this account may see.
+export async function staffRequestCounts(user, engine = new EserviceEngine()) {
+  const access = ['admin', 'super_admin'].includes(user?.role) ? null : await effectiveAccessFor(user)
+  const [legacy, eservice] = await Promise.all([staffLegacyScope(user, 'requests.view', access), staffEserviceScope(user, access)])
+  const [oldCounts, newCounts] = await Promise.all([
+    engine.read(countSql('applications', 'a', legacy, true), [user.id, ...legacy.values]),
+    engine.read(countSql('service_requests', 'r', eservice, false), [user.id, ...eservice.values]),
+  ])
+  return sumCounts({ legacy: oldCounts[0], eservices: newCounts[0] })
+}
+
 export async function staffDashboard(user, engine = new EserviceEngine()) {
   await requireAccess(user, 'staff.dashboard.view')
   const access=await effectiveAccessFor(user)
@@ -41,7 +54,7 @@ export async function staffDashboard(user, engine = new EserviceEngine()) {
     engine.read(`SELECT r.id,r.request_number,r.status,r.submitted_at,r.updated_at,r.department_id,r.assigned_user_id,s.name AS service_name,u.name AS applicant_name,d.name AS department_name FROM service_requests r JOIN services s ON s.id=r.service_id JOIN portal_users u ON u.id=r.applicant_user_id JOIN departments d ON d.id=r.department_id WHERE ${eservice.sql} ORDER BY r.updated_at DESC,r.id DESC LIMIT 8`,eservice.values),
   ])
   const sources = { legacy: oldCounts[0], eservices: newCounts[0] }
-  const counts = Object.fromEntries(Object.keys(sources.legacy).map(key => [key, Number(sources.legacy[key]) + Number(sources.eservices[key])]))
+  const counts = sumCounts(sources)
   const names = await engine.staffIdentities([...recentLegacy,...recentEservice].map(row => row.assigned_user_id))
   const applications = recentLegacy.map(row => ({ ...row, assigned_user_name:names.get(row.assigned_user_id) || null }))
   const recent = [...applications.map(row=>({...row,source:'legacy',reference:row.reference_number,applicant_name:row.resident_name,updated_at:row.last_updated})),...recentEservice.map(row=>({...row,source:'eservice',reference:row.request_number,assigned_user_name:names.get(row.assigned_user_id) || null}))].sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,8)

@@ -28,12 +28,13 @@ const AdminLiveStreaming = lazy(() => import('../../components/AdminLiveStreamin
 const AdminDeveloperFeedback = lazy(() => import('../../components/AdminDeveloperFeedback'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
 import AdminAccountModal from "./AdminAccountModal";
+const AdminHome = lazy(() => import('./AdminHome'));
 import AdminSectionTabs from "../../components/AdminSectionTabs";
 import DatabaseUpdateNotice from "../../components/DatabaseUpdateNotice";
 import "../../citizen.css";
 import ArticleMediaField from "../../components/ArticleMediaField.jsx";
 import "./AdminDashboard.css";
-import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen, CalendarDays, Radio } from "lucide-react";
+import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, Menu, X, ChevronDown, ChevronRight, Plus, Search, FileText, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, AlertTriangle, ClipboardList, Sparkles, CalendarDays, Radio } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
 import { getProtectedRouteState } from '../../routeConfig';
 import { roleLabels } from '../../components/roleLabels';
@@ -234,8 +235,6 @@ async function readBoundaryFile(file) {
   return payload;
 }
 const toIsoDateTime = value => value ? new Date(value).toISOString() : value;
-const accessActivityLabel = value => String(value || 'Activity').toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
-const accessActivityDate = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }); };
 const toLocalDateTimeInput = value => {
   if (!value) return '';
   const date = new Date(value);
@@ -375,7 +374,6 @@ export default function Admin() {
   const can = permission => hasPermission(user, permission);
   const readOnlyTester = user?.role === 'qa_tester';
   const routeAuthorized = hasModulePermission(requestedModuleAccess, user);
-  const canViewAccess = hasPermission(user, 'users.view');
   const token = true;
   const mediaTriggerRef = useRef(null);
   const navigationRef = useRef(null), mainRef = useRef(null), navigationTriggerRef = useRef(null);
@@ -420,11 +418,6 @@ export default function Admin() {
     [newsLoading, setNewsLoading] = useState(false),
     [newsError, setNewsError] = useState(''),
     [newsReloadRevision, setNewsReloadRevision] = useState(0),
-    [accessActivity, setAccessActivity] = useState([]),
-    [accessActivityLoading, setAccessActivityLoading] = useState(false),
-    [accessActivityError, setAccessActivityError] = useState(''),
-    [accessActivityRevision, setAccessActivityRevision] = useState(0),
-    [articleCounts, setArticleCounts] = useState({ published: 0, draft: 0 }),
     [newsPagination, setNewsPagination] = useState({ page: 1, pages: 1, total: 0 }),
     [newsPage, setNewsPage] = useState(1),
     [newsFilters, setNewsFilters] = useState({}),
@@ -533,7 +526,6 @@ export default function Admin() {
         if (!Array.isArray(news?.items) || news.items.some(item => !item?.status)) throw new Error('News could not be loaded. Try again.')
         setArticles(news.items)
         setNewsPagination({ page: news.page || 1, pages: news.pages || 1, total: news.total || 0 })
-        setArticleCounts(news.statusCounts || { published: news.items.filter(item => item.status === 'published').length, draft: news.items.filter(item => item.status === 'draft').length })
       },
       (items) => {
         if (!Array.isArray(items)) throw new Error('The category list could not be read.')
@@ -548,14 +540,14 @@ export default function Admin() {
       "Officials",
       "Barangays",
     ];
-    const newsParams = new URLSearchParams({ limit: tab === 'news' ? '20' : tab === 'dashboard' ? '5' : '100' });
+    const newsParams = new URLSearchParams({ limit: tab === 'news' ? '20' : '100' });
     if (tab === 'news') {
       newsParams.set('page', String(newsPage));
       for (const [key, value] of Object.entries(newsFilters)) if (value) newsParams.set(key, String(value));
     }
     const tasks = [
-      { path: `/api/admin/news?${newsParams}`, tabs: ['dashboard','news','editor'] },
-      { path: '/api/categories', tabs: ['dashboard','editor','categories'], startupSensitive: true },
+      { path: `/api/admin/news?${newsParams}`, tabs: ['news','editor'] },
+      { path: '/api/categories', tabs: ['editor','categories'], startupSensitive: true },
       { path: '/api/officials', tabs: ['officials','barangays'] },
       { path: tab === 'barangays' ? '/api/admin/barangays' : '/api/barangays', tabs: ['barangays','officials'] },
     ].map((task,index)=>({...task,index})).filter(task=>task.tabs.includes(tab));
@@ -589,17 +581,6 @@ export default function Admin() {
     load(controller.signal);
     return () => controller.abort();
   }, [authLoading, user?.id, user?.role, tab, routeAuthorized, newsPage, newsFilters, newsReloadRevision]);
-  useEffect(() => {
-    if (tab !== 'dashboard' || !canViewAccess) return undefined;
-    const controller = new AbortController();
-    setAccessActivityLoading(true);
-    setAccessActivityError('');
-    routeRequest('/api/admin/access', { scope: `cms:${user?.id || 'admin'}:access-activity`, signal: controller.signal, force: accessActivityRevision > 0 })
-      .then(data => setAccessActivity(Array.isArray(data?.activity) ? data.activity : []))
-      .catch(error => { if (error.name !== 'AbortError') setAccessActivityError(error.message || 'Recent access activity could not be loaded.') })
-      .finally(() => { if (!controller.signal.aborted) setAccessActivityLoading(false) });
-    return () => controller.abort();
-  }, [tab, user?.id, canViewAccess, accessActivityRevision]);
   const draftStorageKey = (suffix) => `getafe-cms-draft:${user?.id || 'anonymous'}:${suffix}`;
   const draftSignature = (value) => {
     const payload = editorDraftPayload(value);
@@ -1154,7 +1135,6 @@ export default function Admin() {
   const addContent = (type = 'news') => openEditor(null, type);
   if (!requestedModuleAccess) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleNotFoundPage home={location.pathname.startsWith(`${ROUTES.admin.settings}/`) ? ROUTES.admin.setting('general') : undefined} /></main>;
   if (!routeAuthorized) return <main className="cms citizen-portal portal-v2 admin-portal"><ModuleAccessDeniedPage /></main>;
-  const published = articleCounts.published;
   const navigationGroups = adminNavigationFor(key => hasModulePermission(resolveModule('admin', key), user)
     && getProtectedRouteState({ user, requiredRole: 'admin', pathname: ADMIN_MODULE_PATHS[key] }) === 'allowed');
   const activeSectionId = adminSectionOf(activeAdminModule);
@@ -1208,47 +1188,13 @@ export default function Admin() {
         {tab === "search" && <SearchManagement />}
         {tab === "discover" && <AdminDestinations canManageMedia={can("content.media.manage")} onNotice={setNotice} />}
         {tab === "dashboard" && (
-          <div className="cms-dashboard">
-            <header className="cms-dashboard-heading">
-              <div><p>{new Date().toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p><h1>Admin dashboard</h1></div>
-              {!readOnlyTester && hasModulePermission(resolveModule('admin','editor'), user) && <button type="button" className="citizen-primary" onClick={() => addContent()}><Plus size={17}/> Add content</button>}
-            </header>
-            <section className="cms-dashboard-stats" aria-label="Content overview">
-              {[
-                ['Published', Newspaper, published, 'news', 'published'],
-                ['Drafts', FileText, articleCounts.draft, 'news', 'draft'],
-                ['Categories', Tags, categoryLoad.loading || categoryLoad.error ? '—' : categories.length, 'categories'],
-              ].filter(([, , , key]) => hasModulePermission(resolveModule('admin',key), user)).map(([label, Icon, value, key, status]) =>
-                <NavLink key={label} to={ADMIN_MODULE_PATHS[key]} onClick={() => {
-                  if (status) { setNewsPage(1); setNewsFilters({ status }); }
-                }}><Icon size={20} aria-hidden="true"/><span>{label}</span><strong>{value}</strong><ArrowRight size={15} aria-hidden="true"/></NavLink>
-              )}
-            </section>
-            {hasModulePermission(resolveModule('admin','news'), user) && <section className="citizen-panel admin-recent"><div className="citizen-panel-head"><h2>Recent content</h2><NavLink to={ROUTES.admin.news}>View all<ArrowRight size={14}/></NavLink></div>
-            <ArticleTable
-              articles={articles.slice(0, 5)}
-              selected={selectedArticles}
-              setSelected={setSelectedArticles}
-              onBulkAction={bulkAction}
-              edit={openEditor}
-              remove={removeArticle}
-              readOnly={readOnlyTester}
-            />
-            </section>}
-
-            <div className="cms-dashboard-lower">
-              <section className="cms-dashboard-tools"><h2>Administration</h2>
-                <nav aria-label="Dashboard shortcuts">{[
-                  ['Media library', Images, 'media'], ['Manage users', Users, 'access'],
-                  ['Municipal officials', Users, 'officials'], ['Barangays', MapPin, 'barangays'],
-                  ['Privacy requests', ShieldCheck, 'privacy'], ['Settings', SettingsIcon, 'settings'],
-                ].filter(([, , key]) => hasModulePermission(resolveModule('admin',key), user)).map(([label, Icon, key]) =>
-                  <NavLink key={key} to={ADMIN_MODULE_PATHS[key]}><Icon size={17}/><span>{label}</span><ArrowRight size={14}/></NavLink>
-                )}</nav>
-              </section>
-            {canViewAccess && <section className="citizen-panel admin-activity-panel"><div className="citizen-panel-head"><h2><Clock3 size={18} aria-hidden="true"/> Recent access activity</h2><div className="admin-activity-actions"><button type="button" className="citizen-secondary" onClick={() => setAccessActivityRevision(value => value + 1)} disabled={accessActivityLoading} aria-label="Refresh recent access activity"><RefreshCw size={15} aria-hidden="true"/>Refresh</button><NavLink to={ADMIN_MODULE_PATHS.access}>View access management<ArrowRight size={14}/></NavLink></div></div>{accessActivityLoading ? <p role="status" className="admin-activity-state"><span className="page-loader-spinner" aria-hidden="true"/>Loading recent activity…</p> : accessActivityError ? <div className="admin-activity-state" role="alert"><span>{accessActivityError}</span><button type="button" onClick={() => setAccessActivityRevision(value => value + 1)}>Try again</button></div> : accessActivity.length ? <ol className="admin-activity-list">{accessActivity.slice(0, 5).map(item => <li key={item.id}><span className="admin-activity-icon"><ShieldCheck size={16} aria-hidden="true"/></span><div><strong>{accessActivityLabel(item.action)}</strong><p>{item.actor_label || 'System'} <span>·</span> {item.target_label || item.target_type || 'Access setting'}</p></div><time dateTime={item.created_at}>{accessActivityDate(item.created_at)}</time></li>)}</ol> : <p className="admin-activity-state">No access changes have been recorded yet.</p>}</section>}
-            </div>
-          </div>
+          <Suspense fallback={<p role="status">Loading your dashboard…</p>}>
+            <AdminHome user={user} readOnly={readOnlyTester} onNotice={setNotice}
+              tools={adminTools.map(tool => ({ module: tool.module, label: tool.label, path: ADMIN_MODULE_PATHS[tool.module], Icon: navigationIcons[tool.module] || FileText })).filter(tool => tool.module !== 'dashboard')}
+              canAddContent={!readOnlyTester && hasModulePermission(resolveModule('admin', 'editor'), user)} onAddContent={() => addContent()}
+              onEditArticle={async item => openEditor(await api(`/api/admin/news/${encodeURIComponent(item.slug || item.id)}`, token, { force: true }))}
+              onOpenNews={status => { setNewsPage(1); setNewsFilters({ status }); }}/>
+          </Suspense>
         )}
         {tab === "news" && (
           <>
