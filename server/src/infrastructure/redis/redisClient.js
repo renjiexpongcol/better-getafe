@@ -1,3 +1,4 @@
+import { logger } from '../../services/logger.js';
 import '../../config/bootstrap.js';
 import { dependencyReason } from '../../services/startupDiagnostics.js';
 import { createClient } from 'redis';
@@ -72,7 +73,7 @@ redis.on('error', error => {
 });
 redis.on('ready', () => {
   if (outageStartedAt) {
-    console.info(JSON.stringify({ event: 'redis_recovered', pid: process.pid, retry_count: reconnectAttempt, outage_ms: Date.now() - outageStartedAt }));
+    logger.notice('redis_recovered', { pid: process.pid, retry_count: reconnectAttempt, outage_ms: Date.now() - outageStartedAt });
     outageStartedAt = 0;
     reconnectAttempt = 0;
     scheduledRetryMs = 0;
@@ -80,7 +81,7 @@ redis.on('ready', () => {
     lastErrorAt = 0;
   } else if (!initialReadyLogged) {
     initialReadyLogged = true;
-    console.info(JSON.stringify({ event: 'redis_ready', pid: process.pid }));
+    logger.debug('redis_ready', { pid: process.pid });
   }
 });
 
@@ -98,7 +99,7 @@ export async function connectRedis() {
   if (redis.isReady) return true;
   if (redis.isOpen && !connectionPromise) return false;
   if (!connectionPromise) {
-    console.info(JSON.stringify({ event: 'redis_connecting', pid: process.pid, host: redisEndpoint?.hostname || null, port: redisEndpoint ? Number(redisEndpoint.port || (redisEndpoint.protocol === 'rediss:' ? 6380 : 6379)) : null, source: managed.source }));
+    logger.debug('redis_connecting', { pid: process.pid, host: redisEndpoint?.hostname || null, port: redisEndpoint ? Number(redisEndpoint.port || (redisEndpoint.protocol === 'rediss:' ? 6380 : 6379)) : null, source: managed.source });
     connectionPromise = redis.connect()
       .then(() => pingRedis())
       .catch(() => false)

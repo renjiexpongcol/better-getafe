@@ -80,7 +80,7 @@ export class VercelFlagsProvider {
       const incomplete = missing.join(', ');
       if (incomplete && incomplete !== this.incomplete) console.warn(JSON.stringify({ event: 'vercel_flags_missing', flags: missing }));
       this.incomplete = incomplete;
-      if (this.failing) console.info(JSON.stringify({ event: 'vercel_flags_recovered' }));
+      if (this.failing) logger.notice('vercel_flags_recovered', {});
       this.failing = false;
     } catch (error) {
       this.closeDiagnostics();
@@ -88,4 +88,5 @@ export class VercelFlagsProvider {
       this.failing = true;
     }
   }
-}
+}import { logger } from '../services/logger.js';
+

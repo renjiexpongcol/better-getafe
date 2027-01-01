@@ -7,10 +7,11 @@ import { checkInstalledDependencies, reportStartupDependencyError } from './scri
 // and local env loading are rooted at the repository directory.
 process.chdir(path.dirname(fileURLToPath(import.meta.url)));
 
-let ensureSupabaseConfigured, checkBetterGetafeSchema, selectedCmsUrl, getConfigPool, closeConfigStore;
+let ensureSupabaseConfigured, checkBetterGetafeSchema, selectedCmsUrl, getConfigPool, closeConfigStore, logger;
 try {
   checkInstalledDependencies();
   ({ ensureSupabaseConfigured, checkBetterGetafeSchema, selectedCmsUrl } = await import('./server/src/config/supabaseSetup.js'));
+  ({ logger } = await import('./server/src/services/logger.js'));
   ({ getConfigPool, closeConfigStore } = await import('./server/src/config/DatabaseSettingsProvider.js'));
 } catch (error) {
   reportStartupDependencyError(error);
@@ -33,7 +34,7 @@ try {
         await checkBetterGetafeSchema(url, { allowOptionalMigrations: true, ...(selectedCmsUrl(process.env) === url ? { pool: await getConfigPool() } : {}) });
       } });
       if (setup.cancelled) process.exit(0);
-      console.info(JSON.stringify({ event: 'supabase_ready', pid: process.pid, startup_attempt_id: process.env.PORTAL_STARTUP_ATTEMPT_ID || null }));
+      logger.debug('supabase_ready', { pid: process.pid, startup_attempt_id: process.env.PORTAL_STARTUP_ATTEMPT_ID || null });
       break;
     } catch (error) {
       if (!error.retryable || attempt >= 3) throw error;

@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { safeUser } from './authPayload.js';
 import { permissionCatalog, qaPermissionsFor } from './authorizationService.js'
 
@@ -13,7 +14,7 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
         const hasSessionCookie = Object.hasOwn(cookies, SESSION_COOKIE);
         if (!hasSessionCookie && req.headers.authorization === undefined) return res.json({ user: null });
         if (hasSessionCookie) {
-          console.info(JSON.stringify({ event: 'session_expired', request_id: req.requestId || null, reason: 'invalid_or_expired_session' }));
+          logger.info('session_expired', { request_id: req.requestId || null, reason: 'invalid_or_expired_session' });
           clearSessionCookie(res);
         }
         return res.status(401).json({ user: null, error: 'Authentication required.' });
@@ -41,7 +42,7 @@ export function createSessionEndpoint({ authenticated, readCookies, SESSION_COOK
       stage = 'load_account_access';
       const authorization = session.kind === 'cms' ? await effectiveAccessFor(user) : null;
       stage = 'build_session_response';
-      console.info(JSON.stringify({ event: 'session_validated', request_id: req.requestId || null, session_kind: session.kind }));
+      logger.trace('session_validated', { request_id: req.requestId || null, session_kind: session.kind });
       if (session.idleExpiresAt) res.setHeader('X-Session-Expires-At', String(session.idleExpiresAt));
       res.json({
         user: {

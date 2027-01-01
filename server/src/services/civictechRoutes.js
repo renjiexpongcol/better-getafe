@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import { noteCause } from './diagnostics.js';
 import crypto from 'node:crypto';
@@ -159,7 +160,7 @@ export function registerCivicTechRoutes(app) {
     } catch {
       console.warn(JSON.stringify({ event: 'civictech_discord_delivery_deferred', reference: saved.reference_number, reason: 'delivery_error' }));
     }
-    console.info(JSON.stringify({ event: 'civictech_submission_saved', reference: saved.reference_number, notification }));
+    logger.info('civictech_submission_saved', { reference: saved.reference_number, notification });
     return res.status(201).json({ message: 'Your idea was received and is awaiting community moderation.', referenceNumber: saved.reference_number, notificationStatus: notification });
   });
 }

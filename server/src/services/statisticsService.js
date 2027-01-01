@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import crypto from 'node:crypto';
 
 const BASE_URL = process.env.STATISTICS_API_URL || 'https://statistics.bettergov.ph/api/v1';
@@ -72,7 +73,7 @@ async function upstream(endpoint, { method = 'GET', query, body, ttl = cacheFor(
       }
       const raw = Buffer.concat(chunks, bytes).toString('utf8').replace(/^\uFEFF/, '');
       let data; try { data = raw ? JSON.parse(raw) : {}; } catch { throw new StatisticsError('The public statistics service returned an invalid response.', 502, 'MALFORMED_RESPONSE'); }
-      console.info(JSON.stringify({ event: 'statistics.upstream', endpoint, status: response.status, durationMs: Date.now() - started, cache: 'MISS' }));
+      logger.debug('statistics.upstream', { endpoint, status: response.status, durationMs: Date.now() - started, cache: 'MISS' });
       if (!response.ok) {
         const upstreamError = data?.error;
         const message = data?.message || data?.detail || (typeof upstreamError === 'string' ? upstreamError : upstreamError?.message) || '';

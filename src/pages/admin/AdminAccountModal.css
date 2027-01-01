@@ -1,0 +1,47 @@
+.modal-theme dialog.modal-layer > .modal-frame.admin-account-modal { width: min(560px, 100%); }
+.admin-account-modal .modal-frame-header { padding-block: 18px; }
+.admin-account-modal .modal-frame-header h2 { margin: 0 44px 0 0; color: var(--color-text); font-size: 20px; line-height: 1.4; }
+/* No space is held for a scrollbar, so both sides stay even. */
+.admin-account-modal .modal-frame-body { display: grid; align-content: start; gap: 24px; padding-top: 24px; scrollbar-gutter: auto; scrollbar-width: thin; }
+.admin-account-modal .modal-frame-body > section { min-width: 0; }
+.admin-account-identity { display: flex; align-items: center; gap: 20px; }
+.admin-account-avatar { position: relative; flex: none; }
+.admin-account-photo { display: grid; place-items: center; width: 92px; height: 92px; overflow: hidden; border-radius: 50%; background: #e6f0fa; box-shadow: 0 0 0 1px var(--color-border); color: var(--color-brand-primary); font-size: 28px; font-weight: 700; }
+.admin-account-photo img { width: 100%; height: 100%; object-fit: cover; }
+.modal-theme dialog.modal-layer .admin-account-avatar > .admin-account-photo-button { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; box-sizing: border-box; width: 34px; height: 34px; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--color-surface); border-radius: 50%; background: var(--color-brand-primary); color: #fff; box-shadow: none; cursor: pointer; }
+/* The circle stays small, but the area that can be pressed is 44px. */
+.admin-account-photo-button::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+.admin-account-photo-button:hover { filter: brightness(1.15); }
+.admin-account-photo-button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.admin-account-photo-button[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  .admin-account-photo-button[aria-busy="true"] svg { animation: admin-account-spin 1s linear infinite; }
+}
+@keyframes admin-account-spin { to { transform: rotate(1turn); } }
+.admin-account-name { display: grid; justify-items: start; min-width: 0; }
+.admin-account-name strong { color: var(--color-text); font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.admin-account-name > span { color: var(--color-text-secondary); font-size: 14px; line-height: 1.5; }
+.admin-account-name p { margin: 8px 0 0; color: var(--color-danger); font-size: 14px; }
+.admin-account-modal h3 { margin: 0; color: var(--color-text); font-size: 15px; }
+.admin-account-modal h4 { margin: 0; color: var(--color-text); font-size: 15px; }
+.admin-account-card { margin: 10px 0 0; border: 1px solid var(--color-border); border-radius: 10px; }
+.admin-account-card > * { padding: 14px 16px; }
+.admin-account-card > * + * { border-top: 1px solid var(--color-border); }
+.admin-account-details { display: grid; gap: 4px; margin: 10px 0 0; }
+.admin-account-details > div { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 14px; line-height: 1.5; }
+.admin-account-details dt { margin: 0; color: var(--color-text-secondary); }
+.admin-account-details dd { min-width: 0; margin: 0; color: var(--color-text); font-weight: 600; overflow-wrap: anywhere; }
+.admin-account-item { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; }
+.admin-account-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: #e6f0fa; color: var(--color-brand-primary); }
+.admin-account-security p { margin: 2px 0 0; color: var(--color-text-secondary); font-size: 14px; line-height: 1.5; }
+.admin-account-security .authenticator-settings-row { flex-direction: row; align-items: center; }
+.admin-account-security .authenticator-settings-row > .ui-button { min-width: 84px; }
+.admin-account-security .authenticator-settings-title { margin-bottom: 2px; }
+.admin-account-security .ui-badge { padding: 2px 9px; border-color: transparent; border-radius: 999px; }
+@media (max-width: 520px) {
+  .admin-account-identity { gap: 16px; }
+  .admin-account-photo { width: 76px; height: 76px; font-size: 24px; }
+  /* Forms need the full width, so the icons give up their column. */
+  .admin-account-item { grid-template-columns: minmax(0, 1fr); }
+  .admin-account-icon { display: none; }
+}

@@ -4,9 +4,18 @@ const TRANSIENT_CODES = new Set([
   '08006', '57P01', '57P02', '57P03', '53300', 'STORAGE_UNAVAILABLE', 'DEPENDENCY_UNAVAILABLE',
 ]);
 
+// The Supabase session pooler is healthy but every session is taken. It sends
+// this with the generic XX000 code, so only the message identifies it.
+export function isSessionCapacityError(error) {
+  if (!error) return false;
+  return error.code === 'EMAXCONNSESSION'
+    || /max clients reached in session mode/i.test(String(error.message || ''))
+    || isSessionCapacityError(error.cause);
+}
+
 export function isDependencyFailure(error) {
   if (!error) return false;
-  return TRANSIENT_CODES.has(error.code) ||
+  return isSessionCapacityError(error) || TRANSIENT_CODES.has(error.code) ||
     ['TimeoutError', 'RequestTimeout', 'NetworkingError', 'SocketClosedUnexpectedlyError', 'ClientOfflineError'].includes(error.name) ||
     /connection (?:terminated|closed|ended)|timeout exceeded when trying to connect/i.test(error.message || '') ||
     [408, 429, 500, 502, 503, 504].includes(Number(error.$metadata?.httpStatusCode || error.statusCode)) ||

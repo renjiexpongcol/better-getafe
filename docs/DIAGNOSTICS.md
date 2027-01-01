@@ -1,5 +1,30 @@
 # Diagnostics
 
+## Everyday logs
+
+`LOG_LEVEL` decides how much the server writes. All of it goes through
+`server/src/services/logger.js`, which also removes passwords, tokens, cookies,
+email addresses and phone numbers.
+
+| Level | What it adds |
+|---|---|
+| `warn` (production default) | Errors, warnings, refused requests, and security or recovery events |
+| `info` (development default) | Startup, restarts and other lifecycle events |
+| `debug` | Each startup step, successful changes through the API, session renewals, Vite updates |
+| `trace` | Successful API reads and session checks |
+
+Errors and warnings cannot be switched off: `LOG_LEVEL=error` behaves as `warn`.
+To see more for one run in PowerShell: `$env:LOG_LEVEL='debug'; npm run dev`.
+To keep it, set `LOG_LEVEL` in `.env.development.local`.
+
+In new code, use `logger.info('event_name', { fields })`. Use `logger.notice`
+only for a security or recovery event that production must always record. A
+background worker that polls should report through `createWorkerStatusLog`.
+
+The flags below are separate and add detail while you investigate a problem.
+
+## Diagnostic flags
+
 Two Vercel Feature Flags turn on detailed logging. Both are off by default and
 independent of each other.
 

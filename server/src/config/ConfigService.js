@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { definitions, isSettingVisible, omitInactiveSettings, validate } from './defaults.js';
 import { environmentValue } from './EnvironmentProvider.js';
-import { isDependencyFailure } from '../services/dependencyFailures.js';
+import { isDependencyFailure, isSessionCapacityError } from '../services/dependencyFailures.js';
 import { dependencyReason } from '../services/startupDiagnostics.js';
 import { selectedStorageProvider } from '../services/storageSelection.js';
 import { vercelFlags } from './VercelFlagsProvider.js';
@@ -10,6 +10,9 @@ import { vercelFlags } from './VercelFlagsProvider.js';
 // site in maintenance, and the admin portal cannot change or reset it.
 export const vercelFlagKeys = new Set(Object.keys(vercelFlags));
 const protectedInfrastructure = key => key === 'general.url' || /^storage\.(?:provider|configuredProvider|azureAccount|azureContainer|azureAuthentication|azureConnectionString)$/.test(key) || /^google\./.test(key);
+const REFRESH_MS = 30000;
+const RETRY_MS = 5000;
+const BUSY_DATABASE_GRACE_MS = 120000;
 export class ConfigService {
   constructor({ provider, secrets, flags = null, env = process.env, prepare = async () => ({ activate() {}, discard() {} }) }) {
     this.provider = provider; this.secrets = secrets; this.flags = flags; this.env = env; this.prepare = prepare;
@@ -112,9 +115,9 @@ export class ConfigService {
   }
   serial(work) { const task = this.pending.then(work); this.pending = task.catch(() => {}); return task; }
   async load(force = false) {
-    if (!force && Date.now() - this.attemptedAt < 30000) return;
+    if (!force && Date.now() - this.attemptedAt < REFRESH_MS) return;
     return this.serial(async () => {
-      if (!force && Date.now() - this.attemptedAt < 30000) return;
+      if (!force && Date.now() - this.attemptedAt < REFRESH_MS) return;
       this.attemptedAt = Date.now();
       try {
         let stored, unavailable = false;
@@ -131,10 +134,19 @@ export class ConfigService {
         catch (error) { await resources.discard(); throw error; }
         resources.activate();
         this.values = snapshot.values; this.sources = snapshot.sources; this.stored = stored; this.available = !unavailable; this.loadedAt = Date.now();
-        if (!unavailable) this.failureReason = undefined;
-      } catch (error) { this.available = false; this.failureReason = dependencyReason(error); error.subsystem ||= 'RUNTIME_CONFIG'; throw error; }
+        if (unavailable) this.retrySoon(); else this.failureReason = undefined;
+      } catch (error) {
+        this.retrySoon();
+        // A full connection pool says nothing about the settings already in use.
+        if (this.available && isSessionCapacityError(error) && Date.now() - this.loadedAt < BUSY_DATABASE_GRACE_MS) {
+          console.warn(JSON.stringify({ event: 'settings_refresh_delayed', reason: dependencyReason(error) }));
+          return;
+        }
+        this.available = false; this.failureReason = dependencyReason(error); error.subsystem ||= 'RUNTIME_CONFIG'; throw error;
+      }
     });
   }
+  retrySoon() { this.attemptedAt = Date.now() - REFRESH_MS + RETRY_MS; }
   snapshot() {
     const values = {}, metadata = {};
     for (const [key, d] of Object.entries(definitions)) {

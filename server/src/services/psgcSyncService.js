@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js'
 import { createHash } from 'node:crypto'
 import { getCmsPool } from './database.js'
@@ -100,7 +101,7 @@ export async function syncGetafePsgc({ force = false, budgetMs = 35000 } = {}) {
       }
       const downloaded = await adapter.download({ url: discovered.url, version, timeoutMs: Math.max(1000, Math.min(18000, timeRemaining())) })
       const records = downloaded.records.sort((a, b) => a.areaName.localeCompare(b.areaName, 'en'))
-      console.info(`[PSGC] Official workbook validated for ${version}; records=${records.length}; checksum=${downloaded.checksum.slice(0, 16)}.`)
+      logger.info(`[PSGC] Official workbook validated for ${version}; records=${records.length}; checksum=${downloaded.checksum.slice(0, 16)}.`)
 
       const connection = await pool.getConnection()
       try {

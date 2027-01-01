@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { buildDatabase, activateDatabase, discardDatabase } from './database.js';
 import { buildStorage, activateStorage, storageHealth } from './storage.js';
 import { buildEmail, activateEmail } from './email.js';
@@ -27,7 +28,7 @@ export async function prepareRuntime(values, previous, context = {}) {
     // update. Reconnect only during startup or when that category changed.
     if (context.initializing || databaseKeys.some(key => values[`${category}.${key}`] !== previous[`${category}.${key}`])) {
       operations.push(async () => {
-        if (context.initializing && category === 'portalDatabase') console.info('[STARTUP 5/8] Initializing user database');
+        if (context.initializing && category === 'portalDatabase') logger.debug('startup_stage', { stage: 'user_database' });
         const start = Date.now();
         let resource;
         try { resource = await buildDatabase(values, category, context.actor, { allowUnavailable: context.initializing }); }
@@ -46,7 +47,7 @@ export async function prepareRuntime(values, previous, context = {}) {
   if (!initialized || activeStorageChanged || ((storageHealth().status !== 'healthy') && Date.now()-lastStorageAttemptAt>60000)) {
     operations.push(async () => {
       lastStorageAttemptAt=Date.now();
-      if (context.initializing) console.info('[STARTUP 6/8] Initializing media storage');
+      if (context.initializing) logger.debug('startup_stage', { stage: 'media_storage' });
       const start = Date.now();
       const requestedProvider = storageValues['storage.provider'] || 'unknown';
       const providerLabel = requestedProvider;
@@ -56,8 +57,7 @@ export async function prepareRuntime(values, previous, context = {}) {
           : storageValues['storage.azureConnectionString']
             ? (config.sources?.['storage.azureConnectionString'] === 'environment' ? 'environment' : 'saved-setting')
             : 'missing';
-      console.info(JSON.stringify({ event: 'storage_provider_selected', provider: providerLabel, provider_source: config.sources?.['storage.provider'] || 'runtime', authentication: azureAuthentication, credential_source: credentialSource,  }));
-      console.info(`[Storage] Selected provider: ${providerLabel}; verifying connection`);
+      logger.debug('storage_provider_selected', { provider: providerLabel, provider_source: config.sources?.['storage.provider'] || 'runtime', authentication: azureAuthentication, key_source: credentialSource });
       let storage;
       try { storage = await buildStorage(storageValues, { allowUnavailable: !context.actor, startupCheck: true }); }
       catch (error) {
@@ -65,7 +65,6 @@ export async function prepareRuntime(values, previous, context = {}) {
         console.error(`[STARTUP][MEDIA_STORAGE] FAILED Provider: ${providerLabel} Required: false Reason: ${dependencyReason(error)}`);
         storage = { provider: 'degraded', configuredProvider: requestedProvider, client: null, degraded: true, failureReason: dependencyReason(error) };
       }
-      console.info(`[Storage] ${providerLabel}: ${storage.degraded ? 'degraded' : 'connection verified'}`);
       return { activate: () => { activateStorage(storage); systemStatus.storage = { status: storage.degraded ? 'degraded' : 'connected', reason: storage.failureReason, provider: providerLabel, configuredProvider: requestedProvider, checkedAt: new Date().toISOString(), latencyMs: Date.now() - start }; }, discard: async () => storage.client?.destroy?.() };
     });
   }

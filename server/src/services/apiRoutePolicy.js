@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { noteCause } from './diagnostics.js';
 import { endpointPolicies } from './apiEndpointPolicies.js';
 import { validateApiInput } from './apiInputValidation.js';
@@ -149,7 +150,6 @@ export function createApiSecurityMiddleware({ authenticate, authenticateReadOnly
       if (!shouldAudit && res.statusCode < 400) return;
       const session = req.apiSession || req.qaReadOnlySession || (req.authProofFailure ? null : authenticate(req));
       const event = {
-        event: 'api_security_decision',
         request_id: req.requestId || null,
         route: policy.id,
         method: req.method,
@@ -160,8 +160,8 @@ export function createApiSecurityMiddleware({ authenticate, authenticateReadOnly
         user_kind: session?.kind || null,
         ...(isQaTester ? { qa_tester: true, read_only_module: policy.qaModule || null } : {}),
       };
-      const writer = res.statusCode >= 400 ? console.warn : console.info;
-      writer(JSON.stringify(event));
+      // Refusals and failures are always written. Routine successes are detail.
+      logger[res.statusCode >= 400 ? 'warn' : mutatingMethods.includes(req.method) ? 'debug' : 'trace']('api_security_decision', event);
       if (isQaTester && auditReadOnlyRequest && (res.statusCode >= 400 || MUTATING_METHODS.has(req.method) && !policy.qaReadOnly || pathname === '/api/auth/logout')) {
         const action = pathname === '/api/auth/logout' ? 'QA_TESTER_SESSION_TERMINATED'
           : res.statusCode === 403 && MUTATING_METHODS.has(req.method) && !policy.qaReadOnly ? 'QA_TESTER_WRITE_BLOCKED'
@@ -196,7 +196,7 @@ export function createApiSecurityMiddleware({ authenticate, authenticateReadOnly
       const session = authenticate(req);
       req.apiSession = session;
       if (!session) {
-        if (policy.path === '/api/auth/renew') console.info(JSON.stringify({ event: 'session_renewal_failed', request_id: req.requestId || null, reason: 'invalid_or_expired_session' }));
+        if (policy.path === '/api/auth/renew') logger.info('session_renewal_failed', { request_id: req.requestId || null, reason: 'invalid_or_expired_session' });
         return privateError(res, 401, 'Authentication required.');
       }
       try {

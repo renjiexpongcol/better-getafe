@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { articlePath } from '../../../src/seo/siteMetadata.js';
@@ -22,7 +23,7 @@ const KICK_INTERVAL_MS = 5 * 60_000;
 const LOG_UNAVAILABLE = new Set(['42P01', '42501']);
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const logEvent = (event, details) => console.info(JSON.stringify({ event, ...details }));
+const logEvent = (event, details) => logger[details.success ? 'info' : 'warn'](event, details);
 
 // Content is compared, so saving a page without changing it announces nothing.
 export function changedPages(before, after) {

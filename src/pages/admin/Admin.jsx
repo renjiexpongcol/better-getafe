@@ -27,13 +27,13 @@ const AdminAccessManagement = lazy(() => import('../../components/AdminAccessMan
 const AdminLiveStreaming = lazy(() => import('../../components/AdminLiveStreaming'));
 const AdminDeveloperFeedback = lazy(() => import('../../components/AdminDeveloperFeedback'));
 import PasswordChangeModal from "../../components/PasswordChangeModal";
-import AuthenticatorSettings from "../../components/AuthenticatorSettings";
+import AdminAccountModal from "./AdminAccountModal";
 import AdminSectionTabs from "../../components/AdminSectionTabs";
 import DatabaseUpdateNotice from "../../components/DatabaseUpdateNotice";
 import "../../citizen.css";
 import ArticleMediaField from "../../components/ArticleMediaField.jsx";
 import "./AdminDashboard.css";
-import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, Camera, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen, CalendarDays, Radio } from "lucide-react";
+import { LayoutDashboard, Newspaper, Tags, Images, Users, MapPin, Settings as SettingsIcon, ShieldCheck, LogOut, Menu, X, ChevronDown, ChevronRight, UserRound, ArrowRight, Plus, Search, FileText, MoreVertical, GripVertical, ExternalLink, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, ImageOff, Check, Copy, Download, Eye, RotateCcw, Info, AlertTriangle, ClipboardList, BarChart3, Clock3, RefreshCw, Sparkles, FolderOpen, CalendarDays, Radio } from "lucide-react";
 import { hasModulePermission, resolveModule } from "../../applicationModuleRegistry";
 import { getProtectedRouteState } from '../../routeConfig';
 import { roleLabels } from '../../components/roleLabels';
@@ -380,7 +380,6 @@ export default function Admin() {
   const mediaTriggerRef = useRef(null);
   const navigationRef = useRef(null), mainRef = useRef(null), navigationTriggerRef = useRef(null);
   const accountButtonRef = useRef(null);
-  const avatarInputRef = useRef(null);
   const changePasswordButtonRef = useRef(null);
   const mediaDeleteTriggerRef = useRef(null);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -1192,39 +1191,8 @@ export default function Admin() {
         <div className="cms-main citizen-content" id="admin-content">
         {can('settings.database.edit') && !(tab === 'settings' && routeState?.category === 'database') && <DatabaseUpdateNotice />}
         {activeSection && !activeSection.ownTabs && tab !== 'editor' && <AdminSectionTabs label={activeSection.label} tabs={activeSection.tabs} active={activeAdminModule} />}
-        {accountOpen && !readOnlyTester && <ModalDialog labelledBy="admin-account-title" describedBy="admin-account-description" returnFocusRef={accountButtonRef} themeClass="cms admin-portal" onClose={() => setAccountOpen(false)}><section className="profile-modal-card admin-account-modal"><section className="citizen-panel portal-form">
-          <header className="admin-account-header">
-            <div className="profile-photo"><SecureAdminAvatar src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} alt={`${user.name || 'Administrator'} profile`} onFailure={() => setAvatarBroken(true)} /></div>
-            <div className="admin-account-header-copy">
-              <h2 id="admin-account-title">Personal and contact information</h2>
-              <p id="admin-account-description">Your administrator account information.</p>
-              <button type="button" className="profile-photo-button" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy} aria-busy={avatarBusy}><Camera size={16}/><span>{avatarBusy ? 'Uploading…' : user.avatar_url && !avatarBroken ? 'Change photo' : 'Upload profile photo'}</span></button>
-              <input ref={avatarInputRef} className="admin-account-photo-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadAvatar} disabled={avatarBusy}/>
-              <small className="profile-photo-help">JPG, PNG or WebP · up to 5 MB</small>
-              {avatarError && <p className="portal-error" role="alert">{avatarError}</p>}
-            </div>
-            <button type="button" className="profile-form-close" aria-label="Close" onClick={() => setAccountOpen(false)} data-icon-button="ghost"><X size={19} aria-hidden="true"/></button>
-          </header>
-
-          <section className="admin-account-section" aria-labelledby="admin-account-information-title">
-            <h3 id="admin-account-information-title">Account information</h3>
-            <dl className="admin-account-grid">
-              <div><dt>Employee ID</dt><dd>{user.eid ? `EID ${user.eid}` : 'Not assigned'}</dd></div>
-              <div><dt>Full name</dt><dd>{user.name || 'Not available'}</dd></div>
-              <div><dt>Email address</dt><dd>{user.email || 'Not available'}<small>Used for sign-in and account notifications.</small></dd></div>
-              <div className="admin-account-grid-wide"><dt>Role</dt><dd>{roleLabels[user.role]}</dd></div>
-            </dl>
-          </section>
-
-          <section className="admin-account-section admin-account-security" aria-labelledby="admin-account-security-title">
-            <h3 id="admin-account-security-title">Security</h3>
-            <div className="admin-security-row">
-              <div><h4>Password</h4><p>Keep your administrator account secure by updating your password regularly.</p></div>
-              <button ref={changePasswordButtonRef} type="button" className="citizen-secondary" onClick={() => setPasswordOpen(true)}>Change password</button>
-            </div>
-            <div className="admin-authenticator"><h4>Authenticator</h4><AuthenticatorSettings /></div>
-          </section>
-        </section></section></ModalDialog>}
+        {accountOpen && !readOnlyTester && <AdminAccountModal user={user} returnFocusRef={accountButtonRef} passwordButtonRef={changePasswordButtonRef} onClose={() => setAccountOpen(false)} onChangePassword={() => setPasswordOpen(true)}
+          avatar={{ src: avatarBroken ? '' : user.avatar_url, initials: avatarInitials, busy: avatarBusy, error: avatarError, onUpload: uploadAvatar, onFailure: () => setAvatarBroken(true) }}/>}
         {passwordOpen && !readOnlyTester && <PasswordChangeModal onClose={() => setPasswordOpen(false)} returnFocusRef={changePasswordButtonRef} />}
         {['users', 'groups', 'permissions', 'policies', 'audit', 'access'].includes(tab) && <AdminAccessManagement currentUser={user} onOpen={key => navigate(ADMIN_MODULE_PATHS[key])} initialTab={tab === 'access' ? (user.permissions?.includes('users.view') ? 'users' : 'testers') : tab}/>}
         {tab === 'errors' && <AdminErrorLogs canManage={can('system.errors.manage')} />}

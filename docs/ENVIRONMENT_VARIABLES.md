@@ -4,6 +4,7 @@ Vercel injects infrastructure values directly; production does not load a .env f
 
 | Variable | Requirement and meaning |
 | --- | --- |
+| LOG_LEVEL | Optional. `warn`, `info`, `debug` or `trace`. Default `info` in development and `warn` in production. Warnings and errors are always written. See [DIAGNOSTICS.md](DIAGNOSTICS.md). |
 | APP_URL | Required exact HTTPS origin for Vercel; PUBLIC_SITE_URL is the retained alias. No trailing slash. |
 | AUTH_SESSION_SECRET | Required stable signing key, at least 32 random characters; CMS_SESSION_SECRET and SESSION_SECRET are retained aliases. |
 | SETTINGS_ENCRYPTION_KEY | Required existing 32-byte base64 key for encrypted settings. A new random value cannot decrypt saved configuration. |

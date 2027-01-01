@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { config } from '../config/index.js';
 import { contactAcknowledgementTemplate } from '../email/templates/contactAcknowledgement.js';
 import { accountSender, replyAddressFor, senderFor, supportReplyAddress } from './emailSenders.js';
@@ -36,7 +37,7 @@ export function retryEmailVerification() {
   verifying = candidate.verify().then(() => {
     candidate.degraded = false;
     verificationFailures = 0;
-    console.info(JSON.stringify({ event: 'smtp_recovered', pid: process.pid }));
+    logger.notice('smtp_recovered', { pid: process.pid });
   })
     .catch(error => {
       candidate.failureReason = dependencyReason(error);

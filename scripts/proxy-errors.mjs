@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { stripVTControlCharacters } from 'node:util'
+import { logEnabled } from '../server/src/services/logger.js'
 
 const expectedCodes = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'])
 const handled = new WeakSet()
@@ -6,8 +8,14 @@ const lastLog = new Map()
 
 export const isHandledProxyError = error => error && handled.has(error)
 
+// Vite repeats these for every saved file. LOG_LEVEL=debug shows them again.
+const routineViteMessage = /\b(?:hmr update|hmr invalidate|page reload|(?:new )?dependencies optimized|optimized dependencies changed|re-optimizing dependencies)\b/i
+
 export function proxyLogger(logger) {
-  const report = logger.error.bind(logger)
+  const report = logger.error.bind(logger), inform = logger.info.bind(logger)
+  logger.info = (message, options) => {
+    if (!routineViteMessage.test(stripVTControlCharacters(String(message))) || logEnabled('debug')) inform(message, options)
+  }
   logger.error = (message, options) => {
     if (!isHandledProxyError(options?.error)) report(message, options)
   }

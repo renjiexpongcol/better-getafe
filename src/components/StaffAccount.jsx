@@ -15,7 +15,7 @@ export default function StaffSecurity() {
   }
   return <div className="staff-account-grid"><PageHeader title="Account security" description="Manage your password, authenticator, and active sessions."/><Feedback notice={notice}/>
     <section className="staff-panel"><h2>Password</h2><Button ref={passwordButton} variant="outline" onClick={()=>setPasswordOpen(true)}>Change password</Button></section>
-    <section className="staff-panel"><h2>Authenticator verification</h2><AuthenticatorSettings onChange={sessions.refresh}/></section>
+    <section className="staff-panel"><AuthenticatorSettings heading={<h2>Authenticator app</h2>} onChange={sessions.refresh}/></section>
     <section className="staff-panel"><h2>Active sessions</h2><Feedback loading={sessions.loading} error={sessions.error}/><Button variant="outline" onClick={sessions.refresh} disabled={sessions.loading}>Refresh sessions</Button><ul className="staff-history">{sessions.data?.sessions?.map(session=><li key={session.id}><div><strong>{session.current?'This session':'Other signed-in session'}</strong><p>Session {session.id.slice(0,8)}</p>{!session.current&&<Button variant="outline" busy={busy} onClick={()=>action(async()=>{await esApi(`/auth/sessions/${encodeURIComponent(session.id)}`,'DELETE',{});await sessions.refresh();setNotice('Session signed out.')})}>Sign out session</Button>}</div></li>)}</ul></section>
     <section className="staff-panel"><h2>Remembered browsers</h2>
       {sessions.data?.rememberedBrowsers?.length ? <ul className="staff-history">

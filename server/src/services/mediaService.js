@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import { sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { getCmsPool } from './database.js';
@@ -282,7 +283,7 @@ export async function cleanupExpiredPendingUploads({ limit = 100 } = {}) {
       }
       await deletePendingUpload(key);
       removed++;
-      console.info(JSON.stringify({ event: 'storage_orphan_cleanup', operation: 'delete_expired_upload', key, result: 'ok' }));
+      logger.info('storage_orphan_cleanup', { operation: 'delete_expired_upload', key, result: 'ok' });
     } catch (error) {
       failed++;
       console.error(JSON.stringify({ event: 'storage_orphan_cleanup', operation: 'delete_expired_upload', key, result: 'failed', errorCode: error.code || error.details?.errorCode || error.name || 'UnknownError', status: error.statusCode || null }));

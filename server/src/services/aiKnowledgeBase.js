@@ -1,3 +1,4 @@
+import { createWorkerStatusLog } from './logger.js';
 import { sqlIncrement, sqlNow, sqlText, tableRepository } from '../database/tableRepository.js';
 import crypto from 'node:crypto';
 import { openAiClient } from './openAiClient.js';
@@ -312,25 +313,13 @@ export async function processAiKnowledgeJobs(limit = 3) {
 let workerTimer;
 let workerRun;
 let workerReady = () => true;
-let lastWorkerFailureLog = { fingerprint: '', at: 0 };
+const logWorkerStatus = createWorkerStatusLog('ai_knowledge_worker');
 let workerStatus = { state: 'stopped', reason: null, updatedAt: new Date().toISOString(), lastRunAt: null };
-function setWorkerStatus(patch) {
-  const next = { ...workerStatus, ...patch, updatedAt: new Date().toISOString() };
-  if (next.state !== workerStatus.state || next.reason !== workerStatus.reason) {
-    console.info(JSON.stringify({ event: 'ai_knowledge_worker_status', pid: process.pid, state: next.state, reason: next.reason || null }));
-  }
-  workerStatus = next;
+function setWorkerStatus(patch, error) {
+  workerStatus = { ...workerStatus, ...patch, updatedAt: new Date().toISOString() };
+  logWorkerStatus({ state: workerStatus.state, reason: workerStatus.reason, detail: error ? dependencyReason(error) : null });
 }
 export function aiKnowledgeWorkerStatus() { return { ...workerStatus }; }
-function logWorkerUnavailable(error, code) {
-  const reason = dependencyReason(error);
-  const fingerprint = `${code}:${reason}`;
-  const now = Date.now();
-  if (fingerprint !== lastWorkerFailureLog.fingerprint || now - lastWorkerFailureLog.at >= 60_000) {
-    console.warn(JSON.stringify({ event: 'ai_knowledge_worker_unavailable', pid: process.pid, code, reason }));
-    lastWorkerFailureLog = { fingerprint, at: now };
-  }
-}
 function workerFailureCode(error) {
   const code = String(error?.code || '').toLowerCase();
   if (/^[a-z0-9_-]{1,48}$/.test(code)) return code;
@@ -344,8 +333,7 @@ async function runKnowledgeWorker() {
   try { readiness = await workerReady(); }
   catch (error) {
     const code = workerFailureCode(error);
-    setWorkerStatus({ state: 'degraded', reason: code });
-    logWorkerUnavailable(error, code);
+    setWorkerStatus({ state: 'degraded', reason: code }, error);
     return;
   }
   if (readiness === false || readiness?.ready === false) {
@@ -356,8 +344,7 @@ async function runKnowledgeWorker() {
   try { enabled = await isAiOperationEnabled('knowledge_base'); }
   catch (error) {
     const code = workerFailureCode(error);
-    setWorkerStatus({ state: 'degraded', reason: code });
-    logWorkerUnavailable(error, code);
+    setWorkerStatus({ state: 'degraded', reason: code }, error);
     return;
   }
   if (!enabled) {
@@ -369,8 +356,7 @@ async function runKnowledgeWorker() {
     setWorkerStatus({ state: 'ready', reason: null, lastRunAt: new Date().toISOString(), lastProcessedJobs: processed });
   }).catch(error => {
     const code = workerFailureCode(error);
-    setWorkerStatus({ state: 'degraded', reason: code, lastRunAt: new Date().toISOString() });
-    logWorkerUnavailable(error, code);
+    setWorkerStatus({ state: 'degraded', reason: code, lastRunAt: new Date().toISOString() }, error);
   }).finally(() => { workerRun = null; });
   return workerRun;
 }

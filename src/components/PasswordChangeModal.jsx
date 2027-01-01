@@ -1,11 +1,14 @@
 import { securityFetch as fetch } from '../services/securityFetch.js'
 import { useEffect, useRef, useState } from "react";
-import { Check, Eye, EyeOff } from "lucide-react";
+import { Check, Circle, CircleCheck, Eye, EyeOff } from "lucide-react";
+import { Button, FormActions } from "@getafe/ui";
 import { usePublicConfig } from "../context/PublicConfig";
 import { getPasswordPolicyChecks } from "../passwordPolicy";
 import ModalDialog from './ModalDialog'
+import ModalFrame from './ModalFrame'
+import './PasswordChangeModal.css'
 
-function PasswordField({ id, label, value, onChange, autoComplete, visible, onToggle, error, feedback, describedBy }) {
+function PasswordField({ id, label, value, onChange, autoComplete, visible, onToggle, error, feedback, describedBy, children }) {
   return (
     <div className="password-change-field">
       <label htmlFor={id}>{label}</label>
@@ -27,11 +30,12 @@ function PasswordField({ id, label, value, onChange, autoComplete, visible, onTo
           aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
           onClick={onToggle}
          data-icon-button="ghost">
-          {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+          {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </button>
       </span>
       {error && <p id={`${id}-error`} className="password-field-error" role="alert">{error}</p>}
       {feedback && <p className={`password-field-feedback ${feedback.tone || ""}`} role="status">{feedback.content}</p>}
+      {children}
     </div>
   );
 }
@@ -40,7 +44,6 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
   const publicConfig = usePublicConfig();
   const minimumLength = Math.max(12, Math.min(128, Number(publicConfig["authentication.passwordMinLength"] || 12)));
   const dialogRef = useRef(null);
-  const closeTimerRef = useRef(null);
   const busyRef = useRef(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -52,14 +55,10 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
   const [success, setSuccess] = useState(false);
   const checks = getPasswordPolicyChecks(newPassword, minimumLength);
   const passwordMeetsPolicy = checks.length && checks.mixed && checks.symbol && checks.common && checks.size;
-  const canSubmit = Boolean(currentPassword && passwordMeetsPolicy && confirmPassword && newPassword === confirmPassword);
   busyRef.current = busy;
 
   useEffect(() => {
     dialogRef.current?.querySelector('input')?.focus({ preventScroll: true });
-    return () => {
-      window.clearTimeout(closeTimerRef.current);
-    };
   }, []);
 
   const updateField = (field, value) => {
@@ -82,7 +81,9 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
     if (!confirmPassword) nextErrors.confirm = "Confirm your new password.";
     else if (newPassword !== confirmPassword) nextErrors.confirm = "Passwords do not match.";
     setFieldErrors(nextErrors);
-    return !Object.values(nextErrors).some(Boolean);
+    const firstInvalid = Object.keys(nextErrors).find((field) => nextErrors[field]);
+    if (firstInvalid) document.getElementById({ current: "current-password", new: "new-password", confirm: "confirm-new-password" }[firstInvalid])?.focus();
+    return !firstInvalid;
   };
 
   const submit = async (event) => {
@@ -123,7 +124,6 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      closeTimerRef.current = window.setTimeout(onClose, 900);
     } catch (cause) {
       setError(cause instanceof TypeError ? "Unable to change your password. Please check your connection and try again." : cause.message);
     } finally {
@@ -132,82 +132,92 @@ export default function PasswordChangeModal({ onClose, returnFocusRef, endpoint 
     }
   };
 
-  const content = (
-    <div ref={dialogRef} className="password-change-content">
-      <h2 id="password-change-title">Change password</h2>
-      <p id="password-change-description">Update the password for your account.</p>
-      <form onSubmit={submit} noValidate>
-        <PasswordField
-          id="current-password"
-          label="Current password"
-          value={currentPassword}
-          onChange={(value) => updateField("current", value)}
-          autoComplete="current-password"
-          visible={visible.current}
-          error={fieldErrors.current}
-          describedBy={fieldErrors.current ? "current-password-error" : undefined}
-          onToggle={() => setVisible((state) => ({ ...state, current: !state.current }))}
-        />
-        <PasswordField
-          id="new-password"
-          label="New password"
-          value={newPassword}
-          onChange={(value) => updateField("new", value)}
-          autoComplete="new-password"
-          visible={visible.new}
-          error={fieldErrors.new}
-          describedBy={`password-requirements-title${fieldErrors.new ? " new-password-error" : ""}`}
-          onToggle={() => setVisible((state) => ({ ...state, new: !state.new }))}
-        />
-        <PasswordField
-          id="confirm-new-password"
-          label="Confirm new password"
-          value={confirmPassword}
-          onChange={(value) => updateField("confirm", value)}
-          autoComplete="new-password"
-          visible={visible.confirm}
-          error={fieldErrors.confirm}
-          feedback={confirmPassword && !fieldErrors.confirm ? {
-            tone: confirmPassword === newPassword ? "match" : "mismatch",
-            content: confirmPassword === newPassword ? <><Check size={14} aria-hidden="true" /> Passwords match</> : "Passwords do not match.",
-          } : null}
-          describedBy={fieldErrors.confirm ? "confirm-new-password-error" : undefined}
-          onToggle={() => setVisible((state) => ({ ...state, confirm: !state.confirm }))}
-        />
-        <section className="password-requirements" aria-labelledby="password-requirements-title">
-          <h3 id="password-requirements-title">Password requirements</h3>
-          <div className="password-requirement-list" role="list" aria-live="polite">
-            {[
-              [checks.length, `${minimumLength}+ characters`],
-              [checks.upperLower, "Uppercase & lowercase"],
-              [checks.number, "At least one number"],
-              [checks.symbol, "Special character"],
-              [checks.common, "Not a common password"],
-              [checks.size, "Maximum 128 characters"],
-            ].map(([met, label]) => (
-              <div className={met ? "met" : ""} role="listitem" key={label}>
-                <span className="password-requirement-status" aria-hidden="true">
-                  {met ? <Check size={14} strokeWidth={2.5} /> : "○"}
-                </span>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-        {error && <p className="portal-error password-change-form-error" role="alert">{error}</p>}
-        {success && <p className="portal-success" role="status"><strong>Password changed</strong><span>Your password has been updated successfully.</span></p>}
-        <div className="password-change-actions">
-          <button type="button" className="citizen-secondary" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="citizen-primary" disabled={busy || success || !canSubmit}>
-            {busy ? "Changing password…" : "Change password"}
-          </button>
-        </div>
-      </form>
+  const requirements = [
+    [checks.length, `${minimumLength}+ characters`],
+    [checks.upperLower, "Upper and lowercase"],
+    [checks.number, "A number"],
+    [checks.symbol, "A symbol"],
+    [checks.common, "Not a common password"],
+    // The field stops at 128 characters, so this rule matters only when pasted text breaks it.
+    ...(newPassword && !checks.size ? [[false, "128 standard characters or fewer"]] : []),
+  ];
+  // Say "do not match" only once the text differs, not while it is being typed.
+  const confirmFeedback = !confirmPassword || fieldErrors.confirm ? null
+    : confirmPassword === newPassword ? { tone: "match", content: <><Check size={14} aria-hidden="true" /> Passwords match</> }
+      : newPassword.startsWith(confirmPassword) ? null
+        : { tone: "mismatch", content: "Passwords do not match." };
+  const header = success
+    ? <div className="password-change-success">
+      <CircleCheck size={40} aria-hidden="true" />
+      <h2 id="password-change-title">Password changed</h2>
+      <p role="status">Use your new password the next time you sign in.</p>
     </div>
-  )
+    : <h2 id="password-change-title">Change password</h2>;
+  const fields = (
+    <div ref={dialogRef} className="password-change-fields">
+      {error && <p className="portal-error" role="alert">{error}</p>}
+      <PasswordField
+        id="current-password"
+        label="Current password"
+        value={currentPassword}
+        onChange={(value) => updateField("current", value)}
+        autoComplete="current-password"
+        visible={visible.current}
+        error={fieldErrors.current}
+        describedBy={fieldErrors.current ? "current-password-error" : undefined}
+        onToggle={() => setVisible((state) => ({ ...state, current: !state.current }))}
+      />
+      <PasswordField
+        id="new-password"
+        label="New password"
+        value={newPassword}
+        onChange={(value) => updateField("new", value)}
+        autoComplete="new-password"
+        visible={visible.new}
+        error={fieldErrors.new}
+        describedBy={`password-requirements${fieldErrors.new ? " new-password-error" : ""}`}
+        onToggle={() => setVisible((state) => ({ ...state, new: !state.new }))}
+      >
+        <ul id="password-requirements" className="password-requirement-list" aria-label="Password requirements">
+          {requirements.map(([met, label]) => (
+            <li className={met ? "met" : ""} key={label}>
+              {met ? <Check size={14} strokeWidth={2.5} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
+              <span>{label}{met && <span className="sr-only"> (met)</span>}</span>
+            </li>
+          ))}
+        </ul>
+      </PasswordField>
+      <PasswordField
+        id="confirm-new-password"
+        label="Confirm new password"
+        value={confirmPassword}
+        onChange={(value) => updateField("confirm", value)}
+        autoComplete="new-password"
+        visible={visible.confirm}
+        error={fieldErrors.confirm}
+        feedback={confirmFeedback}
+        describedBy={fieldErrors.confirm ? "confirm-new-password-error" : undefined}
+        onToggle={() => setVisible((state) => ({ ...state, confirm: !state.confirm }))}
+      />
+    </div>
+  );
+  const actions = success
+    ? <FormActions primary={<Button key="done" autoFocus onClick={onClose}>Done</Button>} />
+    : <FormActions
+      secondary={<Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>}
+      primary={<Button key="submit" type="submit" busy={busy}>{busy ? "Changing…" : "Change password"}</Button>}
+    />;
 
-  if (embedded) return content
-  return <ModalDialog themeClass="cms" backdropClass="profile-modal-backdrop mfa-modal-backdrop password-change-backdrop" labelledBy="password-change-title" describedBy="password-change-description" busy={busy} onClose={onClose} returnFocusRef={returnFocusRef}>
-    <section className="profile-modal-card mfa-setup-modal password-change-modal">{content}</section>
+  if (embedded) return (
+    <form className="password-change-content" onSubmit={submit} noValidate>
+      {header}
+      {!success && fields}
+      {actions}
+    </form>
+  );
+  return <ModalDialog size="small" themeClass="cms" labelledBy="password-change-title" busy={busy} onClose={onClose} returnFocusRef={returnFocusRef}>
+    <ModalFrame as="form" className={`password-change-dialog${success ? " is-done" : ""}`} onSubmit={submit} noValidate header={header} footer={actions}>
+      {!success && fields}
+    </ModalFrame>
   </ModalDialog>
 }

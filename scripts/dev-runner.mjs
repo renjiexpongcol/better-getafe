@@ -17,6 +17,9 @@ try {
 }
 
 
+// The launcher starts before the server code loads, so it does not use its logger.
+const logDetail = fields => { if (/^(?:debug|trace)$/i.test(process.env.LOG_LEVEL || '')) console.info(JSON.stringify({ severity: 'debug', ...fields })); };
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const databaseOnly = process.argv.includes('--database-only');
 const setupOnly = databaseOnly || process.argv.includes('--setup-only');
@@ -131,7 +134,7 @@ function stop(code = 0) {
 
 function startWorker() {
   if (!ready || stopping || restarting || worker || workerFailures >= 3) return;
-  worker = launch('server/integration-worker.js', ['--after-api-ready']);
+  worker = launch('server/integration-worker.js', ['--after-api-ready'], { ...env, DB_CONNECTION_LIMIT: '2', CMS_DB_CONNECTION_LIMIT: '2' });
   const child = worker;
   child.once('error', error => {
     console.error('[Portal] Worker process error:', error.code);
@@ -149,6 +152,7 @@ function startWorker() {
       console.warn('[Portal] Integration worker paused. Check the worker diagnostic and restart after correcting the configuration.');
       return;
     }
+    console.warn(JSON.stringify({ event: 'integration_worker_restart_scheduled', exit_code: code, signal: signal || null, retry: workerFailures, retry_limit: 2, retry_ms: 5000 * workerFailures }));
     workerTimer = setTimeout(() => { workerTimer = undefined; startWorker(); }, 5000 * workerFailures);
   });
 }
@@ -160,7 +164,7 @@ function startBackend() {
   const attemptId = randomUUID();
   const attemptNumber = ++startupAttempt;
   let becameReady = false;
-  console.info(JSON.stringify({ event: 'backend_starting', pid: process.pid, startup_attempt_id: attemptId, attempt: attemptNumber }));
+  logDetail({ event: 'backend_starting', pid: process.pid, startup_attempt_id: attemptId, attempt: attemptNumber });
   backend = launch('server.js', [], { ...env, PORTAL_STARTUP_ATTEMPT_ID: attemptId });
   const child = backend;
   const deadline = setTimeout(() => {
@@ -179,7 +183,8 @@ function startBackend() {
       clearTimeout(stableTimer);
       stableTimer = setTimeout(() => { backendFailures = 0; stableTimer = undefined; }, 60000);
       stableTimer.unref?.();
-      console.info(JSON.stringify({ event: 'backend_ready', pid: child.pid || null, startup_attempt_id: attemptId, ready: true }));
+      logDetail({ event: 'backend_ready', pid: child.pid || null, startup_attempt_id: attemptId, ready: true });
+      console.info(`[Portal] Better Getafe is ready at http://localhost:${port}`);
     } else {
       console.warn(JSON.stringify({ event: 'backend_degraded', pid: child.pid || null, startup_attempt_id: attemptId, ready: false }));
     }
@@ -225,7 +230,7 @@ async function restart() {
   restarting = false;
   if (!stopping) {
     backendFailures = 0;
-    console.info(JSON.stringify({ event: 'backend_restart_for_source_change', pid: process.pid, source: pendingSourceChange || 'backend source' }));
+    console.info(`[Portal] Restarting after a change (${pendingSourceChange || 'backend source'})`);
     pendingSourceChange = '';
     for(const key of fileEnvironmentKeys)delete process.env[key];
     await loadLocalEnvironment();
@@ -275,6 +280,6 @@ if (!preview) {
   }
 }
 if (!stopping) {
-  console.info('[Portal] Starting Better Getafe on http://localhost:' + port + '.');
+  console.info(`[Portal] Starting Better Getafe on http://localhost:${port}`);
   startBackend();
 }

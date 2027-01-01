@@ -1,3 +1,4 @@
+import { logger } from '../services/logger.js';
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { DATABASE_MIGRATION_FREEZE_LOCK_ID } from '../services/postgres.js';
@@ -95,7 +96,7 @@ export async function migrateDatabase(client, { projectRef, expected, migrations
         await client.query(migration.sql);
         await client.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)', [migration.version,migration.checksum]);
         await client.query('COMMIT'); applied.push(migration.version);
-        console.info(`[Database] Applied ${migration.version}`);
+        logger.notice(`[Database] Applied ${migration.version}`);
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         await client.query("UPDATE getafe_database_operations SET state='failed',completed_at=CURRENT_TIMESTAMP,report=report||$2::jsonb WHERE id=$1",[operationId,JSON.stringify({failedMigration:migration.version,code:error.code,applied})]).catch(()=>{});

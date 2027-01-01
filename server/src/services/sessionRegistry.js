@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import crypto from 'node:crypto'
 
 export function sessionTtlSeconds(expiresAt, now = Date.now()) {
@@ -118,15 +119,22 @@ end
 return 1
 `
 
+// Routine renewals are detail. A replayed proof or an unreachable registry needs
+// attention, and a session that was ended stays on record.
+function sessionEventLevel(event, reason) {
+  if (event === 'session_proof_replay' || reason === 'registry_unavailable') return 'warn'
+  if (event === 'session_revoked') return 'notice'
+  return event === 'session_renewal_started' || event === 'session_renewal_committed' ? 'debug' : 'info'
+}
+
 export function createSessionRegistry({ redis, redisKeys, isRedisReady, config, readState, putState, stateKey, developmentSessions = new Map(), environment = process.env.NODE_ENV, now = Date.now }) {
   const usedProofs = new Map()
-  const logSessionEvent = (event, requestId, session, reason) => console.info(JSON.stringify({
-    event,
+  const logSessionEvent = (event, requestId, session, reason) => logger[sessionEventLevel(event, reason)](event, {
     request_id: requestId || null,
     session_kind: session?.kind || null,
     session_ref: session?.sid ? crypto.createHash('sha256').update(String(session.sid)).digest('hex').slice(0, 16) : null,
     ...(reason ? { reason } : {}),
-  }))
+  })
   const rememberDevelopmentSession = (sid, metadata) => {
     for (const [key, value] of developmentSessions) if (value.expiresAt <= now()) developmentSessions.delete(key)
     if (developmentSessions.size >= 1000 && !developmentSessions.has(sid)) developmentSessions.delete(developmentSessions.keys().next().value)

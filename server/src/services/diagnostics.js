@@ -3,6 +3,7 @@
 //   auth_diagnostics_enabled  -> sign-in, session, permission and provider outcomes
 // Each failed request becomes one line that says what failed, the underlying
 // cause and what to check. Every line is redacted before it is written.
+import { logger } from './logger.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import { authRequestEvent } from './authDiagnostics.js';
@@ -85,9 +86,9 @@ export function diagnosticEvent(event, fields = {}, { sink = console } = {}) {
 }
 
 // Normal logging when the flag is off; a full diagnostic record when it is on.
-export function authLog(enabled, event, fields = {}, severity = 'info', { sink = console } = {}) {
+export function authLog(enabled, event, fields = {}, severity = 'info', { sink = console, level = severity } = {}) {
   if (enabled()) return diagnosticEvent(event, { ...fields, severity }, { sink });
-  return sink.info(JSON.stringify({ event, ...fields }));
+  logger[level](event, fields);
 }
 
 // --- Finding the cause ------------------------------------------------------

@@ -1,3 +1,4 @@
+import { logger } from './src/services/logger.js';
 import { sqlNow, sqlText, tableRepository } from './src/database/tableRepository.js';
 import { createSessionEndpoint } from './src/services/sessionEndpoint.js';
 import { deployment } from './src/config/deployment.js';
@@ -627,7 +628,7 @@ const setSessionCookie = async (res, token, remember, recordLogin = false) => {
   await registerSession(payload, metadata, res.getHeader('X-Request-Id'));
   if (recordLogin && payload.kind === 'cms') await tableRepository(await getCmsPool(), 'users').update({ id: payload.id }, { last_login_at: sqlNow });
   writeSessionCookie(res, token, remember ? Math.max(1, Math.ceil((payload.exp - Date.now()) / 1000)) : undefined);
-  console.info(JSON.stringify({ event: 'session_created', request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind }));
+  logger.notice('session_created', { request_id: res.getHeader('X-Request-Id') || null, session_kind: payload.kind });
 };
 
 function writeSessionCookie(res, token, maxAge) {
@@ -1875,7 +1876,7 @@ app.post("/api/auth/logout", async (req, res) => {
           await redis.hDel(redisKeys.userSessionKeys(session.kind, session.id), session.sid);
         }
       }
-      authLog(authEnabled, 'session_revoked', { request_id: res.getHeader('X-Request-Id') || null, session_kind: session.kind, reason: 'explicit_logout' });
+      authLog(authEnabled, 'session_revoked', { request_id: res.getHeader('X-Request-Id') || null, session_kind: session.kind, reason: 'explicit_logout' }, 'info', { level: 'notice' });
     }
     catch (error) {
       noteCause(error);
@@ -1887,7 +1888,7 @@ app.post("/api/auth/logout", async (req, res) => {
   clearSessionCookie(res);
   res.append('Set-Cookie', trustedBrowserCookie(''));
   res.append('Set-Cookie', `google_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${req.secure ? '; Secure' : ''}`);
-  authLog(authEnabled, 'explicit_logout', { request_id: res.getHeader('X-Request-Id') || null, session_kind: cookieSession?.kind || null });
+  authLog(authEnabled, 'explicit_logout', { request_id: res.getHeader('X-Request-Id') || null, session_kind: cookieSession?.kind || null }, 'info', { level: 'debug' });
   res.status(200).json({ ok: true });
 });
 
@@ -1971,7 +1972,7 @@ app.delete('/api/auth/sessions/:sessionId', async (req, res) => {
     await redis.del(key);
     await redis.sRem(index, req.params.sessionId);
     await redis.hDel(redisKeys.userSessionKeys(context.session.kind, context.session.id), req.params.sessionId);
-    console.info(JSON.stringify({ event: 'session_revoked', request_id: req.requestId || null, session_kind: context.session.kind, reason: 'user_revoked_session' }));
+    logger.notice('session_revoked', { request_id: req.requestId || null, session_kind: context.session.kind, reason: 'user_revoked_session' });
     if (req.params.sessionId === context.session.sid) {
       clearSessionCookie(res);
       if (forgotten) res.append('Set-Cookie', trustedBrowserCookie(''));
@@ -2002,7 +2003,7 @@ app.delete('/api/auth/sessions', async (req, res) => {
       await redis.del(key);
       await redis.sRem(index, id);
       await redis.hDel(redisKeys.userSessionKeys(context.session.kind, context.session.id), id);
-      console.info(JSON.stringify({ event: 'session_revoked', request_id: req.requestId || null, session_kind: context.session.kind, reason: 'user_revoked_sessions' }));
+      logger.notice('session_revoked', { request_id: req.requestId || null, session_kind: context.session.kind, reason: 'user_revoked_sessions' });
     }
     if (!keepCurrent) {
       clearSessionCookie(res);
@@ -3084,12 +3085,8 @@ app.use((error, req, res, next) => {
 
 export async function startServer() {
   try {
-    console.log('[STARTUP 1/8] Process started');
     const isProd = process.env.NODE_ENV === 'production';
-    console.log(`[STARTUP 2/8] Environment: ${process.env.NODE_ENV || 'development'}`);
-
-    console.log(`[STARTUP 3/8] Validating ${isProd ? 'production' : 'development'} configuration`);
-    for (const key of ['CMS_SUPABASE_DATABASE_URL', 'MY_REDIS_REDIS_URL', 'REDIS_URL', 'CMS_MEDIA_PROVIDER', 'STORAGE_PROVIDER', 'AZURE_STORAGE_CONNECTION_STRING']) console.info(`[STARTUP][ENV] ${key}: ${process.env[key] ? 'configured' : 'unset'}`);
+    logger.debug('startup_environment', { environment: process.env.NODE_ENV || 'development', ...Object.fromEntries(['CMS_SUPABASE_DATABASE_URL', 'MY_REDIS_REDIS_URL', 'REDIS_URL', 'CMS_MEDIA_PROVIDER', 'STORAGE_PROVIDER', 'AZURE_STORAGE_CONNECTION_STRING'].map(key => [key, process.env[key] ? 'configured' : 'unset'])) });
     if (isProd && !authSecretConfigured) throw new Error('A random AUTH_SESSION_SECRET of at least 32 characters is required in production.');
     const unifiedDevelopment = !isProd && process.env.PORTAL_UNIFIED_DEV_SERVER === 'true';
     const PORT = Number(isProd ? process.env.PORT || 8080 : unifiedDevelopment ? process.env.VITE_PORT || 5173 : process.env.PORT || process.env.VITE_PORT || 5173);
@@ -3106,9 +3103,7 @@ export async function startServer() {
     }
     server.listen(PORT, HOST);
     await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
-    console.log(`[SERVER] Listening on ${HOST}:${PORT}`);
-    if (viteDevServer) console.info(`[STARTUP] Vite middleware attached to the application server on ${HOST}:${PORT}`);
-    console.log('[STARTUP] Application initializing');
+    logger.info(`[STARTUP] Listening on port ${PORT}${viteDevServer ? ' with Vite' : ''}; connecting to services`);
     server.requestTimeout = 30_000;
     server.headersTimeout = 15_000;
     server.keepAliveTimeout = 5_000;
@@ -3189,12 +3184,12 @@ export async function startServer() {
       return refreshTask;
     }
 
-    console.log('[STARTUP 4/8] Initializing runtime settings and CMS database');
+    logger.debug('startup_stage', { stage: 'runtime_settings' });
     initialization = Promise.all([initializeServices(), trafficProtector.start()]);
     await initialization;
     if (stopping) return;
     initialized = true;
-    console.log('[STARTUP 7/8] Checking dependency readiness');
+    logger.debug('startup_stage', { stage: 'dependency_readiness' });
     lifecycleTimer = setInterval(refresh, 5000);
     lifecycleTimer.unref();
     await refresh();

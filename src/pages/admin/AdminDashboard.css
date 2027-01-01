@@ -72,49 +72,8 @@
 .admin-toolbar-search { position:relative; }
 .admin-portal .admin-toolbar-search .portal-search-input { width:100%; height:40px; padding:0 12px; gap:10px; border:1px solid #d8e0e8; border-radius:var(--radius-control); background:var(--color-bg-subtle); transition:border-color .15s,box-shadow .15s; }
 .admin-portal .admin-toolbar-search .portal-search-input:focus-within { background:var(--color-surface); }
-.admin-portal .profile-form-close { position:absolute; top:-4px; right:-5px; display:grid; place-items:center; width:38px; height:38px; padding:0; border:0; border-radius:var(--radius-control); background:transparent; box-shadow:none; color:var(--color-text-secondary); appearance:none; cursor:pointer; }
-.admin-portal .profile-form-close:hover { background:#f1f6fb; color:var(--color-brand-primary); }
-.admin-portal .profile-form-close:focus-visible { background:#f1f6fb; }
-.admin-portal .profile-modal-card.admin-account-modal { width:min(760px,100%); max-height:calc(100vh - 48px); height:auto; overflow:auto; }
-.admin-portal .admin-account-modal > .portal-form { box-sizing:border-box; padding:24px; }
-.admin-portal .admin-account-header { position:relative; display:grid; grid-template-columns:76px minmax(0,1fr); gap:16px; align-items:start; min-width:0; padding:0 44px 24px 0; border-bottom:1px solid var(--color-border); }
-.admin-portal .admin-account-header .profile-photo { width:76px; height:76px; flex-basis:76px; font-size:21px; }
-.admin-portal .admin-account-header-copy { min-width:0; }
-.admin-portal .admin-account-header-copy h2 { margin:0 0 5px; color:var(--color-text); font-size:21px; line-height:1.25; letter-spacing:-.02em; }
-.admin-portal .admin-account-header-copy p { margin:0; color:var(--portal-muted); font-size:13px; line-height:1.5; }
-.admin-portal .admin-account-header-copy .profile-photo-button { margin-top:14px!important; }
-.admin-portal .admin-account-header-copy .profile-photo-button { box-sizing:border-box; min-height:36px; margin-bottom:3px!important; padding:8px 11px; border:1px solid #b8cce1; border-radius:var(--radius-control); background:var(--color-surface); color:var(--color-brand-primary); font:inherit; appearance:none; }
-.admin-portal .admin-account-header-copy .profile-photo-button:hover:not(:disabled) { background:#f3f8fc; border-color:#7ea8cf; }
-.admin-portal .admin-account-header-copy .profile-photo-button:disabled { cursor:progress; opacity:.7; }
-.admin-portal .admin-account-photo-input { display:none; }
-.admin-portal .admin-account-section { padding:24px 0; border-bottom:1px solid var(--color-border); }
-.admin-portal .admin-account-section h3 { margin:0 0 16px; color:var(--color-text); font-size:15px; letter-spacing:-.01em; }
-.admin-portal .admin-account-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 20px; margin:0; }
-.admin-portal .admin-account-grid > div { min-width:0; }
-.admin-portal .admin-account-grid dt { margin:0 0 7px; color:var(--color-text-secondary); font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
-.admin-portal .admin-account-grid dd { min-width:0; margin:0; color:var(--color-text); font-size:14px; font-weight:700; line-height:1.45; overflow-wrap:anywhere; }
-.admin-portal .admin-account-grid dd small { display:block; margin-top:5px; color:var(--color-text-muted); font-size:11px; font-weight:400; line-height:1.45; }
-.admin-portal .admin-account-grid-wide { grid-column:1/-1; }
-.admin-portal .admin-account-security { border-bottom:0; padding-bottom:0; }
-.admin-portal .admin-authenticator { margin-top:20px; padding-top:20px; border-top:1px solid var(--color-border); font-size:13px; }
-.admin-portal .admin-authenticator > h4 { margin:0 0 8px; color:var(--color-text-secondary); font-size:13px; }
-.admin-portal .admin-security-row { display:flex; align-items:center; justify-content:space-between; gap:20px; }
-.admin-portal .admin-security-row h4 { margin:0 0 4px; color:var(--color-text-secondary); font-size:13px; }
-.admin-portal .admin-security-row p { max-width:500px; margin:0; color:var(--color-text-muted); font-size:12px; line-height:1.5; }
-.admin-portal .admin-security-row .citizen-secondary { flex:0 0 auto; justify-content:center; min-height:38px; white-space:nowrap; cursor:pointer; }
 @media(max-width:650px) {
   .admin-portal .profile-modal-backdrop { padding:12px; }
-  .admin-portal .profile-modal-card.admin-account-modal { max-height:calc(100vh - 24px); }
-  .admin-portal .admin-account-modal > .portal-form { padding:20px; }
-  .admin-portal .admin-account-header { grid-template-columns:68px minmax(0,1fr); gap:13px; padding-right:40px; padding-bottom:20px; }
-  .admin-portal .admin-account-header .profile-photo { width:68px; height:68px; flex-basis:68px; font-size:19px; }
-  .admin-portal .admin-account-header-copy h2 { font-size:19px; }
-  .admin-portal .admin-account-grid { grid-template-columns:1fr; gap:16px; }
-  .admin-portal .admin-account-grid-wide { grid-column:auto; }
-}
-@media(max-width:480px) {
-  .admin-portal .admin-security-row { align-items:stretch; flex-direction:column; gap:14px; }
-  .admin-portal .admin-security-row .citizen-secondary { width:100%; }
 }
 
 /* Operational surfaces share the civic focus and touch contract without

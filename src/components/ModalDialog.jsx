@@ -183,7 +183,11 @@ export default function ModalDialog({ children, onClose, busy = false, dismissib
     window.requestAnimationFrame(() => current.current.onClose?.())
   }
   const content = <div className={`modal-theme citizen-portal portal-v2 ${themeClass}`}><dialog ref={dialogRef} className={`modal-layer ${backdropClass}`} data-dialog-size={size} aria-labelledby={labelledBy} aria-describedby={describedBy} aria-label={!labelledBy ? label : undefined} aria-busy={busy || undefined}
-    onCancel={event => { event.preventDefault(); close() }}
+    onCancel={event => {
+      // A dialog opened from here, or a closed file picker, sends its own cancel.
+      if (event.target !== event.currentTarget) return
+      event.preventDefault(); close()
+    }}
     onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
     {children}
     {dismissible && !hideCloseButton && closeHost && createPortal(<button type="button" className="modal-dialog-close" aria-label="Close dialog" disabled={busy} onClick={close} data-icon-button="ghost"><X size={20} aria-hidden="true" /></button>, closeHost)}

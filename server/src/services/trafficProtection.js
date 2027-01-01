@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import crypto from 'node:crypto';
 import net from 'node:net';
 import redis, { closeRedis, connectRedis, isRedisReady, redisConfig, redisHealth } from '../infrastructure/redis/redisClient.js';
@@ -406,9 +407,9 @@ export class AdaptiveTrafficProtector {
               : client.type;
       const logDecision = (action, { remaining = null, retryAfter = 0, reason = null, source = 'none', limit = null } = {}) => {
         if (req.authDiagnostic) { req.authDiagnostic.rateLimit = action === 'reject' ? 'rejected' : 'accepted'; if (reason && action === 'reject') req.authDiagnostic.rejection_reason = reason; }
-        if (action === 'allow' && String(process.env.RATE_LIMIT_DEBUG || '').toLowerCase() !== 'true') return;
+        const level = action === 'reject' ? 'warn' : String(process.env.RATE_LIMIT_DEBUG || '').toLowerCase() === 'true' ? 'notice' : action === 'allow' ? null : 'debug';
+        if (!level) return;
         const payload = {
-          event: 'traffic_control',
           request_id: req.requestId || null,
           method: req.method,
           policy: name,
@@ -423,7 +424,7 @@ export class AdaptiveTrafficProtector {
           ...(limit === null ? {} : { limit }),
           source,
         };
-        (action === 'reject' ? console.warn : console.info)(JSON.stringify(payload));
+        logger[level]('traffic_control', payload);
       };
       if (name === 'internal_service') {
         logDecision('bypass', { reason: 'verified_service', source: 'verified_service' });

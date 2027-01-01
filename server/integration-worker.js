@@ -1,3 +1,4 @@
+import { logger } from './src/services/logger.js';
 import './src/config/bootstrap.js';
 import crypto from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -61,7 +62,7 @@ try {
     try {
       const setup = await ensureSupabaseConfigured({ interactive: false });
       await checkBetterGetafeSchema(setup.url);
-      console.info('[Supabase] Better Getafe database ready for integration worker.');
+      logger.info('[Supabase] Better Getafe database ready for integration worker.');
       break;
     } catch (error) {
       if (!error.retryable || rotateVault || ++attempts >= 3) throw error;
@@ -79,7 +80,7 @@ try {
     startupStage = 'rotate_vault';
     await refreshDatabase();
     const count = await integrationHub.repo.rotateVault(integrationHub.vault);
-    console.info(JSON.stringify({ event: 'integration_vault_rotated', installations: count }));
+    logger.notice('integration_vault_rotated', { installations: count });
     controller.abort();
   }
   while (!controller.signal.aborted) {
@@ -99,18 +100,18 @@ try {
       }
       stage = 'claim';
       const job = await integrationHub.repo.claim(workerId);
-      if (migrationPaused) console.info(JSON.stringify({ event: 'integration_worker_resumed_after_migration', workerId }));
+      if (migrationPaused) logger.notice('integration_worker_resumed_after_migration', { workerId });
       migrationPaused = false;
       stage = 'run';
       if (job) await integrationHub.run(job, controller.signal);
       else await pause(1000, undefined, { signal: controller.signal });
-      if (failureStreak) console.info(JSON.stringify({ event: 'integration_worker_recovered', workerId }));
+      if (failureStreak) logger.notice('integration_worker_recovered', { workerId });
       failureStreak = 0;
       lastFailure = undefined;
     } catch (error) {
       if (controller.signal.aborted) break;
       if (error.code === 'MIGRATION_WRITE_PAUSED') {
-        if (!migrationPaused) console.info(JSON.stringify({ event: 'integration_worker_paused_for_migration', workerId }));
+        if (!migrationPaused) logger.notice('integration_worker_paused_for_migration', { workerId });
         migrationPaused = true;
         // Refresh settings before asking for work again. Cutover can change
         // which database owns the job queue.

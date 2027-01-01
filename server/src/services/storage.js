@@ -1,3 +1,4 @@
+import { logger } from './logger.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config/index.js';
@@ -140,7 +141,7 @@ export async function ensureUploadCors(service, origins = portalOrigins()) {
   if (missing.length) {
     if (rules.length >= 5) throw Object.assign(new Error('The storage account already has the maximum number of CORS rules.'), { code: 'CORS_RULE_LIMIT' });
     await service.setProperties({ cors: [...rules, { ...UPLOAD_CORS, allowedOrigins: missing.join(',') }] }, { abortSignal: AbortSignal.timeout(8000) });
-    console.info(JSON.stringify({ event: 'storage_upload_cors_added', origins: missing }));
+    logger.notice('storage_upload_cors_added', { origins: missing });
   }
   corsChecked = key;
   return { changed: Boolean(missing.length), origins, added: missing };
