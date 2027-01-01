@@ -10,7 +10,7 @@ export const SEASONAL_CAMPAIGNS = [
     placements: ['home-hero', 'home-page', 'assistant'],
     animation: 'new-year',
     startsOn: '2026-12-31',
-    endsOn: '2027-01-02',
+    endsOn: '2027-01-01',
     timeZone: 'Asia/Manila',
   },
 ]

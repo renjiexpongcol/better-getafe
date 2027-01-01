@@ -21,17 +21,18 @@ const sections = {
         sqlText`COUNT(*) FILTER (WHERE status='draft' AND updated_at<${new Date(today.getTime() - 14 * DAY)})::int AS "oldDrafts"`,
       ] })
       const months = await news.find({
-        select: [sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') AS month`, sqlText`COUNT(*)::int AS count`],
+        select: [sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') AS month`, sqlText`content_type AS type`, sqlText`COUNT(*)::int AS count`],
         where: [{ status: 'published' }, sqlText`published_at<=CURRENT_TIMESTAMP AND published_at>=${new Date(today.getTime() - 190 * DAY)}`],
-        group: sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM')`, order: sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') ASC`,
+        group: sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM'),content_type`, order: sqlText`to_char(published_at AT TIME ZONE 'Asia/Manila','YYYY-MM') ASC`,
       })
+      const types = await news.find({ select: [sqlText`content_type AS type`, sqlText`COUNT(*)::int AS count`], where: { status: 'published' }, group: sqlText`content_type` })
       const recent = await news.find({ select: ['id', 'slug', 'title', 'content_type', 'status', 'is_important', 'published_at', 'updated_at'], order: { updated_at: 'DESC', id: 'ASC' }, take: 6 })
       const events = await news.find({
         select: ['id', 'slug', 'title', 'event_start_at', 'event_end_at', 'event_location'],
         where: [{ status: 'published' }, sqlText`content_type IN ('event','meeting') AND COALESCE(event_end_at,event_start_at)>=CURRENT_TIMESTAMP`],
         order: { event_start_at: 'ASC', id: 'ASC' }, take: 6,
       })
-      return { ...counts, months, recent, events }
+      return { ...counts, months, types, recent, events }
     },
   },
   categories: {

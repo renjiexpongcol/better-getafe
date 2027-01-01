@@ -6,6 +6,7 @@ export const DASHBOARD_WIDGETS = [
   { id: 'overview', title: 'Key numbers', about: 'Content, residents, subscribers and requests at a glance', needs: ['content', 'requests', 'people', 'newsletter', 'categories'], size: 'large' },
   { id: 'attention', title: 'Needs attention', about: 'Everything waiting for someone to act', needs: ['requests', 'privacy', 'issues', 'emergency', 'calendar', 'municipalData', 'feedback', 'newsletter', 'content'], size: 'medium' },
   { id: 'requests', title: 'Service requests', about: 'Resident requests by stage', needs: ['requests'], size: 'medium' },
+  { id: 'types', title: 'Content by type', about: 'How much of each type is published', needs: ['content'], size: 'small' },
   { id: 'recent', title: 'Recent content', about: 'The latest news, events and resolutions', needs: ['content'], size: 'medium' },
   { id: 'upcoming', title: 'Coming up', about: 'Published events, holidays and fiestas', needs: ['content', 'calendar'], size: 'medium' },
   { id: 'publishing', title: 'Published each month', about: 'Content published in the last six months', needs: ['content'], size: 'small' },
@@ -22,12 +23,12 @@ const spanOf = size => DASHBOARD_SIZES.find(item => item.id === size).span
 
 // The recommended arrangement of each role. Widgets left out start hidden.
 const recommended = {
-  super_admin: ['overview', 'attention', 'upcoming', 'recent', 'shortcuts', 'requests:small', 'publishing', 'ai', 'issues', 'activity'],
-  admin: ['overview', 'attention', 'requests', 'recent', 'upcoming', 'shortcuts', 'publishing:medium'],
-  content_manager: ['overview', 'recent', 'upcoming', 'publishing:medium', 'shortcuts', 'attention'],
+  super_admin: ['overview', 'requests', 'attention', 'types', 'publishing', 'ai', 'recent', 'upcoming', 'issues', 'activity', 'shortcuts:large'],
+  admin: ['overview', 'requests', 'attention', 'types:medium', 'publishing:medium', 'recent', 'upcoming', 'shortcuts:large'],
+  content_manager: ['overview', 'types:medium', 'publishing:medium', 'recent', 'upcoming', 'attention', 'shortcuts'],
   it_support: ['attention', 'issues', 'overview', 'activity', 'shortcuts', 'ai'],
   staff: ['overview', 'requests', 'attention', 'upcoming', 'shortcuts'],
-  qa_tester: ['overview', 'recent', 'upcoming', 'publishing:medium', 'shortcuts'],
+  qa_tester: ['overview', 'types:medium', 'publishing:medium', 'recent', 'upcoming', 'shortcuts:large'],
 }
 const recommendedShortcuts = {
   super_admin: ['users', 'settings', 'news', 'media', 'officials', 'barangays', 'privacy', 'errors'],

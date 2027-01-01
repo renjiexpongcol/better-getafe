@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, BadgeCheck, CalendarDays, CheckCircle2, ClipboardList, Database, EyeOff, FileText, GripVertical, Link2, Mail, MessageSquare, Newspaper, Plus, RefreshCw, RotateCcw, ShieldCheck, Siren, SlidersHorizontal, Tags, UserCog, Users } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, CalendarDays, CheckCircle2, ClipboardList, Database, EyeOff, FileText, GripVertical, LayoutDashboard, Link2, Mail, Maximize2, MessageSquare, Newspaper, Plus, RefreshCw, RotateCcw, ShieldCheck, Siren, SlidersHorizontal } from 'lucide-react'
 import { Button, FormActions, IconButton } from '@getafe/ui'
 import ModalDialog from '../../components/ModalDialog'
 import ModalFrame from '../../components/ModalFrame'
-import { roleLabels } from '../../components/roleLabels'
 import { requestJson } from '../../services/apiTransport.js'
 import { routeRequest } from '../../services/routeRequests'
+import { DonutChart, LineChart, RowChart, StackedChart } from './DashboardCharts'
 import { availableWidgets, changeWidget, completeLayout, DASHBOARD_SIZES, MAX_SHORTCUTS, moveWidget, recommendedLayout, shortcutsFor, widgetSpans } from './dashboardLayout.js'
 import './AdminHome.css'
 
@@ -14,6 +14,7 @@ const zone = { timeZone: 'Asia/Manila' }
 const number = value => Number(value || 0).toLocaleString('en-PH')
 const plural = (count, one, many) => Number(count) === 1 ? one : many
 const time = value => new Date(value).toLocaleTimeString('en-PH', { ...zone, hour: 'numeric', minute: '2-digit' })
+const dateTime = value => new Date(value).toLocaleString('en-PH', { ...zone, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 const shortDate = value => new Date(value).toLocaleDateString('en-PH', { ...zone, month: 'short', day: 'numeric' })
 const dayKey = value => new Date(value).toLocaleDateString('en-CA', zone)
 const sentence = value => { const text = String(value || 'Activity').toLowerCase().replaceAll('_', ' '); return text[0].toUpperCase() + text.slice(1) }
@@ -50,19 +51,18 @@ function Empty({ icon: Icon = CheckCircle2, children }) { return <p className="d
 function Overview({ data, paths, openNews }) {
   const { content, requests, people, newsletter, categories } = data
   const ready = part => part && !part.unavailable
-  const tiles = [
-    ready(content) && { label: 'Published', value: content.published, icon: Newspaper, to: paths.news, onClick: () => openNews('published') },
-    ready(content) && { label: 'Drafts', value: content.drafts, icon: FileText, to: paths.news, onClick: () => openNews('draft') },
-    ready(requests) && { label: 'Active requests', value: requests.pending + requests.inProgress + requests.awaitingResponse, icon: ClipboardList, to: STAFF_REQUESTS },
-    ready(people) && { label: 'Residents', value: people.residents, icon: Users, to: paths.users, note: people.newResidents > 0 && `+${number(people.newResidents)} in 30 days` },
-    ready(newsletter) && { label: 'Subscribers', value: newsletter.active, icon: Mail, to: paths.newsletter, note: newsletter.recent > 0 && `+${number(newsletter.recent)} in 30 days` },
-    ready(people) && { label: 'Staff accounts', value: people.staff, icon: UserCog, to: paths.users },
-    ready(categories) && { label: 'Categories', value: categories.total, icon: Tags, to: paths.categories },
-  ].filter(tile => tile && tile.to).slice(0, 6)
-  if (!tiles.length) return <Unavailable/>
-  return <div className="dash-tiles">{tiles.map(({ label, value, icon: Icon, to, onClick, note }) => <Link key={label} to={to} onClick={onClick}>
-    <span className="dash-icon"><Icon size={18} aria-hidden="true"/></span>
-    <span className="dash-tile-label">{label}</span><strong>{number(value)}</strong>{note && <small>{note}</small>}
+  const figures = [
+    ready(content) && { label: 'Published', value: content.published, to: paths.news, onClick: () => openNews('published') },
+    ready(content) && { label: 'Drafts', value: content.drafts, to: paths.news, onClick: () => openNews('draft') },
+    ready(requests) && { label: 'Active requests', value: requests.pending + requests.inProgress + requests.awaitingResponse, to: STAFF_REQUESTS },
+    ready(people) && { label: 'Residents', value: people.residents, to: paths.users, added: people.newResidents },
+    ready(newsletter) && { label: 'Subscribers', value: newsletter.active, to: paths.newsletter, added: newsletter.recent },
+    ready(people) && { label: 'Staff accounts', value: people.staff, to: paths.users },
+    ready(categories) && { label: 'Categories', value: categories.total, to: paths.categories },
+  ].filter(figure => figure && figure.to).slice(0, 6)
+  if (!figures.length) return <Unavailable/>
+  return <div className="dash-figures">{figures.map(({ label, value, to, onClick, added }) => <Link key={label} to={to} onClick={onClick}>
+    <span>{label}</span><strong>{number(value)}</strong>{added > 0 && <small>+{number(added)} in 30 days</small>}
   </Link>)}</div>
 }
 
@@ -89,29 +89,38 @@ function Attention({ data, paths }) {
   if (!items.length) return <Empty>You are all caught up.</Empty>
   return <ul className="dash-list dash-attention">{items.map(({ key, count, text, icon: Icon, to, tone }) => <li key={key}><Link to={to}>
     <span className={`dash-icon dash-icon--${tone}`}><Icon size={17} aria-hidden="true"/></span>
-    <span><strong>{number(count)}</strong> {text}</span><ArrowRight size={16} aria-hidden="true"/>
+    <span><strong>{number(count)}</strong> {text}</span><span className="dash-view">View</span>
   </Link></li>)}</ul>
 }
 
 function Requests({ data }) {
   const counts = data.requests
   if (counts.unavailable) return <Unavailable/>
-  const rows = [['New', counts.pending], ['In progress', counts.inProgress], ['Waiting for resident', counts.awaitingResponse], ['Waiting for payment', counts.awaitingPayment], ['Overdue', counts.overdue]]
-  const most = Math.max(...rows.map(([, value]) => value))
-  if (!most) return <Empty>No open requests.</Empty>
-  return <ul className="dash-meters">{rows.map(([label, value]) => <li key={label}><span>{label}</span><strong>{number(value)}</strong><span className="dash-meter" aria-hidden="true"><i style={{ width: `${value / most * 100}%` }}/></span></li>)}</ul>
+  // Overdue and unpaid requests are also in one of the other stages, so these are compared and never added up.
+  const rows = [['New', counts.pending], ['In progress', counts.inProgress], ['Waiting for resident', counts.awaitingResponse], ['Waiting for payment', counts.awaitingPayment], ['Overdue', counts.overdue]].map(([name, value]) => ({ name, value: Number(value || 0) }))
+  if (!rows.some(row => row.value)) return <Empty>No open requests.</Empty>
+  return <RowChart label="Service requests by stage" unit="Requests" rows={rows}/>
 }
 
 const contentType = { news: 'News', event: 'Event', meeting: 'Meeting', resolution: 'SB Resolution' }
+const typeKeys = Object.keys(contentType), typeOf = value => contentType[value] ? value : 'news'
+const countOf = (rows, type) => rows.filter(row => typeOf(row.type) === type).reduce((sum, row) => sum + Number(row.count), 0)
 function Recent({ data, readOnly, editArticle, opening }) {
   if (data.content.unavailable) return <Unavailable/>
   if (!data.content.recent.length) return <Empty icon={Newspaper}>No content yet.</Empty>
-  return <ul className="dash-list">{data.content.recent.map(item => {
-    const body = <><span className="dash-copy"><strong>{item.title || 'Untitled draft'}</strong><small>{contentType[item.content_type] || 'News'} · {ago(item.updated_at)}</small></span>
-      <span className={`dash-chip dash-chip--${item.status === 'published' ? 'success' : 'neutral'}`}>{opening === item.id ? 'Opening…' : sentence(item.status)}</span></>
-    return <li key={item.id}>{readOnly ? <div className="dash-row">{body}</div>
-      : <button type="button" className="dash-row" disabled={Boolean(opening)} onClick={() => editArticle(item)}><span className="sr-only">Edit </span>{body}</button>}</li>
-  })}</ul>
+  return <table className="dash-table"><thead><tr><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Updated</th><th scope="col">Status</th></tr></thead>
+    <tbody>{data.content.recent.map(item => {
+      const title = item.title || 'Untitled draft', type = contentType[typeOf(item.content_type)]
+      return <tr key={item.id}><td>{readOnly ? <strong>{title}</strong> : <button type="button" disabled={Boolean(opening)} onClick={() => editArticle(item)}><span className="sr-only">Edit </span>{title}</button>}<small>{type} · {ago(item.updated_at)}</small></td>
+        <td>{type}</td><td>{ago(item.updated_at)}</td>
+        <td><span className={`dash-chip dash-chip--${item.status === 'published' ? 'success' : 'neutral'}`}>{opening === item.id ? 'Opening…' : sentence(item.status)}</span></td></tr>
+    })}</tbody></table>
+}
+function Types({ data }) {
+  if (data.content.unavailable) return <Unavailable/>
+  const parts = typeKeys.map(key => ({ key, name: contentType[key], value: countOf(data.content.types || [], key) }))
+  if (!parts.some(part => part.value)) return <Empty icon={Newspaper}>Nothing published yet.</Empty>
+  return <DonutChart unit="published" parts={parts}/>
 }
 
 const classification = { regular_holiday: 'Regular holiday', special_non_working: 'Special non-working day', special_working: 'Special working day', fiesta: 'Fiesta' }
@@ -134,28 +143,15 @@ function Upcoming({ data }) {
   })}</ul>
 }
 
-// One measure over time. Each column is its own hover and keyboard target, and
-// the same figures are in a table for screen readers.
-function Bars({ label, unit, points, showValues }) {
-  const most = Math.max(1, ...points.map(point => point.value))
-  return <div className="dash-chart">
-    <div className={`dash-bars${showValues ? ' dash-bars--values' : ''}`} aria-hidden="true">{points.map(point => <div key={point.key} className="dash-bar">
-      <span className="dash-bar-tip">{point.name}<strong>{number(point.value)} {unit(point.value)}</strong></span>
-      <span className="dash-bar-space">{showValues && <b>{number(point.value)}</b>}<i style={{ height: `${point.value / most * 100}%` }}/></span>
-      <small>{point.short}</small>
-    </div>)}</div>
-    <table className="sr-only"><caption>{label}</caption><tbody>{points.map(point => <tr key={point.key}><th scope="row">{point.name}</th><td>{number(point.value)}</td></tr>)}</tbody></table>
-  </div>
-}
 function Publishing({ data }) {
   if (data.content.unavailable) return <Unavailable/>
   const [year, month] = dayKey(Date.now()).split('-').map(Number)
   const points = Array.from({ length: 6 }, (_, index) => {
     const date = new Date(Date.UTC(year, month - 6 + index, 1)), key = date.toISOString().slice(0, 7)
     const name = style => date.toLocaleDateString('en-PH', { timeZone: 'UTC', month: style, ...(style === 'long' ? { year: 'numeric' } : {}) })
-    return { key, short: name('short'), name: name('long'), value: data.content.months.find(item => item.month === key)?.count || 0 }
+    return { key, short: name('short'), name: name('long'), values: typeKeys.map(type => countOf(data.content.months.filter(item => item.month === key), type)) }
   })
-  return <Bars label="Content published each month" unit={value => plural(value, 'item', 'items')} points={points} showValues/>
+  return <StackedChart label="Content published each month" groups={Object.values(contentType)} points={points}/>
 }
 function AiUsage({ data }) {
   const { ai } = data
@@ -163,11 +159,11 @@ function AiUsage({ data }) {
   const first = Date.parse(`${ai.from}T12:00:00+08:00`)
   const points = Array.from({ length: 14 }, (_, index) => {
     const date = first + index * 86400000, key = dayKey(date)
-    return { key, name: shortDate(date), short: index === 0 || index === 13 ? shortDate(date) : '', value: ai.days.find(item => item.day === key)?.requests || 0 }
+    return { key, name: shortDate(date), short: index % 4 === 0 ? shortDate(date) : '', value: ai.days.find(item => item.day === key)?.requests || 0 }
   })
   const total = name => ai.days.reduce((sum, item) => sum + Number(item[name] || 0), 0)
   return <><p className="dash-figure"><strong>{number(total('requests'))}</strong> {plural(total('requests'), 'request', 'requests')}<span>About ${total('cost').toFixed(2)}{total('failed') > 0 && ` · ${number(total('failed'))} failed`}</span></p>
-    <Bars label="AI requests each day" unit={value => plural(value, 'request', 'requests')} points={points}/></>
+    <LineChart label="AI requests each day" unit={value => plural(value, 'request', 'requests')} points={points}/></>
 }
 
 function Shortcuts({ tools }) {
@@ -193,10 +189,12 @@ function Activity({ data }) {
   </div></li>)}</ul>
 }
 
-const views = { overview: Overview, attention: Attention, requests: Requests, recent: Recent, upcoming: Upcoming, publishing: Publishing, shortcuts: Shortcuts, issues: Issues, activity: Activity, ai: AiUsage }
+const views = { overview: Overview, attention: Attention, requests: Requests, types: Types, recent: Recent, upcoming: Upcoming, publishing: Publishing, shortcuts: Shortcuts, issues: Issues, activity: Activity, ai: AiUsage }
+// These gain nothing from a larger view.
+const fixedSize = new Set(['overview', 'shortcuts'])
 const moreLinks = paths => ({
-  requests: [STAFF_REQUESTS, 'Open queue'], recent: [paths.news, 'View all'], upcoming: [paths.calendar, 'Calendar'],
-  issues: [paths.errors, 'Error Center'], activity: [paths.audit, 'Audit log'], ai: [paths.ai, 'AI Management'],
+  requests: [STAFF_REQUESTS, 'View requests'], types: [paths.news, 'View content'], publishing: [paths.news, 'View content'], recent: [paths.news, 'View all content'], upcoming: [paths.calendar, 'View calendar'],
+  issues: [paths.errors, 'View Error Center'], activity: [paths.audit, 'View audit log'], ai: [paths.ai, 'View AI Management'],
 })
 
 // --- Customizing -----------------------------------------------------------
@@ -236,6 +234,7 @@ export default function AdminHome({ user, tools, readOnly, canAddContent, onAddC
   const [saving, setSaving] = useState(false)
   const [opening, setOpening] = useState('')
   const [picking, setPicking] = useState(false)
+  const [expanded, setExpanded] = useState('')
   const [dragging, setDragging] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const gridRef = useRef(null), customizeRef = useRef(null), focusAfter = useRef(null)
@@ -337,19 +336,25 @@ export default function AdminHome({ user, tools, readOnly, canAddContent, onAddC
   }
 
   const firstName = String(user.name || '').trim().split(/\s+/)[0]
+  const renderWidget = id => {
+    const View = views[id]
+    return <View data={state.data} paths={paths} openNews={onOpenNews} readOnly={readOnly} editArticle={editArticle} opening={opening} tools={quickLinks}/>
+  }
   return <div className={`dash${editing ? ' dash--editing' : ''}`}>
-    <header className="dash-head">
-      <div>
-        <p className="dash-meta">{new Date().toLocaleDateString('en-PH', { ...zone, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span className="dash-chip dash-chip--info">{roleLabels[user.role] || 'Staff'}</span></p>
+    <div className="dash-band"><header className="dash-head">
+      <span className="dash-mark" aria-hidden="true"><LayoutDashboard size={22}/></span>
+      <div className="dash-title">
+        <p className="dash-eyebrow">Dashboard</p>
         <h1>{greeting()}{firstName && `, ${firstName}`}</h1>
         {state.data && <p className="dash-summary">{waiting ? `${waiting} ${plural(waiting, 'thing needs', 'things need')} attention today.` : 'Nothing is waiting for you right now.'}</p>}
       </div>
       {!editing && <div className="dash-actions">
-        {state.generatedAt && <IconButton label={`Refresh. Updated ${time(state.generatedAt)}`} disabled={state.loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={18} className={state.loading ? 'dash-spin' : ''}/></IconButton>}
+        {state.generatedAt && <Button variant="outline" disabled={state.loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} className={state.loading ? 'dash-spin' : ''} aria-hidden="true"/>Refresh</Button>}
         <Button ref={customizeRef} variant="outline" disabled={!state.data} onClick={startEditing}><SlidersHorizontal size={16} aria-hidden="true"/>Customize</Button>
         {canAddContent && <Button onClick={onAddContent}><Plus size={17} aria-hidden="true"/>Add content</Button>}
       </div>}
-    </header>
+      {state.generatedAt && <p className="dash-asof">As of {dateTime(state.generatedAt)}</p>}
+    </header></div>
 
     {editing && <div className="dash-editbar" role="region" aria-label="Customize dashboard">
       <div><strong>Customize your dashboard</strong><span>Only you see these changes.</span></div>
@@ -362,15 +367,16 @@ export default function AdminHome({ user, tools, readOnly, canAddContent, onAddC
     {state.loading && !state.data && <div className="dash-grid" role="status"><span className="sr-only">Loading your dashboard…</span>{[12, 6, 6, 6, 6].map((span, index) => <div key={index} className="dash-card dash-skeleton" style={{ '--span': span }} aria-hidden="true"><i/><i/><i/></div>)}</div>}
 
     {state.data && <div className="dash-grid" ref={gridRef}>{visible.map((item, index) => {
-      const widget = available.get(item.id), View = views[item.id], [to, label] = links[item.id] || []
+      const widget = available.get(item.id), [to, label] = links[item.id] || []
       return <section key={item.id} data-widget={item.id} className={`dash-card dash-${item.id}${dragging === item.id ? ' is-dragging' : ''}`} style={{ '--span': spans[index] }} aria-labelledby={`dash-${item.id}`}
         onDragOver={event => dragOver(event, item.id)} onDrop={event => event.preventDefault()}>
         {editing && <WidgetControls widget={widget} item={item} first={index === 0} last={index === visible.length - 1} onMove={by => move(item.id, by)} onSize={size => setDraft(changeWidget(draft, item.id, { size }))} onHide={() => hide(item.id)}
           onChooseLinks={item.id === 'shortcuts' ? () => setPicking(true) : null}
           onDrag={{ start: event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id); event.dataTransfer.setDragImage(event.currentTarget.closest('.dash-card'), 20, 20); setDragging(item.id) }, end: () => setDragging('') }}/>}
         <div className="dash-body" inert={editing || undefined}>
-          <div className="dash-card-head"><h2 id={`dash-${item.id}`}>{widget.title}</h2>{to && <Link to={to}>{label}<ArrowRight size={14} aria-hidden="true"/></Link>}</div>
-          <View data={state.data} paths={paths} openNews={onOpenNews} readOnly={readOnly} editArticle={editArticle} opening={opening} tools={quickLinks}/>
+          <div className="dash-card-head"><h2 id={`dash-${item.id}`}>{widget.title}</h2>{!fixedSize.has(item.id) && <IconButton label={`Expand ${widget.title}`} onClick={() => setExpanded(item.id)}><Maximize2 size={15}/></IconButton>}</div>
+          <div className="dash-content">{renderWidget(item.id)}</div>
+          {to && <Link className="dash-more" to={to}>{label}</Link>}
         </div>
       </section>
     })}</div>}
@@ -378,6 +384,9 @@ export default function AdminHome({ user, tools, readOnly, canAddContent, onAddC
 
     {editing && hidden.length > 0 && <section className="dash-tray" aria-labelledby="dash-tray-title"><h2 id="dash-tray-title">Add widgets</h2>
       <ul>{hidden.map(item => { const widget = available.get(item.id); return <li key={item.id}><div><strong>{widget.title}</strong><small>{widget.about}</small></div><Button variant="outline" size="small" aria-label={`Add ${widget.title}`} onClick={() => show(item.id)}><Plus size={15} aria-hidden="true"/>Add</Button></li> })}</ul></section>}
+    {expanded && available.has(expanded) && <ModalDialog size="large" labelledBy="dash-expanded-title" onClose={() => setExpanded('')} guardUnsavedChanges={false}>
+      <ModalFrame className="dash-expanded" header={<h2 id="dash-expanded-title">{available.get(expanded).title}</h2>}><p>{available.get(expanded).about}</p><div className="dash-content">{renderWidget(expanded)}</div></ModalFrame>
+    </ModalDialog>}
     {picking && <ShortcutPicker tools={tools} chosen={chosen} onClose={() => setPicking(false)} onSave={shortcuts => { setDraft({ ...draft, shortcuts }); setPicking(false) }}/>}
   </div>
 }
