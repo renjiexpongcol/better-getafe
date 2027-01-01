@@ -16,9 +16,9 @@ function readCompactLists() {
   try { return window.localStorage.getItem(COMPACT_LISTS_KEY) === 'true' } catch { return false }
 }
 
-// The account menu of every signed-in portal. `children` is the content of the
-// button. `manage` and `back` are optional: { to } for a link or { onClick }.
-export default function AccountMenu({ name, detail, label, manage, back, onSignOut, onOpen, searchId, labels, buttonRef, buttonClassName = 'citizen-profile-button', children }) {
+// The account menu of every signed-in portal. `children` is the picture
+// on the button, with the class account-menu-avatar. `manage` and `back` are optional: { to } for a link or { onClick }.
+export default function AccountMenu({ name, detail, label, manage, back, onSignOut, onOpen, searchId, labels, buttonRef, children }) {
   const text = { ...defaultLabels, ...labels }
   const location = useLocation()
   const [open, setOpen] = useState(false)
@@ -98,7 +98,7 @@ export default function AccountMenu({ name, detail, label, manage, back, onSignO
   ]
 
   return <div className="account-menu" ref={rootRef} onKeyDown={moveFocus} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}>
-    <button type="button" ref={triggerRef} className={buttonClassName} data-icon-button="ghost" aria-label={label || 'Open account menu'} aria-expanded={open} onClick={() => open ? setOpen(false) : show()}>{children}</button>
+    <button type="button" ref={triggerRef} className="account-menu-button" data-icon-button="ghost" aria-label={label || 'Open account menu'} aria-expanded={open} onClick={() => open ? setOpen(false) : show()}>{children}</button>
     {open && <div className="account-menu-panel" ref={panelRef}>
       <div className="account-menu-identity"><strong>{name}</strong>{detail && <span>{detail}</span>}</div>
       {(manage || back) && <div className="account-menu-group">

@@ -1,0 +1,22 @@
+/* Sits over the background and under the words, search and buttons. */
+.seasonal-campaign { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.page-shell .seasonal-greeting {
+  position: absolute;
+  top: 24px;
+  right: max(24px, calc((100% - 1280px) / 2));
+  margin: 0;
+  padding: 8px 18px;
+  border: 1px solid rgb(255 214 120 / 70%);
+  border-radius: 999px;
+  background: rgb(7 26 51 / 82%);
+  color: #ffe3a1;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+/* Phones: the greeting goes over the shoreline, below the buttons. */
+@media (max-width: 760px) {
+  .page-shell .seasonal-greeting { top: auto; right: auto; bottom: 20px; left: 50%; width: max-content; max-width: calc(100% - 32px); transform: translateX(-50%); }
+  .page-shell .hero:not(.has-shoreline) .seasonal-greeting, html[data-high-contrast="true"] .seasonal-greeting { display: none; }
+}
+html[data-high-contrast="true"] .page-shell .seasonal-greeting { border-color: #fff; background: #000; color: #fff; }

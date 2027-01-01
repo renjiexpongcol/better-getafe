@@ -1185,7 +1185,7 @@ export default function Admin() {
             <AccountMenu name={user.name} detail={user.email} buttonRef={accountButtonRef} searchId="admin-search"
               manage={readOnlyTester ? null : { onClick: () => setAccountOpen(true) }}
               onSignOut={async () => { const result = await logout(); if (result.ok) navigate('/auth/login', { replace: true }); return result; }}>
-              <SecureAdminAvatar className="citizen-avatar" src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} onFailure={() => setAvatarBroken(true)} /><b>{user.name}</b><ChevronDown size={15}/>
+              <SecureAdminAvatar className="account-menu-avatar" src={!avatarBroken ? user.avatar_url : ''} initials={avatarInitials} onFailure={() => setAvatarBroken(true)} />
             </AccountMenu>
           </div>
         </header>

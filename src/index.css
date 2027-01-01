@@ -1158,10 +1158,9 @@ html.high-contrast .home-notice-action { border: 1px solid #ffff00; padding-inli
 .profile-fields { gap:16px; }
 .profile-actions { min-height:40px; }
 .profile-error { margin-right:auto; color:#b42318; font-size:.78rem; font-weight:700; }
-.citizen-notification-button,.citizen-profile-button { border:0; background:transparent; cursor:pointer; }
+.citizen-notification-button { border:0; background:transparent; cursor:pointer; }
 .citizen-notification-button { display:grid; place-items:center; padding:7px; color:#55708f; }
 .citizen-notification-button:hover { color:var(--color-brand-primary); }
-.citizen-profile-button { display:flex; align-items:center; gap:12px; color:#55708f; font-size:.8rem; }
 .citizen-nav { display:grid; gap:4px; margin-top:25px; }
 .citizen-nav small { margin-top:16px; padding:0 10px 4px; color:#79a6cd; font-size:.65rem; font-weight:600; letter-spacing:.12em; }
 .citizen-nav a { display:flex; align-items:center; gap:8px; padding:9px 10px; border-radius:var(--radius-control); color:#c6d7e9; font-size:.82rem; }

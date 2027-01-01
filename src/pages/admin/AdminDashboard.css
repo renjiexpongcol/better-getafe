@@ -62,18 +62,6 @@
 .admin-portal .citizen-menu-toggle { padding:0; background:transparent; color:var(--color-text-secondary); }
 .admin-portal .citizen-topbar { padding-inline:24px; }
 .admin-portal .citizen-top-actions { gap:12px; }
-.admin-portal .citizen-profile-button { display:flex; align-items:center; }
-.admin-portal .citizen-profile-button {
-  min-height:44px;
-  padding:6px 10px;
-  border:1px solid transparent;
-  border-radius:10px;
-  background:transparent;
-  box-shadow:none;
-  transition:background-color 150ms ease,border-color 150ms ease;
-}
-.admin-portal .citizen-profile-button:hover { border-color:#dce6f0; background:#f1f6fb; box-shadow:none; }
-.admin-portal .citizen-profile-button:focus-visible { outline:3px solid var(--focus-ring,#2f80c9); outline-offset:2px; }
 .admin-portal .portal-icon-button { background:transparent; color:var(--color-brand-primary); cursor:pointer; }
 .admin-portal .admin-notification-button { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; flex:0 0 44px; padding:0; border:0; border-radius:var(--radius-control); line-height:1; }
 .admin-portal .admin-notification-button > svg { display:block; width:19px; height:19px; flex:none; }
@@ -243,7 +231,6 @@
 @media (max-width: 650px) {
   .admin-portal .admin-toolbar-search { flex-basis: 0; }
   .admin-portal .admin-toolbar-search .portal-search-input input { font-size: 12px; }
-  .admin-portal .citizen-profile-button { max-width: none; }
 }
 .admin-portal .admin-recent { margin-top:24px; }
 .admin-portal .admin-recent .citizen-panel-head { margin-bottom:16px; }
@@ -791,7 +778,7 @@ dialog.modal-layer > .app-modal.barangay-edit-modal { box-sizing:border-box; dis
 .cms-dashboard .admin-activity-actions { flex-wrap:wrap; }
 @media(max-width:900px){ .cms-dashboard-lower { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:540px){ .cms-dashboard-heading { align-items:flex-start; flex-direction:column; } .cms-dashboard { gap:14px; } }
-.qa-role-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #ead79f;border-radius:999px;background:#fff8e4;color:#6b520b;font-size:12px;font-weight:750;white-space:nowrap}.qa-readonly-notice{display:flex;align-items:flex-start;gap:11px;margin:0 0 20px;padding:13px 15px;border:1px solid #d8e3ee;border-left:4px solid #d7a12b;border-radius:9px;background:#f6f9fc;color:#2b4765}.qa-readonly-notice svg{flex:none;margin-top:2px;color:#1f4e79}.qa-readonly-notice p{margin:0;line-height:1.5}.qa-readonly-notice strong{color:#193c63}.qa-readonly-shell .citizen-profile-button{cursor:default}.qa-readonly-shell .cms-main{min-width:0}
+.qa-role-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #ead79f;border-radius:999px;background:#fff8e4;color:#6b520b;font-size:12px;font-weight:750;white-space:nowrap}.qa-readonly-notice{display:flex;align-items:flex-start;gap:11px;margin:0 0 20px;padding:13px 15px;border:1px solid #d8e3ee;border-left:4px solid #d7a12b;border-radius:9px;background:#f6f9fc;color:#2b4765}.qa-readonly-notice svg{flex:none;margin-top:2px;color:#1f4e79}.qa-readonly-notice p{margin:0;line-height:1.5}.qa-readonly-notice strong{color:#193c63}.qa-readonly-shell .cms-main{min-width:0}
 
 /* Content editor options. Kept here because the public homepage styles are not loaded in the admin portal. */
 .admin-portal.portal-v2 .cms-editor .cms-important-control { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 14px 16px; border: 1px solid #dce5ef; border-radius: var(--radius-control); background: var(--color-surface); cursor: pointer; }

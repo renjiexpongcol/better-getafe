@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import {
-  Activity as ActivityIcon, Archive, ArrowLeft, Bell, BookOpen, Building2, CalendarDays, ChevronDown, ClipboardCheck,
+  Activity as ActivityIcon, Archive, ArrowLeft, Bell, BookOpen, Building2, CalendarDays, ClipboardCheck,
   ClipboardList, FileText, GraduationCap, LayoutDashboard, Mail, Menu, Presentation, ShieldCheck,
   UserCog, UserRound, Users,
 } from 'lucide-react'
@@ -96,11 +96,9 @@ function WorkspaceAccount({ user,backPath,settingsPath,logout }) {
   const name = user.name?.trim() || user.email || 'Account'
   const initials = name.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase()
 
-  return <AccountMenu name={name} detail={user.email} label={`Account options for ${name}`} buttonClassName="school-account-trigger"
+  return <AccountMenu name={name} detail={user.email} label={`Account options for ${name}`}
     back={backPath && { to:backPath,label:'Better Getafe' }} manage={settingsPath && { to:settingsPath }} onSignOut={logout}>
-    <span className="school-account-avatar" aria-hidden="true"><StableAvatar src={user.avatar_url} initials={initials} /></span>
-    <span className="school-account-name">{name}</span>
-    <ChevronDown size={15} aria-hidden="true" />
+    <StableAvatar className="account-menu-avatar" src={user.avatar_url} initials={initials} />
   </AccountMenu>
 }
 

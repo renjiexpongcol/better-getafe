@@ -10,6 +10,7 @@ import { ErrorNavigationProvider } from './context/ErrorNavigation'
 import './index.css'
 import './page-consistency.css'
 import { setupFavicon } from './setupFavicon'
+import { isLoadingOptionalFile } from './services/optionalFiles'
 import { errorContextForPath, normalizePublicError } from './services/publicError'
 import { isPublicApiRequest } from './services/securitySurfaces'
 import { createDeviceProof } from './services/deviceProof.js'
@@ -22,6 +23,7 @@ setupFavicon();
 // chunks that no longer exist. Recover once per failed URL by loading the
 // current no-cache HTML manifest; avoid a reload loop if that URL still fails.
 window.addEventListener('vite:preloadError', event => {
+  if (isLoadingOptionalFile()) return
   const failedUrl = event.payload?.url || 'unknown-module'
   const recoveryKey = 'getafe-vite-preload-recovery'
   try {

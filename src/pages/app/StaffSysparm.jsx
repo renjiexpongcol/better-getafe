@@ -1,7 +1,7 @@
 import { StaffOperationsDashboard, StaffApplicationsQueue } from '../../components/StaffOperations'
 const StaffAccount = lazy(() => import('../../components/StaffAccount'))
 import { lazy, useEffect, useRef, useState } from 'react'
-import { Bell, CircleHelp, ClipboardList, ChevronDown, LayoutDashboard, Menu, ShieldCheck, Radio } from 'lucide-react'
+import { Bell, CircleHelp, ClipboardList, LayoutDashboard, Menu, ShieldCheck, Radio } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { requestJson } from '../../services/apiTransport'
 import { MAX_UPLOAD_BYTES, UPLOAD_TIMEOUT_MS } from '../../services/uploadLimits'
@@ -174,7 +174,7 @@ export default function StaffSysparm() {
             {can('help.view') && <Link className="staff-icon-button" to={ROUTES.staff.help} aria-label="Help and support" data-icon-button="ghost"><CircleHelp size={18}/></Link>}
             {can('notifications.view') && <Link className="staff-icon-button" to={ROUTES.staff.notifications} aria-label="Notifications" data-icon-button="ghost"><Bell size={18}/></Link>}
             <AccountMenu name={user?.name || 'Municipal staff'} detail={user?.email} manage={{ to: ROUTES.staff.profile }} onSignOut={signOut}>
-              <StableAvatar className="citizen-avatar" src={user?.avatar_url} initials={(user?.name || 'Staff').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()} /><b>{user?.name || 'Municipal staff'}</b><ChevronDown size={15}/>
+              <StableAvatar className="account-menu-avatar" src={user?.avatar_url} initials={(user?.name || 'Staff').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()} />
             </AccountMenu>
           </div>
         </header>

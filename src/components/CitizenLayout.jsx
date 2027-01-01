@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Bell, CalendarDays, ChevronDown, CircleHelp, CreditCard, FileText, FolderOpen, Home, LayoutGrid, Menu, Search } from 'lucide-react'
+import { Bell, CalendarDays, CircleHelp, CreditCard, FileText, FolderOpen, Home, LayoutGrid, Menu, Search } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { CitizenProvider, useCitizen } from '../context/CitizenContext'
@@ -135,7 +135,7 @@ function Shell({ children }) {
           <AccountMenu name={name} detail={user.email} buttonRef={profileTriggerRef} searchId="header-service-search" onOpen={() => setPopover('')}
             labels={Object.fromEntries(['manage', 'compactLists', 'on', 'off', 'shortcuts', 'shortcutsHelp', 'searchKey', 'shortcutsKey', 'arrowKeys', 'escapeKey', 'signOut', 'signingOut'].map(key => [key, t(`account.${key}`)]))}
             manage={{ onClick: () => openSettings(DEFAULT_SETTINGS_CATEGORY) }} onSignOut={signOut}>
-            <StableAvatar className="citizen-avatar" src={avatarUrl} initials={initials} /><b>{name}</b><ChevronDown size={15}/>
+            <StableAvatar className="account-menu-avatar" src={avatarUrl} initials={initials} />
           </AccountMenu>
         </div>
       </header>
