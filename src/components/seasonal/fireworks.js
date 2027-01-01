@@ -14,7 +14,7 @@ const between = (low, high) => low + Math.random() * (high - low)
 const easeOut = value => 1 - (1 - value) ** 3
 
 // Points that spell a word, tilted upwards, around 0,0.
-function wordPoints(word, width) {
+function wordPoints(word, width, most) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(width)
   canvas.height = Math.ceil(width * 0.75)
@@ -31,19 +31,24 @@ function wordPoints(word, width) {
   const { data } = pen.getImageData(0, 0, canvas.width, canvas.height)
   const inside = []
   for (let y = 0; y < canvas.height; y += 3) for (let x = 0; x < canvas.width; x += 3) if (data[(y * canvas.width + x) * 4 + 3] > 128) inside.push([x - canvas.width / 2, y - canvas.height / 2])
-  const wanted = Math.min(760, inside.length)
+  const wanted = Math.min(most, inside.length)
   return Array.from({ length: wanted }, (_, index) => inside[Math.floor((index + Math.random()) * inside.length / wanted)])
 }
 
-export function createFireworks(canvas) {
+// Small screens get fewer sparks and fewer pixels, to stay smooth on older phones.
+// `onEmpty` is called each time the last spark has faded.
+export function createFireworks(canvas, onEmpty) {
   const pen = canvas.getContext('2d')
+  const small = Math.min(window.innerWidth, window.innerHeight) < 600
   let items = []
   let frame = 0
   let width = 0
   let height = 0
 
   const resize = () => {
-    const scale = Math.min(window.devicePixelRatio || 1, 2)
+    // Changing the size of a canvas is slow and wipes it, so only when it is needed.
+    if (canvas.clientWidth === width && canvas.clientHeight === height) return
+    const scale = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2)
     width = canvas.clientWidth
     height = canvas.clientHeight
     canvas.width = Math.round(width * scale)
@@ -73,10 +78,20 @@ export function createFireworks(canvas) {
     const fade = 1 - life ** 2
     // Each streak reaches back towards the middle and shortens as it burns out.
     const back = item.trail + (0.9 - item.trail) * life
-    for (const spark of item.sparks) {
-      const head = spread * spark.speed
-      const tail = head * back
-      line(item.x + spark.x * tail, item.y + spark.y * tail + fall * back, item.x + spark.x * head, item.y + spark.y * head + fall, spark.color, fade, item.thickness)
+    pen.globalAlpha = Math.max(0, fade)
+    pen.lineWidth = item.thickness
+    // One stroke for each color is much faster than one for each spark.
+    for (const color of item.colors) {
+      pen.strokeStyle = color
+      pen.beginPath()
+      for (const spark of item.sparks) {
+        if (spark.color !== color) continue
+        const head = spread * spark.speed
+        const tail = head * back
+        pen.moveTo(item.x + spark.x * tail, item.y + spark.y * tail + fall * back)
+        pen.lineTo(item.x + spark.x * head, item.y + spark.y * head + fall)
+      }
+      pen.stroke()
     }
   }
 
@@ -96,17 +111,17 @@ export function createFireworks(canvas) {
   const burst = (item, now) => {
     if (item.word) {
       const wide = Math.min(width * (width < 760 ? 0.82 : 0.4), 560)
-      const sparks = wordPoints(item.word, wide).map(([x, y]) => ({ x, y, color: pick(GOLD), size: between(1.6, 3.2), phase: between(0, 6.3), drift: between(-1, 1), drop: between(60, 190) }))
+      const sparks = wordPoints(item.word, wide, small ? 600 : 760).map(([x, y]) => ({ x, y, color: pick(GOLD), size: between(1.6, 3.2), phase: between(0, 6.3), drift: between(-1, 1), drop: between(60, 190) }))
       return { type: 'word', start: now, x: item.x, y: item.y, sparks }
     }
     const palette = pick(PALETTES)
     const fine = Math.random() < 0.6
-    const count = fine ? 64 : 46
+    const count = Math.round((fine ? 64 : 46) * (small ? 0.65 : 1))
     const sparks = Array.from({ length: count }, (_, index) => {
       const angle = (index + Math.random() * 0.7) / count * Math.PI * 2
       return { x: Math.cos(angle), y: Math.sin(angle), speed: fine ? between(0.5, 1) : pick([0.55, 0.8, 1]), color: palette[index % palette.length] }
     })
-    return { type: 'burst', start: now, x: item.x, y: item.y, radius: Math.min(width, height) * between(0.15, 0.27), trail: fine ? 0.3 : 0.12, thickness: fine ? 1.5 : 2.4, sparks }
+    return { type: 'burst', start: now, x: item.x, y: item.y, radius: Math.min(width, height) * between(0.15, 0.27), trail: fine ? 0.3 : 0.12, thickness: fine ? 1.5 : 2.4, colors: palette, sparks }
   }
 
   const draw = now => {
@@ -123,6 +138,7 @@ export function createFireworks(canvas) {
     pen.globalAlpha = 1
     items = next
     frame = items.length ? window.requestAnimationFrame(draw) : 0
+    if (!frame) onEmpty?.()
   }
 
   const add = item => {
@@ -135,13 +151,16 @@ export function createFireworks(canvas) {
   resize()
   window.addEventListener('resize', resize)
   return {
+    small,
+    isEmpty: () => items.length === 0,
     launch() {
       add({ start: window.performance.now(), fromX: width * between(0.25, 0.75), fromY: height, x: width * between(0.1, 0.9), y: height * between(0.14, 0.5) })
     },
-    // On wide screens the word opens beside the page title, not on top of it.
+    // On wide screens the word opens beside the page title. On phones it opens
+    // below the main buttons, where the screen is tall enough.
     spell(word, delay = 0) {
       const wide = width >= 760
-      add({ word, start: window.performance.now() + delay, fromX: width * 0.5, fromY: height, x: width * (wide ? 0.7 : 0.5), y: height * (wide ? 0.36 : 0.56) })
+      add({ word, start: window.performance.now() + delay, fromX: width * 0.5, fromY: height, x: width * (wide ? 0.7 : 0.5), y: wide ? height * 0.36 : Math.max(height * 0.5, Math.min(620, height - 110)) })
     },
     stop() {
       window.removeEventListener('resize', resize)

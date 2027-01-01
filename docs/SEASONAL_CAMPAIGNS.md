@@ -30,7 +30,7 @@ Set `enabled: false` to switch a campaign off.
 
 ## When it does not move or show
 
-- The fireworks are left out when the visitor prefers less motion, uses high contrast or saves data, or when **Homepage animations** is off. No new ones start further down the page.
+- The fireworks are left out when the visitor prefers less motion, uses high contrast or saves data, or when **Homepage animations** is off. They play once for each page load, a few shots and the year, and end early when the visitor scrolls down.
 - The doodle stands still, without confetti, when the visitor prefers less motion or **Homepage animations** is off in the admin settings.
 - The plain title and the everyday assistant show when the visitor uses high contrast or saves data, or when the files cannot be loaded.
 

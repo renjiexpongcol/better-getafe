@@ -1,12 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFireworks } from './fireworks'
 import './NewYearShow.css'
 
-// The show opens with a short burst of fireworks, then carries on gently.
-const OPENING_MS = 11000
-const OPENING_GAP_MS = 1300
-const GENTLE_GAP_MS = 3800
-const WORD_GAP_MS = 17000
+// A short show: a few fireworks and the year once, then it is over.
+const SHOTS = { small: 5, large: 7 }
+const GAP_MS = { small: 1500, large: 1300 }
+
+// Once the show is over it stays over until the page is loaded again.
+let played = false
 
 // The fireworks belong to the top of the page. Further down, people are reading.
 const atTop = () => window.scrollY < window.innerHeight * 0.5
@@ -16,21 +17,29 @@ const atTop = () => window.scrollY < window.innerHeight * 0.5
 export default function NewYearShow({ campaign }) {
   const year = campaign.endsOn.slice(0, 4)
   const canvas = useRef(null)
+  const [over, setOver] = useState(played)
   useEffect(() => {
-    const fireworks = createFireworks(canvas.current)
-    const began = Date.now()
-    let lastWord = began
+    if (over) return undefined
+    let shots = 0
     let timer = 0
+    let finished = false
+    const end = () => { played = true; setOver(true) }
+    const fireworks = createFireworks(canvas.current, () => { if (finished) end() })
+    const size = fireworks.small ? 'small' : 'large'
+    // Lets the last sparks fade before the canvas is taken away.
+    const finish = () => { finished = true; if (fireworks.isEmpty()) end() }
     const next = () => {
-      if (document.visibilityState === 'visible' && atTop()) {
+      if (document.visibilityState === 'visible') {
+        if (!atTop()) return finish()
         fireworks.launch()
-        if (Date.now() - lastWord >= WORD_GAP_MS) { lastWord = Date.now(); fireworks.spell(year) }
+        if (shots === 0) fireworks.spell(year, 900)
+        shots += 1
+        if (shots >= SHOTS[size]) return finish()
       }
-      timer = window.setTimeout(next, Date.now() - began < OPENING_MS ? OPENING_GAP_MS : GENTLE_GAP_MS)
+      timer = window.setTimeout(next, GAP_MS[size])
     }
     next()
-    if (atTop()) fireworks.spell(year, 900)
     return () => { window.clearTimeout(timer); fireworks.stop() }
-  }, [year])
-  return <canvas ref={canvas} className="new-year-show" aria-hidden="true" />
+  }, [year, over])
+  return over ? null : <canvas ref={canvas} className="new-year-show" aria-hidden="true" />
 }
