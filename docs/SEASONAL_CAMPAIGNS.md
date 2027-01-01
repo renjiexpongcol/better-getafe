@@ -1,6 +1,6 @@
 # Seasonal campaigns
 
-A seasonal campaign turns the homepage title into an animated doodle and dresses up the AI assistant. Both return to their everyday look when it ends. It starts and stops by its dates, so no code has to be removed afterwards.
+A seasonal campaign turns the homepage title into an animated doodle, plays a show over the homepage and dresses up the AI assistant. Everything returns to its everyday look when it ends. It starts and stops by its dates, so no code has to be removed afterwards.
 
 ## Files
 
@@ -11,13 +11,16 @@ A seasonal campaign turns the homepage title into an animated doodle and dresses
 | `src/hooks/useSeasonalCampaign.js` | Gives a page the campaign running now and updates it at midnight |
 | `src/components/seasonal/SeasonalTitle.jsx` | Shows the title and loads the doodle |
 | `src/components/seasonal/NewYearTitle.jsx` | The New Year doodle |
+| `src/components/seasonal/SeasonalShow.jsx` | Loads the show over the homepage |
+| `src/components/seasonal/NewYearShow.jsx` | The New Year fireworks and the year in golden sparks |
+| `src/components/seasonal/fireworks.js` | Draws the fireworks and the year |
 | `src/components/seasonal/SeasonalAssistant.jsx` | Adds the celebration to the AI assistant |
 | `src/components/seasonal/NewYearAssistant.jsx` | The New Year look and greeting of the AI assistant |
 | `src/components/seasonal/NewYearAnimation.jsx` | The confetti and fireworks behind the doodle |
 
 ## Add a celebration
 
-1. Add an entry to `src/data/seasonalCampaigns.js`. `startsOn` and `endsOn` are both included, in `timeZone`. `placements` lists where it shows: `home-hero` (the homepage title) and `assistant` (the AI assistant).
+1. Add an entry to `src/data/seasonalCampaigns.js`. `startsOn` and `endsOn` are both included, in `timeZone`. `placements` lists where it shows: `home-hero` (the homepage title), `home-page` (the show over the homepage) and `assistant` (the AI assistant).
 2. Set `animation` to the name of a doodle.
 3. For a new doodle, create a component in `src/components/seasonal` and add it to `doodles` in `SeasonalTitle.jsx`. It gets `source` (the element with the real title), `text`, `moving` (false when motion is off) and `paused` (true when it is off screen). Avoid anything that flashes.
    For the assistant, add a component to `themes` in `SeasonalAssistant.jsx`. It gets `part` (`launcher`, `header` or `greeting`), `language` and `moving`. Its styles must depend on its own elements, such as `.resident-ai-launcher:has(...)`, so that nothing is left when the campaign ends.
@@ -27,6 +30,7 @@ Set `enabled: false` to switch a campaign off.
 
 ## When it does not move or show
 
+- The fireworks are left out when the visitor prefers less motion, uses high contrast or saves data, or when **Homepage animations** is off. No new ones start further down the page.
 - The doodle stands still, without confetti, when the visitor prefers less motion or **Homepage animations** is off in the admin settings.
 - The plain title and the everyday assistant show when the visitor uses high contrast or saves data, or when the files cannot be loaded.
 

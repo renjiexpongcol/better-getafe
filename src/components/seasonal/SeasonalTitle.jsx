@@ -1,5 +1,6 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { useMotionAllowed } from '../../hooks/useMotion'
+import { usePageReady } from '../../hooks/usePageReady'
 import { useSeasonalCampaign } from '../../hooks/useSeasonalCampaign'
 import { loadOptionalFile } from '../../services/optionalFiles'
 import Decoration from './Decoration'
@@ -8,19 +9,6 @@ import Decoration from './Decoration'
 // drawn over the page title. If a file cannot be loaded, the plain title stays.
 const doodles = {
   'new-year': lazy(() => loadOptionalFile(() => import('./NewYearTitle'))),
-}
-
-// Ready once the page has loaded, is on screen, and no window covers it.
-function usePageReady(wanted) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    if (!wanted || ready) return undefined
-    const timer = window.setInterval(() => {
-      if (document.readyState === 'complete' && document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) setReady(true)
-    }, 500)
-    return () => window.clearInterval(timer)
-  }, [wanted, ready])
-  return ready
 }
 
 // True while the element is on screen, so nothing moves where nobody can see it.

@@ -6,6 +6,7 @@ import { publicApi } from '../services/apiClient'
 import { canonicalSearchQuery, searchResultsPath } from '../services/siteSearch'
 import { usePublicConfig } from '../context/PublicConfig'
 import HeroPhotos from './HeroPhotos'
+import SeasonalShow from './seasonal/SeasonalShow'
 import SeasonalTitle from './seasonal/SeasonalTitle'
 import { HeroGreeting, HeroNextEvent } from './HeroNow'
 
@@ -42,6 +43,7 @@ export default function Hero() {
     <>
       <section className={settings['homepage.heroMotion'] === false ? 'hero' : 'hero has-shoreline'} aria-labelledby="home-hero-title">
         <HeroPhotos />
+        <SeasonalShow placement="home-page" />
         <div className="container hero-grid">
           <div className="hero-copy">
             {settings['homepage.showGreeting'] !== false && <HeroGreeting />}
