@@ -1,0 +1,32 @@
+name: Bug report
+description: Something on the portal does not work as it should
+labels: [bug]
+assignees: [renjiexpongcol]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out names, contact details, reference numbers and passwords.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it?
+      placeholder: |
+        1. Open the events page
+        2. Choose ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen instead?
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: Android phone, Chrome

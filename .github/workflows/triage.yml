@@ -1,0 +1,30 @@
+name: Label and assign
+
+on:
+  issues:
+    types: [opened]
+  # This event may label pull requests from other people. The checkout below is the
+  # main branch, never the pull request, so their code is not run.
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { triage } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/triage.mjs`)
+            await triage({ github, context })
