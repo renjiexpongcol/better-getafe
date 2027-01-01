@@ -1,0 +1,30 @@
+.new-year-title { position: absolute; inset: 0; pointer-events: none; }
+h1:has(> .new-year-title) { position: relative; }
+/* The real title keeps its place. It is see-through only while the artwork covers it. */
+html:not([data-high-contrast="true"], .high-contrast) h1:has(> .new-year-title.is-drawn) { color: transparent; }
+.new-year-letter { position: absolute; text-align: center; white-space: nowrap; text-shadow: 0 .035em 0 rgb(4 16 36 / 75%); }
+.new-year-letter svg { overflow: visible; }
+.new-year-o { position: relative; left: .03em; display: inline-block; width: .58em; height: .58em; margin: 0 -1em; vertical-align: -.02em; }
+.new-year-hat { position: absolute; top: -.13em; left: 50%; width: .36em; height: .4em; transform: translateX(-42%) rotate(10deg); }
+.new-year-star { position: absolute; top: .08em; right: -.1em; width: .26em; height: .26em; }
+
+/* Moves only while the celebration plays, so the stop button, the motion settings and
+   scrolling away stop it too. SeasonalCampaign.jsx sets these classes. */
+.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) .new-year-letter { animation: new-year-hop 5s ease-in-out var(--delay) infinite; }
+.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) :is(.new-year-hour, .new-year-minute) { transform-origin: 20px 20px; animation: new-year-turn 5s ease-in-out infinite; }
+.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) .new-year-hour { animation-name: new-year-turn-hour; }
+.hero:has(.seasonal-greeting.is-playing:not(.is-paused)) .new-year-star { animation: new-year-twinkle 2.5s ease-in-out infinite; }
+@keyframes new-year-hop {
+  0%, 16%, 100% { transform: none; }
+  6% { transform: translateY(-.13em) rotate(-4deg); }
+  12% { transform: translateY(.02em) rotate(2deg); }
+}
+/* The hands reach twelve together. */
+@keyframes new-year-turn { 0% { transform: rotate(-720deg); } 80%, 100% { transform: rotate(0deg); } }
+@keyframes new-year-turn-hour { 0% { transform: rotate(-60deg); } 80%, 100% { transform: rotate(0deg); } }
+@keyframes new-year-twinkle { 50% { transform: scale(1.35) rotate(45deg); } }
+
+@supports not selector(:has(*)) { .new-year-title { display: none; } }
+@media (forced-colors: active) { .new-year-title { display: none; } }
+@media print { .new-year-title { display: none; } h1:has(> .new-year-title) { color: inherit !important; } }
+html:is([data-high-contrast="true"], .high-contrast) .new-year-title { display: none; }

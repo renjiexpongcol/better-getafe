@@ -1,7 +1,14 @@
 /* Sits over the background and under the words, search and buttons. */
 .seasonal-campaign { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+/* Above the words' layer, so that the stop button can be clicked. */
 .page-shell .seasonal-greeting {
   position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  pointer-events: none;
   top: 24px;
   right: max(24px, calc((100% - 1280px) / 2));
   margin: 0;
@@ -14,9 +21,23 @@
   font-weight: 700;
   line-height: 1.35;
 }
+.page-shell .seasonal-greeting p { margin: 0; color: inherit; font: inherit; }
+.page-shell .seasonal-greeting button { position: relative; z-index: 1; display: grid; flex: none; place-items: center; width: 28px; height: 28px; min-width: 0; min-height: 0; margin: -3px -10px -3px 0; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 14%); color: inherit; cursor: pointer; pointer-events: auto; }
+.page-shell .seasonal-greeting button:hover { background: rgb(255 255 255 / 28%); }
+.page-shell .seasonal-greeting button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+/* While it plays, a soft light crosses the greeting and the words swell a little. */
+.seasonal-greeting.is-playing p { animation: seasonal-swell 3s ease-in-out infinite; }
+.seasonal-greeting.is-playing::after { position: absolute; inset: 0 auto 0 0; width: 45%; background: linear-gradient(100deg, transparent, rgb(255 236 190 / 38%), transparent); content: ''; transform: translateX(-110%); animation: seasonal-shine 4s ease-in-out infinite; }
+.seasonal-campaign.is-paused *, .seasonal-greeting.is-paused p, .seasonal-greeting.is-paused::after { animation-play-state: paused; }
+@keyframes seasonal-swell { 50% { transform: scale(1.045); } }
+@keyframes seasonal-shine { 60%, 100% { transform: translateX(235%); } }
 /* Phones: the greeting goes over the shoreline, below the buttons. */
 @media (max-width: 760px) {
   .page-shell .seasonal-greeting { top: auto; right: auto; bottom: 20px; left: 50%; width: max-content; max-width: calc(100% - 32px); transform: translateX(-50%); }
-  .page-shell .hero:not(.has-shoreline) .seasonal-greeting, html[data-high-contrast="true"] .seasonal-greeting { display: none; }
+  html[data-high-contrast="true"] .page-shell .seasonal-greeting { display: none; }
+  /* A photo background has no free space for the words, so only the stop button shows, in the top corner. */
+  .page-shell .hero:not(.has-shoreline) .seasonal-greeting { top: 10px; right: 10px; bottom: auto; left: auto; padding: 0; border: 0; background: none; transform: none; }
+  .page-shell .hero:not(.has-shoreline) .seasonal-greeting p, .page-shell .hero:not(.has-shoreline) .seasonal-greeting::after { display: none; }
+  .page-shell .hero:not(.has-shoreline) .seasonal-greeting button { margin: 0; background: rgb(7 26 51 / 82%); }
 }
 html[data-high-contrast="true"] .page-shell .seasonal-greeting { border-color: #fff; background: #000; color: #fff; }

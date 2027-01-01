@@ -6,7 +6,7 @@ import { publicApi } from '../services/apiClient'
 import { canonicalSearchQuery, searchResultsPath } from '../services/siteSearch'
 import { usePublicConfig } from '../context/PublicConfig'
 import HeroPhotos from './HeroPhotos'
-import SeasonalCampaign from './seasonal/SeasonalCampaign'
+import SeasonalCampaign, { SeasonalTitle } from './seasonal/SeasonalCampaign'
 import { HeroGreeting, HeroNextEvent } from './HeroNow'
 
 export default function Hero() {
@@ -46,7 +46,7 @@ export default function Hero() {
         <div className="container hero-grid">
           <div className="hero-copy">
             {settings['homepage.showGreeting'] !== false && <HeroGreeting />}
-            <h1 id="home-hero-title">{settings['homepage.heroTitle'] || 'Welcome to Getafe'}</h1>
+            <h1 id="home-hero-title"><SeasonalTitle placement="home-hero" text={settings['homepage.heroTitle'] || 'Welcome to Getafe'} /></h1>
             <p className="hero-text hero-subtitle">{settings['homepage.heroSubtitle'] ?? 'Find municipal services, permits, and offices.'}</p>
             <div className="hero-service-finder">
               <form className="service-finder-search" aria-label="Search the Getafe website" onSubmit={searchWebsite}>

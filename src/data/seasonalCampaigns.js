@@ -9,6 +9,7 @@ export const SEASONAL_CAMPAIGNS = [
     enabled: true,
     placement: 'home-hero',
     animation: 'new-year',
+    title: 'new-year',
     greeting: 'Happy New Year 2027!',
     startsOn: '2026-12-31',
     endsOn: '2027-01-02',
